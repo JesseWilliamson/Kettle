@@ -41,7 +41,7 @@ function open() {
       request.onerror = () =>
         reject(request.error || Error("Recovery storage unavailable"));
       request.onblocked = () =>
-        reject(Error("Close other Kettle windows and try again"));
+        reject(Error("Close other Kettle Notes windows and try again"));
       request.onsuccess = () => {
         const db = request.result;
         db.onversionchange = () => {

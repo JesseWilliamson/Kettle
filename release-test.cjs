@@ -193,36 +193,56 @@ async function suite() {
     await p.locator('canvas[data-nodes="2"][data-links="1"]').waitFor();
     await btn("Close graph settings");
     // Sample the painted centre of an ordinary node. No simulation internals or fixed positions.
-    const point = await p.waitForFunction(() => {
+    // Both global nodes are neutral. Find each painted disk separately.
+    const candidates = await p.waitForFunction(() => {
       const canvas = document.querySelector(
         'canvas[aria-label="Knowledge graph"]',
       );
       const { width: w, height: h } = canvas;
       const pixels = canvas.getContext("2d").getImageData(0, 0, w, h).data;
-      const grey = (i) =>
-        pixels[i] === 179 &&
-        pixels[i + 1] === 179 &&
-        pixels[i + 2] === 179 &&
-        pixels[i + 3] === 255;
-      let total = 0,
-        x = 0,
-        y = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (grey(i)) {
-          x += (i / 4) % w;
-          y += Math.floor(i / 4 / w);
-          total++;
-        }
-      }
-      if (total < 4) return null;
       const r = canvas.getBoundingClientRect();
-      return {
-        x: r.x + (r.width * (x / total + 0.5)) / w,
-        y: r.y + (r.height * (y / total + 0.5)) / h,
-      };
+      const points = [];
+      function take(i) {
+        if (
+          pixels[i + 3] !== 255 ||
+          pixels[i] !== 179 ||
+          pixels[i + 1] !== 179 ||
+          pixels[i + 2] !== 179
+        )
+          return false;
+        pixels[i + 3] = 0;
+        return true;
+      }
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (!take(i)) continue;
+        const queue = [i];
+        let x = 0,
+          y = 0;
+        for (let k = 0; k < queue.length; k++) {
+          const j = queue[k];
+          x += (j / 4) % w;
+          y += Math.floor(j / 4 / w);
+          for (const next of [j - 4, j + 4, j - 4 * w, j + 4 * w])
+            if (take(next)) queue.push(next);
+        }
+        if (queue.length >= 4)
+          points.push({
+            x: r.x + (r.width * (x / queue.length + 0.5)) / w,
+            y: r.y + (r.height * (y / queue.length + 0.5)) / h,
+            area: queue.length,
+          });
+      }
+      return points.length >= 2
+        ? points.sort((a, b) => b.area - a.area).slice(0, 2)
+        : null;
     });
-    const { x, y } = await point.jsonValue();
-    await p.mouse.move(x, y);
+    let x, y;
+    for (const point of await candidates.jsonValue()) {
+      ({ x, y } = point);
+      await p.mouse.move(x, y);
+      if (/Paper/.test(await graph.getAttribute("title"))) break;
+      await p.mouse.move(0, 0);
+    }
     await p.waitForFunction(
       () => document.querySelector("canvas")?.style.cursor === "pointer",
     );

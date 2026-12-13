@@ -1,6 +1,6 @@
-# Kettle 1.6.11 preview
+# Kettle Notes 1.6.11 preview
 
-Kettle is an independent local Markdown workspace for Linux, desktop browsers and phones. It uses React, TypeScript, shadcn/ui, Tailwind CSS, Radix UI, Electron, CodeMirror 6, D3 Force, PDF.js, Marked, KaTeX and Vite. This is a preview with partial Obsidian compatibility. Start with a **copy of your vault**. See [PARITY.md](PARITY.md) for evidence and open issues.
+Kettle Notes is an independent local Markdown workspace for Linux, desktop browsers and phones. It uses React, TypeScript, shadcn/ui, Tailwind CSS, Radix UI, Electron, CodeMirror 6, D3 Force, PDF.js, Marked, KaTeX and Vite. This is a preview with partial Obsidian compatibility. Start with a **copy of your vault**. See [PARITY.md](PARITY.md) for evidence and open issues.
 
 ## New in 1.6.9
 
@@ -52,7 +52,7 @@ Middle-click a tab to close it. The graph pane menu contains the move and maximi
 
 ## Run
 
-- **Private web app** · [Open Kettle](https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site). The first visit opens My notes in browser storage. Choose Explore example notes to try the editor with sample files. Choose Use device vault in the vault menu to go back. On a phone use the bottom toolbar and More. Install app opens a browser prompt when available or gives instructions. Clearing browser data can remove the working vault.
+- **Web app** · [Open Kettle Notes](https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site). The first visit opens My notes in browser storage. Choose Explore example notes to try the editor with sample files. Choose Use device vault in the vault menu to go back. On a phone use the bottom toolbar and More. Install app opens a browser prompt when available or gives instructions. Clearing browser data can remove the working vault.
 
 - **Linux x86-64** · Extract the Kettle Linux archive. Open the extracted Kettle folder and run `./kettle` (or the original `./slate`) in a graphical desktop session as a regular user. Keep the other extracted files beside the executable. The build is unsigned. Use your distribution’s supported Electron sandbox configuration.
 - **Browser** · Download the standalone Kettle HTML file and open it in current desktop Chrome or Chromium. Local folder editing requires the File System Access API and write permission. Folder observers depend on browser support. Some shortcuts are reserved by the browser.

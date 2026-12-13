@@ -11,7 +11,7 @@ const aborted = () =>
 function rpcError(error) {
   if (error?.code === -32000)
     return new Error(
-      "Sign in using your agent’s CLI, then reconnect it in Kettle.",
+      "Sign in using your agent’s CLI, then reconnect it in Kettle Notes.",
     );
   const detail =
     typeof error?.message === "string"
@@ -58,7 +58,7 @@ class Connection {
       clientCapabilities: {},
       clientInfo: {
         name: "filament",
-        title: "Kettle",
+        title: "Kettle Notes",
         version: require("../package.json").version,
       },
     })

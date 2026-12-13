@@ -602,7 +602,7 @@ export function Chat({
               {agent.error && <p role="alert">{agent.error}</p>}
               <p>
                 Agents run with your permissions. They can access other files
-                and use paid services. Kettle sends your message and up to
+                and use paid services. Kettle Notes sends your message and up to
                 18,000 characters of an attached note.
               </p>
               <p>
@@ -628,7 +628,7 @@ export function Chat({
               </label>
               <p>
                 Set your API key only in the local bridge environment. Enter the
-                bridge’s temporary pairing token below. Kettle holds it in
+                bridge’s temporary pairing token below. Kettle Notes holds it in
                 memory until you switch providers or end this session.
               </p>
               <label>
@@ -678,7 +678,7 @@ export function Chat({
                 </p>
               )}
               <p>
-                Kettle sends your question, up to four prior exchanges with
+                Kettle Notes sends your question, up to four prior exchanges with
                 the same context and the first 18,000 characters of an attached
                 note to 127.0.0.1 on port 11434. Use a local model with cloud
                 access disabled. Your browser and Ollama must allow this app’s

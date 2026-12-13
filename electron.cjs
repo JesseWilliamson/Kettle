@@ -12,7 +12,7 @@ const resetAgent = require("./ai/desktop-acp.cjs").install({
 app.on("before-quit", resetAgent);
 function createWindow() {
   win = new BrowserWindow({
-    title: "Kettle",
+    title: "Kettle Notes",
     icon: path.join(__dirname, "hosted", "filament.png"),
     width: 1460,
     height: 930,
@@ -107,7 +107,7 @@ function valid(key, pattern) {
   )
     throw Error("Invalid vault path");
 }
-const changed = () => Error("File changed outside Kettle");
+const changed = () => Error("File changed outside Kettle Notes");
 function sameFile(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
 }

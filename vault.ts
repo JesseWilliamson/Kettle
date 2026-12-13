@@ -957,7 +957,7 @@ export function checkFolder(
       }
     }
     if (entries.size)
-      throw Error("Folder changed outside Kettle. Reload the vault.");
+      throw Error("Folder changed outside Kettle Notes. Reload the vault.");
   });
 }
 export function removeEmpty(key: string) {
@@ -991,7 +991,7 @@ async function browserCheck(s: Session, key: string) {
   } catch (e: any) {
     if (e.name !== "NotFoundError") throw e;
   }
-  if (raw !== s.known[key]) throw Error("File changed outside Kettle");
+  if (raw !== s.known[key]) throw Error("File changed outside Kettle Notes");
   return file;
 }
 export function preflight(paths: string[]) {
@@ -1019,7 +1019,7 @@ async function browserWrite(s: Session, key: string, raw: string | null) {
     file = await browserCheck(s, key);
   const d = await parentDir(s.dir, key, raw !== null);
   if (raw === null) {
-    if (!file) throw Error("File changed outside Kettle");
+    if (!file) throw Error("File changed outside Kettle Notes");
     const trash = await s.dir.getDirectoryHandle(".trash", { create: true });
     const backup = await trash.getFileHandle(crypto.randomUUID() + "-" + name, {
       create: true,
@@ -1034,7 +1034,7 @@ async function browserWrite(s: Session, key: string, raw: string | null) {
       await stream.write(raw);
       const latest = await browserText(await target.getFile());
       if (latest !== (s.known[key] ?? ""))
-        throw Error("File changed outside Kettle");
+        throw Error("File changed outside Kettle Notes");
       await stream.close();
     } catch (err) {
       await stream.abort().catch(() => {});
@@ -1094,7 +1094,7 @@ export function saveAttachment(path: string, blob: Blob) {
       try {
         await w.write(bytes);
         if ((await f.getFile()).size)
-          throw Error("Attachment changed outside Kettle");
+          throw Error("Attachment changed outside Kettle Notes");
         await w.close();
       } catch (e) {
         await w.abort().catch(() => {});

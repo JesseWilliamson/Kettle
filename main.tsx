@@ -3794,7 +3794,7 @@ function App() {
           )}
           {external && !locked && !pending && !changed.length && (
             <div className="error notice">
-              <span>Changed outside Kettle · {external}</span>
+              <span>Changed outside Kettle Notes · {external}</span>
               <button onClick={() => openVault(true)}>Reload vault</button>
               <button
                 aria-label="Dismiss external changes"
@@ -3910,7 +3910,7 @@ function App() {
                 ) : modal === "Install app" ? (
                   <>
                     <p>
-                      Open Kettle in your browser. In Safari choose Share →
+                      Open Kettle Notes in your browser. In Safari choose Share →
                       Add to Home Screen. In Chrome or Edge use the browser menu
                       and choose Install app or Add to Home screen.
                     </p>

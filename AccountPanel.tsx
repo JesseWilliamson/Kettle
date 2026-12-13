@@ -79,7 +79,7 @@ export function watchSession() {
     login.href = "/auth/login";
     login.target = "_blank";
     login.rel = "noopener noreferrer";
-    login.textContent = "Sign in to Kettle";
+    login.textContent = "Sign in to Kettle Notes";
     const retry = document.createElement("button");
     retry.textContent = "Check session";
     retry.onclick = () => void check();

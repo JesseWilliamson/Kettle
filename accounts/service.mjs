@@ -163,7 +163,7 @@ export function service({ origin, provider, html, file, clock = Date.now }) {
       for (const [id, v] of set) if (v.expires <= clock()) set.delete(id);
   };
   const authError = () =>
-    reply(401, "Sign in again at the Kettle home page.", {
+    reply(401, "Sign in again at the Kettle Notes home page.", {
       "X-Slate-Sync": "1",
     });
   async function handle(req) {
@@ -180,7 +180,7 @@ export function service({ origin, provider, html, file, clock = Date.now }) {
     if (req.method === "GET" && path === "/signed-out")
       return reply(
         200,
-        '<!doctype html><title>Kettle</title><p>Signed out of Kettle.</p><a href="/">Sign in again</a>',
+        '<!doctype html><title>Kettle Notes</title><p>Signed out of Kettle Notes.</p><a href="/">Sign in again</a>',
         { "content-type": "text/html" },
       );
     if (req.method === "GET" && path === "/auth/login") {

@@ -21,8 +21,8 @@ const assets = {
   "/manifest.webmanifest": [
     "application/manifest+json",
     JSON.stringify({
-      name: "Kettle Notebook",
-      short_name: "Kettle",
+      name: "Kettle Notes",
+      short_name: "Kettle Notes",
       display: "standalone",
       start_url: "/",
       scope: "/",

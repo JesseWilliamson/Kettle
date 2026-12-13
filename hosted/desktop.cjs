@@ -1,11 +1,11 @@
 // The login WebContents gets an isolated, in-memory partition and no preload.
-// Only a verified main Kettle renderer can ask the broker to transfer ciphertext.
+// Only a verified main Kettle Notes renderer can ask the broker to transfer ciphertext.
 const { BrowserWindow, session } = require("electron");
 const { randomUUID } = require("node:crypto");
 const origin = require("./origin.cjs");
 const root = new URL(origin);
 if (root.protocol !== "https:" || root.origin !== origin)
-  throw Error("Invalid hosted Kettle origin");
+  throw Error("Invalid hosted Kettle Notes origin");
 const sessionURL = origin + "/v1/session";
 const max = 17 * 1024 * 1024;
 let account,
@@ -130,7 +130,7 @@ async function signIn(parent) {
     width: 580,
     height: 760,
     autoHideMenuBar: true,
-    title: "Sign in to Kettle",
+    title: "Sign in to Kettle Notes",
     webPreferences: {
       session: auth,
       sandbox: true,
@@ -171,7 +171,7 @@ async function signIn(parent) {
     });
     popup.loadURL(sessionURL).catch(() => {
       if (!popup.isDestroyed())
-        popup.setTitle("Sign-in unavailable · close to return to Kettle");
+        popup.setTitle("Sign-in unavailable · close to return to Kettle Notes");
     });
   });
 }
@@ -184,7 +184,7 @@ async function signOut() {
   return info();
 }
 async function transfer(data) {
-  if (!authorized || !account) throw Error("Sign in to Kettle before syncing");
+  if (!authorized || !account) throw Error("Sign in to Kettle Notes before syncing");
   const { method, id, token, body } = data || {};
   if (!validID(id) || !validID(token) || !["GET", "PUT"].includes(method))
     throw Error("Invalid sync request");
