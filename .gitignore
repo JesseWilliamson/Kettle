@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tar.gz
+*.zip
+*.log
+/*.png
+.env*
+*.pem
+*.key
+runs/
