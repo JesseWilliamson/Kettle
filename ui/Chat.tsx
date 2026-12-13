@@ -23,6 +23,7 @@ import { describe } from "./connections";
 import { ChatHistory } from "./ChatHistory";
 import { newChatId, type ChatBook } from "./chatBook";
 import { title } from "../vault";
+import { useChatGPT, ChatGPTSettings, ManageUsage } from "./chatgpt";
 import { useAgent } from "./acp";
 
 export type Turn = {
@@ -32,6 +33,7 @@ export type Turn = {
   model: string;
   error?: boolean;
   paths?: string[][];
+  chatContext?: string;
 };
 const limit = 18000;
 const stop = new Set(
@@ -267,21 +269,25 @@ export function Chat({
     [book, threadId, turns, draft],
   );
   const [ollamaModel, setModel] = useState("");
-  const [provider, setProvider] = useState<"device" | "openai" | "acp">(
-    "device",
-  );
+  const [provider, setProvider] = useState<
+    "device" | "openai" | "acp" | "chatgpt"
+  >("device");
   const openAI = provider === "openai";
   const acp = provider === "acp";
   const agent = useAgent();
+  const chatGPT = provider === "chatgpt";
+  const gpt = useChatGPT(chatGPT);
   // Partial chunks are transient. Persist the completed turn only.
   const [stream, setStream] = useState("");
   const [openAIModel, setOpenAIModel] = useState("gpt-4.1-mini");
   const [pairingToken, setPairingToken] = useState("");
-  const model = acp
-    ? "ACP · " + (agent.agent?.name || "Choose agent")
-    : openAI
-      ? "openai:" + openAIModel
-      : ollamaModel;
+  const model = chatGPT
+    ? "ChatGPT" + (gpt.valid ? " · " + gpt.model.slug : "")
+    : acp
+      ? "ACP · " + (agent.agent?.name || "Choose agent")
+      : openAI
+        ? "openai:" + openAIModel
+        : ollamaModel;
   const [settings, configure] = useState(false);
   const [attachment, attach] = useState("");
   const [state, animate] = useState<"idle" | "thinking" | "talking">("idle");
@@ -292,13 +298,16 @@ export function Chat({
   const pending = useRef<AbortController | null>(null);
   const thinking = state === "thinking";
   const included = !!note && !!content && attachment === note;
-  const valid = acp
-    ? !!agent.agent && !agent.operation
-    : openAI
-      ? /^[a-zA-Z0-9._:-]+$/.test(openAIModel) &&
-        /^[!-~]+$/.test(pairingToken) &&
-        !/^sk-/i.test(pairingToken)
-      : !model || (/^[\w./:-]+$/.test(model) && !/cloud|^openai:/i.test(model));
+  const valid = chatGPT
+    ? gpt.valid
+    : acp
+      ? !!agent.agent && !agent.operation
+      : openAI
+        ? /^[a-zA-Z0-9._:-]+$/.test(openAIModel) &&
+          /^[!-~]+$/.test(pairingToken) &&
+          !/^sk-/i.test(pairingToken)
+        : !model ||
+          (/^[\w./:-]+$/.test(model) && !/cloud|^openai:/i.test(model));
   const name = note.split("/").pop()?.replace(/\.md$/i, "");
   useEffect(() => {
     attach("");
@@ -373,11 +382,22 @@ export function Chat({
     if (included) replay(note, [], false);
     const controller = new AbortController();
     pending.current = controller;
-    const current: Turn = { q, model, note: included ? note : undefined };
+    const current: Turn = {
+      q,
+      model,
+      chatContext: chatGPT ? gpt.context : undefined,
+      note: included ? note : undefined,
+    };
     const source = included ? content.slice(0, limit) : "";
     const history: Turn[] = [];
     for (const t of turns.slice(-4).reverse()) {
-      if (t.error || !t.answer || t.model !== model || t.note !== current.note)
+      if (
+        t.error ||
+        !t.answer ||
+        t.chatContext !== current.chatContext ||
+        t.model !== model ||
+        t.note !== current.note
+      )
         break;
       history.unshift(t);
     }
@@ -389,36 +409,44 @@ export function Chat({
     const timeout = setTimeout(() => controller.abort(), acp ? 600000 : 120000);
     let result: Turn;
     try {
-      const answer = acp
-        ? await agent.send(q, source, controller.signal, setStream)
-        : model
-          ? await generate(
-              model,
-              q,
-              source,
-              history,
-              controller.signal,
-              pairingToken,
-            )
-          : localAnswer(q, source);
+      const answer = chatGPT
+        ? await gpt.send(q, source, history, controller.signal)
+        : acp
+          ? await agent.send(q, source, controller.signal, setStream)
+          : model
+            ? await generate(
+                model,
+                q,
+                source,
+                history,
+                controller.signal,
+                pairingToken,
+              )
+            : localAnswer(q, source);
       result = { ...current, answer };
     } catch (error) {
       result = {
         ...current,
         error: true,
-        answer: controller.signal.aborted
-          ? acp
-            ? "The agent timed out. Check the agent and try again."
-            : openAI
-              ? "OpenAI bridge timed out. Usage may still be billed."
-              : "Ollama timed out. Try a smaller model."
-          : error instanceof TypeError
-            ? openAI
-              ? "Couldn’t reach the OpenAI bridge. Start the local bridge on port 11435 and check browser permissions."
-              : "Couldn’t reach Ollama. Check the local service and browser permissions in Chat settings."
+        answer: chatGPT
+          ? controller.signal.aborted
+            ? "ChatGPT timed out. Check your usage before retrying."
             : error instanceof Error
               ? error.message
-              : "Couldn’t generate a reply.",
+              : "ChatGPT request failed."
+          : controller.signal.aborted
+            ? acp
+              ? "The agent timed out. Check the agent and try again."
+              : openAI
+                ? "OpenAI bridge timed out. Usage may still be billed."
+                : "Ollama timed out. Try a smaller model."
+            : error instanceof TypeError
+              ? openAI
+                ? "Couldn’t reach the OpenAI bridge. Start the local bridge on port 11435 and check browser permissions."
+                : "Couldn’t reach Ollama. Check the local service and browser permissions in Chat settings."
+              : error instanceof Error
+                ? error.message
+                : "Couldn’t generate a reply.",
       };
     } finally {
       clearTimeout(timeout);
@@ -549,6 +577,22 @@ export function Chat({
             >
               OpenAI
             </Button>
+            {gpt.available && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-pressed={chatGPT}
+                className={chatGPT ? "active" : ""}
+                disabled={thinking}
+                onClick={() => {
+                  setProvider("chatgpt");
+                  setPairingToken("");
+                  attach("");
+                }}
+              >
+                ChatGPT
+              </Button>
+            )}
             {agent.available && (
               <Button
                 variant="outline"
@@ -565,7 +609,9 @@ export function Chat({
               </Button>
             )}
           </div>
-          {acp ? (
+          {chatGPT ? (
+            <ChatGPTSettings client={gpt} thinking={thinking} />
+          ) : acp ? (
             <>
               <h4>Agent Client Protocol</h4>
               <p>
@@ -678,11 +724,11 @@ export function Chat({
                 </p>
               )}
               <p>
-                Kettle Notes sends your question, up to four prior exchanges with
-                the same context and the first 18,000 characters of an attached
-                note to 127.0.0.1 on port 11434. Use a local model with cloud
-                access disabled. Your browser and Ollama must allow this app’s
-                origin.
+                Kettle Notes sends your question, up to four prior exchanges
+                with the same context and the first 18,000 characters of an
+                attached note to 127.0.0.1 on port 11434. Use a local model with
+                cloud access disabled. Your browser and Ollama must allow this
+                app’s origin.
               </p>
             </>
           )}
@@ -690,7 +736,7 @@ export function Chat({
             <p>
               Chat history and drafts stay on this device for this vault.
               Replies may include note text. Delete conversations in Chat
-              history. Pairing tokens stay in memory.
+              history. {openAI && "Pairing tokens stay in memory."}
             </p>
           )}
           <Button
@@ -832,6 +878,11 @@ export function Chat({
                         )}
                       </div>
                     )}
+                    {turn.error &&
+                      turn.chatContext &&
+                      /usage|limit|quota|429/i.test(turn.answer || "") && (
+                        <ManageUsage />
+                      )}
                     {turn.error && (
                       <Button
                         variant="ghost"
@@ -942,13 +993,17 @@ export function Chat({
               </div>
             </div>
             <small>
-              {acp
-                ? "ACP · Provider charges may apply"
-                : model
-                  ? openAI
-                    ? "OpenAI · API charges apply"
-                    : "Ollama · Verify generated answers"
-                  : "Extractive mode · No model connected"}
+              {chatGPT
+                ? gpt.valid
+                  ? "Using ChatGPT plan"
+                  : "Connect ChatGPT in Chat settings"
+                : acp
+                  ? "ACP · Provider charges may apply"
+                  : model
+                    ? openAI
+                      ? "OpenAI · API charges apply"
+                      : "Ollama · Verify generated answers"
+                    : "Extractive mode · No model connected"}
             </small>
           </div>
         </>

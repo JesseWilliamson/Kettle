@@ -47,3 +47,30 @@ These checks evaluate behaviour. Automated transport tests check that instructio
 ## Writing guidance
 
 Kettle.md includes the full writing instructions from Lauren Tan’s [Unslop](https://github.com/cursor/plugins/tree/main/pstack/skills/unslop), pstack 0.15.51. The skill metadata stays out of model requests. See [the MIT notice](Unslop-LICENSE.txt). Kettle applies the editing pass to generated prose and requested rewrites. It preserves quotes, code, precise terminology and uncertainty. It does not rewrite saved notes in the background.
+
+## ChatGPT plan on desktop
+
+Open **AI chat → Chat settings → ChatGPT → Continue with ChatGPT**. Choose an account and workspace in the system browser. Allow plan usage if you want to send messages, then choose a model. The first test can be a simple question with no note attached. Check that you get a completed response. A connected profile alone only confirms sign-in.
+
+This is a local AI provider. It does not sign you into Kettle sync or import conversations from ChatGPT. It uses the selected ChatGPT plan across the app. Manage usage opens [ChatGPT settings](https://chatgpt.com/settings/usage). Signing out clears local tokens and retains the registration for reconnection. It does not erase local chat history.
+
+The main process uses OpenAI’s [local SDK](https://github.com/openai/sign-in-with-chatgpt-devkit/tree/0a36fefeb913055c8c7a1a29b63d82b96b2e841a/packages/local) with a persistent installation ID, a temporary 127.0.0.1 callback port and OS-backed credential encryption. Unlock Secret Service or KWallet on Linux. Plaintext credential storage is disabled. The SDK sends the app instructions, question, up to four matching prior exchanges and up to 18,000 characters from a note you explicitly attach. Switching accounts starts a new context.
+
+### Optional build
+
+For personal noncommercial experimentation only. Review the [DevKit licence](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/0a36fefeb913055c8c7a1a29b63d82b96b2e841a/LICENSE) and [OpenAI guide](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) before use. Commercial use requires separate permission. The hosted app and standard Linux package omit the runtime.
+
+From the repository root with Node 24, npm, Bash, curl and tar installed, run the following.
+
+```sh
+npm ci
+bash ai/install-chatgpt.sh
+npm run build
+node --test ai/chatgpt-test.cjs
+node chatgpt-ui-test.cjs
+npm start
+```
+
+To package that configuration on Linux x64, run `KETTLE_LOCAL_CHATGPT=1 bash package-linux.sh`. The installer verifies the pinned SDK archive, builds the local workspace, runs its tests and retains notices in .chatgpt-runtime. Sign out of saved accounts before removing the runtime. The installer does not touch vaults or user data.
+
+The offline tests stub discovery and the system browser, exercise loopback setup and cancellation with the installed SDK, and simulate account switching and inference in the UI. Real consent, token refresh and model access require a live account.

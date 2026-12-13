@@ -10,7 +10,7 @@ mkdir -p "$app/dist"
 mkdir -p "$app/hosted"
 cp hosted/*.cjs hosted/filament.png "$app/hosted/"
 mkdir -p "$app/ai"
-cp ai/acp.cjs ai/desktop-acp.cjs "$app/ai/"
+cp ai/chatgpt.cjs ai/Kettle.md ai/acp.cjs ai/desktop-acp.cjs "$app/ai/"
 cp electron.cjs preload.cjs attachment.mjs web-viewer.cjs package.json "$app/"
 cp dist/index.html "$app/dist/"
 cp AUDIT.md COVERAGE.md PARITY.md RESEARCH.md README.md THIRD-PARTY.txt "$work/Kettle/"
@@ -20,4 +20,8 @@ mv "$work/Kettle/electron" "$work/Kettle/slate"
 ln -s slate "$work/Kettle/kettle"
 mkdir -p "$work/Kettle/ai"
 cp ai/bridge.mjs ai/Kettle.md ai/Unslop-LICENSE.txt ai/README.md "$work/Kettle/ai/"
+if [[ "${KETTLE_LOCAL_CHATGPT:-0}" == 1 ]]; then
+  test -f .chatgpt-runtime/dist/index.js
+  cp -R .chatgpt-runtime "$app/"
+fi
 tar -C "$work" -cf - Kettle | gzip -2 >Kettle-1.6.11-linux-x64.tar.gz

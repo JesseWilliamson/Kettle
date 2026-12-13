@@ -7,9 +7,22 @@ const { pathToFileURL } = require("node:url");
 const index = path.join(__dirname, "dist", "index.html");
 let current, win;
 const resetAgent = require("./ai/desktop-acp.cjs").install({
-  ipcMain, dialog, getWindow: () => win, getFolder: () => current?.dir, index
+  ipcMain,
+  dialog,
+  getWindow: () => win,
+  getFolder: () => current?.dir,
+  index,
 });
 app.on("before-quit", resetAgent);
+const chatgpt = require("./ai/chatgpt.cjs");
+const resetChatGPT = chatgpt.installed
+  ? chatgpt.install({
+      electron: require("electron"),
+      getWindow: () => win,
+      index,
+    })
+  : () => {};
+app.on("before-quit", resetChatGPT);
 function createWindow() {
   win = new BrowserWindow({
     title: "Kettle Notes",
@@ -20,6 +33,7 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
+      additionalArguments: chatgpt.installed ? ["--kettle-chatgpt"] : [],
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -27,14 +41,19 @@ function createWindow() {
     },
   });
   win.once("closed", () => {
+    resetChatGPT();
     resetAgent();
     stopWatching(current);
     current = undefined;
   });
   const contents = win.webContents;
   contents.on("render-process-gone", resetAgent);
+  contents.on("render-process-gone", resetChatGPT);
   contents.on("did-start-navigation", (_event, _url, inPlace, main) => {
-    if (main && !inPlace) resetAgent();
+    if (main && !inPlace) {
+      resetAgent();
+      resetChatGPT();
+    }
   });
   const allowMicrophone = (sender, permission, details) =>
     sender === contents &&

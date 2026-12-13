@@ -1,0 +1,247 @@
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const runtime = path.join(
+  __dirname,
+  "..",
+  ".chatgpt-runtime",
+  "dist",
+  "index.js",
+);
+const installed = require("node:fs").existsSync(runtime);
+class Notice extends Error {}
+function failure(e) {
+  if (e instanceof Notice) return e;
+  if (
+    e?.status === 429 ||
+    e?.code === "subscription_sharing_usage_limit_exceeded"
+  )
+    return new Notice(
+      "ChatGPT usage limit reached. Open Manage usage to review your limits.",
+    );
+  if (e?.code === "subscription_sharing_user_not_eligible")
+    return new Notice(
+      "This account or workspace is ineligible for ChatGPT plan usage.",
+    );
+  if (e?.status === 401 || e?.code === "invalid_grant")
+    return new Notice("Reconnect your ChatGPT account.");
+  if (e?.name === "AbortError") return new Notice("ChatGPT request cancelled.");
+  return new Notice(
+    "ChatGPT could not complete the request. Check your connection and reconnect if needed.",
+  );
+}
+
+function config({ app, shell, safeStorage }, platform = process.platform) {
+  const available = () =>
+    app.isReady() &&
+    safeStorage.isEncryptionAvailable() &&
+    (platform !== "linux" ||
+      ["gnome_libsecret", "kwallet", "kwallet5", "kwallet6"].includes(
+        safeStorage.getSelectedStorageBackend(),
+      ));
+  function check() {
+    if (!available())
+      throw new Notice(
+        "Unlock your system keyring to use ChatGPT. On Linux use Secret Service or KWallet.",
+      );
+  }
+  return {
+    appName: "Kettle Notes",
+    appId: "kettle-notes",
+    sendHostId: true,
+    redirectPort: 0,
+    storageDir: path.join(app.getPath("userData"), "chatgpt"),
+    credentialEncryption: {
+      id: "kettle-safe-storage-v1",
+      isAvailable: available,
+      encrypt(value) {
+        check();
+        return safeStorage.encryptString(value);
+      },
+      decrypt(bytes) {
+        check();
+        return safeStorage.decryptString(Buffer.from(bytes));
+      },
+    },
+    openBrowser(url) {
+      const target = new URL(url);
+      if (
+        target.origin !== "https://auth.openai.com" ||
+        target.username ||
+        target.password
+      )
+        throw new Notice("Unexpected sign-in destination.");
+      return shell.openExternal(target.href);
+    },
+  };
+}
+
+function install({
+  electron,
+  getWindow,
+  index,
+  load = () => import(pathToFileURL(runtime).href),
+}) {
+  let client,
+    loading,
+    changing = false,
+    catalog,
+    active = "";
+  const inflight = new Map();
+  const instructions = require("node:fs").readFileSync(
+    path.join(__dirname, "Kettle.md"),
+    "utf8",
+  );
+  const settings = config(electron);
+  async function getClient() {
+    if (!settings.credentialEncryption.isAvailable())
+      throw new Notice(
+        "Unlock your OS keyring to use ChatGPT. Linux requires Secret Service or KWallet.",
+      );
+    loading ??= load().then((m) => (client = m.createChatGPT(settings)));
+    return loading;
+  }
+  function reset() {
+    client?.cancelSignIn();
+    for (const c of inflight.values()) c.abort();
+    catalog?.abort();
+    active = "";
+  }
+  function handle(name, fn) {
+    electron.ipcMain.handle("chatgpt-" + name, async (e, arg) => {
+      const w = getWindow();
+      if (
+        !w ||
+        w.isDestroyed() ||
+        e.sender !== w.webContents ||
+        !e.senderFrame ||
+        e.senderFrame !== w.webContents.mainFrame ||
+        e.senderFrame.url.split("#")[0] !== pathToFileURL(index).href
+      )
+        throw Error("Untrusted ChatGPT request");
+      try {
+        return await fn(arg);
+      } catch (err) {
+        throw Error(failure(err).message);
+      }
+    });
+  }
+  const valid = (s) => typeof s === "string" && s.length > 0 && s.length <= 256;
+  for (const action of ["status", "signIn", "add", "select", "signOut"]) {
+    handle(action, async (id) => {
+      if (changing) throw new Notice("Wait for the current account change.");
+      if ((action === "select" || id !== undefined) && !valid(id))
+        throw new Notice("Select a saved account.");
+      changing = true;
+      if (action !== "status") reset();
+      try {
+        const api = await getClient();
+        if (action === "signOut") await api.disconnect();
+        if (action === "select") await api.selectProfile(id);
+        if (["signIn", "add"].includes(action)) {
+          const state = await api.signIn({
+            ...(action === "add"
+              ? { newProfile: true }
+              : id
+                ? { profileId: id, reconsent: true }
+                : {}),
+            signal: AbortSignal.timeout(180000),
+          });
+          if (state.status !== "connected") throw failure(state.error);
+        }
+        const s = await api.getSession();
+        const profiles = (await api.listProfiles()).map((p) => ({
+          id: p.id,
+          label: p.identity?.email || p.label,
+        }));
+        const connected = s.status === "connected",
+          sharing = connected && s.sharing;
+        let models = [],
+          error;
+        active = "";
+        if (sharing) {
+          catalog = new AbortController();
+          try {
+            models = (
+              await api.listModels({
+                signal: AbortSignal.any([
+                  catalog.signal,
+                  AbortSignal.timeout(20000),
+                ]),
+              })
+            ).map((m) => ({ slug: m.slug, label: m.displayName || m.slug }));
+            active = s.profileId;
+          } catch (e) {
+            error = failure(e).message;
+          } finally {
+            catalog = undefined;
+          }
+        }
+        return {
+          connected,
+          sharing,
+          profileId: s.profileId || "",
+          profiles,
+          models,
+          error,
+        };
+      } finally {
+        changing = false;
+      }
+    });
+  }
+  handle("usage", () =>
+    electron.shell.openExternal("https://chatgpt.com/settings/usage"),
+  );
+  handle("cancel", (id) => {
+    if (valid(id)) inflight.get(id)?.abort();
+  });
+  handle("prompt", async (req) => {
+    const { id, model, input, profileId } = req || {};
+    if (
+      !valid(id) ||
+      !valid(model) ||
+      !valid(profileId) ||
+      typeof input !== "string" ||
+      !input.trim() ||
+      input.length > 120000 ||
+      inflight.has(id)
+    )
+      throw new Notice("Invalid or oversized ChatGPT request.");
+    if (changing || active !== profileId)
+      throw new Notice("Refresh the selected ChatGPT account.");
+    const controller = new AbortController();
+    inflight.set(id, controller);
+    try {
+      const api = await getClient(),
+        s = await api.getSession();
+      if (
+        controller.signal.aborted ||
+        changing ||
+        active !== profileId ||
+        s.status !== "connected" ||
+        !s.sharing ||
+        s.profileId !== profileId
+      )
+        throw new Notice(
+          "Check your selected account and enable ChatGPT plan usage.",
+        );
+      const { text } = await api.streamResponse({
+        input,
+        model,
+        instructions,
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(120000),
+        ]),
+      });
+      if (controller.signal.aborted || active !== profileId)
+        throw new Notice("ChatGPT request cancelled.");
+      if (!text?.trim()) throw new Notice("ChatGPT returned no text.");
+      return text;
+    } finally {
+      inflight.delete(id);
+    }
+  });
+  return reset;
+}
+module.exports = { install, installed, config };

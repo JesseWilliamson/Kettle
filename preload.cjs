@@ -1,5 +1,17 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("slate", {
+  chatgpt: process.argv.includes("--kettle-chatgpt")
+    ? {
+        status: () => ipcRenderer.invoke("chatgpt-status"),
+        signIn: (id) => ipcRenderer.invoke("chatgpt-signIn", id),
+        add: () => ipcRenderer.invoke("chatgpt-add"),
+        select: (id) => ipcRenderer.invoke("chatgpt-select", id),
+        signOut: () => ipcRenderer.invoke("chatgpt-signOut"),
+        usage: () => ipcRenderer.invoke("chatgpt-usage"),
+        prompt: (data) => ipcRenderer.invoke("chatgpt-prompt", data),
+        cancel: (id) => ipcRenderer.invoke("chatgpt-cancel", id),
+      }
+    : undefined,
   acp: {
     status: () => ipcRenderer.invoke("acp-status"),
     choose: () => ipcRenderer.invoke("acp-choose"),

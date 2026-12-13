@@ -32,7 +32,7 @@ AI chat opens beside Backlinks. Drag the sparkle tab between panes to keep your 
 
 Choose **Find connections** on a linked note to trace nearby paths locally in the preview and graph. Replay a path or confirm a suggested link to append it to your note. This works without a model.
 
-Built-in answers extract passages. For generation, choose Ollama or the [OpenAI bridge](ai/README.md) in Chat settings. The optional bridge uses Node 24 and your own API key on the same computer. API usage can cost money. Only enter the session pairing token in Kettle. Check attached content before sending it to a model. Kettle does not support ChatGPT account sign-in.
+Built-in answers extract passages. For generation, choose Ollama or the [OpenAI bridge](ai/README.md) in Chat settings. The optional bridge uses Node 24 and your own API key on the same computer. API usage can cost money. Only enter the session pairing token in Kettle. Check attached content before sending it to a model. The optional noncommercial desktop build also supports [Continue with ChatGPT](ai/README.md#chatgpt-plan-on-desktop).
 
 ## From 1.3.0
 

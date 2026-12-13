@@ -19,7 +19,7 @@
 - [x] Right-sidebar chat moves between panes with its draft. 18 flat-colour 3D companions have separate greetings, gaze and mood responses. Preset swatches come first, with a separate custom colour panel.
 - [x] Built-in local text extraction and graph search work without a provider. Generative chat can use Ollama or the [OpenAI bridge](ai/README.md) with a user-supplied API key. Connection suggestions use local graph paths.
 - [ ] Verify graph labels, forces, selection and animation timing side by side on large vaults. Only one independently linked local graph is supported. Check avatar performance on physical phones.
-- [ ] Validate live provider calls and network permissions. ChatGPT account sign-in and separate paid AI entitlements are unavailable.
+- [ ] Validate live provider calls and network permissions. ChatGPT sign-in is optional on desktop. Verify browser consent, token refresh and a completed response with an eligible account. Hosted plan usage and separate paid AI entitlements remain unavailable.
 
 ## Release and operations
 
