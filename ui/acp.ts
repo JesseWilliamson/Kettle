@@ -2,8 +2,16 @@ import filamentPrompt from "../ai/Kettle.md?raw";
 import { useEffect, useRef, useState } from "react";
 
 type Agent = { name: string };
+export type Recipe = {
+  id: string;
+  name: string;
+  installed: boolean;
+  command: string;
+};
+type Selection = { id: string } | { args: string[] };
 type Bridge = {
-  choose(): Promise<Agent | null>;
+  discover?(): Promise<Recipe[]>;
+  choose(request?: Selection): Promise<Agent | null>;
   disconnect(): Promise<void>;
   status(): Promise<Agent | null>;
   prompt(data: { id: string; thread: string; prompt: string }): Promise<string>;
@@ -11,12 +19,12 @@ type Bridge = {
   onUpdate(listener: (id: string, delta: string) => void): () => void;
 };
 
-// Only the desktop preload can provide this capability. No agent paths, command
-// strings, provider secrets or process IDs belong in the renderer or history.
+// Only the desktop preload can provide this capability. No executable paths,
+// provider secrets or process IDs belong in the renderer or history.
 const bridge = (window as Window & { slate?: { acp?: Bridge } }).slate?.acp;
 const agentChanged = "filament:acp-agent-changed";
 
-export function useAgent() {
+export function useAgent(scope?: string) {
   const [agent, setAgent] = useState<Agent | null>(null);
   const [error, setError] = useState("");
   const [operation, setOperation] = useState<"choose" | "disconnect" | null>(
@@ -26,6 +34,9 @@ export function useAgent() {
     bridge ? crypto.randomUUID() : "",
   );
   const revision = useRef(0);
+  useEffect(() => {
+    if (bridge) newThread(crypto.randomUUID());
+  }, [scope]);
 
   useEffect(() => {
     if (!bridge) return;
@@ -59,13 +70,16 @@ export function useAgent() {
     };
   }, []);
 
-  async function changeAgent(action: "choose" | "disconnect") {
+  async function changeAgent(
+    action: "choose" | "disconnect",
+    request?: Selection,
+  ) {
     if (!bridge || operation) return;
     setOperation(action);
     setError("");
     try {
       if (action === "disconnect") await bridge.disconnect();
-      else if (!(await bridge.choose())) return;
+      else if (!(await bridge.choose(request))) return;
       window.dispatchEvent(new Event(agentChanged));
     } catch (err) {
       setError(
@@ -125,7 +139,8 @@ export function useAgent() {
     agent,
     error,
     operation,
-    choose: () => changeAgent("choose"),
+    discover: bridge?.discover,
+    choose: (request?: Selection) => changeAgent("choose", request),
     disconnect: () => changeAgent("disconnect"),
     send,
   };

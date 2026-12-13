@@ -1,6 +1,16 @@
-# Kettle Notes 1.6.11 preview
+# Kettle Notes 1.6.12 preview
 
 Kettle Notes is an independent local Markdown workspace for Linux, desktop browsers and phones. It uses React, TypeScript, shadcn/ui, Tailwind CSS, Radix UI, Electron, CodeMirror 6, D3 Force, PDF.js, Marked, KaTeX and Vite. This is a preview with partial Obsidian compatibility. Start with a **copy of your vault**. See [PARITY.md](PARITY.md) for evidence and open issues.
+
+## Bots and local agents in 1.6.12
+
+Open **AI chat → Chat settings → New bot**, give it a name and press **Create bot**. Pick a folder or tag from the suggestions, or type a value and press Enter. Use **Customise blob** to change this bot’s appearance. The header switches bots. Each chat remembers its bot. Switching with messages or a draft starts a separate chat. Profiles and restrictions are saved locally per vault and account.
+
+Folders match vault-relative paths. Excluding `Work/Clients` covers subfolders and leaves `Work/Clients2` available. Tags match inline hashtags and YAML tags. Excluding `#private` also excludes `#private/family`. Both comparisons ignore case. Update rules when you rename paths or tags.
+
+Excluded notes cannot be attached or used as paths in **Find connections**. Changing exclusions starts a fresh model context. Previous chats remain readable until you delete them. Rules do not redact text you type, copies or links inside allowed notes, or anything already sent. External ACP agents can read files directly, so ACP is unavailable for bots with exclusions.
+
+In the desktop app, choose **Chat settings → ACP** for a list of installed agents, or browse for a custom executable and enter arguments one per line. No JSON is required.
 
 ## New in 1.6.9
 

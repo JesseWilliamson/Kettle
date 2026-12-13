@@ -75,3 +75,84 @@ test("ACP main validates the sender, native selection, temporary folder and perm
   methods["acp-disconnect"](event);
   await assert.rejects(send("fourth", "hi"), /Choose/);
 });
+
+test("ACP discovery is passive and launch recipes are fixed at the native boundary", async (t) => {
+  const folder = await fs.mkdtemp(
+    path.join(os.tmpdir(), "kettle-acp-discovery-"),
+  );
+  const old = process.env.PATH;
+  const index = path.join(folder, "index.html");
+  const frame = { url: pathToFileURL(index).href };
+  const win = { isDestroyed: () => false, webContents: { mainFrame: frame } };
+  const event = { sender: win.webContents, senderFrame: frame };
+  const calls = {},
+    confirmations = [];
+  let approval = 0;
+  const reset = install({
+    index,
+    getWindow: () => win,
+    getFolder: () => folder,
+    ipcMain: { handle: (n, fn) => (calls[n] = fn) },
+    dialog: {
+      showOpenDialog: async () => ({ filePaths: [process.execPath] }),
+      showMessageBox: async (_, opts) => {
+        confirmations.push(opts.detail);
+        return { response: approval };
+      },
+    },
+  });
+  t.after(async () => {
+    reset();
+    process.env.PATH = old;
+    await fs.rm(folder, { recursive: true, force: true });
+  });
+  const installed = path.join(
+    folder,
+    process.platform === "win32" ? "gemini.exe" : "gemini",
+  );
+  await fs.symlink(process.execPath, installed);
+  process.env.PATH = [".", "", folder].join(path.delimiter);
+  await assert.rejects(
+    calls["acp-discover"]({ ...event, senderFrame: { ...frame } }),
+    /Invalid/,
+  );
+  const recipes = await calls["acp-discover"](event);
+  assert.deepEqual(
+    recipes.filter((r) => r.installed),
+    [
+      {
+        id: "gemini",
+        name: "Gemini CLI",
+        command: "gemini --acp",
+        installed: true,
+      },
+    ],
+  );
+  assert.equal(confirmations.length, 0);
+  await assert.rejects(
+    calls["acp-choose"](event, { id: "unknown" }),
+    /Unknown/,
+  );
+  await assert.rejects(
+    calls["acp-choose"](event, { id: "gemini", args: ["malformed"] }),
+    /cannot/,
+  );
+  await assert.rejects(
+    calls["acp-choose"](event, { args: ["invalid\n"] }),
+    /arguments/,
+  );
+  assert.equal(await calls["acp-choose"](event, { id: "gemini" }), null);
+  assert.match(confirmations[0], /--acp/);
+  approval = 1;
+  assert.deepEqual(await calls["acp-choose"](event, { id: "gemini" }), {
+    name: "Gemini CLI",
+  });
+  await fs.unlink(installed);
+  await assert.rejects(
+    calls["acp-choose"](event, { id: "gemini" }),
+    /not found/,
+  );
+  assert.equal(calls["acp-status"](event).name, "Gemini CLI");
+  await calls["acp-choose"](event, { args: ["--stdio", "folder with spaces"] });
+  assert.match(confirmations.at(-1), /\["--stdio","folder with spaces"\]/);
+});

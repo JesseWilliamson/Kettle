@@ -6,6 +6,7 @@ export const isChat = (key: string) =>
   key === ":AI chat" || /^:AI chat\/[a-f0-9-]{36}$/.test(key);
 export const newChatId = () => ":AI chat/" + crypto.randomUUID();
 type Thread = {
+  botId?: string;
   id: string;
   updated: number;
   name: string;
@@ -68,6 +69,20 @@ function createBook(vault: string) {
   }
   return {
     hosts,
+    setup: new Set<string>(),
+    assign(id: string, botId: string) {
+      if (deleting.has(id)) return;
+      const old = threads.get(id);
+      if (old?.turns.length || old?.draft) return;
+      commit(id, {
+        id,
+        updated: Date.now(),
+        draft: "",
+        name: "",
+        turns: [],
+        botId,
+      });
+    },
     threads,
     resets,
     get ready() {
@@ -148,6 +163,7 @@ function createBook(vault: string) {
         .sort((a, b) => b.updated - a.updated)
         .map((t) => ({
           id: t.id,
+          botId: t.botId || "default",
           title: chatTitle(t),
           updated: t.updated,
           count: t.turns.length,
@@ -168,7 +184,7 @@ function createBook(vault: string) {
     save(id: string, turns: Turn[], draft: string) {
       if (deleting.has(id)) return;
       const old = threads.get(id);
-      if (!draft && !turns.length && !old?.name) {
+      if (!draft && !turns.length && !old?.name && !old?.botId) {
         if (old) commit(id);
         return;
       }
@@ -176,6 +192,7 @@ function createBook(vault: string) {
       commit(id, {
         id,
         updated: Date.now(),
+        botId: old?.botId,
         name: old?.name || "",
         draft,
         turns,

@@ -14,7 +14,8 @@ contextBridge.exposeInMainWorld("slate", {
     : undefined,
   acp: {
     status: () => ipcRenderer.invoke("acp-status"),
-    choose: () => ipcRenderer.invoke("acp-choose"),
+    discover: () => ipcRenderer.invoke("acp-discover"),
+    choose: (request) => ipcRenderer.invoke("acp-choose", request),
     disconnect: () => ipcRenderer.invoke("acp-disconnect"),
     prompt: (data) => ipcRenderer.invoke("acp-prompt", data),
     cancel: (id) => ipcRenderer.invoke("acp-cancel", id),

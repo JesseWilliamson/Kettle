@@ -1,0 +1,142 @@
+.ka-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 14px 0 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+.ka-heading,
+.ka-agent,
+.ka-line,
+.ka-missing div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ka-heading,
+.ka-missing div {
+  justify-content: space-between;
+}
+.ka-heading strong,
+.ka-agent b {
+  font-weight: 560;
+}
+.ka-list {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ka-agent,
+.ka-line,
+.ka-status {
+  padding: 8px 10px;
+  width: 100%;
+  text-align: left;
+}
+.ka-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.ka-agent span,
+.ka-agent small,
+.ka-agent b {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ka-agent span {
+  flex: 1;
+}
+.ka-status,
+.ka-agent small,
+.ka-line,
+.ka-missing,
+.ka-custom label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ka-line,
+.ka-agent {
+  border-radius: 0;
+  white-space: normal;
+}
+.ka-line svg,
+.ka-agent svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.ka-selection > svg {
+  color: var(--accent);
+}
+.ka-picker button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.ka-missing {
+  padding: 6px 10px;
+}
+.ka-missing div {
+  padding: 5px 0;
+  flex-wrap: wrap;
+}
+.ka-missing code {
+  font-size: 11px;
+  color: var(--text);
+}
+.ka-custom {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ka-custom .ka-line {
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+.ka-custom .ka-line svg:last-child {
+  margin-left: auto;
+}
+.ka-custom textarea {
+  display: block;
+  box-sizing: border-box;
+  padding: 8px;
+  margin-top: 6px;
+  font: 12px/1.5 monospace;
+  color: var(--text);
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+  width: 100%;
+}
+.ka-picker p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.ka-picker .ka-line {
+  justify-content: flex-start;
+}
+.ka-picker .ka-custom .ka-line {
+  padding-inline: 8px;
+}
+.ka-picker .ka-missing code {
+  background: transparent;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.ka-picker .ka-missing {
+  padding-inline: 12px;
+}
+.sc-settings:has(.ka-picker) > button:last-child {
+  width: 100%;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 550;
+}

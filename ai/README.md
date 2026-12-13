@@ -21,11 +21,9 @@ Run `node --test ai/test.mjs` to verify the transport locally without credential
 
 ## Desktop ACP agents
 
-Install and sign in to a trusted ACP v1 stdio agent using that agent's own instructions. In desktop AI chat, open Chat settings → ACP → Choose agent. Select an executable that speaks ACP on startup, or a local JSON file like the following. Replace both placeholders with the absolute program path and its documented ACP arguments.
+Install and sign in to a trusted ACP v1 stdio agent following its instructions. Open **AI chat → Chat settings → ACP** and select a detected agent. Refresh to check PATH again. Kettle checks executable files without running them or downloading software.
 
-```json
-{"command":"/absolute/path/to/agent","args":["--acp"]}
-```
+Kettle recognises Codex (`codex-acp`), Claude Agent (`claude-agent-acp`), Gemini CLI (`gemini --acp`), GitHub Copilot (`copilot --acp`) and OpenCode (`opencode acp`). See the [ACP registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) for adapters. If an executable is outside PATH, use **Browse for executable**. For additional flags, expand **Custom arguments** before browsing. Write each argument on a separate line, including a path with spaces as one line. Saved JSON profiles still work when no extra arguments are supplied.
 
 Arguments are passed literally. Avoid secrets in arguments. Check the native confirmation for the exact program, arguments and working folder. Choose Done, then send a question. The first message starts the program. Stop cancels a turn. Disconnect ends the process and sessions for all chat tabs. Chat transcripts persist separately from agent sessions. Select the agent again after restarting or changing vault folders.
 

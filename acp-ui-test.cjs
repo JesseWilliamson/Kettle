@@ -30,6 +30,8 @@ const { pathToFileURL } = require("node:url");
           const emit = (id, text) => listeners.forEach((fn) => fn(id, text));
           const calls = [];
           window.fixture = {
+            choices: [],
+            scans: 0,
             calls,
             cancelled: [],
             disconnected: 0,
@@ -39,7 +41,29 @@ const { pathToFileURL } = require("node:url");
           window.slate = {
             acp: {
               status: async () => selected,
-              choose: async () => (selected = { name: "Local test agent" }),
+              discover: async () => {
+                window.fixture.scans++;
+                return [
+                  {
+                    id: "codex-acp",
+                    name: "Codex",
+                    installed: true,
+                    command: "codex-acp",
+                  },
+                  {
+                    id: "gemini",
+                    name: "Gemini CLI",
+                    installed: false,
+                    command: "gemini --acp",
+                  },
+                ];
+              },
+              choose: async (r) => {
+                window.fixture.choices.push(r);
+                return (selected = {
+                  name: r?.id ? "Codex" : "Local test agent",
+                });
+              },
               disconnect: async () => {
                 window.fixture.disconnected++;
                 selected = null;
@@ -78,7 +102,21 @@ const { pathToFileURL } = require("node:url");
       }
       await btn("ACP").click();
       assert(await btn("Done").isDisabled());
-      await btn("Choose agent").click();
+      await btn("Refresh agents").click();
+      await btn("Not found on PATH (1)").click();
+      await side.getByText("gemini --acp", { exact: true }).waitFor();
+      await btn("Connect Codex").click();
+      await btn("Disconnect").waitFor();
+      await btn("Custom arguments").click();
+      await side
+        .getByLabel("Agent arguments")
+        .fill("--stdio\npath with spaces");
+      await btn("Change agent").click();
+      assert.deepEqual(await p.evaluate(() => window.fixture.choices), [
+        { id: "codex-acp" },
+        { args: ["--stdio", "path with spaces"] },
+      ]);
+      assert((await p.evaluate(() => window.fixture.scans)) >= 2);
       await side.getByText("Local test agent", { exact: true }).waitFor();
       if (process.env.SHOT) await side.screenshot({ path: process.env.SHOT });
       await btn("Done").click();

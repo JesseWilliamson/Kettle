@@ -41,6 +41,15 @@ type Look = {
   names?: Record<number, string>;
   colours?: Record<number, string>;
 };
+export function nextLook(existing: Look[]): Look {
+  const pick =
+    choices.find((c) =>
+      existing.every((v) => v.face !== c.face && v.color !== c.color),
+    ) ??
+    choices.find((c) => existing.every((v) => v.face !== c.face)) ??
+    choices[existing.length % choices.length];
+  return { face: pick.face, color: pick.color, speed: existing[0].speed };
+}
 export function companionName(look: Look, face = look.face) {
   const n = look.names?.[face];
   return typeof n === "string" ? n.slice(0, 32) : "";
@@ -103,7 +112,7 @@ const rest = {
   gazeY: 0,
   joy: 0,
 };
-function Icon({ face, color }: { face: number; color: string }) {
+export function Icon({ face, color }: { face: number; color: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     studio(ref.current!, face, color)({ ...rest, yaw: 0, pitch: 0, roll: 0 });
@@ -354,7 +363,9 @@ function reelsFor(before: Look, after: Look) {
     after,
   ]);
 }
-export function BlobSettings() {
+export function BlobSettings({
+  hideName = false,
+}: { hideName?: boolean } = {}) {
   const { look, change } = useContext(BlobContext);
   const [reels, setReels] = useState<SymbolFrame[][] | null>(null);
   const [undo, setUndo] = useState<Look | null>(null);
@@ -446,23 +457,25 @@ export function BlobSettings() {
             </button>
           ))}
         </div>
-        <label className="companion-name">
-          Name
-          <input
-            type="text"
-            aria-label="Companion name"
-            placeholder="Name your companion"
-            maxLength={32}
-            autoComplete="off"
-            value={companionName(look)}
-            onChange={(e) =>
-              change({
-                ...look,
-                names: { ...look.names, [look.face]: e.target.value },
-              })
-            }
-          />
-        </label>
+        {!hideName && (
+          <label className="companion-name">
+            Name
+            <input
+              type="text"
+              aria-label="Companion name"
+              placeholder="Name your companion"
+              maxLength={32}
+              autoComplete="off"
+              value={companionName(look)}
+              onChange={(e) =>
+                change({
+                  ...look,
+                  names: { ...look.names, [look.face]: e.target.value },
+                })
+              }
+            />
+          </label>
+        )}
         <Palette
           value={look.color}
           onChange={(color) =>

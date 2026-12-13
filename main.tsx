@@ -212,6 +212,7 @@ import "./ui/studio.css";
 import { MiniGraph } from "./ui/MiniGraph";
 import { neighbourhood } from "./ui/connections";
 import { Chat } from "./ui/Chat";
+import { useBots } from "./ui/bots";
 import { useChatBook, isChat, newChatId } from "./ui/chatBook";
 import "./ui/pages.css";
 import { BlobContext, BlobSettings, readLook } from "./ui/Bot";
@@ -385,6 +386,7 @@ function App() {
     [secondMode, SecondMode] = useState("Read"),
     [workspace, Workspace] = useState<Record<string, any>>(read("layouts", {}));
   const secondEditor = useRef<EditorView | null>(null);
+  const bots = useBots(vaultKey);
   const book = useChatBook(vaultKey, generation);
   function showChat(k: string, from?: string, main = false) {
     if (!core.enabled("AI chat")) return;
@@ -645,7 +647,7 @@ function App() {
       clearTimeout(traceTimer.current);
     };
   }, [vaultKey, generation]);
-  function traceLinks(root: string, paths: string[][], preview = true) {
+  function traceLinks(root: string, paths: string[][], preview = true, color = readLook(prefs.blob).color) {
     if (!core.enabled("Graph view")) return;
     if (preview && root === id && md) showPreview(root);
     if (preview && isChat(id) && phone) {
@@ -657,13 +659,13 @@ function App() {
       () =>
         window.dispatchEvent(
           new CustomEvent("slate:trace", {
-            detail: { root, paths, color: readLook(prefs.blob).color },
+            detail: { root, paths, color },
           }),
         ),
       150,
     );
   }
-  function linkNotes(root: string, end: string) {
+  function linkNotes(root: string, end: string, color: string) {
     if (
       !Object.hasOwn(v, root) ||
       !Object.hasOwn(v, end) ||
@@ -678,7 +680,7 @@ function App() {
       const nl = v[root].includes("\r\n") ? "\r\n" : "\n";
       edit(root, v[root] + nl + nl + "[[" + path + "]]" + nl);
     }
-    traceLinks(root, [[root, end]]);
+    traceLinks(root, [[root, end]], true, color);
     return true;
   }
   const nameFor = (k: string) => isChat(k) ? book.title(k) : tabLabel(k);
@@ -3674,15 +3676,17 @@ function App() {
                     ":" +
                     (book.resets.get(chatKey) || 0)
                   }
+                  bots={bots}
+                  vault={v}
                   book={book}
                   threadId={chatKey}
                   selectChat={(key) => showChat(key, chatKey)}
                   forgetChat={forgetChat}
                   note={/\.md$/i.test(activePath) ? activePath : ""}
                   content={v[activePath] || ""}
-                  explore={(root) => {
-                    const paths = neighbourhood(v, root);
-                    traceLinks(root, paths);
+                  explore={(root, allowed, color) => {
+                    const paths = neighbourhood(v, root, allowed);
+                    traceLinks(root, paths, true, color);
                     return paths;
                   }}
                   replay={traceLinks}
@@ -3710,7 +3714,12 @@ function App() {
                         items={[
                           [
                             "New AI chat tab",
-                            () => showChat(newChatId(), undefined, true),
+                            () => {
+                              const next = newChatId();
+                              const selected = book.threads.get(chatKey)?.botId;
+                              if (selected) book.assign(next, selected);
+                              showChat(next, undefined, true);
+                            },
                           ],
                           [
                             "Open in main tabs",

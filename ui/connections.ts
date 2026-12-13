@@ -1,18 +1,22 @@
 import { links, resolve, title, type Vault } from "../vault";
 // Work on the same local Markdown links as the graph. Nothing in this index
 // is sent to the selected chat provider.
-export function neighbourhood(v: Vault, root: string) {
+export function neighbourhood(
+  v: Vault,
+  root: string,
+  allowed: (key: string) => boolean = () => true,
+) {
   const adjacent = new Map<string, Set<string>>();
   function join(a: string, b: string) {
     if (!adjacent.has(a)) adjacent.set(a, new Set());
     adjacent.get(a)!.add(b);
   }
-  if (!root || !Object.hasOwn(v, root)) return [];
+  if (!root || !allowed(root) || !Object.hasOwn(v, root)) return [];
   for (const [file, txt] of Object.entries(v)) {
-    if (!/\.md$/i.test(file)) continue;
+    if (!/\.md$/i.test(file) || !allowed(file)) continue;
     for (const ref of links(txt)) {
       const other = resolve(v, ref, file);
-      if (other && other !== file && /\.md$/i.test(other)) {
+      if (other && other !== file && allowed(other) && /\.md$/i.test(other)) {
         join(file, other);
         join(other, file);
       }

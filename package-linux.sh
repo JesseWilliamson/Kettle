@@ -24,4 +24,4 @@ if [[ "${KETTLE_LOCAL_CHATGPT:-0}" == 1 ]]; then
   test -f .chatgpt-runtime/dist/index.js
   cp -R .chatgpt-runtime "$app/"
 fi
-tar -C "$work" -cf - Kettle | gzip -2 >Kettle-1.6.11-linux-x64.tar.gz
+tar -C "$work" -cf - Kettle | gzip -2 >Kettle-1.6.12-linux-x64.tar.gz
