@@ -1,0 +1,136 @@
+:where(body.theme-dark, body.theme-light) {
+  --color-base-00: #1c1c1c;
+  --color-base-10: #242424;
+  --color-base-20: #282828;
+  --color-base-25: #2a2a2a;
+  --color-base-30: #323232;
+  --color-base-35: #3f3f3f;
+  --color-base-40: #555;
+  --color-base-50: #666;
+  --color-base-60: #999;
+  --color-base-70: #b3b3b3;
+  --color-base-100: #dadada;
+  --background-primary: var(--color-base-00);
+  --background-primary-alt: var(--color-base-10);
+  --background-secondary: var(--color-base-20);
+  --background-secondary-alt: var(--color-base-25);
+  --background-modifier-border: var(--color-base-30);
+  --background-modifier-hover: #ffffff12;
+  --background-modifier-active-hover: #ffffff17;
+  --text-normal: var(--color-base-100);
+  --text-muted: var(--color-base-70);
+  --text-faint: var(--color-base-60);
+  --color-accent: #a88bfa;
+  --text-accent: var(--color-accent);
+  --interactive-accent: var(--color-accent);
+  --link-color: var(--text-accent);
+  --link-decoration: underline;
+  --link-color-hover: var(--interactive-accent);
+  --titlebar-background: var(--background-secondary);
+  --titlebar-background-focused: var(--titlebar-background);
+  --font-interface-theme: "Inter Variable", sans-serif;
+  --font-text-theme: var(--font-interface-theme);
+  --font-interface: var(--font-interface-theme);
+  --font-text: var(--font-text-theme);
+  --font-monospace: monospace;
+  --font-text-size: 16px;
+  --line-height-normal: 1.5;
+  --file-line-width: 700px;
+  --nav-item-color: var(--text-muted);
+  --nav-item-color-active: var(--text-normal);
+  --nav-item-background-active: var(--background-modifier-active-hover);
+  --nav-item-size: 13px;
+  --divider-color: var(--background-modifier-border);
+  --inline-title-size: var(--h1-size, 1.618em);
+  --bg: var(--background-primary);
+  --side: var(--background-secondary);
+  --pop: var(--background-secondary-alt);
+  --hover: var(--background-modifier-hover);
+  --sel: var(--background-modifier-active-hover);
+  --line: var(--background-modifier-border);
+  --bar: var(--titlebar-background-focused);
+  --muted: var(--text-muted);
+  --dim: var(--text-faint);
+  --text: var(--text-normal);
+  --accent: var(--text-accent);
+  --font: var(--font-text-size);
+  font-family: var(--font-interface);
+}
+:where(body.theme-light) {
+  --color-base-00: #fff;
+  --color-base-10: #fafafa;
+  --color-base-20: #f6f6f6;
+  --color-base-25: #fff;
+  --color-base-30: #ddd;
+  --color-base-35: #ccc;
+  --color-base-40: #bbb;
+  --color-base-50: #999;
+  --color-base-60: #777;
+  --color-base-70: #525252;
+  --color-base-100: #222;
+  --color-accent: #7250cc;
+  --background-modifier-hover: #0001;
+  --background-modifier-active-hover: #00000013;
+}
+article {
+  font-family: var(--font-text);
+  line-height: var(--line-height-normal);
+}
+article > h1 {
+  color: var(--inline-title-color, var(--text-normal));
+  font-size: var(--inline-title-size);
+  font-family: var(--inline-title-font, var(--font-text));
+}
+.h1,
+.reading h1 {
+  color: var(--h1-color, inherit);
+}
+.h2,
+.reading h2 {
+  color: var(--h2-color, inherit);
+}
+.h3,
+.reading h3 {
+  color: var(--h3-color, inherit);
+}
+.internal,
+.reading a {
+  color: var(--link-color);
+  text-decoration: var(--link-decoration);
+}
+.internal:hover,
+.reading a:hover {
+  color: var(--link-color-hover);
+}
+.explorer .file {
+  font-size: var(--nav-item-size);
+  color: var(--nav-item-color);
+}
+.explorer .file.selected {
+  color: var(--nav-item-color-active);
+  background: var(--nav-item-background-active);
+}
+.group > .bar {
+  background: var(--tab-container-background, var(--bar));
+}
+.tab.current {
+  background: var(--tab-background-active, var(--bg));
+  color: var(--tab-text-color-focused-active, var(--text));
+}
+.theme-choice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 65%;
+}
+.theme-choice select {
+  min-width: 115px;
+}
+.theme-choice input[type="file"] {
+  display: none;
+}
+.Settings .theme-settings p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 5px 0 12px;
+}

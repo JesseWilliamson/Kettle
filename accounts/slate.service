@@ -1,0 +1,21 @@
+[Unit]
+Description=Slate account service
+After=network-online.target
+Wants=network-online.target
+[Service]
+WorkingDirectory=/opt/slate
+DynamicUser=yes
+StateDirectory=slate
+StateDirectoryMode=0700
+EnvironmentFile=/etc/slate.env
+Environment=SLATE_DATABASE=/var/lib/slate/vaults.sqlite
+ExecStart=/usr/bin/env node /opt/slate/accounts/server.mjs
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,922 @@
+.slate-markdown {
+  min-width: 0;
+}
+.slate-markdown .cm-editor .cm-gutters {
+  background: none;
+  border: 0;
+  width: 21px;
+  margin-left: -21px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.slate-markdown .cm-foldGutter .cm-gutterElement {
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.slate-markdown .cm-gutterElement :is(.fold-open, .fold-shut) {
+  display: block;
+  width: 7px;
+  height: 7px;
+  transform: rotate(-45deg);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  padding: 0;
+}
+.slate-markdown .cm-gutterElement .fold-open {
+  transform: rotate(45deg);
+  opacity: 0;
+}
+.slate-markdown .cm-editor:hover .cm-gutterElement .fold-open {
+  opacity: 0.74;
+}
+.slate-markdown .cm-foldGutter .cm-gutterElement:hover {
+  color: var(--text);
+}
+.slate-markdown .cm-foldPlaceholder {
+  background: var(--hover);
+  color: var(--dim);
+  border: none;
+  padding: 0 5px;
+  margin-left: 5px;
+}
+.slate-markdown .cm-editor .cm-tooltip,
+.slate-markdown .cm-editor .cm-panels {
+  border: 1px solid var(--line);
+  background: var(--pop);
+  color: var(--text);
+  border-radius: 7px;
+  box-shadow: 0 6px 20px #0003;
+  font-size: 13px;
+}
+.slate-markdown .cm-tooltip-autocomplete ul {
+  font-family: inherit !important;
+  padding: 5px !important;
+}
+.slate-markdown .cm-tooltip-autocomplete li[role="option"] {
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.slate-markdown .cm-tooltip-autocomplete ul li[aria-selected] {
+  color: var(--text);
+  background: var(--sel);
+}
+.slate-markdown .cm-completionDetail {
+  color: var(--dim);
+  font-style: normal;
+}
+.slate-markdown .cm-editor .cm-panel.cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 7px;
+}
+.slate-markdown .cm-editor .cm-panel.cm-search :is(.cm-textfield, .cm-button) {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.slate-markdown .cm-editor .cm-panel.cm-search label {
+  padding: 4px;
+  gap: 4px;
+}
+.slate-markdown .cm-editor .cm-panel.cm-search button[name="close"] {
+  display: block;
+  position: static;
+}
+.slate-markdown .cm-line.meta,
+.slate-markdown .cm-line.code {
+  padding: 1px 10px !important;
+  font-size: 0.88em;
+}
+.slate-markdown .meta-key {
+  color: var(--accent);
+}
+.slate-markdown .code-fence {
+  color: var(--dim);
+}
+.slate-markdown .live-bullet {
+  color: var(--dim);
+}
+.slate-markdown .cm-line.bullet {
+  padding-left: 1.65em !important;
+  text-indent: -1em;
+}
+.slate-markdown .cm-line.live-divider {
+  color: transparent;
+  background: linear-gradient(var(--line), var(--line)) center/100% 1px
+    no-repeat;
+}
+.slate-markdown :is(span.code, :not(pre) > code) {
+  padding: 0.1em 0.25em;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+.slate-markdown .external::after {
+  content: "↗";
+  font-size: 0.75em;
+  margin-left: 2px;
+}
+.slate-markdown .inline-render > p {
+  display: inline;
+  margin: 0;
+}
+.slate-markdown .inline-render img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.slate-markdown .note-embed {
+  display: block;
+  border-left: 2px solid var(--accent);
+  padding: 0 0 0 16px;
+  margin-block: 0.45em;
+}
+.slate-markdown .note-embed > a {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.slate-markdown .note-embed > a:hover {
+  color: var(--accent);
+}
+.slate-markdown .embed-body {
+  display: block;
+  max-height: 22rem;
+  overflow: auto;
+}
+.slate-markdown .embed-body :is(p, ol, ul, blockquote) {
+  margin: 0.45em 0;
+}
+.slate-markdown .slate-callout {
+  --callout: #579dff;
+  background: color-mix(in srgb, var(--callout) 12%, transparent);
+  padding: 12px 16px;
+  margin: 1em 0;
+  border-radius: 7px;
+}
+.slate-markdown .callout-tip {
+  --callout: #30b39b;
+}
+.slate-markdown .callout-warning {
+  --callout: #df9325;
+}
+.slate-markdown .callout-failure {
+  --callout: #ed5c63;
+}
+.slate-markdown .callout-example {
+  --callout: var(--accent);
+}
+.slate-markdown .callout-quote {
+  --callout: var(--dim);
+}
+.slate-markdown .callout-title {
+  color: var(--callout);
+  font-weight: 650;
+}
+.slate-markdown .slate-callout > summary,
+.slate-markdown .note-properties > summary {
+  cursor: pointer;
+}
+.slate-markdown .slate-callout p {
+  margin: 0.4em 0 0;
+}
+.slate-markdown .cm-line.slate-callout {
+  padding: 1px 14px !important;
+  margin: 0;
+  border-radius: 0;
+}
+.slate-markdown .cm-line.slate-callout.callout-title {
+  padding-top: 8px !important;
+  border-radius: 7px 7px 0 0;
+}
+.slate-markdown .cm-line.slate-callout:not(:has(+ .slate-callout)) {
+  padding-bottom: 8px !important;
+  border-bottom-left-radius: 7px;
+  border-bottom-right-radius: 7px;
+}
+.slate-markdown .reading {
+  min-width: 0;
+  display: flow-root;
+}
+.slate-markdown .reading > :first-child {
+  margin-top: 0;
+}
+.slate-markdown .reading :is(ol, ul) {
+  padding-left: 1.65em;
+}
+.slate-markdown .reading li::marker {
+  color: var(--dim);
+}
+.slate-markdown .reading li > ul,
+.slate-markdown .reading li > ol {
+  margin: 0;
+}
+.slate-markdown .reading li:has(> input[type="checkbox"]) {
+  list-style: none;
+}
+.slate-markdown .reading li > input[type="checkbox"] {
+  margin-left: -1.4em;
+}
+.slate-markdown .reading li:has(> input[type="checkbox"]:checked) {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.slate-markdown .reading table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1em 0;
+}
+.slate-markdown .reading :is(td, th) {
+  min-width: unset;
+  padding: 0.32em 0.7em;
+  cursor: auto;
+}
+.slate-markdown .reading th {
+  background: var(--hover);
+}
+.slate-markdown .code-block {
+  position: relative;
+  border-radius: 6px;
+}
+.slate-markdown .code-block code {
+  background: none;
+  font-size: inherit;
+}
+.slate-markdown .code-block button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  background: var(--pop);
+  font:
+    12px "Inter Variable",
+    sans-serif;
+}
+.slate-markdown .code-block:hover button,
+.slate-markdown .code-block button:focus-visible {
+  opacity: 1;
+}
+.slate-markdown .note-properties {
+  font-size: 0.88em;
+  margin: 0 0 1.8em;
+}
+.slate-markdown .note-properties > summary {
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 0 0.5em;
+}
+.slate-markdown .note-properties > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 27%) 1fr;
+  align-items: center;
+  min-height: 32px;
+  gap: 8px;
+}
+.slate-markdown .note-properties span {
+  white-space: normal;
+  color: var(--muted);
+}
+.slate-markdown .note-properties input:not([type]) {
+  border-color: transparent;
+  padding: 4px;
+}
+.slate-markdown .note-properties input:not([type]):hover {
+  background: var(--hover);
+}
+.slate-markdown .note-properties input:not([type]):focus {
+  border-color: var(--accent);
+}
+@media print {
+  .slate-markdown .cm-gutters,
+  .slate-markdown .code-block button {
+    display: none;
+  }
+}
+.slate-markdown .cm-content span:not(.katex *),
+.slate-markdown .note-embed,
+.slate-markdown .embed-body {
+  white-space: inherit;
+  text-overflow: clip;
+}
+.slate-markdown .slate-table {
+  position: relative;
+  width: 100%;
+  overflow: auto;
+}
+.slate-markdown .slate-table > div {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  font-size: 12px;
+  opacity: 0.35;
+}
+.slate-markdown .slate-table:hover > div,
+.slate-markdown .slate-table:focus-within > div {
+  opacity: 1;
+}
+.slate-markdown .slate-table table {
+  margin: 4px 0;
+}
+.slate-markdown .slate-table :is(td, th) {
+  min-width: 4em;
+  cursor: text;
+}
+.slate-markdown .slate-table :is(td, th):hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.slate-markdown .slate-table :is(td, th):focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.slate-markdown .slate-table input:not([type]) {
+  min-width: 5em;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  width: 8em;
+}
+.slate-markdown :is(audio, video) {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  border-radius: 8px;
+}
+.slate-markdown video {
+  max-height: 70vh;
+}
+.slate-markdown audio {
+  width: min(100%, 460px);
+}
+.slate-markdown
+  :is(.reading, .cm-content)
+  :is(strong, span):not(.katex, .katex *) {
+  white-space: inherit;
+  overflow: visible;
+  text-overflow: clip;
+}
+.slate-markdown :is(.reading, .cm-content) .embed-body {
+  overflow: auto;
+}
+.slate-markdown .katex span {
+  overflow: visible;
+  text-overflow: clip;
+}
+.slate-markdown .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 5px;
+}
+.slate-markdown .cm-content .inline-render img {
+  cursor: text;
+}
+.slate-markdown .slate-table.reading table {
+  display: table;
+  white-space: normal;
+  max-width: none;
+}
+.slate-markdown .slate-table.reading {
+  white-space: normal;
+}
+.slate-markdown .footnotes {
+  font-size: 0.9em;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 1em;
+  margin-top: 2em;
+}
+.slate-markdown .foot-link {
+  display: inline;
+  color: var(--accent);
+  padding: 0 2px;
+}
+.slate-markdown sup {
+  line-height: 0;
+}
+.slate-markdown.page-preview {
+  position: fixed;
+  z-index: 18;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 30px #0005;
+  border-radius: 9px;
+  overflow: auto;
+  user-select: text;
+  font-size: calc(var(--font) * 0.92);
+  line-height: 1.52;
+  padding: 0 18px 14px;
+  overflow-wrap: anywhere;
+}
+.page-preview .peek-bar {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding: 12px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 1;
+}
+.page-preview .peek-title {
+  font-size: 1.2em;
+  font-weight: 650;
+  color: var(--text);
+  padding: 0;
+  display: block;
+  white-space: normal;
+  text-align: left;
+  max-width: 89%;
+}
+.page-preview .peek-title:hover {
+  color: var(--accent);
+  background: none;
+}
+.page-preview .reading {
+  max-height: none;
+}
+.page-preview .peek-bar button:last-child {
+  font-size: 20px;
+  line-height: 1;
+}
+.page-preview .code-block button {
+  display: none;
+}
+.slate-markdown .cm-tooltip-autocomplete .slash-command {
+  min-width: min(320px, 75vw);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slate-markdown .cm-tooltip-autocomplete .slash-command .cm-completionDetail {
+  margin-left: auto;
+  font-size: 12px;
+}
+.slate-markdown
+  .cm-tooltip-autocomplete
+  .slash-command
+  .cm-completionIcon:after {
+  content: "/";
+  color: var(--accent);
+}
+.slate-markdown .property-list {
+  display: flex;
+  align-items: center;
+  gap: 0.38em;
+  flex-wrap: wrap;
+}
+.slate-markdown .property-list > span {
+  color: var(--text);
+  background: var(--hover);
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+.slate-markdown .property-list :is(.internal, .tag) {
+  color: var(--accent);
+  cursor: pointer;
+}
+/* Keep controls aligned with the visible viewport when the IME opens. */
+.editor-touchbar {
+  position: fixed;
+  z-index: 9;
+  top: calc(var(--app-top, 0px) + var(--app-height, 100dvh));
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+  padding: 3px max(0px, env(safe-area-inset-right))
+    max(3px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left));
+  background: var(--side);
+  color: var(--text);
+  box-shadow: 0 -3px 16px #0000000c;
+  border-top: 1px solid var(--line);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.editor-touchbar .touch-tools,
+.editor-touchbar .touch-links form {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  margin: 0 auto;
+  max-width: 670px;
+  min-height: 44px;
+}
+.editor-touchbar .touch-tools + .touch-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+  padding-top: 3px;
+}
+.editor-touchbar .touch-tools button,
+.editor-touchbar .touch-links form button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 72px;
+  min-height: 44px;
+  color: var(--text);
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 620;
+  touch-action: manipulation;
+}
+.editor-touchbar button:disabled {
+  opacity: 0.33;
+  cursor: default;
+}
+.editor-touchbar button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.editor-touchbar button:active:not(:disabled) {
+  background: var(--sel);
+}
+.editor-touchbar svg.lucide {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+.editor-touchbar .touch-more {
+  justify-content: flex-start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.editor-touchbar .touch-more button {
+  flex: 1 0 46px;
+}
+.touch-links {
+  max-width: 670px;
+  margin: auto;
+}
+.touch-link-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: clamp(46px, calc(var(--app-height, 100dvh) - 178px), 235px);
+  padding: 0 8px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.touch-link-list button {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  display: flex;
+  justify-content: flex-start;
+  font-size: 15px;
+  color: var(--text);
+}
+.touch-link-list button svg.lucide {
+  color: var(--dim);
+  width: 17px;
+  height: 17px;
+}
+.touch-link-list small {
+  max-width: 45%;
+  color: var(--dim);
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.touch-link-list > div {
+  display: flex;
+  align-items: center;
+  min-height: 43px;
+  color: var(--muted);
+  padding: 0 9px;
+}
+.editor-touchbar .touch-links form button {
+  flex: 0 0 46px;
+}
+.editor-touchbar .touch-links form input {
+  font-size: 16px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+.editor-touchbar .touch-links form button[type="submit"] {
+  color: var(--accent);
+}
+body:has(.editor-touchbar) .scroll:has(.slate-markdown) {
+  scroll-padding-bottom: 116px;
+}
+body:has(.editor-touchbar) .scroll:has(.slate-markdown) article {
+  padding-bottom: max(164px, 45vh);
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .slate-markdown .cm-content {
+    min-height: 6em;
+    touch-action: pan-y pinch-zoom;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .slate-markdown .cm-content,
+  .slate-markdown .cm-editor .cm-content {
+    caret-color: var(--accent);
+  }
+  .slate-markdown .cm-editor .cm-gutters {
+    margin-left: -19px;
+    width: 19px;
+  }
+  .slate-markdown .cm-gutterElement .fold-open {
+    opacity: 0.46;
+  }
+  .slate-markdown .cm-editor .cm-tooltip-autocomplete ul {
+    max-width: calc(100vw - 34px);
+    max-height: min(28vh, 185px);
+  }
+  .slate-markdown .cm-tooltip-autocomplete li[role="option"] {
+    min-height: 41px;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+  }
+  .slate-markdown .cm-tooltip-autocomplete .cm-completionDetail {
+    min-width: 0;
+    max-width: 45%;
+    margin-left: auto;
+  }
+  .slate-markdown .cm-tooltip-autocomplete .slash-command {
+    min-width: min(275px, 72vw);
+  }
+  .slate-markdown
+    :is(.note-properties, .slate-table, .cm-search)
+    input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+  article .slate-markdown input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    vertical-align: -0.18em;
+  }
+  .slate-markdown .slate-table > div {
+    opacity: 0.94;
+    justify-content: flex-start;
+    position: sticky;
+    left: 0;
+  }
+  .slate-markdown .slate-table > div > button {
+    min-height: 39px;
+  }
+  .slate-markdown .slate-table :is(td, th) {
+    padding: 9px 11px;
+  }
+  .slate-markdown .reading pre,
+  .slate-markdown .reading table {
+    overscroll-behavior-x: contain;
+  }
+  .slate-markdown .reading pre button {
+    opacity: 0.94;
+  }
+  .slate-markdown .note-properties > div {
+    min-height: 39px;
+  }
+  .slate-markdown .note-properties > summary,
+  .slate-markdown .slate-callout > summary {
+    padding: 5px 0;
+  }
+}
+@media (hover: none) {
+  .editor-touchbar button:hover:not(:active, [aria-pressed="true"]) {
+    background: transparent;
+  }
+}
+@media print {
+  .editor-touchbar {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .scroll.view-content > article {
+    padding: 32px 32px 45vh;
+  }
+}
+.scroll article > h1.inline-title {
+  line-height: 1.2;
+  margin: 0 0 0.5em;
+  font-weight: var(--inline-title-weight, 700);
+  letter-spacing: -0.015em;
+}
+.slate-markdown .cm-editor .cm-scroller {
+  line-height: var(--line-height-normal);
+  letter-spacing: normal;
+}
+.slate-markdown .format-mark {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.slate-markdown :is(.cm-line.h1, .reading h1) {
+  font-size: var(--h1-size, 1.618em);
+  line-height: 1.2;
+  font-weight: var(--h1-weight, 700);
+}
+.slate-markdown :is(.cm-line.h2, .reading h2) {
+  font-size: var(--h2-size, 1.462em);
+  line-height: 1.2;
+  font-weight: var(--h2-weight, 600);
+}
+.slate-markdown :is(.cm-line.h3, .reading h3) {
+  font-size: var(--h3-size, 1.318em);
+  line-height: 1.3;
+  font-weight: var(--h3-weight, 600);
+}
+.slate-markdown :is(.cm-line.h4, .reading h4) {
+  font-size: var(--h4-size, 1.188em);
+  line-height: 1.4;
+  font-weight: var(--h4-weight, 600);
+}
+.slate-markdown :is(.cm-line.h5, .reading h5) {
+  font-size: var(--h5-size, 1.076em);
+  line-height: 1.5;
+  font-weight: var(--h5-weight, 600);
+}
+.slate-markdown :is(.cm-line.h6, .reading h6) {
+  font-size: var(--h6-size, 1em);
+  line-height: 1.5;
+  font-weight: var(--h6-weight, 600);
+}
+.slate-markdown .cm-line:is(.h1, .h2, .h3, .h4, .h5, .h6) {
+  letter-spacing: -0.015em;
+  padding-block-start: 0 !important;
+}
+.slate-markdown .cm-line:not(:first-child):is(.h1, .h2, .h3, .h4, .h5, .h6) {
+  padding-block-start: 1rem !important;
+}
+.slate-markdown .cm-gutters:has(.cm-lineNumbers) {
+  width: auto;
+  margin-left: -26px;
+  font: 12px/1.5 var(--font-monospace);
+}
+.slate-markdown .cm-lineNumbers .cm-gutterElement {
+  padding: 0 5px;
+  min-width: 3ch;
+}
+.slate-markdown .cm-editor .cm-fat-cursor {
+  background-color: var(--text);
+  color: var(--bg);
+}
+.slate-markdown .cm-editor:not(.cm-focused) .cm-fat-cursor {
+  outline-color: var(--muted);
+  color: transparent;
+  background: transparent;
+}
+.slate-markdown .cm-vimMode .cm-content {
+  caret-color: transparent;
+}
+.prefs-body .binding-tip {
+  margin: 8px 0 12px;
+  line-height: 1.55;
+}
+.slate-markdown .note-properties > div > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slate-markdown .note-properties > div > span:first-child svg {
+  width: 15px;
+  height: 15px;
+  color: var(--dim);
+  flex: none;
+}
+.slate-markdown .note-properties > div:hover {
+  background: color-mix(in srgb, var(--hover) 50%, transparent);
+  border-radius: 5px;
+}
+.slate-markdown .note-properties > div input:not([type]):not(:focus, :hover) {
+  background: transparent;
+  box-shadow: none;
+}
+.scroll.view-content > article:has([data-keybindings]) {
+  cursor: text;
+}
+.slate-markdown .inline-property {
+  padding: 0;
+  margin: 4px 0 0;
+}
+.slate-markdown .inline-property > button {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 5px 6px;
+  gap: 7px;
+}
+.inline-property .prop-form {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr);
+  align-items: center;
+}
+.inline-property .prop-form > div {
+  grid-column: 1/-1;
+}
+.inline-property .prop-form button.slate-select {
+  max-width: 100%;
+}
+.inline-property .prop-form input {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .inline-property .prop-form {
+    grid-template-columns: 1fr;
+  }
+}
+.editor-status {
+  flex: none;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--side);
+  color: var(--muted);
+  user-select: none;
+  container-type: inline-size;
+}
+.editor-status .cm-panels.cm-panels-bottom {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: 12px/1.4 var(--font-interface);
+}
+.editor-status .cm-panels :is(.cm-helix, .cm-vim-panel) {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 28px;
+  font: inherit;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.editor-status .cm-helix > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.editor-status .cm-helix button,
+.editor-status .cm-vim-panel > span:first-child {
+  font: inherit;
+  color: var(--muted);
+  padding: 2px 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editor-status .cm-helix button:hover,
+.editor-status .cm-vim-panel > span:first-child:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.editor-status .cm-helix button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.editor-status [data-mode="insert"] button::before {
+  background: #56b887;
+}
+.editor-status [data-mode="select"] button::before {
+  background: #d2a04a;
+}
+.editor-status .cm-vim-panel > span:first-child::before {
+  content: "Vim";
+  color: var(--text);
+}
+.editor-status .cm-panels input {
+  min-width: 0;
+  flex: 1;
+  font: 13px/1.5 var(--font-monospace);
+  background: var(--bg);
+  padding: 3px 6px;
+  border: none;
+  color: var(--text);
+}
+.editor-status .cm-vim-panel > div {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+@container (max-width:290px) {
+  .editor-status .cm-panels :is(.cm-helix, .cm-vim-panel) {
+    gap: 7px;
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+}
+main:has(.editor-status input) > footer {
+  display: none;
+}
+@media print {
+  .editor-status {
+    display: none;
+  }
+}

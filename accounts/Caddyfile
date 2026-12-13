@@ -1,0 +1,8 @@
+notes.example.org {
+  encode zstd gzip
+  request_body {
+    max_size 18MB
+  }
+  header Strict-Transport-Security "max-age=86400"
+  reverse_proxy 127.0.0.1:8787
+}

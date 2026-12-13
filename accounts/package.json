@@ -1,0 +1,1 @@
+{"name":"slate-accounts","private":true,"type":"module","scripts":{"test":"node --test test.mjs"},"dependencies":{"openid-client":"^6.9.1"}}

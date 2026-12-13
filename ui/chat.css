@@ -1,0 +1,315 @@
+.slate-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.slate-chat button[data-slot] {
+  border-radius: 7px;
+  min-width: 0;
+}
+.slate-chat button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.sc-header,
+.sc-tools,
+.sc-response,
+.sc-question small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sc-header {
+  padding: 7px 10px 7px 17px;
+  min-height: 46px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.sc-header > svg {
+  margin-right: 4px;
+}
+.sc-header button[aria-expanded="true"] {
+  background: var(--hover);
+}
+.sc-header button,
+.sc-tools button {
+  padding: 5px;
+}
+.sc-header svg.lucide,
+.sc-tools svg.lucide,
+.sc-response svg.lucide,
+.sc-suggestions svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.sc-body,
+.sc-settings {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 18px;
+}
+.sc-body.sc-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding-block: 20px;
+}
+.sc-mascot {
+  height: 74px;
+  width: 74px;
+  margin: 4px auto;
+  flex-shrink: 0;
+}
+.sc-intro .sc-mascot {
+  height: 165px;
+  width: 165px;
+  margin: 0 auto;
+}
+.sc-welcome {
+  text-align: center;
+  width: 100%;
+  max-width: 290px;
+}
+.sc-welcome h2 {
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  margin: 10px 0;
+}
+.sc-welcome p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 auto 24px;
+  max-width: 225px;
+  text-wrap: balance;
+}
+.sc-suggestions {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  max-width: 245px;
+  margin: auto;
+}
+.sc-suggestions button[data-slot] {
+  padding: 9px 14px;
+  height: auto;
+  gap: 11px;
+  justify-content: flex-start;
+  font-size: 14px;
+  letter-spacing: -0.012em;
+  font-weight: 450;
+  color: var(--text);
+}
+.sc-suggestions svg {
+  color: var(--muted);
+}
+.sc-settings {
+  padding-block: 5px 22px;
+}
+.sc-settings input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  padding: 8px;
+  border-radius: 7px;
+}
+.sc-settings input:focus {
+  outline: 1px solid var(--accent);
+}
+.sc-settings label {
+  display: block;
+  font-weight: 500;
+}
+.sc-settings p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  user-select: text;
+}
+.sc-settings button {
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.sc-bottom {
+  padding: 10px 14px 12px;
+  text-align: center;
+  flex: none;
+}
+.sc-bottom small {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sc-composer {
+  border-radius: 17px;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  padding: 9px;
+  background: color-mix(in srgb, var(--text) 3%, var(--bg));
+  box-shadow: 0 2px 7px #0001;
+  text-align: left;
+}
+.sc-composer:focus-within {
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+}
+.sc-composer textarea {
+  padding: 5px 6px;
+  width: 100%;
+  font-size: 14px;
+  resize: none;
+  line-height: 1.48;
+  display: block;
+  min-height: 55px;
+  max-height: min(160px, 19dvh);
+  field-sizing: content;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  background: none;
+}
+.sc-composer textarea::placeholder {
+  color: var(--dim);
+}
+.sc-composer button.sc-file {
+  max-width: 100%;
+  display: flex;
+  font-size: 12px;
+  padding: 5px 7px;
+  color: var(--text);
+  background: var(--sel);
+  height: auto;
+  margin-bottom: 3px;
+}
+.sc-file svg.lucide,
+.sc-question svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.sc-tools button.sc-model {
+  font-size: 12px;
+  flex-shrink: 1;
+  gap: 4px;
+}
+.sc-tools button.sc-send {
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+.sc-send svg.lucide {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.3;
+}
+.sc-send:hover {
+  filter: brightness(0.9);
+}
+.sc-question,
+.sc-answer {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.sc-question {
+  border-radius: 15px;
+  padding: 9px 14px;
+  background: var(--hover);
+  width: fit-content;
+  max-width: 92%;
+  margin-left: auto;
+}
+.sc-question small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.sc-response {
+  color: var(--muted);
+  margin: 15px 0 4px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.sc-turn + .sc-turn {
+  margin-top: 23px;
+}
+.slate-phone .sc-composer textarea,
+.slate-phone .sc-settings input {
+  font-size: 16px;
+}
+.slate-phone .sc-header button,
+.slate-phone .sc-tools button {
+  height: 38px;
+  min-width: 38px;
+}
+@media (max-height: 530px) {
+  .sc-intro .sc-mascot {
+    width: 90px;
+    height: 90px;
+  }
+  .sc-bottom {
+    padding: 4px 10px 8px;
+  }
+  .sc-bottom small {
+    display: none;
+  }
+  .sc-composer textarea {
+    min-height: 34px;
+    height: 35px;
+  }
+}
+.graph-actions{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px}
+.graph-actions button{font-size:12px;border:1px solid var(--line);border-radius:7px;white-space:normal;height:auto;padding:7px}
+.sc-model{min-width:0;overflow:hidden}
+.sc-agent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.sc-agent span {
+  flex: 1 1 90px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.sc-agent button {
+  flex: none;
+}
+.sc-response > span,
+.sc-model > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-settings:has(.sc-agent) > h4 {color:var(--text);margin:18px 0 6px;font-size:14px}
+.sc-settings:has(.sc-agent) > p {margin:9px 0 14px;line-height:1.5}
+.sc-settings .sc-agent span {flex-basis:100%; font-weight:550;color:var(--text)}
+.sc-settings .sc-agent button {font-size:12px;padding:0 10px}
+.sc-settings .sc-agent button:last-child:not(:only-of-type){border-color:transparent;color:var(--muted)}
+.sc-settings:has(.sc-agent) > button:last-child {width:100%;justify-content:center;background:var(--accent);color:var(--text-on-accent);font-weight:550}
+.sc-settings [aria-label="Chat provider"] > button {flex:1;white-space:nowrap;font-size:13px}
+.sc-settings [aria-label="Chat provider"] > button[aria-pressed=true] {color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:color-mix(in srgb,var(--accent) 38%,transparent)}

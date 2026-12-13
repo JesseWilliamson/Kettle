@@ -1,0 +1,129 @@
+/* Dovetail · compact graphite panels with sapphire selection. */
+.theme-dark {
+  --color-base-00: #20242b;
+  --color-base-10: #1d2026;
+  --color-base-20: #1a1d23;
+  --color-base-25: #292e37;
+  --color-base-30: #343a45;
+  --color-base-35: #414959;
+  --color-base-40: #586272;
+  --color-base-50: #79879b;
+  --color-base-60: #99a6ba;
+  --color-base-70: #b8c3d3;
+  --color-base-100: #e2e7ef;
+  --color-accent: #82b7ff;
+  --text-on-accent: #10213a;
+  --dove-green: #8fd6c1;
+  --dove-strong: #f3f6fa;
+  --graph-line: #596880;
+  --graph-node: #a4b7d0;
+  --graph-node-attachment: #e1b278;
+}
+.theme-light {
+  --color-base-00: #fcfdff;
+  --color-base-10: #f3f6fa;
+  --color-base-20: #edf1f6;
+  --color-base-25: #ffffff;
+  --color-base-30: #d3dbe5;
+  --color-base-35: #becad9;
+  --color-base-40: #a2b1c6;
+  --color-base-50: #75869e;
+  --color-base-60: #55647a;
+  --color-base-70: #40516b;
+  --color-base-100: #242d3b;
+  --color-accent: #1757b4;
+  --text-on-accent: white;
+  --dove-green: #006a5c;
+  --dove-strong: #131d30;
+  --graph-line: #a7b7cf;
+  --graph-node: #516886;
+  --graph-node-attachment: #945611;
+}
+body {
+  --background-primary: var(--color-base-00);
+  --background-secondary: var(--color-base-20);
+  --background-primary-alt: var(--color-base-10);
+  --background-secondary-alt: var(--color-base-25);
+  --background-modifier-border: var(--color-base-30);
+  --background-modifier-hover: color-mix(
+    in srgb,
+    var(--text-normal) 6%,
+    transparent
+  );
+  --background-modifier-active-hover: color-mix(
+    in srgb,
+    var(--color-accent) 17%,
+    transparent
+  );
+  --text-normal: var(--color-base-100);
+  --text-muted: var(--color-base-70);
+  --text-faint: var(--color-base-60);
+  --text-accent: var(--color-accent);
+  --interactive-accent: var(--color-accent);
+  --font-monospace:
+    "Berkeley Mono", "JetBrains Mono", "SFMono-Regular", "DejaVu Sans Mono",
+    monospace;
+  --line-height-normal: 1.52;
+  --file-line-width: 800px;
+  --nav-item-size: 12.5px;
+  --inline-title-size: 1.75em;
+  --inline-title-color: var(--dove-strong);
+  --h2-color: var(--dove-strong);
+  --h3-color: var(--dove-green);
+  --bold-color: var(--dove-strong);
+  --code-normal: var(--dove-green);
+  --nav-item-background-active: var(--background-modifier-active-hover);
+  --nav-item-color-active: var(--dove-strong);
+  --tab-radius-active: 3px;
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --nav-item-radius: 3px;
+  --graph-node-focused: var(--color-accent);
+  --graph-node-tag: var(--dove-green);
+  --graph-text: var(--text-normal);
+  --graph-node-unresolved: var(--color-base-50);
+}
+.tab.current,
+.workspace-tab-header.is-active {
+  border-radius: 3px 3px 0 0;
+  box-shadow:
+    inset 0 2px var(--color-accent),
+    0 0 0 1px var(--background-modifier-border);
+}
+.explorer .file {
+  min-height: 25px;
+  border-radius: 3px;
+}
+.explorer .file.folder,
+.nav-folder-title {
+  font-weight: 550;
+  color: var(--text-normal);
+}
+.explorer .file.selected {
+  box-shadow: inset 2px 0 var(--color-accent);
+}
+.crumb,
+footer,
+.status-bar {
+  font-family: var(--font-monospace);
+  font-size: 11.5px;
+}
+.slate-markdown :is(.internal, a),
+.internal-link {
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--text-accent) 54%,
+    transparent
+  );
+}
+.slate-markdown :is(.code, code, pre) {
+  font-family: var(--font-monospace);
+  color: var(--code-normal);
+}
+.slate-markdown .strong {
+  color: var(--bold-color);
+}
+.dialog .primary {
+  color: var(--text-on-accent);
+}

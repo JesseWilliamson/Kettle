@@ -1,0 +1,1199 @@
+.slateBase.base {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 22px 20px;
+  overflow: hidden;
+}
+.slateBase .baseBar.row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  margin-bottom: 9px;
+  padding: 3px 0;
+  flex: none;
+}
+.slateBase .baseBar select,
+.cv .cvBottom select {
+  width: auto;
+  max-width: 140px;
+  background: transparent;
+  border: none;
+  padding: 6px;
+  color: var(--text);
+}
+.slateBase .baseBar input {
+  min-width: 90px;
+  max-width: 170px;
+  padding: 6px;
+}
+.slateBase .baseBar svg {
+  width: 16px;
+  height: 16px;
+}
+.baseGrid {
+  overflow: auto;
+  flex: 1;
+}
+.slateBase .baseGrid h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 18px 0 10px;
+}
+.slateBase .baseGrid small {
+  color: var(--dim);
+  font-weight: 400;
+  margin: 0 5px;
+}
+.slateBase table {
+  width: 100%;
+  font-size: 14px;
+  border-spacing: 0;
+  border-collapse: separate;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.slateBase table :is(th, td) {
+  padding: 0;
+  min-width: 128px;
+  max-width: 400px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+.slateBase table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--side);
+  font-weight: 500;
+  font-size: 13px;
+}
+.slateBase table th button,
+.slateBase .baseName {
+  justify-content: start;
+  text-align: left;
+  width: 100%;
+  padding: 8px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slateBase .baseName {
+  color: var(--accent);
+}
+.slateBase td > span {
+  display: block;
+  padding: 7px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.slateBase .baseGrid input:not([type]) {
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  background: none;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 0;
+}
+.slateBase .baseGrid input:focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.slateBase .baseGrid input[type="checkbox"] {
+  margin-left: 10px;
+}
+.slateBase .baseGrid tfoot td {
+  padding: 8px;
+  background: var(--side);
+  font-size: 12px;
+  color: var(--muted);
+}
+.slateBase .baseGrid.cards section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.slateBase .baseGrid.cards h3 {
+  grid-column: 1/-1;
+}
+.slateBase .baseGrid.kanban {
+  display: flex;
+  gap: 14px;
+}
+.slateBase .baseGrid.kanban section {
+  min-width: 220px;
+  background: var(--side);
+  padding: 0 10px;
+  border-radius: 8px;
+  overflow-y: auto;
+}
+.slateBase .baseCard {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.slateBase .baseCard > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.slateBase .baseCard > div small {
+  min-width: 50px;
+}
+.slateBase .baseGrid.list .baseCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.slateBase .baseGrid.list .baseName {
+  width: auto;
+}
+.slateBase .baseGrid.list .baseCard > div {
+  flex: 1;
+}
+.basePop {
+  max-height: min(440px, 70vh);
+  width: 250px;
+  overflow: auto;
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 9px;
+  box-shadow: 0 10px 38px #0005;
+  z-index: 30;
+}
+.basePop strong,
+.basePop p,
+.basePop code {
+  display: block;
+  margin: 6px 0 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.basePop select,
+.basePop button {
+  margin-top: 6px;
+}
+.basePop label {
+  padding: 4px 2px;
+}
+.basePop button {
+  width: 100%;
+  justify-content: start;
+}
+.basePop input[type="number"] {
+  width: 85px;
+  border: 1px solid var(--line);
+  padding: 4px;
+}
+.baseWarning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  background: #eb904017;
+  color: #df9958;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 30%;
+  overflow: auto;
+}
+.slateBase .applied {
+  color: var(--accent);
+}
+.baseSource {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.baseSource textarea {
+  resize: none;
+  flex: 1;
+  user-select: text;
+  padding: 12px;
+  font: 14px/1.6 monospace;
+  background: var(--side);
+  border-radius: 6px;
+}
+.baseSource > div {
+  display: flex;
+  justify-content: end;
+  margin-top: 10px;
+  gap: 12px;
+}
+.cv.board {
+  outline: none;
+  touch-action: none;
+  background-image: radial-gradient(var(--line) 1.25px, transparent 1.25px);
+  isolation: isolate;
+  container-type: inline-size;
+}
+.cvWorld {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.cvWires {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.cvTarget,
+.cvWires text,
+.cvWires foreignObject {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.cvWires text {
+  font:
+    14px "Inter Variable",
+    sans-serif;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 8px;
+  paint-order: stroke fill;
+  stroke-linejoin: round;
+}
+.cvTarget:hover + path {
+  stroke: var(--accent);
+}
+.cvCard {
+  position: absolute;
+  cursor: grab;
+  background: color-mix(in srgb, var(--cv) 8%, var(--bg));
+  border: 2px solid var(--cv);
+  border-radius: 9px;
+  padding: 14px;
+  box-shadow: 0 2px 5px #0001;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.cvCard.cv-group {
+  background: color-mix(in srgb, var(--cv) 12%, transparent);
+  box-shadow: none;
+  display: block;
+  min-height: 0;
+}
+.cvCard.picked {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cvCard:active {
+  cursor: grabbing;
+}
+.cvCard .cvLabel {
+  position: absolute;
+  left: 0;
+  top: -36px;
+  font-size: 19px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cvCard .cvLabel input {
+  width: 225px;
+}
+.cvCard textarea,
+.cvCard .cvCopy {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  resize: none;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  overflow: auto;
+}
+.cvCard .cvCopy {
+  height: calc(100% - 32px);
+  overflow: hidden;
+}
+.cvCard .cvTitle {
+  color: var(--text);
+  padding: 0 0 10px;
+  font-weight: 650;
+}
+.cvCard a {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-height: 100%;
+  overflow: hidden;
+}
+.cvHandle,
+.cvResize {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  background: var(--bg);
+  border: 2px solid var(--accent);
+  display: none;
+}
+.cvCard:hover .cvHandle,
+.cvCard.picked .cvHandle,
+.cvResize {
+  display: block;
+}
+.cvHandle {
+  border-radius: 50%;
+  cursor: crosshair;
+}
+.cvHandle:hover {
+  background: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+.cvHandle.top {
+  left: 50%;
+  top: -1px;
+}
+.cvHandle.bottom {
+  left: 50%;
+  top: 100%;
+}
+.cvHandle.left {
+  top: 50%;
+  left: -1px;
+}
+.cvHandle.right {
+  top: 50%;
+  left: 100%;
+}
+.cvResize {
+  border-radius: 3px;
+  width: 10px;
+  height: 10px;
+}
+.cvResize.nw {
+  left: 0;
+  top: 0;
+  cursor: nw-resize;
+}
+.cvResize.ne {
+  left: 100%;
+  top: 0;
+  cursor: ne-resize;
+}
+.cvResize.sw {
+  left: 0;
+  top: 100%;
+  cursor: sw-resize;
+}
+.cvResize.se {
+  left: 100%;
+  top: 100%;
+  cursor: se-resize;
+}
+.cvMarquee {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+}
+.cvTool {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  background: var(--pop);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 4px 14px #0003;
+  gap: 3px;
+  padding: 5px;
+  z-index: 4;
+}
+.cvTool button:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.cvTool button:hover {
+  background: var(--hover);
+}
+.cvTool hr {
+  width: 22px;
+  margin: 3px auto;
+}
+.cvRight {
+  right: 12px;
+  top: 12px;
+  flex-direction: column;
+}
+.cvBottom,
+.cvTop,
+.cvURL {
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  overflow: auto;
+}
+.cvBottom {
+  bottom: 23px;
+}
+.cvTop {
+  top: 10px;
+  max-width: calc(100% - 120px);
+}
+.cvURL {
+  bottom: 80px;
+}
+.cvDot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--dim);
+  display: block;
+}
+.cvHint {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--dim);
+  font-size: 15px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cv.locked,
+.cv.locked .cvCard {
+  cursor: grab;
+}
+@container (max-width:440px) {
+  .cvTop {
+    gap: 0;
+  }
+  .cvTop button {
+    padding: 3px;
+  }
+  .cvBottom {
+    gap: 0;
+  }
+}
+.cvText {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.cvCard .cvText textarea {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.01;
+  outline: none;
+}
+.cvCard .cvText textarea:focus,
+.cvCard .cvText textarea:placeholder-shown {
+  pointer-events: auto;
+  opacity: 1;
+}
+.cvCard .cvText textarea:focus + .cvMarkdown {
+  display: none;
+}
+.cvCard .cvMarkdown {
+  pointer-events: none;
+  overflow: hidden;
+  height: 100%;
+  line-height: 1.5;
+  white-space: normal;
+}
+.cvCard .cvMarkdown p {
+  margin: 0 0 0.7em;
+}
+.cvCard .cvMarkdown :is(h1, h2, h3) {
+  font-size: 1.25em;
+  margin: 0 0 0.45em;
+}
+.cvCard .cvMarkdown :is(ul, ol) {
+  margin: 0;
+  padding-left: 1.35em;
+}
+.cvCard img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cvCard .cvTitle:disabled {
+  pointer-events: none;
+}
+.cvCard audio,
+.cvCard video {
+  width: 100%;
+  max-height: 100%;
+}
+.slateBase table td:focus,
+.slateBase table td:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.slateBase .baseBar[inert] {
+  opacity: 0.5;
+}
+
+/* Bases desktop and narrow-pane controls */
+.slateBase.base {
+  container-type: inline-size;
+  container-name: base;
+  min-height: 0;
+}
+.basePop {
+  width: min(330px, 94vw);
+  max-height: min(620px, 78dvh);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.basePop :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+.basePop select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.basePop label select,
+.basePop label input:not([type]) {
+  width: 60%;
+}
+.basePop input:not([type]) {
+  margin-top: 6px;
+}
+.basePop textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  margin: 8px 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  font: 13px/1.55 monospace;
+}
+.basePop textarea:focus {
+  outline: 1px solid var(--accent);
+}
+.basePop .bRow,
+.slateBase .bRow {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.basePop .bRow button {
+  width: auto;
+  flex: none;
+}
+.basePop .bRow button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.basePop .bRow label {
+  flex: 1;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+.basePop .bRow > select,
+.basePop .bRow > input,
+.basePop .bRow > .bRule {
+  flex: 1;
+  min-width: 0;
+}
+.basePop .bRule {
+  border-left: 2px solid var(--line);
+  margin: 8px 0;
+  padding-left: 7px;
+}
+.basePop .bRule .bRule {
+  border-color: var(--accent);
+}
+.basePop strong {
+  display: block;
+  position: sticky;
+  background: var(--pop);
+  padding: 4px 0;
+  top: -12px;
+  z-index: 1;
+}
+.slateBase .baseGrid {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--sel) transparent;
+  padding-bottom: 6px;
+}
+.slateBase .baseGrid section > h3 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 8px 0;
+  justify-content: space-between;
+}
+.slateBase .baseGrid .bCollapse {
+  min-width: 0;
+  flex: 1;
+  justify-content: start;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--text);
+}
+.slateBase .baseGrid.kanban section {
+  flex: 0 0 min(var(--base-item), 94cqw);
+  min-width: min(200px, 94cqw);
+  scroll-snap-align: start;
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
+}
+.slateBase .baseGrid.kanban {
+  scroll-snap-type: x proximity;
+}
+.slateBase .baseGrid.kanban section > h3 {
+  position: sticky;
+  top: 0;
+  background: var(--side);
+  padding: 4px 0;
+  z-index: 1;
+  cursor: grab;
+}
+.slateBase .baseGrid.cards section {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(var(--base-item), 100%), 1fr)
+  );
+}
+.slateBase .baseCard {
+  margin: 0 0 9px;
+  min-width: 0;
+}
+.slateBase .baseCard[draggable="true"] {
+  cursor: grab;
+}
+.slateBase .baseCard .baseName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.slateBase .baseCard .baseName:hover {
+  color: var(--accent);
+}
+.slateBase .baseCard figure,
+.slateBase table figure {
+  overflow: hidden;
+  margin: 0;
+}
+.slateBase .baseCard figure {
+  margin: -8px -8px 7px;
+}
+.slateBase .baseCard figure img,
+.slateBase table figure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.slateBase .baseCard > div span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.slateBase .baseCard > div small {
+  width: 34%;
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.slateBase .bMove {
+  font-size: 12px;
+  background: var(--side);
+  padding: 5px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.slateBase .baseListItem,
+.slateBase .baseListItem > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.slateBase .baseListItem {
+  gap: 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.slateBase .baseListItem.nested {
+  display: block;
+  padding: 7px 0;
+}
+.slateBase .baseListItem .baseName {
+  white-space: normal;
+  display: inline;
+  width: auto;
+  flex-shrink: 1;
+  text-align: left;
+}
+.slateBase .baseListItem.nested > div:last-child span {
+  display: block;
+  white-space: normal;
+  margin: 3px 0 3px 22px;
+}
+.slateBase .baseListItem > div:last-child span {
+  white-space: normal;
+}
+.slateBase .baseGrid[data-height="medium"] td {
+  height: 54px;
+}
+.slateBase .baseGrid[data-height="tall"] td {
+  height: 78px;
+}
+.slateBase .baseGrid[data-height="extra tall"] td {
+  height: 112px;
+}
+.slateBase .bNew {
+  margin-bottom: 9px;
+}
+@container base (max-width:630px) {
+  .slateBase .baseBar.row {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+  .slateBase .baseBar select {
+    max-width: min(150px, 42cqw);
+  }
+  .slateBase .baseBar.row > i {
+    flex-basis: 100%;
+    height: 0;
+  }
+  .slateBase .baseBar.row > input {
+    flex: 1;
+    max-width: none;
+  }
+  .slateBase .baseGrid {
+    padding-right: 2px;
+  }
+  .slateBase .baseGrid.kanban {
+    gap: 9px;
+  }
+  .slateBase .baseGrid.kanban section {
+    flex-basis: min(88cqw, 330px);
+  }
+  .slateBase .baseGrid.list .baseListItem {
+    gap: 0;
+    display: block;
+    padding-bottom: 8px;
+  }
+  .slateBase .baseListItem > div:last-child {
+    padding-left: 16px;
+  }
+  .slateBase .baseCard .bMove {
+    font-size: 14px;
+    min-height: 34px;
+  }
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .slateBase.base {
+    padding: 3px 10px 14px;
+  }
+  .slateBase .baseBar > button,
+  .basePop button,
+  .slateBase .baseBar > select {
+    min-height: 36px;
+    min-width: 34px;
+  }
+  .slateBase .baseBar > input,
+  .basePop :is(select, input:not([type="checkbox"]), textarea),
+  .slateBase .baseGrid input:not([type]) {
+    font-size: 16px;
+    min-height: 38px;
+  }
+  .basePop {
+    max-height: 74dvh;
+    padding: 11px;
+  }
+}
+.slateBase .baseGrid table td[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.slateBase .baseGrid table td[aria-selected="true"]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The Base toolbar responds to pane width rather than viewport width. */
+.slateBase.base {
+  --base-surface: color-mix(in srgb, var(--bg) 48%, var(--side));
+  --base-rule: color-mix(in srgb, var(--line) 76%, transparent);
+  --base-tint: color-mix(in srgb, var(--accent) 11%, transparent);
+  font-size: 13px;
+}
+.slateBase .baseBar.row {
+  padding: 6px 0 12px;
+  gap: 4px;
+  border-bottom: 1px solid var(--base-rule);
+  margin-bottom: 14px;
+}
+.slateBase .baseBar.row button,
+.slateBase .baseViewPicker,
+.slateBase .baseSearch {
+  border-radius: 7px;
+  min-height: 31px;
+  gap: 5px;
+  flex-shrink: 0;
+  font-weight: 500;
+  font-size: 12px;
+}
+.slateBase .baseBar.row button {
+  padding: 0 8px;
+  height: 31px;
+}
+.slateBase .baseBar.row svg.lucide {
+  height: 15px;
+  width: 15px;
+}
+.slateBase .baseBar.row button:is([data-state="open"], :has(.applied)) {
+  background: var(--base-tint);
+  color: var(--accent);
+}
+.slateBase .baseBar.row button[aria-label="Results"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+}
+.slateBase .baseRule,
+.cv.board .cvRule {
+  display: block;
+  height: 17px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 4px;
+  flex: none;
+}
+.slateBase .baseViewPicker {
+  display: flex;
+  position: relative;
+  align-items: center;
+  max-width: 28%;
+  font-size: 13px;
+}
+.slateBase .baseViewPicker select {
+  cursor: pointer;
+  appearance: none;
+  padding: 6px 24px 6px 8px;
+  max-width: min(145px, 100%);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  min-height: 31px;
+  border-radius: 7px;
+}
+.slateBase .baseViewPicker select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.slateBase .baseViewPicker select:hover {
+  background: var(--hover);
+}
+.slateBase .baseBar.row .baseViewPicker svg.lucide {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
+  color: var(--muted);
+  width: 13px;
+}
+.slateBase .baseBar .baseSearch {
+  display: flex;
+  align-items: center;
+  flex: 0 1 174px;
+  min-width: 110px;
+  background: var(--base-surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--dim);
+  padding: 0 6px 0 9px;
+}
+.slateBase .baseSearch:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--muted);
+}
+.slateBase .baseBar.row .baseSearch input {
+  padding: 0 2px;
+  min-width: 0;
+  max-width: none;
+  flex: 1;
+  font-weight: 400;
+  border: none;
+  background: none;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+}
+.slateBase .baseBar.row .baseSearch button {
+  height: 21px;
+  width: 21px;
+  min-height: 21px;
+  min-width: 21px;
+  padding: 0;
+}
+.slateBase .baseBar.row button.baseAdd,
+.cv.board .cvBottom button.cvAdd {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 550;
+  font-size: 12px;
+  padding: 0 10px;
+  gap: 4px;
+}
+.slateBase .baseBar.row button.baseAdd:hover,
+.cv.board .cvBottom button.cvAdd:hover {
+  background: color-mix(in srgb, var(--text) 75%, var(--accent));
+}
+.slateBase .baseEmpty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  flex: 1 0 100%;
+  min-height: 160px;
+  color: var(--muted);
+  padding: 12px;
+  text-align: center;
+}
+.slateBase .baseEmpty svg.lucide {
+  width: 25px;
+  height: 25px;
+  color: var(--dim);
+}
+.slateBase .baseEmpty strong {
+  font-size: 15px;
+  color: var(--text);
+}
+.slateBase .baseEmpty button {
+  color: var(--accent);
+}
+.slateBase table {
+  border-radius: 10px 10px 0 0;
+  font-size: 13px;
+}
+.slateBase table th {
+  background: var(--base-surface);
+  font-size: 12px;
+}
+.slateBase table th:first-child {
+  border-top-left-radius: 9px;
+}
+.slateBase table th:last-child {
+  border-top-right-radius: 9px;
+}
+.slateBase table th button {
+  font-weight: 500;
+  color: var(--muted);
+  border-radius: 0;
+  min-height: 36px;
+}
+.slateBase table .baseGlyph.lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+}
+.slateBase .baseGrid td {
+  height: 38px;
+  vertical-align: middle;
+  border-color: var(--base-rule);
+}
+.slateBase .baseGrid table td input[type="checkbox"] {
+  accent-color: var(--accent);
+  height: 14px;
+  width: 14px;
+}
+.slateBase .baseGrid tbody tr:hover {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+.slateBase .baseGrid :is(tbody, .baseListItem) .baseName {
+  color: var(--text);
+  font-weight: 500;
+}
+.slateBase .baseGrid :is(tbody, .baseListItem) .baseName:hover {
+  color: var(--accent);
+}
+.slateBase .baseGrid .bCollapse {
+  font-size: 13px;
+  gap: 6px;
+}
+.slateBase .bCollapse small {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  background: var(--hover);
+  border-radius: 6px;
+  margin: 0;
+}
+.slateBase .baseGrid.kanban {
+  gap: 12px;
+}
+.slateBase .baseGrid.kanban section {
+  background: var(--base-surface);
+  border: 1px solid var(--base-rule);
+  border-radius: 12px;
+}
+.slateBase .baseGrid.kanban section > h3 {
+  background: var(--base-surface);
+  margin-top: 0;
+  padding: 9px 0 5px;
+}
+.slateBase .baseGrid .baseCard {
+  border-radius: 10px;
+  box-shadow: 0 1px 3px #0001;
+  background: var(--side);
+  padding: 10px;
+  transition: border-color 0.14s;
+}
+.slateBase .baseCard figure {
+  margin: -10px -10px 9px;
+}
+.slateBase .baseCard .baseName {
+  padding: 6px;
+  letter-spacing: -0.015em;
+}
+.slateBase .baseCard:hover {
+  border-color: color-mix(in srgb, var(--dim) 45%, var(--line));
+}
+.slateBase .baseCard .bMove {
+  background: var(--base-surface);
+  font-size: 12px;
+  line-height: 1.3;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.slateBase .baseListItem {
+  border-bottom: 1px solid var(--base-rule);
+  padding: 3px 0;
+}
+.slateBase .baseListItem:hover {
+  background: var(--hover);
+}
+.basePop {
+  border-radius: 13px;
+  box-shadow:
+    0 16px 44px #0003,
+    0 3px 10px #0002;
+  font-size: 13px;
+}
+.basePop .basePopHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: -12px;
+  z-index: 2;
+  background: var(--pop);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  margin: -12px 0 10px;
+}
+.basePop .basePopHeader strong {
+  margin: 0;
+  position: static;
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: -0.015em;
+}
+.basePop .basePopHeader button {
+  margin: 0;
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+}
+.basePop label {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 6px;
+}
+.basePop button {
+  border-radius: 7px;
+}
+.basePop input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.basePop :is(input, textarea, select):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+@container base (max-width:845px) {
+  .slateBase .baseBar .baseActionText,
+  .slateBase .baseResultText {
+    display: none;
+  }
+  .slateBase .baseBar.row button {
+    padding: 0 6px;
+  }
+}
+@container base (max-width:630px) {
+  .slateBase .baseBar.row {
+    gap: 3px;
+    padding: 3px 0 9px;
+    margin-bottom: 8px;
+  }
+  .slateBase .baseBar .baseSearch {
+    flex: 1;
+    min-width: 88px;
+  }
+  .slateBase .baseViewPicker {
+    max-width: min(38%, 145px);
+  }
+  .slateBase .baseBar.row > i {
+    display: none;
+  }
+  .slateBase .baseBar .baseRule {
+    margin: 0 2px;
+  }
+}
+@container base (max-width:460px) {
+  .slateBase .baseBar.row .baseViewPicker {
+    order: -4;
+    max-width: 38%;
+  }
+  .slateBase .baseBar.row button[aria-label="Results"] {
+    order: -3;
+    margin-right: auto;
+  }
+  .slateBase .baseBar.row button.baseAdd {
+    order: -2;
+  }
+  .slateBase .baseBar.row .baseSearch {
+    order: -1;
+    flex: 1 0 100%;
+    margin: 3px 0;
+  }
+  .slateBase .baseBar .baseRule {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .slateBase .baseBar.row .baseSearch input {
+    font-size: 16px;
+  }
+  .slateBase .baseBar.row button,
+  .slateBase .baseViewPicker select {
+    min-height: 36px;
+  }
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .slateBase .baseGrid td {
+    height: 42px;
+  }
+}

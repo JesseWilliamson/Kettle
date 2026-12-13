@@ -1,0 +1,98 @@
+.actions.explorer-actions {
+  flex: none;
+  height: auto;
+  gap: 2px;
+  padding: 8px;
+  flex-wrap: wrap;
+}
+body:not(.slate-phone) .explorer-actions button {
+  width: 28px;
+  height: 28px;
+}
+.tree.explorer {
+  padding: 4px 12px 24px;
+  scroll-padding-block: 8px;
+  overflow-x: hidden;
+}
+.tree.explorer .file {
+  position: relative;
+  cursor: default;
+  flex-wrap: nowrap;
+  overflow: visible;
+  padding: var(--nav-item-padding, 4px 8px 4px 24px);
+  border-radius: var(--nav-item-radius, 8px);
+  line-height: 1.3;
+  min-height: 25px;
+  margin-bottom: 2px;
+}
+.tree.explorer .file > * {
+  pointer-events: none;
+}
+.tree.explorer .file span {
+  white-space: pre;
+  min-width: 0;
+}
+.explorer-guides {
+  position: absolute;
+  inset-block: 0 -2px;
+  inset-inline-end: 100%;
+  background: repeating-linear-gradient(
+    to left,
+    transparent 0 4px,
+    var(
+        --nav-indentation-guide-color,
+        color-mix(in oklch, var(--text-normal) 13%, transparent)
+      )
+      4px 5px,
+    transparent 5px 17px
+  );
+}
+.tree.explorer .folder svg.lucide {
+  position: absolute;
+  inset-inline-start: 5px;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+  opacity: 0.7;
+  transition: transform var(--anim-duration-superfast, 100ms);
+}
+.tree.explorer .folder[aria-expanded="true"] svg.lucide {
+  transform: rotate(90deg);
+}
+.explorer .nav-file-tag {
+  color: var(--nav-tag-color, var(--dim));
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 4px;
+}
+.tree.explorer .file:hover {
+  color: var(--nav-item-color-hover, var(--text));
+  background: var(--nav-item-background-hover, var(--hover));
+}
+.tree.explorer .file.selected {
+  color: var(--nav-item-color-active);
+  background: var(--nav-item-background-active);
+}
+.tree.explorer .file.chosen {
+  color: var(--nav-item-color-selected, var(--text));
+  background: var(
+    --nav-item-background-selected,
+    color-mix(in oklch, var(--accent) 15%, transparent)
+  );
+}
+.tree.explorer .file.dropzone {
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 10%, transparent);
+}
+.tree.explorer .file[data-state="open"] {
+  box-shadow: 0 0 0 2px var(--sel);
+}
+.tree.explorer .file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.slate-phone .tree.explorer .file {
+  min-height: 42px;
+}

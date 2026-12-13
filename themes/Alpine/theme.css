@@ -1,0 +1,114 @@
+/* Alpine · fir shadows, pale sky links and a moss navigation marker. */
+.theme-dark {
+  --color-base-00: #0c1a21;
+  --color-base-10: #12252e;
+  --color-base-20: #08141b;
+  --color-base-25: #152b35;
+  --color-base-30: #31505a;
+  --color-base-35: #426570;
+  --color-base-40: #587d89;
+  --color-base-50: #739daa;
+  --color-base-60: #a1bbc1;
+  --color-base-70: #cadde0;
+  --color-base-100: #f0f8f9;
+  --color-accent: #73d7ff;
+  --text-on-accent: #06202a;
+  --alpine-moss: #b7e891;
+  --alpine-fir: #7fe2c9;
+  --graph-line: #507782;
+  --graph-node: #abd9e3;
+  --graph-node-attachment: #fac78d;
+}
+.theme-light {
+  --color-base-00: #ffffff;
+  --color-base-10: #f4f9fa;
+  --color-base-20: #eaf3f4;
+  --color-base-25: #ffffff;
+  --color-base-30: #bdd2d6;
+  --color-base-35: #a0bfc5;
+  --color-base-40: #82a9b2;
+  --color-base-50: #638993;
+  --color-base-60: #425f69;
+  --color-base-70: #27434c;
+  --color-base-100: #0a2029;
+  --color-accent: #005b83;
+  --text-on-accent: white;
+  --alpine-moss: #365f1f;
+  --alpine-fir: #006452;
+  --graph-line: #8eacb4;
+  --graph-node: #325f70;
+  --graph-node-attachment: #834413;
+}
+body {
+  --background-primary: var(--color-base-00);
+  --background-secondary: var(--color-base-20);
+  --background-primary-alt: var(--color-base-10);
+  --background-secondary-alt: var(--color-base-25);
+  --background-modifier-border: var(--color-base-30);
+  --background-modifier-hover: color-mix(
+    in srgb,
+    var(--color-accent) 9%,
+    transparent
+  );
+  --background-modifier-active-hover: color-mix(
+    in srgb,
+    var(--color-accent) 16%,
+    transparent
+  );
+  --text-normal: var(--color-base-100);
+  --text-muted: var(--color-base-70);
+  --text-faint: var(--color-base-60);
+  --text-accent: var(--color-accent);
+  --interactive-accent: var(--color-accent);
+  --line-height-normal: 1.6;
+  --file-line-width: 796px;
+  --inline-title-size: 1.85em;
+  --inline-title-color: var(--text-normal);
+  --h2-color: var(--alpine-moss);
+  --h3-color: var(--alpine-fir);
+  --blockquote-border-color: var(--alpine-moss);
+  --nav-item-background-active: color-mix(
+    in srgb,
+    var(--alpine-moss) 15%,
+    transparent
+  );
+  --nav-item-color-active: var(--text-normal);
+  --graph-node-focused: var(--alpine-moss);
+  --graph-node-tag: var(--alpine-fir);
+  --graph-text: var(--text-normal);
+  --graph-node-unresolved: var(--color-base-50);
+}
+.explorer .file.folder,
+.nav-folder-title {
+  font-weight: 600;
+}
+.explorer .file.selected,
+.nav-file-title.is-active {
+  box-shadow: inset 3px 0 var(--alpine-moss);
+  font-weight: 600;
+}
+.tab.current,
+.workspace-tab-header.is-active {
+  box-shadow:
+    inset 0 -2px var(--color-accent),
+    0 0 0 1px var(--background-modifier-border);
+}
+.slate-markdown :is(.quote, blockquote) {
+  border-color: var(--blockquote-border-color);
+}
+.slate-markdown .live-bullet,
+.slate-markdown .reading li::marker,
+.bar button.active {
+  color: var(--alpine-moss);
+}
+.slate-markdown :is(.internal, a),
+.internal-link {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.16em;
+}
+.slate-markdown :is(.code, code) {
+  color: var(--alpine-fir);
+}
+.dialog .primary {
+  color: var(--text-on-accent);
+}

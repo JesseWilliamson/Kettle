@@ -1,0 +1,234 @@
+/* Workspace navigation, page surfaces and the optional assistant pane. */
+:where(body[data-theme="Default"].theme-dark) {
+  --color-base-00: #191919;
+  --color-base-10: #222;
+  --color-base-20: #202020;
+  --color-base-25: #252525;
+  --color-base-30: #303030;
+  --color-base-35: #393939;
+  --color-base-40: #484848;
+  --color-base-60: #999;
+  --color-base-70: #bcbcb9;
+  --color-base-100: #e7e7e5;
+  --color-accent: #339cff;
+  --text-on-accent: #102030;
+  --graph-line: #444;
+  --titlebar-background: #191919;
+}
+:where(body[data-theme="Default"].theme-light) {
+  --color-base-00: #fff;
+  --color-base-10: #f7f7f5;
+  --color-base-20: #f8f8f7;
+  --color-base-25: #fff;
+  --color-base-30: #eaeae8;
+  --color-base-35: #dededc;
+  --color-base-40: #c8c8c6;
+  --color-base-60: #777670;
+  --color-base-70: #5f5e59;
+  --color-base-100: #37352f;
+  --color-accent: #1976bd;
+  --graph-line: #dad9d6;
+  --titlebar-background: #fff;
+}
+body[data-theme="Default"] {
+  --nav-item-background-active: var(--sel);
+  --nav-item-color-active: var(--text);
+  --ink: var(--text);
+  --strong: var(--text);
+  --line-height-normal: 1.56;
+  --h2-size: 1.48em;
+}
+body[data-theme="Default"] .slate-markdown .internal {
+  color: var(--accent);
+  text-decoration-color: color-mix(in srgb, currentColor 34%, transparent);
+  text-decoration-thickness: 1px;
+}
+body[data-theme="Default"] .slate-markdown :is(.quote, blockquote) {
+  background: none;
+  border-color: var(--text);
+  color: var(--ink);
+}
+body[data-theme="Default"]:not(.slate-phone) {
+  --inline-title-size: 2.42em;
+}
+body:not(.slate-phone) .scroll article > h1.inline-title {
+  font-weight: 715;
+  letter-spacing: -0.036em;
+  line-height: 1.2;
+}
+body:not(.slate-phone) .note .scroll.view-content > article {
+  padding-top: clamp(30px, 6vh, 78px);
+  padding-inline: clamp(27px, 4.5vw, 78px);
+}
+body:not(.slate-phone) .bar {
+  background: var(--bg);
+}
+body:not(.slate-phone) .bar .tab.current {
+  background: var(--hover);
+  font-weight: 525;
+}
+body:not(.slate-phone) .bar .tab.current > svg {
+  color: var(--muted);
+}
+body:not(.slate-phone) .left .bar {
+  background: transparent;
+}
+.workspace-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.left.expanded .workspace-name button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+  height: 34px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  color: var(--text);
+}
+.workspace-name strong {
+  font-size: 13px;
+  font-weight: 525;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-name button svg.lucide {
+  width: 13px;
+  height: 13px;
+  color: var(--dim);
+  flex: none;
+  margin-left: -3px;
+}
+.vault-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.page-nav .vault-search button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.page-nav .vault-search button:last-child {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.left.expanded {
+  container-type: inline-size;
+}
+@container (max-width:215px) {
+  .vault-search kbd {
+    display: none;
+  }
+}
+.page-nav {
+  display: grid;
+  gap: 1px;
+  padding: 7px 9px 10px;
+}
+.page-nav button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  align-items: center;
+  height: 32px;
+  padding: 0 9px;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 14px;
+  border-radius: 6px;
+}
+.page-nav button:focus-visible {
+  color: var(--text);
+  background: var(--sel);
+}
+.page-nav button:hover {
+  background: var(--hover);
+}
+.page-nav kbd {
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+}
+.page-nav svg.lucide {
+  width: 18px;
+  height: 18px;
+  color: var(--dim);
+}
+.page-nav button:focus-visible svg {
+  color: inherit;
+}
+.left.expanded .leftbody {
+  flex-direction: column;
+}
+body:not(.slate-phone) .left.expanded .ribbon {
+  display: flex;
+  flex-direction: row;
+  height: 38px;
+  flex: none;
+  width: auto;
+  gap: 1px;
+  overflow: auto;
+  scrollbar-width: none;
+  border: 0;
+  border-block: var(--hairline);
+  padding: 3px 9px;
+}
+body:not(.slate-phone) .left.expanded .ribbon button {
+  min-width: 27px;
+  width: auto;
+  flex: 1;
+  padding: 4px;
+  color: var(--dim);
+  height: 28px;
+}
+body:not(.slate-phone) .left.expanded .ribbon svg {
+  height: 16px;
+  width: 16px;
+}
+.left.expanded .ribbon i {
+  display: none;
+}
+.left.expanded aside {
+  min-height: 0;
+}
+.left.expanded .bar.pages-strip {
+  padding: 7px 9px 1px;
+  min-height: 39px;
+}
+.left.expanded .bar.pages-strip button {
+  margin-right: 0;
+}
+body:not(.slate-phone) .left.expanded .explorer-actions:before {
+  content: "Pages";
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+body:not(.slate-phone) .tree.explorer .file {
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--muted);
+}
+body:not(.slate-phone) .tree.explorer .file.selected {
+  color: var(--text);
+  background: var(--sel);
+}
+body:not(.slate-phone) .tree.explorer .file .entry-icon.lucide {
+  width: 16px;
+  height: 16px;
+}
+body:not(.slate-phone) .left.expanded .vault {
+  padding: 7px;
+  gap: 0;
+}
+body:not(.slate-phone) .tools button[aria-label="Remove from favorites"] svg {
+  fill: #e9b750;
+  color: #e9b750;
+}

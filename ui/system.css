@@ -1,0 +1,17 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./button.tsx";
+@source "./Workspace.tsx";
+@theme inline {
+  --color-primary: var(--text);
+  --color-primary-foreground: var(--bg);
+  --color-secondary: var(--side);
+  --color-secondary-foreground: var(--text);
+  --color-ring: var(--accent);
+  --color-destructive: #d86568;
+  --color-background: var(--bg);
+  --color-input: var(--line);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--text);
+}

@@ -1,0 +1,246 @@
+.dialog.Hotkeys {
+  width: min(735px, 94vw);
+  max-height: 84dvh;
+  top: 8dvh;
+}
+.hk-panel {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.hk-panel .hk-filters,
+.hk-panel .hk-filters > div,
+.hk-panel .hk-summary,
+.hk-panel .hk-main,
+.hk-panel .hk-binds,
+.hk-panel .hk-chip,
+.hk-panel .hk-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hk-panel .hk-filters > div {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 0 8px;
+  color: var(--dim);
+  border-radius: 6px;
+}
+.hk-panel .hk-filters > div:focus-within {
+  border-color: var(--accent);
+}
+.hk-panel .hk-filters input {
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  min-width: 0;
+  padding: 9px 2px;
+}
+.hk-panel .hk-filters select {
+  width: auto;
+  max-width: 44%;
+  font-size: 13px;
+  padding: 8px;
+}
+.hk-panel .hk-summary {
+  padding: 8px 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+.hk-panel .hk-summary > span {
+  flex: 1;
+}
+.hk-panel .hk-summary button:disabled,
+.hk-panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hk-panel .hk-list {
+  overflow-y: auto;
+  max-height: 54dvh;
+  min-height: 150px;
+  overscroll-behavior: contain;
+}
+.hk-panel .hk-row {
+  padding: 9px 4px;
+  border-top: 1px solid var(--line);
+}
+.hk-panel .hk-name {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.hk-panel .hk-main {
+  gap: 4px;
+}
+.hk-panel .hk-binds {
+  flex-wrap: wrap;
+  justify-content: end;
+  max-width: 52%;
+}
+.hk-panel .hk-chip {
+  gap: 0;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.hk-panel .hk-chip button {
+  font-size: 12px;
+  gap: 5px;
+  min-height: 25px;
+  padding: 3px 6px;
+}
+.hk-panel .hk-chip button:focus-visible {
+  outline-offset: -1px;
+}
+.hk-panel .hk-chip kbd {
+  font: inherit;
+  white-space: nowrap;
+  color: var(--text);
+}
+.hk-panel .hk-row button svg,
+.hk-panel .hk-summary button svg {
+  width: 15px;
+  height: 15px;
+}
+.hk-panel .hk-chip button svg {
+  width: 13px;
+  height: 13px;
+}
+.hk-panel .hk-capturing {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 6px;
+}
+.hk-panel .hk-status {
+  padding: 7px 5px 0;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.hk-panel .hk-status div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.hk-panel .hk-status strong {
+  white-space: normal;
+}
+.hk-panel .hk-confirm {
+  background: var(--accent);
+  color: #161616;
+  padding: 5px 9px;
+  font-weight: 600;
+}
+.hk-panel .hk-warning {
+  padding: 9px;
+  margin-bottom: 6px;
+  color: var(--text);
+  background: color-mix(in srgb, orange 15%, transparent);
+  border-radius: 5px;
+}
+.hk-panel .hk-empty {
+  padding: 35px;
+  text-align: center;
+  color: var(--dim);
+}
+
+.dialog.Hotkeys {
+  border-radius: 16px;
+  padding: 23px 24px;
+  background: var(--pop);
+  border: 1px solid color-mix(in srgb, var(--text) 17%, var(--bg));
+}
+.dialog.Hotkeys h2 {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  margin: 0 0 20px;
+}
+.dialog.Hotkeys .close {
+  top: 17px;
+  right: 18px;
+  width: 30px;
+  height: 30px;
+}
+.hk-panel .hk-filters {
+  gap: 10px;
+}
+.hk-panel .hk-filters > div {
+  height: 36px;
+  border-radius: 8px;
+  padding: 0 11px;
+}
+.hk-panel .hk-filters > div:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.hk-panel .hk-filters .slate-select {
+  height: 36px;
+  border-radius: 8px;
+}
+.hk-panel .hk-summary {
+  padding: 9px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.hk-panel .hk-row {
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
+  padding: 11px 4px;
+}
+.hk-panel .hk-chip {
+  border-radius: 6px;
+  background: var(--hover);
+  box-shadow: 0 1px 1px #0002;
+}
+.hk-panel .hk-chip button + button {
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+.hk-panel .hk-chip kbd {
+  font: 500 11px var(--font-interface, sans-serif);
+}
+.hk-panel .hk-main > button:hover {
+  color: var(--accent);
+}
+.hk-panel .hk-main > button {
+  color: var(--dim);
+}
+.hk-panel .hk-status {
+  color: var(--text);
+  padding-top: 12px;
+}
+.hk-panel .hk-status > svg {
+  color: var(--accent);
+}
+.hk-panel .hk-confirm {
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+@media (max-width: 540px) {
+  .dialog.Hotkeys {
+    padding: 18px 14px;
+  }
+  .hk-panel .hk-filters {
+    flex-wrap: wrap;
+  }
+  .hk-panel .hk-filters > div {
+    min-width: 125px;
+  }
+  .hk-panel .hk-filters .slate-select {
+    flex: 1;
+    max-width: 100%;
+  }
+  .hk-panel .hk-binds {
+    max-width: 55%;
+  }
+  .hk-panel .hk-main > button {
+    padding: 7px 4px;
+  }
+  .hk-panel .hk-name {
+    font-size: 12px;
+  }
+}

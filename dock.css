@@ -1,0 +1,140 @@
+.dock-root,
+.dock-cell {
+  display: contents;
+}
+.dock-active {
+  display: block;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+.dock-active > .dock-cell {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+.dock-body {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+.dock-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  height: 100%;
+  align-items: flex-end;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.dock-tabs .dock-tab {
+  min-width: 84px;
+  max-width: 220px;
+  flex: 1 1 190px;
+  margin-bottom: -1px;
+  cursor: grab;
+}
+.dock-tab span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.dock-grip {
+  position: absolute;
+  z-index: 11;
+  touch-action: none;
+}
+.dock-grip::before {
+  content: "";
+  position: absolute;
+  background: var(--line);
+  transition: background-color 140ms;
+}
+
+.dock-x {
+  cursor: col-resize;
+  margin-left: -4px;
+}
+.dock-x::before {
+  inset: 0 auto 0 4px;
+  width: 1px;
+}
+
+.dock-y {
+  cursor: row-resize;
+  margin-top: -4px;
+}
+.dock-y::before {
+  inset: 4px 0 auto 0;
+  height: 1px;
+}
+
+.dock-grip:is(:hover, :focus-visible, :active)::before {
+  background: var(--accent);
+  transition-delay: 80ms;
+}
+.dock-resizing .dock-cell {
+  pointer-events: none;
+}
+.dock-preview {
+  position: fixed;
+  pointer-events: none;
+  z-index: 100;
+  --inset: 3px;
+}
+.dock-preview::before {
+  content: "";
+  position: absolute;
+  inset: var(--inset);
+  border-radius: 8px;
+  background: rgb(137 92 239 / 52%);
+  transition: inset 140ms cubic-bezier(0, 0.55, 0.45, 1);
+}
+.dock-preview[data-edge="left"]::before {
+  right: 75%;
+}
+.dock-preview[data-edge="right"]::before {
+  left: 75%;
+}
+.dock-preview[data-edge="top"]::before {
+  bottom: 75%;
+}
+.dock-preview[data-edge="bottom"]::before {
+  top: 75%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-preview::before,
+  .dock-grip::before {
+    transition: none;
+  }
+}
+@media print {
+  .dock-active,
+  .dock-active > .dock-cell[data-pane="main"] {
+    display: contents;
+  }
+  .dock-cell:not([data-pane="main"]),
+  .dock-grip {
+    display: none !important;
+  }
+}
+
+.dock-active
+  > [data-pane="main"]:not([data-edge-right])
+  .note
+  > .bar
+  > [aria-label="Toggle right sidebar"] {
+  display: none;
+}
+.dock-bar > i {
+  flex: 1;
+}

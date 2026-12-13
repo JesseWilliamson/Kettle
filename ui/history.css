@@ -1,0 +1,210 @@
+.sc-history {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: 720px;
+  align-self: center;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 0 10px;
+}
+.sc-history
+  :is(
+    .sc-history-search,
+    .sc-history-edit,
+    .sc-history-row,
+    .sc-history-actions,
+    .sc-history-local
+  ) {
+  display: flex;
+  align-items: center;
+}
+.sc-history .sc-history-search {
+  flex: none;
+  margin: 12px 4px 6px;
+  padding: 0 7px 0 10px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.sc-history .sc-history-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+.sc-history .sc-history-search input[type="search"] {
+  background: none;
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  height: 35px;
+  border: 0;
+  outline: 0;
+  padding: 0;
+}
+.sc-history input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.sc-history svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.sc-history-list {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1px 2px 12px;
+}
+.sc-history-list h3 {
+  font-size: 12px;
+  font-weight: 550;
+  margin: 13px 8px 4px;
+  color: var(--muted);
+}
+.sc-history-row {
+  border-radius: 8px;
+  position: relative;
+}
+.sc-history-row:is(:hover, :focus-within) {
+  background: var(--hover);
+}
+.sc-history-row[data-current="true"] {
+  background: var(--sel);
+}
+.sc-history-row .sc-history-open {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+  padding: 9px 8px;
+  color: var(--text);
+  background: none;
+}
+.sc-history-open :is(strong, span) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-history-open strong {
+  font-weight: 550;
+}
+.sc-history-open span {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.sc-history-row time {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.sc-history-actions {
+  opacity: 0;
+  pointer-events: none;
+  flex: none;
+  padding-right: 3px;
+}
+.sc-history :is(.sc-history-actions, .sc-history-edit) button {
+  width: 30px;
+  height: 30px;
+}
+.sc-history-row:is(:hover, :focus-within) .sc-history-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sc-history-row:is(:hover, :focus-within) time {
+  display: none;
+}
+.sc-history-actions button:last-child:hover {
+  color: var(--danger, #e26060);
+}
+.sc-history-local {
+  color: var(--muted);
+  font-size: 11px;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0;
+  flex: none;
+}
+.sc-history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 90%;
+  color: var(--muted);
+}
+.sc-history-empty > svg.lucide {
+  height: 26px;
+  width: 26px;
+  stroke-width: 1.5;
+}
+.sc-history-empty strong {
+  font-size: 15px;
+  color: var(--text);
+  font-weight: 550;
+}
+.sc-history-empty button {
+  color: var(--accent);
+  padding: 6px 10px;
+}
+.sc-history-edit {
+  gap: 3px;
+  padding: 9px 4px;
+}
+.sc-history-edit input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+.sc-history-confirm {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  text-align: right;
+}
+.sc-history-confirm div {
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-bottom: 7px;
+}
+.sc-history-confirm button {
+  display: inline-flex;
+  padding: 6px 10px;
+}
+.sc-history-confirm .sc-history-danger {
+  color: #fff;
+  background: #ba3737;
+}
+.sc-history-confirm .sc-history-danger:hover {
+  background: #a82929;
+}
+@media (hover: none), (pointer: coarse) {
+  .sc-history-row time {
+    display: none;
+  }
+  .sc-history-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sc-history :is(.sc-history-actions, .sc-history-edit) button {
+    width: 40px;
+    height: 44px;
+  }
+  .sc-history input {
+    font-size: 16px;
+  }
+  .sc-history .sc-history-search input[type="search"] {
+    height: 42px;
+  }
+  .sc-history-confirm button,
+  .sc-history-empty button {
+    min-height: 42px;
+  }
+}

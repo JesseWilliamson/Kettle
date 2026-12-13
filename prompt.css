@@ -1,0 +1,212 @@
+.dialog.prompt {
+  --palette-rule: color-mix(in srgb, var(--text) 11%, transparent);
+  display: flex;
+  flex-direction: column;
+  top: clamp(22px, 14dvh, 150px);
+  width: var(--prompt-width, 654px);
+  max-width: var(--prompt-max-width, 92vw);
+  max-height: min(var(--prompt-max-height, 72dvh), 584px);
+  padding: 0;
+  overflow: hidden;
+  background: var(--prompt-background, var(--pop));
+  border: 1px solid color-mix(in srgb, var(--text) 19%, var(--bg));
+  border-radius: 16px;
+  box-shadow:
+    0 25px 80px #0005,
+    0 6px 18px #0002,
+    inset 0 1px 0 #ffffff07;
+  font: 14px/1.4 var(--font-interface, sans-serif);
+}
+.dialog.prompt .prompt-input-container {
+  display: flex;
+  gap: 12px;
+  flex: none;
+  align-items: center;
+  padding-inline: 18px 12px;
+  border-bottom: 1px solid var(--palette-rule);
+}
+.dialog.prompt .prompt-input-container > svg.lucide {
+  width: 19px;
+  height: 19px;
+  color: var(--accent);
+}
+.dialog.prompt input.prompt-input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--text);
+  caret-color: var(--accent);
+  border-radius: 0;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+}
+.dialog.prompt input.prompt-input::placeholder {
+  color: var(--muted);
+}
+.dialog.prompt .prompt-clear {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  color: var(--dim);
+  border-radius: 7px;
+}
+.dialog.prompt .prompt-clear:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.dialog.prompt .prompt-clear svg {
+  width: 16px;
+  height: 16px;
+}
+.prompt-section {
+  flex: none;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 14px 19px 7px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 550;
+}
+.prompt-section span + span {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  background: var(--hover);
+  padding: 0 5px;
+  border-radius: 5px;
+}
+.dialog.prompt .prompt-results {
+  padding: 0 8px 8px;
+  min-height: 0;
+  overflow: auto;
+  max-height: none;
+  margin: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 6px;
+}
+.dialog.prompt .results .suggestion-item {
+  display: flex;
+  cursor: pointer;
+  width: 100%;
+  border-radius: 8px;
+  padding: 9px 11px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: color-mix(in srgb, var(--text) 85%, var(--bg));
+  background: none;
+  font-size: 13.5px;
+  line-height: 1.45;
+  letter-spacing: -0.008em;
+}
+.dialog.prompt .results .suggestion-item.active {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+.dialog.prompt .suggestion-item svg.suggestion-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+.dialog.prompt .suggestion-item.active svg.suggestion-icon,
+.dialog.prompt .suggestion-item b {
+  color: var(--accent);
+}
+.dialog.prompt .suggestion-content {
+  margin-inline-end: auto;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.dialog.prompt .suggestion-note {
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.55;
+}
+.dialog.prompt kbd {
+  border: 1px solid var(--palette-rule);
+  box-shadow: 0 1px 1px #0002;
+  font: 500 11px/1.6 var(--font-interface, sans-serif);
+  color: var(--muted);
+  background: var(--hotkey-background, var(--hover));
+  border-radius: 5px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.dialog.prompt .suggestion-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--muted);
+  padding: 44px 8px;
+}
+.dialog.prompt .suggestion-empty svg.lucide {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.35;
+  color: var(--dim);
+}
+.dialog.prompt .prompt-instructions {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px 18px;
+  border-top: 1px solid var(--palette-rule);
+  background: color-mix(in srgb, var(--bg) 48%, transparent);
+  color: var(--muted);
+  padding: 11px 16px;
+  font-size: 12px;
+}
+.prompt-instructions span,
+.prompt-instructions kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.prompt-instructions kbd {
+  height: 20px;
+}
+.prompt-instructions kbd:last-child {
+  margin-right: 3px;
+}
+.dialog.prompt .prompt-instructions kbd svg.lucide {
+  width: 12px;
+  height: 12px;
+}
+.dialog.prompt .prompt-instructions kbd:has(svg) {
+  padding: 0 3px;
+}
+.slate-phone .dialog.prompt:not(.Slides) {
+  top: calc(var(--app-top, 0px) + env(safe-area-inset-top) + 44px);
+  height: calc(var(--app-height, 100dvh) - env(safe-area-inset-top) - 44px);
+  max-height: none;
+  width: 100%;
+  max-width: none;
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.slate-phone .dialog.prompt .prompt-input-container {
+  order: 3;
+  margin: auto 10px 10px;
+  border: 1px solid var(--palette-rule);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.slate-phone .dialog.prompt input.prompt-input {
+  height: 48px;
+  font-size: 16px;
+}
+.slate-phone .dialog.prompt .prompt-instructions,
+.slate-phone .dialog.prompt .suggestion-hotkey {
+  display: none;
+}
+.slate-phone .dialog.prompt .results .suggestion-item {
+  font-size: 15px;
+  min-height: 46px;
+}

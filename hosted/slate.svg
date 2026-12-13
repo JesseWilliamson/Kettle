@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="91 20 358 358">
+<title>Kettle</title>
+<defs>
+ <radialGradient id="fold" cx=".48" cy=".5" r=".61">
+  <stop stop-color="#4b030a"/><stop offset=".61" stop-color="#6a0b10"/><stop offset="1" stop-color="#9d131a"/>
+ </radialGradient>
+ <linearGradient id="upper" gradientUnits="userSpaceOnUse" x1="217" y1="35" x2="315" y2="187">
+  <stop stop-color="#df310f"/><stop offset=".55" stop-color="#dc300e"/><stop offset=".88" stop-color="#cb290a"/><stop offset="1" stop-color="#ae1d07"/>
+ </linearGradient>
+ <linearGradient id="right" gradientUnits="userSpaceOnUse" x1="448" y1="125" x2="312" y2="255">
+  <stop stop-color="#df300d"/><stop offset=".53" stop-color="#e9350e"/><stop offset=".86" stop-color="#dc300d"/><stop offset="1" stop-color="#ba2108"/>
+ </linearGradient>
+ <linearGradient id="lower" gradientUnits="userSpaceOnUse" x1="222" y1="231" x2="349" y2="361">
+  <stop stop-color="#a81b07"/><stop offset=".2" stop-color="#d92e0c"/><stop offset=".55" stop-color="#eb360f"/><stop offset="1" stop-color="#df300d"/>
+ </linearGradient>
+ <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="156" y1="301" x2="248" y2="168">
+  <stop stop-color="#e9320b"/><stop offset=".53" stop-color="#e3340e"/><stop offset=".87" stop-color="#d42b0a"/><stop offset="1" stop-color="#a41b06"/>
+ </linearGradient>
+</defs>
+<path fill="url(#fold)" fill-rule="evenodd" d="M106 155Q105 85 207 61L266 59C305 42 346 25 369 39Q416 63 398 144L412 214C426 239 436 262 433 281Q427 322 351 344L257 335C222 350 189 366 159 353L118 268L127 215C116 190 107 171 106 155ZM249 208L269 186L292 202L270 224Z"/>
+<path fill="url(#left)" d="M199 143C174 166 144 193 127 214C83 268 111 343 169 356C147 344 166 304 192 274L269 186Z"/>
+<path fill="url(#upper)" d="M106 155C98 64 170 3 266 59Q320 91 363 127L291.5 202.5C265 182 212 151 180 134C136 110 108 116 106 155Z"/>
+<path fill="url(#right)" d="M367 38C411 61 391 108 291 202L269 224L340 277Q389 240 412 214C449 164 443 62 368 39Z"/>
+<path fill="url(#lower)" d="M249.5 207.5L341 276C379 305 419 330 433 281C423 347 345 396 257 335Q219 309 187 280Z"/>
+</svg>

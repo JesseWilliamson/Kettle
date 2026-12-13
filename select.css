@@ -1,0 +1,143 @@
+:is(.dialog, .prop-panel) button.slate-select {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: 0 1 auto;
+  min-height: 32px;
+  max-width: 54%;
+  min-width: 0;
+  gap: 14px;
+  padding: 6px 9px 6px 12px;
+  color: var(--text);
+  font: 13px/1.4 var(--font-interface, sans-serif);
+  background: var(--background-secondary-alt, var(--side));
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow: 0 1px 2px #0001;
+  transition:
+    background 110ms ease,
+    border-color 110ms ease;
+}
+.slate-select > span:first-child,
+.slate-option > span:first-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dialog .theme-choice .slate-select {
+  max-width: 100%;
+  width: 145px;
+}
+.Hotkeys .hk-filters button.slate-select {
+  width: 148px;
+  max-width: 46%;
+  min-height: 36px;
+  background: var(--bg);
+}
+:is(.dialog, .prop-panel) button.slate-select:is(:hover, [data-state="open"]) {
+  background: color-mix(in srgb, var(--text) 6%, var(--side));
+  border-color: color-mix(in srgb, var(--text) 21%, transparent);
+}
+:is(.dialog, .prop-panel) button.slate-select:focus-visible {
+  outline: 2px solid var(--interactive-accent, var(--accent));
+  outline-offset: 1px;
+}
+.slate-select > svg.lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+  color: var(--muted);
+}
+.slate-options {
+  position: relative;
+  z-index: 150;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  color: var(--text);
+  background: var(--pop);
+  box-shadow:
+    0 3px 7px #0002,
+    0 12px 32px #0003;
+  min-width: min(
+    max(160px, var(--radix-select-trigger-width)),
+    calc(100vw - 22px)
+  );
+  max-width: min(420px, calc(100vw - 22px));
+  overflow: hidden;
+  transform-origin: var(--radix-select-content-transform-origin);
+}
+.slate-options .slate-option-list {
+  max-height: min(
+    340px,
+    calc(var(--radix-select-content-available-height) - 2px)
+  );
+  padding: 4px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.slate-option {
+  outline: none;
+  cursor: pointer;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 6px 9px;
+  font: 13px/1.4 var(--font-interface, sans-serif);
+  min-height: 31px;
+}
+.slate-option[data-highlighted] {
+  background: var(--hover);
+}
+.slate-option [aria-hidden="true"] {
+  display: flex;
+  color: var(--text-accent, var(--accent));
+}
+.slate-option svg.lucide {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.25;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slate-options[data-state="open"] {
+    animation: slate-list-open 115ms ease-out;
+  }
+  @keyframes slate-list-open {
+    from {
+      opacity: 0;
+      transform: translateY(-2px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-width: 540px), (pointer: coarse) {
+  :is(.dialog, .prop-panel) button.slate-select,
+  .slate-options .slate-option {
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .Hotkeys .hk-filters button.slate-select {
+    min-height: 42px;
+  }
+  .Hotkeys .hk-filters {
+    flex-wrap: wrap;
+  }
+  .Hotkeys .hk-filters > div {
+    min-height: 42px;
+  }
+}
+@media (max-width: 400px) {
+  .Hotkeys .hk-filters > div {
+    flex-basis: 100%;
+  }
+  .Hotkeys .hk-filters button.slate-select {
+    width: 100%;
+    max-width: 100%;
+  }
+}

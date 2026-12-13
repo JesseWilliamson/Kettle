@@ -1,0 +1,134 @@
+/* Folio · book typography on warm paper, fine rules and red earth. */
+.theme-dark {
+  --color-base-00: #27241f;
+  --color-base-10: #302b24;
+  --color-base-20: #201e1a;
+  --color-base-25: #342f28;
+  --color-base-30: #473f34;
+  --color-base-35: #5c5244;
+  --color-base-40: #736754;
+  --color-base-50: #907e67;
+  --color-base-60: #b6a58e;
+  --color-base-70: #cec1ac;
+  --color-base-100: #e9e0cd;
+  --color-accent: #f7a587;
+  --text-on-accent: #361912;
+  --folio-ink: #fcf1dc;
+  --folio-sage: #b7ccaa;
+  --graph-line: #71624f;
+  --graph-node: #ceb496;
+  --graph-node-attachment: #e2b775;
+}
+.theme-light {
+  --color-base-00: #fbf7ed;
+  --color-base-10: #f5efe1;
+  --color-base-20: #f1ebde;
+  --color-base-25: #fffcf5;
+  --color-base-30: #ddd3bf;
+  --color-base-35: #cabeaa;
+  --color-base-40: #afa087;
+  --color-base-50: #93836c;
+  --color-base-60: #71634d;
+  --color-base-70: #514835;
+  --color-base-100: #383123;
+  --color-accent: #9c391f;
+  --text-on-accent: #fffdf4;
+  --folio-ink: #241c13;
+  --folio-sage: #426047;
+  --graph-line: #b7a98f;
+  --graph-node: #755e43;
+  --graph-node-attachment: #906118;
+}
+body {
+  --background-primary: var(--color-base-00);
+  --background-secondary: var(--color-base-20);
+  --background-primary-alt: var(--color-base-10);
+  --background-secondary-alt: var(--color-base-25);
+  --background-modifier-border: var(--color-base-30);
+  --background-modifier-hover: color-mix(
+    in srgb,
+    var(--text-normal) 6%,
+    transparent
+  );
+  --background-modifier-active-hover: color-mix(
+    in srgb,
+    var(--color-accent) 12%,
+    transparent
+  );
+  --text-normal: var(--color-base-100);
+  --text-muted: var(--color-base-70);
+  --text-faint: var(--color-base-60);
+  --text-accent: var(--color-accent);
+  --interactive-accent: var(--color-accent);
+  --font-text-theme:
+    "Iowan Old Style", "Charter", "Georgia", "Source Serif 4",
+    "Liberation Serif", serif;
+  --line-height-normal: 1.62;
+  --file-line-width: 752px;
+  --inline-title-size: 1.97em;
+  --inline-title-font: var(--font-text-theme);
+  --inline-title-color: var(--folio-ink);
+  --h1-color: var(--folio-ink);
+  --h2-color: var(--folio-ink);
+  --h3-color: var(--folio-sage);
+  --blockquote-font-style: italic;
+  --blockquote-color: var(--text-muted);
+  --blockquote-border-thickness: 1px;
+  --nav-item-background-active: var(--background-modifier-active-hover);
+  --nav-item-color-active: var(--text-accent);
+  --graph-node-focused: var(--color-accent);
+  --graph-node-tag: var(--folio-sage);
+  --graph-text: var(--text-normal);
+  --graph-node-unresolved: var(--color-base-50);
+}
+article {
+  font-family: var(--font-text);
+  font-size: calc(var(--font-text-size) * 1.1);
+  line-height: var(--line-height-normal);
+}
+article > h1,
+.inline-title {
+  letter-spacing: -0.027em;
+  line-height: 1.17;
+  padding-bottom: 0.44em;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 0.72em;
+}
+.slate-markdown :is(.h2, h2) {
+  font-size: 1.4em;
+  letter-spacing: -0.02em;
+}
+.slate-markdown :is(.h3, h3) {
+  font-style: italic;
+  letter-spacing: 0;
+}
+.slate-markdown :is(.quote, blockquote) {
+  font-style: italic;
+  color: var(--blockquote-color);
+  border-left: 1px solid var(--text-accent);
+}
+.slate-markdown :is(.internal, a),
+.internal-link {
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1px;
+}
+.slate-markdown .tag,
+.note-properties,
+.cm-tooltip,
+.cm-panels {
+  font-family: var(--font-interface);
+}
+.explorer .file.folder,
+.nav-folder-title {
+  font-weight: 550;
+}
+.explorer .file.selected {
+  font-weight: 550;
+}
+.tab.current > svg,
+.workspace-tab-header.is-active .workspace-tab-header-inner-icon {
+  color: var(--text-accent);
+}
+.dialog .primary {
+  color: var(--text-on-accent);
+}

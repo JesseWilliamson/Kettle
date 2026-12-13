@@ -1,0 +1,289 @@
+:where(body) {
+  --tab-curve: 10px;
+  --tab-radius-active: 10px 10px 0 0;
+  --tab-width: 200px;
+  --anim-duration-superfast: 70ms;
+  --anim-duration-fast: 140ms;
+  --anim-duration-moderate: 300ms;
+  --anim-motion-swing: cubic-bezier(0, 0.55, 0.45, 1);
+  --anim-motion-spring: cubic-bezier(0.36, 0.7, 0, 1);
+}
+.opening {
+  visibility: hidden;
+}
+.bar {
+  height: var(--header-height, 40px);
+}
+.group > .bar {
+  padding-inline: 0 8px;
+  gap: 2px;
+}
+.tabs,
+.dock-tabs {
+  align-items: flex-end;
+  isolation: isolate;
+  margin: 0 0 -1px;
+  padding: 0 10px;
+  height: calc(var(--header-height, 40px));
+  overflow-y: hidden;
+  scroll-padding: 10px;
+  overscroll-behavior: contain;
+}
+.bar .tab {
+  --sheet: var(--tab-background-active, var(--bg));
+  --edge: var(--tab-outline-color, var(--line));
+  height: calc(var(--header-height, 40px) - 6px);
+  margin: 0;
+  position: relative;
+  overflow: visible;
+  flex: 0 1 var(--tab-width);
+  max-width: var(--tab-max-width, 320px);
+  min-width: 38px;
+  font-size: var(--tab-font-size, 13px);
+  color: var(--tab-text-color-focused, var(--muted));
+  gap: 5px;
+  border-radius: var(--tab-radius-active);
+  padding: 0 9px 1px 11px;
+}
+.bar .tab span {
+  min-width: 0;
+  flex: auto;
+}
+.bar .tab > i {
+  display: none;
+}
+.bar .tab:not(.current):not(:last-child):not(:has(+ .current))::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  height: 15px;
+  transform: translateY(-50%);
+  width: 1px;
+  background: var(--tab-divider-color, var(--color-base-35));
+}
+.bar .tab:not(.current):hover::before {
+  content: "";
+  position: absolute;
+  inset: 3px 4px 4px;
+  background: var(--tab-inner-background-hover, var(--hover));
+  border-radius: 5px;
+  pointer-events: none;
+}
+.bar .tab.current {
+  clip-path: none;
+  box-shadow: 0 0 0 1px var(--edge);
+  background: var(--sheet);
+  z-index: 2;
+  color: var(--tab-text-color-focused-active-current, var(--text));
+  min-width: 45px;
+  padding-right: 6px;
+}
+.bar .tab.current::before,
+.bar .tab.current::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: var(--tab-curve);
+  height: var(--tab-curve);
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--origin) 0,
+    transparent calc(var(--tab-curve) - 1.45px),
+    var(--edge) calc(var(--tab-curve) - 1px),
+    var(--edge) calc(var(--tab-curve) - 0.6px),
+    var(--sheet) var(--tab-curve)
+  );
+}
+.bar .tab.current::before {
+  right: 100%;
+  --origin: 0%;
+}
+.bar .tab.current::after {
+  left: 100%;
+  --origin: 100%;
+}
+.bar .tab:not(.current):not(:hover):not(:focus-within) button {
+  display: none;
+}
+.bar .tab:not(.current):hover {
+  padding-right: 6px;
+}
+.bar .tab button {
+  padding: 2px;
+}
+.graphGroup > .bar > .tab:first-child {
+  margin: 0 8px -1px 10px;
+  min-width: 0;
+  overflow: visible;
+}
+.graphGroup > .bar {
+  min-width: 0;
+  overflow: clip;
+}
+.bar .tab svg {
+  flex: none;
+}
+.bar > .tabs + .button {
+  margin-left: 1px;
+}
+.tools .crumb {
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+}
+.tools > i:empty {
+  flex: 0;
+}
+.tools .crumb + i:empty {
+  flex: 0;
+}
+.tools .crumb {
+  margin-inline: 8px;
+}
+.tools .crumb span {
+  color: var(--text);
+}
+.tab-picker input,
+.tab-picker .row > button:first-child {
+  width: 100%;
+  justify-content: start;
+  min-width: 0;
+  flex-shrink: 1;
+  text-align: left;
+  padding: 10px;
+}
+.tab-picker .row > button:last-child {
+  width: 40px;
+  height: 40px;
+}
+.empty {
+  padding: 16px;
+  max-width: 380px;
+  overflow: auto;
+  min-height: 0;
+  justify-items: center;
+}
+.empty h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.025em;
+}
+.empty p {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.empty a {
+  cursor: pointer;
+}
+.empty a:hover {
+  text-decoration: underline;
+}
+@keyframes slate-pane-enter {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes slate-pop {
+  from {
+    opacity: 0;
+    scale: 0.975;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes slate-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab,
+  .file,
+  .bar button,
+  .ribbon button,
+  .tools button,
+  .menu [role="menuitem"] {
+    transition:
+      color var(--anim-duration-superfast),
+      background-color var(--anim-duration-superfast);
+  }
+  .tabs .tab {
+    animation: slate-pane-enter var(--anim-duration-fast)
+      var(--anim-motion-swing);
+  }
+  .dialog[data-state="open"] {
+    animation: slate-pane-enter var(--anim-duration-fast)
+      var(--anim-motion-swing);
+  }
+  .menu[data-state="open"] {
+    transform-origin: var(--radix-popper-transform-origin);
+    animation: slate-pop var(--anim-duration-fast) var(--anim-motion-swing);
+  }
+  .shade[data-state="open"],
+  .notice,
+  .tip {
+    animation: slate-fade var(--anim-duration-fast) ease-out;
+  }
+  .graph-panel {
+    animation: slate-pop var(--anim-duration-fast) var(--anim-motion-swing);
+    transform-origin: top right;
+  }
+  .dialog[data-state="closed"],
+  .shade[data-state="closed"],
+  .menu[data-state="closed"] {
+    animation: slate-fade var(--anim-duration-superfast) reverse both;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+.bar .tab[data-insert="before"] {
+  border-left: 2px solid var(--accent);
+}
+.bar .tab[data-insert="after"] {
+  border-right: 2px solid var(--accent);
+}
+.graphGroup > .bar > .tab:first-child {
+  margin-top: 6px;
+  align-self: flex-end;
+  min-width: 45px;
+}
+.graphGroup > .bar > .tab span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.graphGroup > .bar > .tab > button,
+.bar .tab svg {
+  flex-shrink: 0;
+}
+.tabs .tab:not(.current) {
+  container-type: inline-size;
+}
+@container (max-width:32px) {
+  .tab:not(.current):hover > svg {
+    display: none;
+  }
+  .tab > span {
+    min-width: 0;
+  }
+}

@@ -1,0 +1,116 @@
+/* Mulberry · plum ink with apricot headings and lilac links. */
+.theme-dark {
+  --color-base-00: #211b2a;
+  --color-base-10: #271f31;
+  --color-base-20: #19151f;
+  --color-base-25: #30263c;
+  --color-base-30: #42344f;
+  --color-base-35: #564166;
+  --color-base-40: #745d86;
+  --color-base-50: #90799f;
+  --color-base-60: #af9cbd;
+  --color-base-70: #cdbbd9;
+  --color-base-100: #eee6f3;
+  --color-accent: #d1acff;
+  --text-on-accent: #21102f;
+  --berry-apricot: #ffbea0;
+  --berry-rose: #f7a5c8;
+  --berry-title: #fff3f9;
+  --graph-node: #c1a3d8;
+  --graph-line: #715682;
+  --graph-node-attachment: #a6d7cb;
+}
+.theme-light {
+  --color-base-00: #fffaff;
+  --color-base-10: #fbf4fc;
+  --color-base-20: #f3ebf6;
+  --color-base-25: #fffaff;
+  --color-base-30: #e1d3e8;
+  --color-base-35: #cebbd8;
+  --color-base-40: #b4a0c0;
+  --color-base-50: #917b9f;
+  --color-base-60: #715b80;
+  --color-base-70: #584266;
+  --color-base-100: #382745;
+  --color-accent: #7134a0;
+  --text-on-accent: white;
+  --berry-apricot: #92401b;
+  --berry-rose: #993462;
+  --berry-title: #2d133c;
+  --graph-node: #85599b;
+  --graph-line: #c1a9cd;
+  --graph-node-attachment: #297163;
+}
+body {
+  --background-primary: var(--color-base-00);
+  --background-secondary: var(--color-base-20);
+  --background-primary-alt: var(--color-base-10);
+  --background-secondary-alt: var(--color-base-25);
+  --background-modifier-border: var(--color-base-30);
+  --background-modifier-hover: color-mix(
+    in srgb,
+    var(--color-accent) 10%,
+    transparent
+  );
+  --background-modifier-active-hover: color-mix(
+    in srgb,
+    var(--color-accent) 17%,
+    transparent
+  );
+  --text-normal: var(--color-base-100);
+  --text-muted: var(--color-base-70);
+  --text-faint: var(--color-base-60);
+  --text-accent: var(--color-accent);
+  --interactive-accent: var(--color-accent);
+  --line-height-normal: 1.6;
+  --file-line-width: 780px;
+  --inline-title-size: 1.85em;
+  --inline-title-color: var(--berry-title);
+  --h1-color: var(--berry-title);
+  --h2-color: var(--berry-apricot);
+  --h3-color: var(--berry-rose);
+  --code-normal: var(--berry-apricot);
+  --blockquote-border-color: var(--berry-rose);
+  --tab-radius-active: 10px;
+  --radius-m: 10px;
+  --nav-item-radius: 7px;
+  --nav-item-background-active: var(--background-modifier-active-hover);
+  --nav-item-color-active: var(--berry-title);
+  --graph-node-focused: var(--berry-apricot);
+  --graph-node-tag: var(--berry-rose);
+  --graph-text: var(--text-normal);
+  --graph-node-unresolved: var(--color-base-50);
+}
+.explorer .file {
+  border-radius: 7px;
+  min-height: 28px;
+}
+.explorer .file.folder > svg,
+.tab.current > svg,
+.bar button.active,
+.nav-folder-title .collapse-icon {
+  color: var(--color-accent);
+}
+.tab.current {
+  border-radius: 10px 10px 0 0;
+}
+.slate-markdown :is(.quote, blockquote) {
+  border-color: var(--blockquote-border-color);
+  background: color-mix(in srgb, var(--berry-rose) 6%, transparent);
+}
+.slate-markdown :is(.code, code) {
+  color: var(--code-normal);
+}
+.slate-markdown :is(.internal, a),
+.internal-link {
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.slate-markdown .live-bullet,
+.slate-markdown .reading li::marker {
+  color: var(--berry-rose);
+}
+.dialog .primary {
+  color: var(--text-on-accent);
+}

@@ -1,0 +1,144 @@
+.prop-panel {
+  padding: 0 2px 25px;
+  min-width: 0;
+  font-size: 13px;
+}
+.prop-panel .prop-tabs,
+.prop-panel .prop-name,
+.prop-panel .prop-query,
+.prop-panel .prop-form > div,
+.prop-panel .prop-confirm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.prop-panel .prop-tabs {
+  background: var(--bg);
+  padding: 3px;
+  border-radius: 7px;
+  margin-bottom: 12px;
+}
+.prop-panel .prop-tabs button {
+  flex: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.prop-panel .prop-tabs button[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+.prop-field {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 4px 8px;
+}
+.prop-panel .prop-name strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prop-panel svg.lucide {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--dim);
+}
+.prop-panel .prop-name > svg:first-child {
+  margin-right: 4px;
+}
+.prop-panel .prop-name button svg {
+  width: 13px;
+  height: 13px;
+}
+.prop-panel input:not([type="checkbox"]),
+.prop-panel select {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 7px;
+}
+.prop-panel .prop-field input:not([type="checkbox"]) {
+  background: transparent;
+  border-color: transparent;
+  padding: 4px 7px;
+}
+.prop-panel .prop-field input:hover {
+  background: var(--hover);
+}
+.prop-panel input:not([type="checkbox"]):focus,
+.prop-panel select:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.prop-panel input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 7px;
+}
+.prop-panel .prop-add {
+  margin-top: 10px;
+}
+.prop-panel .prop-form {
+  display: grid;
+  gap: 8px;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.prop-panel .prop-form > div,
+.prop-panel .prop-confirm {
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.prop-panel .prop-save {
+  background: var(--accent);
+  color: var(--bg);
+  padding: 6px 9px;
+}
+.prop-panel .prop-confirm button:last-child {
+  color: #df836d;
+}
+.prop-empty,
+.prop-locked {
+  color: var(--dim);
+  padding: 7px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.prop-panel .prop-query {
+  margin: 10px 0;
+}
+.prop-panel .prop-item {
+  width: 100%;
+  padding: 8px 6px;
+  justify-content: start;
+  overflow: hidden;
+}
+.prop-panel .prop-item span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.prop-panel .prop-item small {
+  color: var(--dim);
+}
+.prop-panel .prop-item svg:last-child {
+  visibility: hidden;
+}
+.prop-panel .prop-item:hover svg:last-child {
+  visibility: visible;
+}
+.prop-panel .prop-warn {
+  color: var(--text);
+  background: #db91421a;
+  border-radius: 6px;
+  padding: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

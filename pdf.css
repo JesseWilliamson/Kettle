@@ -1,0 +1,195 @@
+.pdfReader,
+.pdfBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.pdfReader {
+  position: relative;
+  flex-direction: column;
+  color: var(--text);
+}
+.pdfToolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+.pdfToolbar small {
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.pdfToolbar select,
+.pdfToolbar input[type="number"],
+.pdfSearch input:not([type]),
+.pdfMessage input,
+.pdfSide select {
+  width: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.pdfToolbar input[type="number"] {
+  width: 48px;
+  text-align: center;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+.pdfToolbar input::-webkit-inner-spin-button,
+.pdfToolbar input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.pdfSearch input:not([type]) {
+  flex: 1;
+  min-width: 72px;
+  padding-inline: 8px;
+}
+.pdfReader button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--sel);
+}
+.pdfReader button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.pdfReader :is(input, select):focus {
+  outline: 1px solid var(--accent);
+}
+.pdfNotice {
+  position: absolute;
+  right: 20px;
+  top: 46px;
+  padding: 8px 12px;
+  background: var(--pop);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  z-index: 4;
+}
+.pdfArea {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  outline: 0;
+  overscroll-behavior: contain;
+  background: var(--background-primary-alt, var(--side));
+}
+.pdfSpread {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  width: max-content;
+  margin: auto;
+}
+.pdfSheet {
+  position: relative;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 2px 10px #0003;
+}
+.pdfSheet > canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.theme-dark .pdfAdapt .pdfSheet > canvas {
+  filter: invert(0.93) hue-rotate(180deg);
+}
+.pdfText {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  user-select: text;
+  cursor: text;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.pdfText :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  overflow: visible;
+  cursor: text;
+  transform-origin: 0 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.pdfText[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdfText[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdfText[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.pdfText .pdfHit {
+  background: #ffe05a55;
+}
+.pdfText .pdfCurrent {
+  background: #ff9a1c88;
+}
+.pdfText ::selection {
+  color: transparent !important;
+  background: #579aff66 !important;
+}
+.pdfSide {
+  flex: 0 0 148px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  padding: 6px;
+  overflow: auto;
+}
+.pdfSide select {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.pdfSide button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  font-size: 12px;
+}
+.pdfSide .pdfSheet {
+  min-height: 50px;
+  width: 96px;
+}
+.pdfMessage {
+  margin: auto;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.pdfMessage button {
+  margin: auto;
+}
+.pdfText .precise.pdfHit,
+.pdfText .precise.pdfCurrent {
+  background: transparent;
+}
+.pdfText ::highlight(pdf-results) {
+  background-color: #ffd32770;
+  color: transparent;
+}
+.pdfText ::highlight(pdf-selected) {
+  background-color: #ff8e16a6;
+  color: transparent;
+}

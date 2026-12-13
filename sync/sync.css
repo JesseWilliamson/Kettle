@@ -1,0 +1,118 @@
+.dialog.syncDialog {
+  width: min(470px, 94vw);
+  max-height: 86dvh;
+  top: 7%;
+  padding: 21px;
+  font-size: 13px;
+  line-height: 1.46;
+  overflow: auto;
+}
+.syncDialog h2,
+.syncDialog label,
+.syncDialog .syncKey,
+.syncStatus,
+.syncModes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.syncDialog h2 {
+  margin-bottom: 8px;
+}
+.syncDialog p {
+  margin: 10px 0;
+  color: var(--muted);
+}
+.syncDialog small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.syncDialog button:not(.close) {
+  border-radius: 5px;
+  padding: 6px 9px;
+}
+.syncDialog button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.syncStatus {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.syncStatus button,
+.syncModes {
+  background: var(--bg);
+}
+.syncModes {
+  margin-top: 14px;
+  border-radius: 7px;
+  padding: 3px;
+  gap: 3px;
+}
+.syncModes button {
+  flex: 1;
+}
+.syncModes button[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--text);
+}
+.syncDialog label {
+  padding: 14px 0 6px;
+}
+.syncDialog .syncCheck {
+  padding: 7px 0;
+  align-items: flex-start;
+}
+.syncDialog .syncKey {
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.syncKey input {
+  font: 12px monospace;
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px;
+}
+.syncDialog .syncKey button {
+  flex: none;
+  padding: 4px !important;
+}
+.syncCheck input {
+  flex: none;
+}
+.syncDetails {
+  padding-top: 14px;
+}
+.syncDetails summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.syncDialog .syncSubmit {
+  width: 100%;
+  margin-top: 15px;
+  background: var(--accent);
+  color: #181818;
+  font-weight: 600;
+  min-height: 34px;
+}
+.syncDialog [role="alert"],
+.syncConflicts {
+  color: var(--text);
+  padding: 10px 12px;
+  border-left: 2px solid #de9e56;
+  background: #d2934910;
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+}
+.syncConflicts {
+  max-height: 120px;
+  overflow: auto;
+}

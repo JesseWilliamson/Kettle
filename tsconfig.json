@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "paths": { "@/*": ["./*"] },
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "allowSyntheticDefaultImports": true
+  },
+  "include": ["*.tsx", "*.ts"]
+}
