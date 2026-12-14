@@ -12,6 +12,8 @@ Excluded notes cannot be attached or used as paths in **Find connections**. Chan
 
 In the desktop app, choose **Chat settings → ACP** for a list of installed agents, or browse for a custom executable and enter arguments one per line. No JSON is required.
 
+For personal, noncommercial desktop use, run `npm run setup:chatgpt` after `npm ci`, then `npm start`. Choose **AI chat → Chat settings → ChatGPT → Continue with ChatGPT** to use an eligible ChatGPT plan without an API key. Use **Test model** to verify a reply without sharing a note. See [ChatGPT setup and usage](ai/README.md#chatgpt-plan-on-desktop).
+
 ## New in 1.6.9
 
 Desktop chat supports ACP v1 over stdio. See [agent setup and prompt configuration](ai/README.md). The web client has no local executable bridge.

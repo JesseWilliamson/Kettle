@@ -92,6 +92,43 @@ test("rejects weak keyrings and unexpected destinations", async (t) => {
   await call("usage");
   assert.equal(urls[0].href, "https://chatgpt.com/settings/usage");
 });
+test("failed sign-in can resume a saved registration without losing the selected account", async (t) => {
+  const { api, call, session } = setup(t);
+  const identity = { email: "same@example.com" };
+  api.listProfiles = async () => [
+    { id: "one", label: "Connection 1", identity },
+    { id: "two", label: "Connection 2", identity },
+    { id: "three", label: "Connection 3", pending: true },
+  ];
+  api.signIn = async () => {
+    throw Object.assign(Error("sensitive"), { code: "access_denied" });
+  };
+  const saved = await call("add");
+  assert.match(saved.error, /declined/);
+  assert.equal(saved.profileId, "one");
+  assert.equal(await call("prompt", request), "reply");
+  assert.notEqual(saved.profiles[0].label, saved.profiles[1].label);
+  assert.equal(saved.profiles[2].pending, true);
+  session.status = "disconnected";
+  delete session.profileId;
+  assert.equal((await call("status")).profileId, "three");
+  api.signIn = async ({ profileId }) => {
+    assert.equal(profileId, "three");
+    return Object.assign(session, { status: "connected", profileId });
+  };
+  assert.equal((await call("signIn", "three")).sharing, true);
+});
+test("a revoked refresh during model discovery prompts sign-in", async (t) => {
+  const { api, call, session } = setup(t);
+  api.listModels = async () => {
+    session.status = "reauth_required";
+    throw Object.assign(Error("sensitive"), { code: "refresh_token_expired" });
+  };
+  const state = await call("status");
+  assert.equal(state.connected, false);
+  assert.equal(state.sharing, false);
+  assert.match(state.error, /Reconnect/);
+});
 test("limit errors are redacted and cancellation aborts requests", async (t) => {
   const { api, call } = setup(t);
   await call("status");

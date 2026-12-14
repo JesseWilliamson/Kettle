@@ -72,6 +72,10 @@ const { pathToFileURL } = require("node:url");
                   }),
                 ),
               prompt: async (request) => {
+                if (request.input === "Reply with just the word Ready.") {
+                  (logs.tests ??= []).push(request);
+                  return logs.tests.length === 1 ? "" : "Ready";
+                }
                 logs.calls.push(request);
                 if (request.input.includes("quota"))
                   throw Error("ChatGPT usage limit reached.");
@@ -108,13 +112,23 @@ const { pathToFileURL } = require("node:url");
       await btn("Continue with ChatGPT").click();
       await see("Connected · Plan usage is off");
       assert(await btn("Done").isDisabled());
+      assert.equal(await btn("Test model").count(), 0);
+      assert.equal(await btn("Got it", p).count(), 0);
       await btn("Continue with ChatGPT").click();
+      await btn("Got it", p).click();
       await see("Connected · Using ChatGPT plan");
+      assert.equal(await p.evaluate(() => window.fixture.tests), undefined);
+      await btn("Test model").click();
+      await see("ChatGPT returned an empty reply.");
+      await btn("Test model").click();
+      await see("Test passed. The model returned a reply.");
       await btn("ChatGPT model").click();
       await p.getByRole("menuitem", { name: "Large" }).click();
+      assert.equal(await side.getByText(/Test passed/).count(), 0);
       if (process.env.SHOT) await side.screenshot({ path: process.env.SHOT });
       await btn("Done").click();
       await see("Using ChatGPT plan");
+      await btn("Manage usage").click();
       async function ask(q, reply) {
         await side.locator("textarea").fill(q);
         await btn("Send message").click();
@@ -125,12 +139,17 @@ const { pathToFileURL } = require("node:url");
       await btn("Chat settings").click();
       await btn("Add account").click();
       await see("Account two");
+      assert.equal(await btn("Got it", p).count(), 0);
       await btn("ChatGPT model").click();
       await p.getByRole("menuitem", { name: "Large" }).click();
       await btn("Done").click();
       await ask("Separate", "Reply 3");
       await btn("Attach current note").click();
       await ask("Attached", "Reply 4");
+      await btn("Chat settings").click();
+      await btn("Test model").click();
+      await see("Test passed. The model returned a reply.");
+      await btn("Done").click();
       await btn("Detach note").click();
       await ask("quota", "ChatGPT usage limit reached.");
       await btn("Manage usage").click();
@@ -144,7 +163,17 @@ const { pathToFileURL } = require("node:url");
       await btn("Sign out").click();
       await btn("Continue with ChatGPT").waitFor();
       assert(await btn("Done").isDisabled());
-      const { calls, usage, cancel } = await p.evaluate(() => window.fixture);
+      const { calls, tests, usage, cancel } = await p.evaluate(
+        () => window.fixture,
+      );
+      assert.deepEqual(
+        tests.map(({ profileId, model }) => [profileId, model]),
+        [
+          ["one", "small"],
+          ["one", "small"],
+          ["two", "large"],
+        ],
+      );
       assert.equal(calls.length, 6);
       assert.equal(calls[0].model, "large");
       assert.equal(calls[0].input, "Question");
@@ -156,7 +185,7 @@ const { pathToFileURL } = require("node:url");
       assert.equal(calls[2].profileId, "two");
       assert(JSON.parse(calls[3].input).attachedNote.length > 0);
       assert.equal(calls[4].input, "quota");
-      assert.equal(usage, 1);
+      assert.equal(usage, 2);
       assert.deepEqual(cancel, [calls[5].id]);
       await p.close();
     }

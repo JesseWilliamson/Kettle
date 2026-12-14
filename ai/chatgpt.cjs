@@ -22,9 +22,30 @@ function failure(e) {
     return new Notice(
       "This account or workspace is ineligible for ChatGPT plan usage.",
     );
-  if (e?.status === 401 || e?.code === "invalid_grant")
+  if (e?.code === "access_denied")
+    return new Notice("Sign-in declined. You can try again when you’re ready.");
+  if (e?.code === "account_mismatch")
+    return new Notice(
+      "Choose the original ChatGPT account or use Add account.",
+    );
+  if (e?.code === "model_not_found")
+    return new Notice(
+      "Refresh the model list and choose an available ChatGPT model.",
+    );
+  if (
+    e?.status === 401 ||
+    [
+      "invalid_grant",
+      "sign_in_required",
+      "invalid_refresh_token",
+      "refresh_token_expired",
+      "refresh_token_invalidated",
+      "refresh_token_reused",
+    ].includes(e?.code)
+  )
     return new Notice("Reconnect your ChatGPT account.");
-  if (e?.name === "AbortError") return new Notice("ChatGPT request cancelled.");
+  if (e?.name === "AbortError" || e?.code === "cancelled")
+    return new Notice("ChatGPT request cancelled.");
   return new Notice(
     "ChatGPT could not complete the request. Check your connection and reconnect if needed.",
   );
@@ -137,28 +158,47 @@ function install({
         const api = await getClient();
         if (action === "signOut") await api.disconnect();
         if (action === "select") await api.selectProfile(id);
-        if (["signIn", "add"].includes(action)) {
-          const state = await api.signIn({
-            ...(action === "add"
-              ? { newProfile: true }
-              : id
-                ? { profileId: id, reconsent: true }
-                : {}),
-            signal: AbortSignal.timeout(180000),
-          });
-          if (state.status !== "connected") throw failure(state.error);
+        let error;
+        if (action === "signIn" || action === "add") {
+          try {
+            const state = await api.signIn({
+              ...(action === "add"
+                ? { newProfile: true }
+                : id
+                  ? { profileId: id, reconsent: true }
+                  : {}),
+              signal: AbortSignal.timeout(180000),
+            });
+            if (state.status !== "connected") throw failure(state.error);
+          } catch (e) {
+            // The SDK can retain a registration even if the code exchange fails.
+            // Keep it available for retry, along with any previous active account.
+            if (e?.code === "cancelled" || e?.name === "AbortError") throw e;
+            error = failure(e).message;
+          }
         }
-        const s = await api.getSession();
-        const profiles = (await api.listProfiles()).map((p) => ({
-          id: p.id,
-          label: p.identity?.email || p.label,
-        }));
-        const connected = s.status === "connected",
-          sharing = connected && s.sharing;
-        let models = [],
-          error;
+        let s = await api.getSession();
+        const saved = await api.listProfiles();
+        const profiles = saved.map((p) => {
+          const email = p.identity?.email;
+          const duplicate =
+            email &&
+            saved.some(
+              (other) => other.id !== p.id && other.identity?.email === email,
+            );
+          return {
+            id: p.id,
+            label: p.pending
+              ? p.label + " · Finish sign-in"
+              : duplicate
+                ? p.label + " · " + email
+                : email || p.label,
+            pending: !!p.pending,
+          };
+        });
+        let models = [];
         active = "";
-        if (sharing) {
+        if (s.status === "connected" && s.sharing) {
           catalog = new AbortController();
           try {
             models = (
@@ -171,15 +211,17 @@ function install({
             ).map((m) => ({ slug: m.slug, label: m.displayName || m.slug }));
             active = s.profileId;
           } catch (e) {
-            error = failure(e).message;
+            // Refreshing credentials during discovery can require a new sign-in.
+            s = await api.getSession();
+            error ??= failure(e).message;
           } finally {
             catalog = undefined;
           }
         }
         return {
-          connected,
-          sharing,
-          profileId: s.profileId || "",
+          connected: s.status === "connected",
+          sharing: s.status === "connected" && s.sharing,
+          profileId: s.profileId || profiles.find((p) => p.pending)?.id || "",
           profiles,
           models,
           error,

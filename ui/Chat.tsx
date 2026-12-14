@@ -1106,18 +1106,29 @@ export function Chat({
                   </Button>
                 </div>
               </div>
-              <small>
-                {chatGPT
-                  ? gpt.valid
-                    ? "Using ChatGPT plan"
-                    : "Connect ChatGPT in Chat settings"
-                  : acp
-                    ? "ACP · Provider charges may apply"
-                    : model
-                      ? openAI
-                        ? "OpenAI · API charges apply"
-                        : "Ollama · Verify generated answers"
-                      : "Extractive mode · No model connected"}
+              <small
+                className={chatGPT && gpt.valid ? "sc-gpt-usage" : undefined}
+              >
+                {chatGPT ? (
+                  gpt.valid ? (
+                    <>
+                      <span>Using ChatGPT plan</span>
+                      <ManageUsage inline />
+                    </>
+                  ) : (
+                    "Connect ChatGPT in Chat settings"
+                  )
+                ) : acp ? (
+                  "ACP · Provider charges may apply"
+                ) : model ? (
+                  openAI ? (
+                    "OpenAI · API charges apply"
+                  ) : (
+                    "Ollama · Verify generated answers"
+                  )
+                ) : (
+                  "Extractive mode · No model connected"
+                )}
               </small>
             </div>
           </>

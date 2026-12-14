@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { DropdownMenu } from "radix-ui";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Dialog, DropdownMenu } from "radix-ui";
 import { Check, ChevronDown, ArrowUpRight } from "lucide-react";
 import { Button } from "./button";
 import type { Turn } from "./Chat";
@@ -8,7 +8,7 @@ type Session = {
   connected: boolean;
   sharing: boolean;
   profileId: string;
-  profiles: { id: string; label: string }[];
+  profiles: { id: string; label: string; pending?: boolean }[];
   models: { slug: string; label: string }[];
   error?: string;
 };
@@ -197,14 +197,14 @@ function Picker({
     </DropdownMenu.Root>
   );
 }
-export function ManageUsage() {
+export function ManageUsage({ inline = false }: { inline?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (!api) return null;
   return (
     <>
       <Button
-        variant="outline"
-        size="sm"
+        variant={inline ? "link" : "outline"}
+        size={inline ? "xs" : "sm"}
         onClick={() => {
           setFailed(false);
           api.usage().catch(() => setFailed(true));
@@ -212,10 +212,96 @@ export function ManageUsage() {
       >
         Manage usage <ArrowUpRight />
       </Button>
-      {failed && <p role="alert">Open Settings → Usage in ChatGPT.</p>}
+      {failed && <span role="alert">Open Settings → Usage in ChatGPT.</span>}
     </>
   );
 }
+
+const welcomeKey = "kettle-chatgpt-plan-welcome";
+function PlanWelcome() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return !localStorage.getItem(welcomeKey);
+    } catch {
+      return true;
+    }
+  });
+  function dismiss() {
+    setOpen(false);
+    try {
+      localStorage.setItem(welcomeKey, "seen");
+    } catch {
+      // A storage failure must not prevent the user from continuing.
+    }
+  }
+  return (
+    <Dialog.Root open={open} onOpenChange={dismiss}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content className="dialog sc-gpt-welcome">
+          <Dialog.Title>You’re using your ChatGPT plan</Dialog.Title>
+          <Dialog.Description>
+            When you choose ChatGPT in Kettle, eligible requests use your plan
+            allowance or credits. You can review your usage and limits in
+            ChatGPT settings.
+          </Dialog.Description>
+          <div className="sc-gpt-actions">
+            <Dialog.Close asChild>
+              <Button size="sm">Got it</Button>
+            </Dialog.Close>
+            <ManageUsage />
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function TestModel({
+  send,
+  disabled,
+}: {
+  send: ReturnType<typeof useChatGPT>["send"];
+  disabled: boolean;
+}) {
+  const pending = useRef<AbortController | null>(null);
+  const [result, setResult] = useState("");
+  const [testing, setTesting] = useState(false);
+  useEffect(() => () => pending.current?.abort(), []);
+  async function test() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setTesting(true);
+    setResult("");
+    try {
+      await send("Reply with just the word Ready.", "", [], controller.signal);
+      setResult("Test passed. The model returned a reply.");
+    } catch (error) {
+      if (!controller.signal.aborted) setResult(message(error));
+    } finally {
+      pending.current = null;
+      setTesting(false);
+    }
+  }
+  return (
+    <div className="sc-gpt-test">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={disabled || testing}
+        onClick={test}
+      >
+        {testing ? "Testing…" : "Test model"}
+      </Button>
+      <p role="status">
+        {result ||
+          "Uses your plan for one short prompt without notes or chat history."}
+      </p>
+    </div>
+  );
+}
+
 export function ChatGPTSettings({
   client,
   thinking,
@@ -229,17 +315,25 @@ export function ChatGPTSettings({
   return (
     <div className="sc-gpt">
       <h4>ChatGPT plan</h4>
-      <p>
-        Connect an eligible ChatGPT account in your browser. Allow plan usage to
-        send messages without an API key.
-      </p>
+      {s.sharing ? (
+        <PlanWelcome />
+      ) : (
+        <p>
+          Connect an eligible ChatGPT account in your browser. Allow plan usage
+          to send messages without an API key.
+        </p>
+      )}
       {!!s.profiles.length && (
         <Picker
           label="ChatGPT account"
           disabled={disabled}
           value={s.profileId}
           options={s.profiles}
-          onChange={(id) => run("Switching…", () => api.select(id))}
+          onChange={(id) =>
+            s.profiles.find((p) => p.id === id)?.pending
+              ? run("Waiting for your browser…", () => api.signIn(id))
+              : run("Switching…", () => api.select(id))
+          }
         />
       )}
       {busy && <p role="status">{busy}</p>}
@@ -282,6 +376,13 @@ export function ChatGPTSettings({
         ) : (
           <p>No models available for this connection.</p>
         ))}
+      {client.valid && (
+        <TestModel
+          key={client.context + model.slug}
+          send={client.send}
+          disabled={disabled}
+        />
+      )}
       <div className="sc-gpt-actions">
         {s.connected && <ManageUsage />}
         {(s.connected || s.error) && (

@@ -324,3 +324,42 @@
 .sc-gpt-menu {z-index:9999;background:var(--side);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:4px;box-shadow:0 6px 24px #0004;width:var(--radix-dropdown-menu-trigger-width);max-height:var(--radix-dropdown-menu-content-available-height);overflow:auto;font-size:13px}
 .sc-gpt-menu [role=menuitem]{display:flex;align-items:center;justify-content:space-between;gap:6px;outline:none;padding:7px;border-radius:5px;cursor:pointer}
 .sc-gpt-menu [data-highlighted]{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.dialog.sc-gpt-welcome {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(410px, 94vw);
+  padding: 22px;
+}
+.sc-gpt-welcome .sc-gpt-actions {
+  margin-top: 20px;
+  flex-direction: row-reverse;
+}
+.sc-gpt-welcome button[data-variant="default"] {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.sc-gpt-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sc-gpt-test p {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.sc-bottom .sc-gpt-usage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.sc-gpt-usage button {
+  font: inherit;
+  padding: 0;
+  color: var(--text);
+}
+.sc-gpt-usage button svg.lucide {
+  width: 12px;
+  height: 12px;
+}

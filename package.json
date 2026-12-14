@@ -10,6 +10,7 @@
     "dev": "vite",
     "test:desktop": "electron native-test.cjs && electron viewer-test.cjs && electron sync/desktop-test.cjs && electron acp-native-test.cjs",
     "ai:bridge": "node ai/bridge.mjs",
+    "setup:chatgpt": "(test -f .chatgpt-runtime/dist/index.js || bash ai/install-chatgpt.sh) && npm run build && node --test ai/chatgpt-test.cjs && node chatgpt-ui-test.cjs",
     "factory": "node factory/verify.mjs",
     "test:factory": "node --test factory/test.mjs factory/control-test.mjs",
     "pilot": "node pilot/run.mjs",

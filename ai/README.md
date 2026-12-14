@@ -48,7 +48,9 @@ Kettle.md includes the full writing instructions from Lauren Tan’s [Unslop](ht
 
 ## ChatGPT plan on desktop
 
-Open **AI chat → Chat settings → ChatGPT → Continue with ChatGPT**. Choose an account and workspace in the system browser. Allow plan usage if you want to send messages, then choose a model. The first test can be a simple question with no note attached. Check that you get a completed response. A connected profile alone only confirms sign-in.
+In a [desktop build with the runtime installed](#optional-build), open **AI chat → Chat settings → ChatGPT → Continue with ChatGPT**. Choose an eligible account and workspace in the system browser. Allow plan usage, then choose a model. Choose **Done** to chat. This uses your ChatGPT plan allowance or credits. The separate **OpenAI** option uses API billing through the local bridge.
+
+To check inference, choose **Test model**. This sends one short prompt with Kettle’s usual instructions and uses your plan. It leaves out your notes and chat history. A test passes only when the selected model completes a nonempty reply. Switching accounts or models clears the result. If you see **Finish sign-in**, select that connection to retry an interrupted registration.
 
 This is a local AI provider. It does not sign you into Kettle sync or import conversations from ChatGPT. It uses the selected ChatGPT plan across the app. Manage usage opens [ChatGPT settings](https://chatgpt.com/settings/usage). Signing out clears local tokens and retains the registration for reconnection. It does not erase local chat history.
 
@@ -62,13 +64,10 @@ From the repository root with Node 24, npm, Bash, curl and tar installed, run th
 
 ```sh
 npm ci
-bash ai/install-chatgpt.sh
-npm run build
-node --test ai/chatgpt-test.cjs
-node chatgpt-ui-test.cjs
+npm run setup:chatgpt
 npm start
 ```
 
-To package that configuration on Linux x64, run `KETTLE_LOCAL_CHATGPT=1 bash package-linux.sh`. The installer verifies the pinned SDK archive, builds the local workspace, runs its tests and retains notices in .chatgpt-runtime. Sign out of saved accounts before removing the runtime. The installer does not touch vaults or user data.
+After setup, use `npm start` to reopen the desktop app. Run `npm run setup:chatgpt` again to rebuild and test with the installed runtime. To package that configuration on Linux x64, run `KETTLE_LOCAL_CHATGPT=1 bash package-linux.sh`. The installer verifies the pinned SDK archive, builds the local workspace, runs its tests and retains notices in .chatgpt-runtime. Sign out of saved accounts before removing the runtime. The installer does not touch vaults or user data.
 
 The offline tests stub discovery and the system browser, exercise loopback setup and cancellation with the installed SDK, and simulate account switching and inference in the UI. Real consent, token refresh and model access require a live account.
