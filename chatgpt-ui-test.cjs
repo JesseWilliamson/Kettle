@@ -134,6 +134,12 @@ const { pathToFileURL } = require("node:url");
         await btn("Send message").click();
         if (reply) await see(reply);
       }
+      assert.equal(
+        await btn("Vault access").getAttribute("aria-pressed"),
+        "true",
+      );
+      await btn("Vault access").click();
+      await see("Attachments only");
       await ask("Question", "Reply 1");
       await ask("Follow up", "Reply 2");
       await btn("Chat settings").click();

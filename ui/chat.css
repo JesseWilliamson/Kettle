@@ -363,3 +363,65 @@
   width: 12px;
   height: 12px;
 }
+.slate-chat.sc-dragging .sc-composer {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.sc-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  max-height: 104px;
+  overflow: auto;
+}
+.sc-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-bottom .sc-access {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sc-bottom .sc-access[aria-pressed="true"] {
+  color: var(--accent);
+}
+.sc-edit, .sc-sources {
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sc-sources {
+  color: var(--muted);
+  max-height: 140px;
+  overflow: auto;
+}
+.sc-sources summary {cursor: pointer}
+.sc-edit {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+.sc-edit ins, .sc-edit del {
+  padding: 5px 8px;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+  user-select: text;
+  border-left: 2px solid #d56363;
+  background: color-mix(in srgb,#d56363 11%,transparent);
+}
+.sc-edit ins {
+  text-decoration: none;
+  border-color: #38a169;
+  background: color-mix(in srgb,#38a169 11%,transparent);
+}
+.sc-edit .sc-gpt-actions button:first-child {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  padding-inline: 12px;
+}

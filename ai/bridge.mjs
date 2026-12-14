@@ -150,7 +150,7 @@ export function bridge({ key, request = globalThis.fetch } = {}) {
             max_output_tokens: 1200,
             instructions:
               filamentPrompt +
-              "\nYou have no tools. You can only see supplied messages and explicitly attached excerpts. Do not claim to have searched, modified or linked the vault.",
+              "\nYou have no tools for direct file access. Use only supplied text and Kettle's enabled lookups. Edits are proposals for review.",
           }),
         });
         if (!response.ok || response.redirected) {

@@ -3684,6 +3684,15 @@ function App() {
                   forgetChat={forgetChat}
                   note={/\.md$/i.test(activePath) ? activePath : ""}
                   content={v[activePath] || ""}
+                  applyEdit={(path, before, after) => {
+                    if (
+                      blocking.current || locked || pending || importing ||
+                      path in conflicts || !/\.md$/i.test(path) ||
+                      !Object.hasOwn(v, path) || v[path] !== before
+                    ) return false;
+                    edit(path, after);
+                    return true;
+                  }}
                   explore={(root, allowed, color) => {
                     const paths = neighbourhood(v, root, allowed);
                     traceLinks(root, paths, true, color);

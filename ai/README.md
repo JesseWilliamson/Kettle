@@ -15,7 +15,7 @@ In Kettle's AI chat settings, choose the OpenAI bridge and enter the **session p
 
 The bridge accepts JSON POST requests only at `http://127.0.0.1:11435/chat`, plus CORS preflight. Allowed origins are the private Kettle site and the opaque origin used by local files. Other pages can also have an opaque origin. The token is required for every chat request. Do not expose or forward this port.
 
-The question, any included history and attached note content are sent to OpenAI. The bridge sets `store: false` and keeps no chat logs. Provider data handling still applies. Each request permits up to 20 messages, 96 KiB of message text, 128 KiB total JSON and 1,200 output tokens. Only one generation runs at a time. These limits do not cap total spending.
+The bridge sends the question, any included history, attached note content and any enabled vault lookups to OpenAI. The bridge sets `store: false` and keeps no chat logs. Provider data handling still applies. Each request permits up to 20 messages, 96 KiB of message text, 128 KiB total JSON and 1,200 output tokens. Only one generation runs at a time. These limits do not cap total spending.
 
 Run `node --test ai/test.mjs` to verify the transport locally without credentials.
 
@@ -28,6 +28,16 @@ Kettle recognises Codex (`codex-acp`), Claude Agent (`claude-agent-acp`), Gemini
 Arguments are passed literally. Avoid secrets in arguments. Check the native confirmation for the exact program, arguments and working folder. Choose Done, then send a question. The first message starts the program. Stop cancels a turn. Disconnect ends the process and sessions for all chat tabs. Chat transcripts persist separately from agent sessions. Select the agent again after restarting or changing vault folders.
 
 The program runs as your OS user in the open vault or a temporary folder. It can access other files and contact paid services independently of Kettle. The working folder is not a sandbox. Kettle exposes no terminal or filesystem ACP RPCs, declines unknown requests, and offers Deny or Allow once for supported permission requests. Agents with their own tools may act without using these requests. Use a trusted program and a disposable workspace for experiments.
+
+## Reading and editing notes
+
+Drag one or more Markdown notes from Files, a sidebar or an editor tab into chat. Kettle keeps the attachments when you switch notes and uses their current contents when you send. Attachments share an 18,000-character budget. Remove a note with its × button.
+
+**Vault on** starts enabled for ChatGPT. The built-in provider, Ollama and the API bridge start with **Attachments only**. Change this for the current chat under the composer. External ACP agents have their own filesystem permissions and remain unavailable with exclusions.
+
+With vault access, Kettle searches the open vault’s allowed Markdown notes locally. Folder and tag exclusions apply before search, listing, reading and editing. Matching paths and passages go to the selected model. It can request up to three more pages of paths, search results or note text per question. Each lookup can use another model request, including plan allowance or API charges. A response can cover part of a large vault. Expand **Vault sources** to see the paths supplied that turn. The model test always omits notes and history.
+
+All bot profiles can propose changes. Ask a model to replace text or append a paragraph. You can also use `/replace old text => new text` or `/append new paragraph` on attached notes. These commands run locally. Kettle checks that a replacement matches a unique passage shared this turn. Review each proposal and select **Apply edit** or **Dismiss**. Kettle checks the original note and bot permissions again before applying the edit through the normal editor save path. Pending proposals live only in the open chat. History retains questions, replies and source paths. Deleting an attachment does not erase previous messages.
 
 ## Kettle prompt
 
@@ -54,7 +64,7 @@ To check inference, choose **Test model**. This sends one short prompt with Kett
 
 This is a local AI provider. It does not sign you into Kettle sync or import conversations from ChatGPT. It uses the selected ChatGPT plan across the app. Manage usage opens [ChatGPT settings](https://chatgpt.com/settings/usage). Signing out clears local tokens and retains the registration for reconnection. It does not erase local chat history.
 
-The main process uses OpenAI’s [local SDK](https://github.com/openai/sign-in-with-chatgpt-devkit/tree/0a36fefeb913055c8c7a1a29b63d82b96b2e841a/packages/local) with a persistent installation ID, a temporary 127.0.0.1 callback port and OS-backed credential encryption. Unlock Secret Service or KWallet on Linux. Plaintext credential storage is disabled. The SDK sends the app instructions, question, up to four matching prior exchanges and up to 18,000 characters from a note you explicitly attach. Switching accounts starts a new context.
+The main process uses OpenAI’s [local SDK](https://github.com/openai/sign-in-with-chatgpt-devkit/tree/0a36fefeb913055c8c7a1a29b63d82b96b2e841a/packages/local) with a persistent installation ID, a temporary 127.0.0.1 callback port and OS-backed credential encryption. Unlock Secret Service or KWallet on Linux. Plaintext credential storage is disabled. The SDK sends the app instructions, question, up to four matching prior exchanges, attachments and [enabled vault context](#reading-and-editing-notes). Switching accounts starts a new context.
 
 ### Optional build
 

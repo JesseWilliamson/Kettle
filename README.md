@@ -8,6 +8,10 @@ Open **AI chat → Chat settings → New bot**, give it a name and press **Creat
 
 Folders match vault-relative paths. Excluding `Work/Clients` covers subfolders and leaves `Work/Clients2` available. Tags match inline hashtags and YAML tags. Excluding `#private` also excludes `#private/family`. Both comparisons ignore case. Update rules when you rename paths or tags.
 
+Drag Markdown notes from Files or an open tab into the chat to attach them. You can select several files and remove each chip separately. **Vault on** lets the bot search and read other allowed notes. It starts on for ChatGPT. Select **Attachments only** to limit context. Expand **Vault sources** below a reply to inspect which paths Kettle shared. [Read about context and plan usage](ai/README.md#reading-and-editing-notes).
+
+Ask any bot to edit an existing note, then review the proposed text and choose **Apply edit** or **Dismiss** for each file. Without a model, attach notes and use `/append Check the forecast` or `/replace Friday => Saturday`. If the note changes, request a fresh edit.
+
 Excluded notes cannot be attached or used as paths in **Find connections**. Changing exclusions starts a fresh model context. Previous chats remain readable until you delete them. Rules do not redact text you type, copies or links inside allowed notes, or anything already sent. External ACP agents can read files directly, so ACP is unavailable for bots with exclusions.
 
 In the desktop app, choose **Chat settings → ACP** for a list of installed agents, or browse for a custom executable and enter arguments one per line. No JSON is required.

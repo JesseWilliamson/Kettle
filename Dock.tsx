@@ -426,6 +426,10 @@ function Layout({
           show(null);
         return;
       }
+      if (data.types.includes(path) && e.target.closest(".sc-body,.sc-bottom")) {
+        show(null);
+        return;
+      }
       const edge = dropArea(sibling, e, !!e.target.closest(".bar"));
       if (
         mime === path &&
@@ -463,6 +467,11 @@ function Layout({
       e.dataTransfer.types.includes(k),
     );
     if (!mime) return;
+    if (e.dataTransfer.types.includes(path) &&
+        (e.target as Element).closest(".sc-body,.sc-bottom")) {
+      show(null);
+      return;
+    }
     const main = target.id === "main";
     const el = (
       main ? e.currentTarget.firstElementChild : e.currentTarget
@@ -611,7 +620,8 @@ function Layout({
                         draggable
                         onDragStart={(e) => {
                           e.dataTransfer.setData(pane, key);
-                          e.dataTransfer.effectAllowed = "move";
+                          if (/\.md$/i.test(key)) e.dataTransfer.setData(path, key);
+                          e.dataTransfer.effectAllowed = "copyMove";
                         }}
                         onClick={() => activate(node.id, key)}
                         onKeyDown={(e) => {

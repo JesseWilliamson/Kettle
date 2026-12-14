@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { Check, ChevronDown, ArrowUpRight } from "lucide-react";
 import { Button } from "./button";
-import type { Turn } from "./Chat";
 
 type Session = {
   connected: boolean;
@@ -99,30 +98,10 @@ export function useChatGPT(active: boolean) {
     model?.slug &&
     !busy
   );
-  async function send(
-    question: string,
-    source: string,
-    history: Turn[],
-    signal: AbortSignal,
-  ) {
+  async function send(input: string, signal: AbortSignal) {
     if (!api || !valid || state.context !== context || state.busy)
       throw Error("Check the selected ChatGPT account.");
     const id = crypto.randomUUID();
-    const input =
-      source || history.length
-        ? JSON.stringify({
-            ...(history.length
-              ? {
-                  history: history.map((t) => ({
-                    question: t.q,
-                    answer: t.answer?.slice(0, 2500),
-                  })),
-                }
-              : {}),
-            question,
-            ...(source ? { attachedNote: source } : {}),
-          })
-        : question;
     const cancel = () => void api.cancel(id).catch(() => {});
     signal.throwIfAborted();
     signal.addEventListener("abort", cancel, { once: true });
@@ -275,7 +254,7 @@ function TestModel({
     setTesting(true);
     setResult("");
     try {
-      await send("Reply with just the word Ready.", "", [], controller.signal);
+      await send("Reply with just the word Ready.", controller.signal);
       setResult("Test passed. The model returned a reply.");
     } catch (error) {
       if (!controller.signal.aborted) setResult(message(error));
@@ -417,9 +396,15 @@ export function ChatGPTSettings({
         )}
       </div>
       <p>
-        All ChatGPT tabs use the selected account. Sending shares your question,
-        up to four prior exchanges in the same context and the first 18,000
-        characters of any attached note with OpenAI.
+        All ChatGPT tabs use the selected account. OpenAI receives your
+        question, up to four matching exchanges and up to 18,000 characters
+        across attached notes.
+      </p>
+      <p>
+        Vault access starts on. ChatGPT can search and read Markdown notes
+        outside this bot’s exclusions. Lookups share paths and excerpts with
+        OpenAI and can use up to three extra requests per question. Switch to
+        Attachments only in the composer to turn access off.
       </p>
     </div>
   );

@@ -168,7 +168,17 @@ function createBook(vault: string) {
           updated: t.updated,
           count: t.turns.length,
           searchText:
-            t.turns.map((t) => [t.q, t.answer, t.note].join(" ")).join(" ") +
+            t.turns
+              .map((t) =>
+                [
+                  t.q,
+                  t.answer,
+                  t.note,
+                  ...(t.attachments ?? []),
+                  ...(t.vaultSources ?? []),
+                ].join(" "),
+              )
+              .join(" ") +
             " " +
             t.draft,
           preview: (

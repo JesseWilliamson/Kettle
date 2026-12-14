@@ -243,6 +243,11 @@ export function useSidebars({
       const type = mime.find((t) => e.dataTransfer.types.includes(t));
       if (!type) return;
       const el = e.target as Element;
+      if (e.dataTransfer.types.includes("application/x-slate-path") &&
+          el.closest(".sc-body,.sc-bottom")) {
+        preview(undefined);
+        return;
+      }
       if (
         !bar &&
         type.endsWith("-path") &&
@@ -325,7 +330,9 @@ export function useSidebars({
               className={k === g.active ? "active" : ""}
               onDragStart={(e) => {
                 e.dataTransfer.setData(mime[0], k);
-                e.dataTransfer.effectAllowed = "move";
+                if (/\.md$/i.test(k))
+                  e.dataTransfer.setData("application/x-slate-path", k);
+                e.dataTransfer.effectAllowed = "copyMove";
               }}
               onClick={() => activate(k)}
               {...middleClose(() => remove(k))}
@@ -405,7 +412,9 @@ export function useSidebars({
                   draggable
                   onDragStart={(e) => {
                     e.dataTransfer.setData(mime[0], g.active);
-                    e.dataTransfer.effectAllowed = "move";
+                    if (/\.md$/i.test(g.active))
+                      e.dataTransfer.setData("application/x-slate-path", g.active);
+                    e.dataTransfer.effectAllowed = "copyMove";
                   }}
                 >
                   <span>{label(g.active)}</span>

@@ -1,3 +1,5 @@
+import { droppedPaths, attachmentParts, vaultReader } from "./noteContext";
+import { editCommand, proposals, EditReview, type Proposal } from "./noteEdits";
 import { AgentPicker } from "./AgentPicker";
 import filamentPrompt from "../ai/Kettle.md?raw";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -10,6 +12,7 @@ import {
   FileText,
   Network,
   ListChecks,
+  Library,
   ListFilter,
   Plus,
   Settings2,
@@ -32,13 +35,16 @@ export type Turn = {
   q: string;
   answer?: string;
   note?: string;
+  attachments?: string[];
+  vaultSources?: string[];
+  contextPaths?: string[];
   model: string;
   error?: boolean;
   paths?: string[][];
   chatContext?: string;
   scope?: string;
 };
-const limit = 18000;
+const turnNotes = (t: Turn) => t.attachments ?? (t.note ? [t.note] : []);
 const stop = new Set(
   "what why how where who which when would should can could did have does tell this that the about from are was and for you these those there then were here please with note explain".split(
     " ",
@@ -153,8 +159,7 @@ function localAnswer(q: string, source: string) {
 
 async function generate(
   model: string,
-  question: string,
-  source: string,
+  input: string,
   history: Turn[],
   signal: AbortSignal,
   pairingToken: string,
@@ -183,7 +188,7 @@ async function generate(
                   role: "system",
                   content:
                     filamentPrompt +
-                    "\nYou have no tools. You can only see supplied messages and explicitly attached excerpts. Do not claim to have searched, modified or linked the vault.",
+                    "\nYou have no tools for direct file access. Use only supplied text and Kettle's enabled lookups. Edits are proposals for review.",
                 },
               ]),
           ...history.flatMap((t) => [
@@ -192,9 +197,7 @@ async function generate(
           ]),
           {
             role: "user",
-            content: source
-              ? JSON.stringify({ question, attachedNote: source })
-              : question,
+            content: input,
           },
         ],
       }),
@@ -245,6 +248,7 @@ export function Chat({
   replay,
   connect,
   content,
+  applyEdit,
   close,
   move,
 }: {
@@ -268,6 +272,7 @@ export function Chat({
   ) => void;
   connect: (root: string, end: string, color: string) => boolean;
   content: string;
+  applyEdit: (path: string, before: string, after: string) => boolean;
   close: () => void;
   move?: React.ReactNode;
 }) {
@@ -278,7 +283,12 @@ export function Chat({
   const nickname = bot?.name || companionName(look).trim();
   const restricted = !bot || !!(bot.tags.length || bot.folders.length);
   const scope = botId + ":" + bot?.revision;
-  const allowed = (key: string) => permitted(bot, key, vault[key]);
+  const allowed = (key: string) =>
+    /\.md$/i.test(key) &&
+    Object.hasOwn(vault, key) &&
+    permitted(bot, key, vault[key]);
+  const latestVault = useRef(vault);
+  latestVault.current = vault;
   const note = allowed(activeNote) ? activeNote : "";
   const [creating, creatingSet] = useState(false);
   function chooseBot(id: string) {
@@ -292,7 +302,7 @@ export function Chat({
     creatingSet(false);
     historyVisible(false);
     if (id === botId) return;
-    attach("");
+    attach([]);
     if (turns.length || draft) {
       const next = newChatId();
       if (settings) book.setup.add(next);
@@ -337,7 +347,17 @@ export function Chat({
   useEffect(() => {
     book.setup.delete(threadId);
   }, [book, threadId]);
-  const [attachment, attach] = useState("");
+  const [attachments, attach] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [dropNotice, notifyDrop] = useState("");
+  const [reviews, review] = useState<Record<number, Proposal[]>>({});
+  const [access, setAccess] = useState({
+    chatgpt: true,
+    openai: false,
+    device: false,
+    acp: false,
+  });
+  const vaultOn = !acp && access[provider];
   const [state, animate] = useState<"idle" | "thinking" | "talking">("idle");
   const [copied, copy] = useState(-1);
   const [copyError, fail] = useState(false);
@@ -345,7 +365,9 @@ export function Chat({
   const scroll = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   const thinking = state === "thinking";
-  const included = !!note && !!content && attachment === note;
+  const attached = attachments.filter(allowed);
+  const included = attached.includes(note);
+  const parts = attachmentParts(vault, attached);
   const valid =
     !!bot &&
     !(restricted && acp) &&
@@ -361,12 +383,43 @@ export function Chat({
             (/^[\w./:-]+$/.test(model) && !/cloud|^openai:/i.test(model)));
   const name = note.split("/").pop()?.replace(/\.md$/i, "");
   useEffect(() => {
-    attach("");
-  }, [note, scope]);
-  useEffect(() => {
+    attach([]);
+    notifyDrop("");
     if (restricted && acp) setProvider("device");
     if (pending.current) stop();
-  }, [scope, !!activeNote && !note]);
+  }, [scope]);
+  useEffect(() => {
+    if (attached.length !== attachments.length) attach(attached);
+  }, [vault, scope, attachments]);
+  function addNotes(paths: string[]) {
+    if (!bots.current() || thinking) return;
+    const additions = paths.filter(allowed);
+    const combined = [...new Set([...attached, ...additions])];
+    if (combined.length && !attachmentParts(vault, combined).size) {
+      notifyDrop("Too many notes to attach. Try fewer at once.");
+      return;
+    }
+    notifyDrop(
+      paths.length !== additions.length
+        ? "Skipped excluded or unavailable files."
+        : "",
+    );
+    attach(combined);
+    editor.current?.focus();
+  }
+  function noteDrag(e: React.DragEvent, drop = false) {
+    if (
+      settings ||
+      showHistory ||
+      !e.dataTransfer.types.includes("application/x-slate-path")
+    )
+      return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = thinking ? "none" : "copy";
+    setDragging(!drop && !thinking);
+    if (drop) addNotes(droppedPaths(e.dataTransfer));
+  }
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (state === "talking") {
@@ -440,6 +493,7 @@ export function Chat({
     }
     if (!q || !valid || pending.current) return;
     if (included) replay(note, [], false, look.color);
+    notifyDrop("");
     const controller = new AbortController();
     pending.current = controller;
     const current: Turn = {
@@ -447,19 +501,21 @@ export function Chat({
       scope,
       model,
       chatContext: chatGPT ? gpt.context : undefined,
-      note: included ? note : undefined,
+      attachments: attached,
+      vaultSources: vaultOn ? [] : undefined,
     };
-    const source = included ? content.slice(0, limit) : "";
     const history: Turn[] = [];
     for (const t of turns.slice(-4).reverse()) {
       if (
         (t.scope ?? "default:") !== scope ||
-        (t.note && !allowed(t.note)) ||
+        t.contextPaths?.some((path) => !allowed(path)) ||
+        turnNotes(t).some((path) => !allowed(path)) ||
+        !!t.vaultSources !== vaultOn ||
         t.error ||
         !t.answer ||
         t.chatContext !== current.chatContext ||
         t.model !== model ||
-        t.note !== current.note
+        JSON.stringify(turnNotes(t)) !== JSON.stringify(attached)
       )
         break;
       history.unshift(t);
@@ -472,20 +528,71 @@ export function Chat({
     const timeout = setTimeout(() => controller.abort(), acp ? 600000 : 120000);
     let result: Turn;
     try {
-      const answer = chatGPT
-        ? await gpt.send(q, source, history, controller.signal)
-        : acp
-          ? await agent.send(q, source, controller.signal, setStream)
-          : model
-            ? await generate(
-                model,
-                q,
-                source,
-                history,
-                controller.signal,
-                pairingToken,
-              )
-            : localAnswer(q, source);
+      const command = editCommand(q, attached);
+      const reader =
+        vaultOn && !command
+          ? vaultReader(vault, allowed, q, attached)
+          : undefined;
+      let answer = command;
+      while (!answer) {
+        controller.signal.throwIfAborted();
+        if (!bots.current() || latestVault.current !== vault)
+          throw Error(
+            "The vault or bot changed. Ask again to use the latest notes.",
+          );
+        const request = {
+          question: q,
+          attachedNote: parts.text || undefined,
+          attachedPaths: attached.length ? attached : undefined,
+          vault: reader?.context,
+          history:
+            chatGPT && history.length
+              ? history.map((t) => ({
+                  question: t.q,
+                  answer: t.answer?.slice(0, 2500),
+                }))
+              : undefined,
+        };
+        const input =
+          acp || attached.length || reader || request.history
+            ? JSON.stringify(request)
+            : q;
+        const reply = chatGPT
+          ? await gpt.send(input, controller.signal)
+          : acp
+            ? await agent.send(input, controller.signal, setStream)
+            : model
+              ? await generate(
+                  model,
+                  input,
+                  history,
+                  controller.signal,
+                  pairingToken,
+                )
+              : localAnswer(q, parts.text || reader?.initialText || "");
+        controller.signal.throwIfAborted();
+        if (!reader?.follow(reply)) answer = reply;
+      }
+      if (reader) current.vaultSources = [...reader.used];
+      current.contextPaths = [
+        ...new Set([
+          ...attached,
+          ...(current.vaultSources || []),
+          ...history.flatMap((t) => t.contextPaths || []),
+        ]),
+      ];
+      const shared = reader?.excerpts ?? new Map<string, string[]>();
+      attached.forEach((path, i) =>
+        shared.set(path, [parts.excerpts[i], ...(shared.get(path) || [])]),
+      );
+      const changes = proposals(answer, vault, shared);
+      if (changes) {
+        review((old) => ({ ...old, [turns.length]: changes }));
+        answer =
+          "Proposed edits for " +
+          changes.map((item) => item.path).join(", ") +
+          ".";
+      }
       result = { ...current, answer };
     } catch (error) {
       result = {
@@ -537,7 +644,16 @@ export function Chat({
       }}
     >
       <section
-        className="slate-chat"
+        className={"slate-chat" + (dragging ? " sc-dragging" : "")}
+        onDragOver={noteDrag}
+        onDrop={(e) => noteDrag(e, true)}
+        onDragLeave={(e) => {
+          if (
+            !(e.relatedTarget instanceof Node) ||
+            !e.currentTarget.contains(e.relatedTarget)
+          )
+            setDragging(false);
+        }}
         aria-label="AI chat"
         onKeyDown={(e) => {
           e.stopPropagation();
@@ -700,7 +816,7 @@ export function Chat({
                   onClick={() => {
                     setProvider("chatgpt");
                     setPairingToken("");
-                    attach("");
+                    attach([]);
                   }}
                 >
                   ChatGPT
@@ -730,7 +846,7 @@ export function Chat({
                 <p>
                   Agents run with your permissions. They can access other files
                   and use paid services. Kettle Notes sends your message and up
-                  to 18,000 characters of an attached note.
+                  to 18,000 characters across attached notes.
                 </p>
                 <p>
                   Each chat has its own session. Disconnect ends all sessions.
@@ -741,8 +857,8 @@ export function Chat({
                 <p>
                   OpenAI API usage incurs charges. When you send a message, your
                   local bridge forwards your question, up to four previous
-                  exchanges with the same context and the first 18,000
-                  characters of an attached note to OpenAI.
+                  exchanges with the same context and up to 18,000 characters
+                  across attached notes to OpenAI.
                 </p>
                 <label>
                   OpenAI model
@@ -806,12 +922,22 @@ export function Chat({
                 )}
                 <p>
                   Kettle Notes sends your question, up to four prior exchanges
-                  with the same context and the first 18,000 characters of an
-                  attached note to 127.0.0.1 on port 11434. Use a local model
+                  with the same context and up to 18,000 characters across
+                  attached notes to 127.0.0.1 on port 11434. Use a local model
                   with cloud access disabled. Your browser and Ollama must allow
                   this app’s origin.
                 </p>
               </>
+            )}
+            {!acp && (
+              <p>
+                Drag notes from tabs or Files into chat.{" "}
+                {!chatGPT &&
+                  "Vault on lets the bot search allowed notes and send matching paths and passages to the model. Lookups may use up to three extra requests. "}
+                Review each proposed edit before applying it. Use /append text
+                or /replace old =&gt; new on attached notes even without a
+                model.
+              </p>
             )}
             {!acp && (
               <p>
@@ -842,7 +968,9 @@ export function Chat({
                   <h2>How can I help?</h2>
                   <p>
                     {model
-                      ? "Ask a question or attach an open note."
+                      ? vaultOn
+                        ? "Ask about your notes or drag files here to focus on them."
+                        : "Ask a question or drag notes here."
                       : "Find key passages and tasks in your notes."}
                   </p>
                   {note && content && (
@@ -862,7 +990,7 @@ export function Chat({
                           variant="ghost"
                           size="sm"
                           onClick={() => {
-                            if (!included) attach(note);
+                            if (!included) addNotes([note]);
                             setDraft(text);
                             editor.current?.focus();
                           }}
@@ -879,12 +1007,12 @@ export function Chat({
                   {turns.map((turn, i) => (
                     <div className="sc-turn" key={i}>
                       <div className="sc-question">
-                        {turn.note && (
-                          <small>
+                        {turnNotes(turn).map((path) => (
+                          <small key={path}>
                             <FileText />
-                            <span>{turn.note}</span>
+                            <span>{path}</span>
                           </small>
-                        )}
+                        ))}
                         {turn.q}
                       </div>
                       <div className="sc-response">
@@ -915,6 +1043,55 @@ export function Chat({
                       <div className="sc-answer">
                         {turn.answer || stream || "Thinking…"}
                       </div>
+                      {!!turn.vaultSources?.length && (
+                        <details className="sc-sources">
+                          <summary>
+                            Vault sources ({turn.vaultSources.length})
+                          </summary>
+                          {turn.vaultSources.map((path) => (
+                            <div key={path}>{path}</div>
+                          ))}
+                        </details>
+                      )}
+                      {reviews[i]?.map((item, j) => (
+                        <EditReview
+                          key={item.path}
+                          item={item}
+                          stale={
+                            turn.scope !== scope ||
+                            (!vaultOn &&
+                              !turnNotes(turn).includes(item.path)) ||
+                            !allowed(item.path) ||
+                            vault[item.path] !== item.original ||
+                            !!turn.contextPaths?.some(
+                              (path) => !allowed(path),
+                            ) ||
+                            (!!turn.chatContext &&
+                              turn.chatContext !== gpt.context)
+                          }
+                          apply={(path, before, after) =>
+                            bots.current() &&
+                            allowed(path) &&
+                            applyEdit(path, before, after)
+                          }
+                          finish={(status) =>
+                            review((prev) => ({
+                              ...prev,
+                              [i]: prev[i].map((entry, k) =>
+                                k === j
+                                  ? {
+                                      ...entry,
+                                      status,
+                                      original: "",
+                                      find: "",
+                                      replacement: "",
+                                    }
+                                  : entry,
+                              ),
+                            }))
+                          }
+                        />
+                      ))}
                       {turn.paths &&
                         turn.note &&
                         (turn.scope ?? "default:") === scope &&
@@ -1009,26 +1186,39 @@ export function Chat({
                 </small>
               ) : activeNote && !note ? (
                 <small className="kb-notice" role="status">
-                  Excluded by this bot · No note attached
+                  Current note excluded by this bot
                 </small>
               ) : null}
+              {dropNotice && <small role="status">{dropNotice}</small>}
               <div className="sc-composer">
-                {included && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="sc-file"
-                    title={note}
-                    aria-label="Detach note"
-                    onClick={() => attach("")}
-                  >
-                    <FileText />
-                    <span>
-                      {name}
-                      {content.length > limit ? " · first 18k" : ""}
-                    </span>
-                    <X />
-                  </Button>
+                {!!attached.length && (
+                  <div className="sc-files">
+                    {attached.map((path) => (
+                      <Button
+                        key={path}
+                        variant="ghost"
+                        size="xs"
+                        className="sc-file"
+                        title={path}
+                        aria-label={
+                          attached.length === 1
+                            ? "Detach note"
+                            : "Detach " + path
+                        }
+                        onClick={() => {
+                          attach(attached.filter((p) => p !== path));
+                          notifyDrop("");
+                        }}
+                      >
+                        <FileText />
+                        <span>
+                          {path.replace(/\.md$/i, "")}
+                          {vault[path].length > parts.size ? " · excerpt" : ""}
+                        </span>
+                        <X />
+                      </Button>
+                    ))}
+                  </div>
                 )}
                 <textarea
                   ref={editor}
@@ -1036,8 +1226,10 @@ export function Chat({
                   rows={2}
                   maxLength={4000}
                   placeholder={
-                    included
-                      ? "Ask about this note…"
+                    attached.length
+                      ? attached.length === 1
+                        ? "Ask about this note…"
+                        : "Ask about these notes…"
                       : "Ask " + (nickname || "Kettle") + "…"
                   }
                   value={draft}
@@ -1066,13 +1258,13 @@ export function Chat({
                       <Network />
                     </Button>
                   )}
-                  {!included && note && content && (
+                  {!included && note && (
                     <Button
                       size="icon-sm"
                       variant="ghost"
                       aria-label="Attach current note"
                       title={"Attach " + name}
-                      onClick={() => attach(note)}
+                      onClick={() => addNotes([note])}
                     >
                       <FileText />
                     </Button>
@@ -1106,6 +1298,26 @@ export function Chat({
                   </Button>
                 </div>
               </div>
+              {!acp && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="sc-access"
+                  disabled={thinking}
+                  aria-label="Vault access"
+                  aria-pressed={vaultOn}
+                  title={
+                    vaultOn
+                      ? "Search and read notes allowed by this bot. Click for attachments only."
+                      : "Allow this bot to search and read non-excluded notes"
+                  }
+                  onClick={() =>
+                    setAccess((prev) => ({ ...prev, [provider]: !vaultOn }))
+                  }
+                >
+                  <Library /> {vaultOn ? "Vault on" : "Attachments only"}
+                </Button>
+              )}
               <small
                 className={chatGPT && gpt.valid ? "sc-gpt-usage" : undefined}
               >
