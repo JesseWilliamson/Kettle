@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { factoryIssue, nonblank } from "./issue-policy.mjs";
 // Single issue, two attempts, explicit local tools. Never writes to the source repo.
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -31,37 +32,8 @@ function command(raw) {
   );
   return [realpathSync(argv[0]), ...argv.slice(1)];
 }
-const nonblank = (s) => typeof s === "string" && s.trim().length > 0;
 function issueFrom(file) {
-  const { title, acceptance, files } = JSON.parse(readFileSync(file, "utf8"));
-  check(
-    nonblank(title) &&
-      Array.isArray(acceptance) &&
-      acceptance.length &&
-      acceptance.every(nonblank),
-    "Provide a title and acceptance criteria",
-  );
-  check(
-    Array.isArray(files) &&
-      files.length &&
-      files.every(
-        (f) =>
-          nonblank(f) &&
-          (!f.includes("/") || /^(?:ui|ai|sync|themes)\//.test(f)) &&
-          f !== "themes/check.cjs" &&
-          (!f.endsWith(".md") ||
-            /^(?:README|PARITY|RESEARCH|COVERAGE|AUDIT)\.md$/.test(f) ||
-            f.includes("/")) &&
-          /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*\.(?:tsx?|jsx?|css|md|cjs|mjs)$/.test(
-            f,
-          ) &&
-          !/(?:test|spec|fixture|snapshot|e2e|migration|billing|payment|factory|pilot|node_modules|^accounts\/|^hosted\/|^dist\/|\.config\.)/i.test(
-            f,
-          ),
-      ),
-    "Only explicit source or documentation paths are allowed. Tests, fixtures, infrastructure and billing are protected",
-  );
-  return { title, acceptance, files };
+  return factoryIssue(JSON.parse(readFileSync(file, "utf8")));
 }
 const env = Object.fromEntries(
   [

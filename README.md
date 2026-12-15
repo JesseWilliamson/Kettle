@@ -146,3 +146,9 @@ Open Settings → Editor → Editor keybindings. Choose Standard, Vim or Helix. 
 - Vim uses the Replit CodeMirror Vim extension. Try gg, w, dd, u, i, Escape, / and :w. Kettle keeps its normal autosave behaviour.
 - Helix starts in Normal mode. Press w then d to delete a word, x to select a line, v to extend, i to insert and Escape to return to Normal. Press % then s, enter a regular expression and press Enter to select matches. Press c and type to replace them together. Helix implements a subset of commands.
 - In Live Preview choose Visible, Hidden or Source for YAML properties. Source mode always shows the entire document. Settings also controls line numbers and automatic pairs.
+
+## Kettlebot collaboration preview
+
+[Open the handoff guide](kettlebot/README.md) to export a scoped task from Notes,
+review it in a standalone Kettlebot workspace and download a Factory issue.
+The preview is local and manual; it does not launch or host agents.

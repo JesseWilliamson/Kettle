@@ -1,3 +1,4 @@
+import { TaskHandoff } from "./TaskHandoff";
 import { droppedPaths, attachmentParts, vaultReader } from "./noteContext";
 import { editCommand, proposals, EditReview, type Proposal } from "./noteEdits";
 import { AgentPicker } from "./AgentPicker";
@@ -676,6 +677,7 @@ export function Chat({
           />
           <i />
           {move}
+          <TaskHandoff />
           <Button
             variant="ghost"
             size="icon-sm"

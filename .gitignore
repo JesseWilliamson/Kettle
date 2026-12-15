@@ -9,3 +9,5 @@ dist/
 *.key
 runs/
 /.chatgpt-runtime/
+
+/dist-kettlebot/
