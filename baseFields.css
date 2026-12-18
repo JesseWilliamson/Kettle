@@ -1,0 +1,87 @@
+.slateBase .baseField,
+.slateBase .baseChoice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.slateBase .baseField input {
+  min-width: 90px;
+  flex: 1;
+  color: var(--text);
+  background: transparent;
+  padding: 5px 6px;
+  border: none;
+  font: inherit;
+}
+.slateBase .baseChoice {
+  min-width: 80px;
+  flex: 1;
+  color: var(--dim);
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  font: inherit;
+  justify-content: flex-start;
+}
+.slateBase .baseChoice svg {
+  margin-left: auto;
+}
+.slateBase .baseChip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--text);
+  max-width: 225px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slateBase .baseChip[data-color="1"] {
+  background: #3783df35;
+}
+.slateBase .baseChip[data-color="2"] {
+  background: #31b07936;
+}
+.slateBase .baseChip[data-color="3"] {
+  background: #e39c2b38;
+}
+.slateBase .baseChip[data-color="4"] {
+  background: #a667dd40;
+}
+.baseOptions {
+  z-index: 10000;
+  width: min(270px, 90vw);
+  background: var(--pop);
+  color: var(--text);
+  max-height: min(310px, var(--radix-popover-content-available-height));
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px #0003;
+  padding: 5px;
+}
+.baseOptions :is(input, button) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  padding: 6px 9px;
+  font: inherit;
+}
+.baseOptions button:hover,
+.baseOptions input {
+  background: var(--hover);
+}
+.baseOptions p {
+  color: var(--dim);
+  padding: 6px;
+}

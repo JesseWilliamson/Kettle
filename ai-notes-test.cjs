@@ -138,8 +138,10 @@ const notes = {
     assert.equal(await stored("Itinerary.md"), "Visit Hobart in June");
     await ask("Forbidden", /Each edit needs/);
     assert.equal(await stored("Payroll.md"), notes["Payroll.md"]);
+    const beforeRepeat = await p.evaluate(() => window.calls.length);
     await ask("Repeat", /Vault lookup limit/);
-    assert.equal(await p.evaluate(() => window.calls.length), 10);
+    // A repeated identical lookup stops on its second request.
+    assert.equal(await p.evaluate(() => window.calls.length), beforeRepeat+2);
     await drag(file("Payroll.md"));
     await side.getByText(/Skipped excluded/).waitFor();
     assert.equal(await side.locator(".sc-file").count(), 0);

@@ -121,7 +121,18 @@ function install({
     loading ??= load().then((m) => (client = m.createChatGPT(settings)));
     return loading;
   }
+  let computer,
+    owner,
+    timer,
+    modelsAllowed = new Set();
+  function closeComputer() {
+    clearInterval(timer);
+    computer?.close();
+    computer = undefined;
+    owner = "";
+  }
   function reset() {
+    closeComputer();
     client?.cancelSignIn();
     for (const c of inflight.values()) c.abort();
     catalog?.abort();
@@ -209,6 +220,7 @@ function install({
                 ]),
               })
             ).map((m) => ({ slug: m.slug, label: m.displayName || m.slug }));
+            modelsAllowed = new Set(models.map((m) => m.slug));
             active = s.profileId;
           } catch (e) {
             // Refreshing credentials during discovery can require a new sign-in.
@@ -227,6 +239,7 @@ function install({
           error,
         };
       } finally {
+        if (owner && owner !== active) closeComputer();
         changing = false;
       }
     });
@@ -237,7 +250,8 @@ function install({
   handle("cancel", (id) => {
     if (valid(id)) inflight.get(id)?.abort();
   });
-  handle("prompt", async (req) => {
+  handle("prompt", (req) => prompt(req));
+  async function prompt(req, system = instructions, signal) {
     const { id, model, input, profileId } = req || {};
     if (
       !valid(id) ||
@@ -270,9 +284,10 @@ function install({
       const { text } = await api.streamResponse({
         input,
         model,
-        instructions,
+        instructions: system,
         signal: AbortSignal.any([
           controller.signal,
+          ...(signal ? [signal] : []),
           AbortSignal.timeout(120000),
         ]),
       });
@@ -282,6 +297,66 @@ function install({
       return text;
     } finally {
       inflight.delete(id);
+    }
+  }
+  handle("computer", async (req) => {
+    const { openComputer } = await import("../computer/desktop.mjs");
+    if (
+      !active ||
+      changing ||
+      req.profileId !== active ||
+      !settings.credentialEncryption.isAvailable()
+    )
+      throw new Notice("Connect your ChatGPT account and unlock your keyring.");
+    if (!computer) {
+      const profile = active;
+      computer = openComputer(
+        settings,
+        profile,
+        async ({ model, input, system, signal }) => {
+          if (!modelsAllowed.has(model)) throw Error("Model unavailable");
+          try {
+            return await prompt(
+              {
+                id: require("node:crypto").randomUUID(),
+                profileId: profile,
+                model,
+                input,
+              },
+              system,
+              signal,
+            );
+          } catch (e) {
+            if (
+              owner === profile &&
+              (e?.status === 429 ||
+                e?.code === "subscription_sharing_usage_limit_exceeded")
+            ) {
+              computer.command({ id: "default", op: "pauseAll" });
+            }
+            throw e;
+          }
+        },
+      );
+      owner = profile;
+      timer = setInterval(() => {
+        if (
+          !changing &&
+          active === owner &&
+          settings.credentialEncryption.isAvailable()
+        )
+          void computer.tick().catch(() => {});
+      }, 30000);
+      timer.unref();
+    }
+    if (req.op === "save" && !modelsAllowed.has(req.config?.model))
+      throw new Notice("Select an available ChatGPT model.");
+    try {
+      return computer.command(req);
+    } catch {
+      throw new Notice(
+        "Refresh the computer and check settings and run limits.",
+      );
     }
   });
   return reset;

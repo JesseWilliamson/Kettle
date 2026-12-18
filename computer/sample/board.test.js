@@ -1,0 +1,17 @@
+const test=require('node:test'), assert=require('node:assert/strict')
+const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
+const board=require('./server')
+test('create, move, persist and reject blank titles',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trail-'))
+  const file=path.join(dir,'tasks.json'), srv=board(file)
+  t.after(()=>{srv.close();fs.rmSync(dir,{recursive:true,force:true})})
+  await new Promise(ok=>srv.listen(0,'127.0.0.1',ok))
+  const url='http://127.0.0.1:'+srv.address().port+'/api/tasks'
+  const post=data=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  assert.equal((await post({title:'  '})).status,400)
+  const [task]=await (await post({title:' Check tent '})).json()
+  assert.equal(task.title,'Check tent')
+  assert.equal((await post({id:task.id})).status,200)
+  assert.equal(JSON.parse(fs.readFileSync(file))[0].status,1)
+  assert.equal((await (await fetch(url)).json())[0].status,1)
+})

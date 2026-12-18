@@ -1,0 +1,32 @@
+import { build } from "esbuild";
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+fs.mkdirSync("bundle", { recursive: true });
+await build({
+  entryPoints: ["handler.mjs"],
+  outfile: "bundle/index.cjs",
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  minify: true,
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const read = (f) => fs.readFileSync(f, "utf8");
+const html = read("../dist/index.html");
+if (!html.includes("connect-src blob:") || !html.includes("kettle-s3"))
+  throw Error("Rebuild the web app first");
+fs.writeFileSync("bundle/client.html", html);
+fs.writeFileSync(
+  "bundle/login.html",
+  read("login.html").replace("<!--LOGO-->", () => read("../hosted/slate.svg")),
+);
+execFileSync(
+  "zip",
+  ["-q", "-9", "../lambda.zip", "index.cjs", "client.html", "login.html"],
+  { cwd: "bundle" },
+);
+import { createHash } from "node:crypto";
+fs.writeFileSync("SHA256SUMS", ["lambda.zip", "stack.yaml"].map(file =>
+  createHash("sha256").update(fs.readFileSync(file)).digest("hex") + "  " + file + "\n"
+).join(""));

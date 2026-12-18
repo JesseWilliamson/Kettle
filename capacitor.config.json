@@ -1,0 +1,8 @@
+{
+  "appId": "com.jessewilliamson.kettlenotes",
+  "appName": "Kettle Notes",
+  "webDir": "dist",
+  "backgroundColor": "#1e1e1e",
+  "ios": {"contentInset":"never","scrollEnabled":false,"allowsLinkPreview":false},
+  "plugins": {"Keyboard":{"resize":"native"}}
+}

@@ -1,5 +1,12 @@
 import { useRef, useState, type HTMLAttributes } from "react";
-import { editCell, setGroup, show, Ref } from "./BaseModel";
+import {
+  fieldSpec,
+  writeField,
+  editCell,
+  setGroup,
+  show,
+  Ref,
+} from "./BaseModel";
 type Row = { path: string; get: (c: string) => any; issue?: string };
 type Pos = { y: number; x: number };
 type Range = { id: string; a: Pos; b: Pos };
@@ -37,6 +44,7 @@ export function useBaseGrid(
   v: Record<string, string>,
   edit: (k: string, t: string) => void,
   err: (msg: string) => void,
+  cfg: Record<string, any>,
 ) {
   const [range, R] = useState<Range | null>(null);
   const undo = useRef<Changes[]>([]),
@@ -102,14 +110,17 @@ export function useBaseGrid(
               old = row.get(c);
             if (
               !c.startsWith("note.") ||
-              old instanceof Ref ||
+              (old instanceof Ref && fieldSpec(cfg, c).kind !== "Relation") ||
               (Array.isArray(old) && old.some((x) => x instanceof Ref))
             )
               continue;
             const value = data[fill ? 0 : j][fill ? 0 : i],
               key = c.slice(5);
-            if (show(old) === value) continue;
-            if (value === "" && !Array.isArray(old))
+            if (show(old) === value && fieldSpec(cfg, c).kind === "Automatic")
+              continue;
+            if (fieldSpec(cfg, c).kind !== "Automatic")
+              after = writeField(after, c, value, cfg, v);
+            else if (value === "" && !Array.isArray(old))
               after = setGroup(after, key, null);
             else if (old == null && value !== "" && key !== "tags") {
               const exemplar = rows.find((r) => r.get(c) != null)?.get(c);
@@ -136,6 +147,7 @@ export function useBaseGrid(
       return {
         "aria-selected": inside,
         onPointerDownCapture: (e) => {
+          if (!e.currentTarget.contains(e.target as Node)) return;
           if (e.button !== 0) return;
           if (e.shiftKey) {
             e.preventDefault();
@@ -144,12 +156,14 @@ export function useBaseGrid(
           } else R({ id, a: at, b: at });
         },
         onClickCapture: (e) => {
+          if (!e.currentTarget.contains(e.target as Node)) return;
           if (e.shiftKey) {
             e.preventDefault();
             e.stopPropagation();
           }
         },
         onCopyCapture: (e) => {
+          if (!e.currentTarget.contains(e.target as Node)) return;
           if (
             !many &&
             e.target instanceof HTMLInputElement &&
@@ -165,13 +179,22 @@ export function useBaseGrid(
               .map((r) =>
                 cols
                   .slice(x0, x1 + 1)
-                  .map((c) => quote(show(r.get(c))))
+                  .map((c) => {
+                    const value = r.get(c);
+                    return quote(
+                      fieldSpec(cfg, c).kind === "Relation" &&
+                        value instanceof Ref
+                        ? value.path
+                        : show(value),
+                    );
+                  })
                   .join("\t"),
               )
               .join("\n"),
           );
         },
         onPasteCapture: (e) => {
+          if (!e.currentTarget.contains(e.target as Node)) return;
           const data = e.clipboardData.getData("text/plain");
           if (!data) return;
           if (
@@ -190,7 +213,14 @@ export function useBaseGrid(
           }
         },
         onKeyDownCapture: (e) => {
-          if (e.nativeEvent.isComposing || e.altKey) return;
+          if (
+            e.nativeEvent.isComposing ||
+            e.altKey ||
+            !e.currentTarget.contains(e.target as Node) ||
+            (e.target instanceof HTMLInputElement &&
+              ["date", "number", "url"].includes(e.target.type))
+          )
+            return;
           const ctrl = e.ctrlKey || e.metaKey,
             k = e.key.toLowerCase(),
             td = e.currentTarget;
@@ -244,7 +274,13 @@ export function useBaseGrid(
           }
           if (k === "enter" && !input) {
             const target = td.querySelector<HTMLInputElement>("input");
-            if (!target) return;
+            if (!target) {
+              if (e.target === td)
+                td.querySelector<HTMLButtonElement>(
+                  "button.baseChoice",
+                )?.click();
+              return;
+            }
             stop();
             R({ id, a: at, b: at });
             if (target.type === "checkbox") target.click();

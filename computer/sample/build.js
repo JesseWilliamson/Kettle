@@ -1,0 +1,8 @@
+const fs = require('node:fs')
+const source = fs.readFileSync('index.html','utf8')
+const script = fs.readFileSync('board.js','utf8')
+new (require('node:vm').Script)(script)
+if (!source.includes('<!--board-->')) throw Error('Missing script placeholder')
+fs.mkdirSync('dist',{recursive:true})
+fs.writeFileSync('dist/index.html',source.replace('<!--board-->',()=>'<script>'+script+'</script>'))
+console.log('Built Trailboard')

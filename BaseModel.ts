@@ -98,7 +98,12 @@ function getMeta(src: string) {
   return yaml ? readYaml(yaml).toJS({ maxAliasCount: 30 }) || {} : {};
 }
 export const show = renderValue;
-export function editCell(src: string, key: string, value: string) {
+export function editCell(
+  src: string,
+  key: string,
+  value: string,
+  list = false,
+) {
   if (!key.trim() || /[\r\n]/.test(key)) throw Error("Invalid property name");
   const { head, yaml, tail, newline } = splitYaml(src);
   const doc = readYaml(yaml);
@@ -107,9 +112,17 @@ export function editCell(src: string, key: string, value: string) {
   if (doc.contents && isMap(doc.contents) && doc.contents.flow)
     throw Error("Edit flow mappings directly in source mode.");
   let raw: string;
-  if (isSeq(old) || (!old && key === "tags")) {
+  if (list || isSeq(old) || (!old && key === "tags")) {
     if (
       old &&
+      !(
+        list &&
+        isScalar(old) &&
+        !old.anchor &&
+        !old.tag &&
+        (old.value == null ||
+          (typeof old.value === "string" && !old.value.includes("\n")))
+      ) &&
       (!isSeq(old) ||
         old.anchor ||
         old.tag ||
@@ -517,4 +530,108 @@ export function aggregate(name: string, arr: any[], custom?: Data) {
     default:
       return "Unsupported summary";
   }
+}
+
+// A Base can prescribe how to write a field even when no row has a value yet.
+export const fieldKinds = [
+  "Automatic",
+  "Text",
+  "Number",
+  "Checkbox",
+  "Date",
+  "URL",
+  "Status",
+  "Select",
+  "Multi-select",
+  "Relation",
+] as const;
+export type FieldKind = (typeof fieldKinds)[number];
+export const defaults = ["To do", "In progress", "Done"];
+export function fieldSpec(cfg: Data, c: string) {
+  const key = Object.hasOwn(cfg.properties || {}, configName(c))
+    ? configName(c)
+    : c;
+  const meta = cfg.properties?.[key];
+  const kind: FieldKind =
+    c.startsWith("note.") && fieldKinds.includes(meta?.kettleType)
+      ? meta.kettleType
+      : "Automatic";
+  const options: string[] = Array.isArray(meta?.kettleOptions)
+    ? meta.kettleOptions.filter(
+        (x: unknown) => typeof x === "string" && x.trim(),
+      )
+    : [];
+  return {
+    key,
+    kind,
+    options: kind === "Status" && !options.length ? defaults : options,
+  };
+}
+export function writeField(
+  src: string,
+  c: string,
+  value: string,
+  cfg: Data,
+  v: Vault,
+) {
+  const { kind, options } = fieldSpec(cfg, c),
+    key = configName(c);
+  if (kind === "Automatic") return editCell(src, key, value);
+  if (kind === "Multi-select") {
+    const items = [
+      ...new Set(
+        value
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (items.some((x) => !options.includes(x)))
+      throw Error("Choose a configured option.");
+    return editCell(src, key, items.join(", "), true);
+  }
+  if (!value) return setGroup(src, key, null);
+  switch (kind) {
+    case "Number": {
+      const n = Number(value);
+      if (
+        !value.trim() ||
+        !Number.isFinite(n) ||
+        (Number.isInteger(n) && !Number.isSafeInteger(n))
+      )
+        throw Error("Enter a valid number.");
+      return setGroup(src, key, n);
+    }
+    case "Checkbox":
+      if (!/^(true|false)$/i.test(value)) throw Error("Enter true or false.");
+      return setGroup(src, key, value.toLowerCase() === "true");
+    case "Date":
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        !Number.isFinite(Date.parse(value)) ||
+        new Date(value).toISOString().slice(0, 10) !== value
+      )
+        throw Error("Use a valid YYYY-MM-DD date.");
+      break;
+    case "URL":
+      if (!/^https?:\/\//i.test(value) || !URL.canParse(value))
+        throw Error("Enter a complete HTTP or HTTPS URL.");
+      break;
+    case "Select":
+    case "Status":
+      if (!options.includes(value)) throw Error("Choose a configured option.");
+      break;
+    case "Relation": {
+      const path = value.replace(/^\[\[\/?|\]\]$/g, "");
+      if (
+        !Object.hasOwn(v, path) ||
+        !/\.md$/i.test(path) ||
+        /[#|\[\]%]/.test(path)
+      )
+        throw Error("Choose a Markdown file in this vault.");
+      value = "[[/" + path + "]]";
+      break;
+    }
+  }
+  return setGroup(src, key, value);
 }

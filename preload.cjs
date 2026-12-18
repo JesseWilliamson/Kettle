@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("slate", {
+  computer: process.argv.includes("--kettle-chatgpt")
+    ? (data) => ipcRenderer.invoke("chatgpt-computer", data)
+    : undefined,
   chatgpt: process.argv.includes("--kettle-chatgpt")
     ? {
         status: () => ipcRenderer.invoke("chatgpt-status"),

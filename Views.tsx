@@ -1,3 +1,4 @@
+import { FieldCell } from "./BaseFields";
 import { Button } from "./ui/button";
 import { useBaseGrid } from "./BaseGrid";
 import {
@@ -46,7 +47,8 @@ import {
   appendView,
   canonical,
   configure,
-  editCell,
+  fieldSpec,
+  writeField,
   parseConfig,
   project,
   rowsFor,
@@ -339,7 +341,10 @@ export function Base({
   function moveCard(key: string, g: string) {
     if (!movable || !key.endsWith(".md") || !Object.hasOwn(v, key)) return;
     try {
-      const next = setGroup(v[key], groupKey.slice(5), actual.get(g) ?? null);
+      const next =
+        fieldSpec(cfg, groupKey).kind === "Automatic"
+          ? setGroup(v[key], groupKey.slice(5), actual.get(g) ?? null)
+          : writeField(v[key], groupKey, show(actual.get(g)), cfg, v);
       if (next !== v[key]) edit(key, next);
       Err("");
     } catch (e) {
@@ -360,10 +365,10 @@ export function Base({
     }
     groups.get(k)!.push(r);
   }
-  const grid = useBaseGrid(v, edit, Err);
+  const grid = useBaseGrid(v, edit, Err, cfg);
   function change(path: string, c: string, value: string) {
     try {
-      const next = editCell(v[path], c.slice(5), value);
+      const next = writeField(v[path], c, value, cfg, v);
       if (v[path] !== next)
         grid.apply([{ path, before: v[path], after: next }]);
       Err("");
@@ -376,6 +381,28 @@ export function Base({
   function cell(r: (typeof rows)[number], c: string) {
     const value = r.get(c),
       text = show(value);
+    const spec = fieldSpec(cfg, c);
+    if (
+      spec.kind !== "Automatic" &&
+      !r.issue &&
+      /\.md$/i.test(r.path) &&
+      (value == null ||
+        typeof value !== "object" ||
+        (spec.kind === "Relation" && value instanceof Ref) ||
+        (spec.kind === "Multi-select" &&
+          Array.isArray(value) &&
+          value.every((x) => typeof x === "string")))
+    )
+      return (
+        <FieldCell
+          spec={spec}
+          value={value}
+          label={display(c) + " for " + r.path}
+          v={v}
+          open={open}
+          change={(next) => change(r.path, c, next)}
+        />
+      );
     if (value instanceof Ref || value instanceof VaultFile) {
       if (value instanceof Ref && value.image)
         return <Cover value={value} view={view} />;
@@ -446,6 +473,11 @@ export function Base({
     if ((!dx && !dy) || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey)
       return;
     const target = e.target;
+    if (
+      target instanceof HTMLInputElement &&
+      ["date", "number", "url"].includes(target.type)
+    )
+      return;
     if (
       dx &&
       target instanceof HTMLInputElement &&

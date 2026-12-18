@@ -22,6 +22,8 @@ mkdir -p "$work/Kettle/ai"
 cp ai/bridge.mjs ai/Kettle.md ai/Unslop-LICENSE.txt ai/README.md "$work/Kettle/ai/"
 if [[ "${KETTLE_LOCAL_CHATGPT:-0}" == 1 ]]; then
   test -f .chatgpt-runtime/dist/index.js
+  mkdir -p "$app/computer"
+  cp computer/*.{mjs,py,cjs,txt} "$app/computer/"
   cp -R .chatgpt-runtime "$app/"
 fi
 tar -C "$work" -cf - Kettle | gzip -2 >Kettle-1.6.12-linux-x64.tar.gz

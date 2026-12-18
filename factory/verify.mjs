@@ -73,6 +73,7 @@ function sourceSnapshot(dest) {
     "accounts",
     "ai",
     "factory",
+    "computer",
     "kettlebot",
     "fixtures",
     "hosted",

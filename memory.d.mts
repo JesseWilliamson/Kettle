@@ -1,0 +1,10 @@
+export type Memory={id:string,author:string,text:string,kind:string,tags:string[],links:string[],source:string,created:string,expires?:string,replaces?:string}
+export type Input=Pick<Memory,'text'>&Partial<Omit<Memory,'id'|'author'|'created'|'text'>>
+export const kinds:string[]
+export function readVault(vault:Record<string,string>):Memory[]
+export function make(input:Input,author:string,existing?:Memory[]):Memory
+export function active(events:Memory[],asOf?:string):Memory[]
+export function recall(events:Memory[],query:string,opts?:{limit?:number,kind?:string,asOf?:string,tags?:string[],note?:string}):Memory[]
+export function encode(m:Memory):string
+export function pathFor(m:Memory):string
+export function memoryPath(p:string):boolean

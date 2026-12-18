@@ -1,3 +1,4 @@
+import {disconnectBot} from "./Computer"
 import {
   useEffect,
   useId,
@@ -392,12 +393,12 @@ export function BotSettings({
           <button
             aria-label="Delete bot"
             title="Delete bot"
-            onClick={() => {
+            onClick={async () => {
               if (
                 confirm(
                   "Delete this bot? Its chats will remain readable in history.",
                 ) &&
-                bots.remove(bot.id)
+                await disconnectBot(bot.id) && bots.remove(bot.id)
               )
                 choose("default");
             }}

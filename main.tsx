@@ -1,3 +1,7 @@
+import {MemoryRoom,type Seed} from "./MemoryRoom";
+import {encode,pathFor,type Memory} from "./memory.mjs";
+import { StudyRoom, moveStudy } from "./StudyRoom";
+import {exportVault} from "./iosExport";
 import "./ui/system.css";
 import { accountId } from "./account";
 import { AccountPanel, watchSession } from "./AccountPanel";
@@ -387,6 +391,24 @@ function App() {
     [workspace, Workspace] = useState<Record<string, any>>(read("layouts", {}));
   const secondEditor = useRef<EditorView | null>(null);
   const bots = useBots(vaultKey);
+  const [memory,showMemory]=useState<Seed|null>(null)
+  async function saveMemories(batch:Memory[]){
+    if(locked||blocking.current||importing||recording.active||changed.length||busy||pending)
+      throw Error("Finish pending changes before saving memories.")
+    let done=0
+    await exclusive(async()=>{
+      for(const m of batch){
+        const key=pathFor(m),text=encode(m)
+        if(Object.hasOwn(v,key)||!await write(key,text))break
+        V(old=>({...old,[key]:text}))
+        Created(old=>({...old,[key]:Date.now()}))
+        Modified(old=>({...old,[key]:Date.now()}))
+        done++
+      }
+    })
+    if(done!==batch.length)throw Error(done+" of "+batch.length+" saved. Check your vault before retrying.")
+  }
+  const [studying,study]=useState<string | null>(null);
   const book = useChatBook(vaultKey, generation);
   function showChat(k: string, from?: string, main = false) {
     if (!core.enabled("AI chat")) return;
@@ -424,6 +446,7 @@ function App() {
     else rails.place(k, "right");
   }
   function openChat() {
+    if(phone && isChat(id) && activePath){navigate(activePath);return}
     const current = rails.groups("right").find((g) => isChat(g.active))?.active;
     showChat(isChat(id) ? id : current || ":AI chat");
   }
@@ -1259,6 +1282,7 @@ function App() {
         }
         delete staged[k];
       }
+      try { moveStudy(vaultKey,map) } catch { Err("Could not move flashcard progress.") }
       const mapped = (k: string) => map.get(k) || k;
       const mapList = (list: string[]) => list.map(mapped);
       Tabs(mapList);
@@ -1457,31 +1481,19 @@ function App() {
           URL.revokeObjectURL(url);
         }
       }
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([new Uint8Array(zipSync(data, { level: 0 }))], {
-          type: "application/zip",
-        }),
-      );
-      link.download = name + " with attachments.zip";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      await exportVault(new Blob([new Uint8Array(zipSync(data, {level: 0}))],
+        {type:"application/zip"}), name+" with attachments.zip");
     } catch (err: any) {
       Err(err.message);
     }
   }
-  function download() {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([
-        new Uint8Array(
-          zipSync(Object.fromEntries(keys.map((k) => [k, strToU8(v[k])]))),
-        ),
-      ]),
-    );
-    a.download = name + ".zip";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  async function download() {
+    try {
+      const archive = zipSync(Object.fromEntries(keys.map(k=>[k,strToU8(v[k])])));
+      await exportVault(new Blob([new Uint8Array(archive)], {type:"application/zip"}), name+".zip");
+    } catch (error:any) {
+      Err(error.message || "Export cancelled.");
+    }
   }
   function bookmark(k: string) {
     Stars(stars.includes(k) ? stars.filter((x) => x !== k) : [...stars, k]);
@@ -2067,6 +2079,8 @@ function App() {
       : []),
     ["Open folder as vault", vault],
     ...sampleActions,
+    ["Agent memory",()=>showMemory({})],
+    ["Study flashcards", () => study("local")],
     ["Export notes as ZIP", download],
     ...(disk
       ? [["Export notes and attachments as ZIP", exportMedia] as Action]
@@ -2075,7 +2089,7 @@ function App() {
     ["Settings", () => dialog("Settings"), "Ctrl ,"],
   ];
   const commands = allCommands.filter(([n]) => core.enabled(n));
-  const hotkeys = useHotkeys(commands, !modal && !locked);
+  const hotkeys = useHotkeys(commands, !modal && !locked && !studying && !memory);
   const isPrompt = ["Commands", "Templates", "Open note"].includes(modal);
   const pinnedCommands: string[] = Array.isArray(prefs.pinnedCommands)
     ? prefs.pinnedCommands.filter((n: unknown) => typeof n === "string")
@@ -2891,6 +2905,8 @@ function App() {
             (opening ? "opening" : "")
           }
         >
+          {memory && <MemoryRoom key={vaultKey} vault={v} seed={memory} save={saveMemories} close={()=>showMemory(null)} open={path=>{showMemory(null);navigate(path)}}/>}
+          {studying && <StudyRoom initialTutor={studying} key={vaultKey} scope={vaultKey} vault={v} path={activePath} close={()=>study(null)} openNote={path=>{study(null);navigate(path)}} edit={edit}/>}
           {!left && rails.landing("left")}
           {!right && rails.landing("right")}
           {phone && (left || right) && (
@@ -2922,7 +2938,7 @@ function App() {
                   ? side === "Search"
                     ? "Search"
                     : "Notes"
-                  : graph
+                  : isChat(id) ? "AI chat" : graph
                     ? "Graph"
                     : undefined
               }
@@ -2990,6 +3006,8 @@ function App() {
                     Graph view
                   </button>
                 )}
+                <button aria-label="Agent memory" onClick={()=>showMemory({})}><I.BrainCircuit/>Memory</button>
+                <button aria-label="Study flashcards" onClick={()=>study("local")}><I.GraduationCap/>Study</button>
                 <button
                   aria-label="Commands"
                   onClick={() => dialog("Commands")}
@@ -3667,6 +3685,9 @@ function App() {
             [...book.hosts].map(([chatKey, chatHost]) =>
               createPortal(
                 <Chat
+                  openSource={path=>navigate(path,true,true,true)}
+                  onMemory={showMemory}
+                  onStudy={()=>study(chatKey)}
                   key={
                     vaultKey +
                     ":" +

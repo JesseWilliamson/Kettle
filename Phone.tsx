@@ -55,6 +55,8 @@ type Props = {
   openRight?: () => void;
 };
 const quick: [string, I.LucideIcon][] = [
+  ["Agent memory", I.BrainCircuit],
+  ["Study flashcards", I.GraduationCap],
   ["Open AI chat", I.Sparkles],
   ["Open tabs", I.Copy],
   ["Encrypted sync", I.CloudCog],
@@ -167,6 +169,15 @@ export function Phone({
             [
               ["Notes", I.Files, notes],
               ["Search", I.Search, search],
+              ...(actions.has("Open AI chat")
+                ? [
+                    [
+                      "AI chat",
+                      I.Sparkles,
+                      actions.get("Open AI chat")!,
+                    ] as const,
+                  ]
+                : []),
               ["New note", I.Plus, create],
               ["Graph", I.GitFork, graph],
               ["More", I.LayoutGrid, () => show(true)],
@@ -183,7 +194,13 @@ export function Phone({
               onClick={run}
             >
               <Icon aria-hidden="true" />
-              {name !== "New note" && <span>{name}</span>}
+              {name === "AI chat" ? (
+                <span>AI</span>
+              ) : name !== "New note" ? (
+                <span>{name}</span>
+              ) : actions.has("Open AI chat") ? (
+                <span>New</span>
+              ) : null}
             </Button>
           ))}
         </div>

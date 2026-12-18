@@ -1,0 +1,23 @@
+name: Kettle Notes iOS simulator
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run ios:sync
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/App.app Kettle-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kettle-Simulator
+          path: Kettle-Simulator.zip
+          retention-days: 5

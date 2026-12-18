@@ -18,7 +18,7 @@ export default defineConfig({
             "utf8",
           );
           return html
-            .replace("</head>", `<!-- Unslop\n${notice}-->\n</head>`)
+            .replace("</head>", `<!-- ${readFileSync(new URL("./FSRS-LICENSE.txt",import.meta.url),"utf8")} Unslop\n${notice}-->\n</head>`)
             .replace(
               "<head>",
               `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src blob: http://127.0.0.1:11434/api/chat http://127.0.0.1:11435/chat; worker-src blob:">`,

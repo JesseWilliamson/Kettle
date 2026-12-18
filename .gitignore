@@ -11,3 +11,11 @@ runs/
 /.chatgpt-runtime/
 
 /dist-kettlebot/
+/memory-bridge/portable/
+__pycache__/
+*.pyc
+*.sqlite*
+.terraform/
+*.tfstate*
+*.tfvars*
+*.tfplan

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "10d9b85a",
+    "type": "multi-session",
+    "requests": 8,
+    "quotes": 2,
+    "control": 0,
+    "checked": 1
+  },
+  {
+    "id": "f0853d11",
+    "type": "temporal-reasoning",
+    "requests": 2,
+    "quotes": 2,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "gpt4_7a0daae1",
+    "type": "temporal-reasoning",
+    "requests": 3,
+    "quotes": 2,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "gpt4_2ba83207",
+    "type": "multi-session",
+    "requests": 4,
+    "quotes": 4,
+    "control": 0,
+    "checked": 0
+  },
+  {
+    "id": "2a1811e2",
+    "type": "temporal-reasoning",
+    "requests": 2,
+    "quotes": 2,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "gpt4_8279ba02",
+    "type": "temporal-reasoning",
+    "requests": 3,
+    "quotes": 1,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "b6019101",
+    "type": "knowledge-update",
+    "requests": 3,
+    "quotes": 1,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "06db6396",
+    "type": "knowledge-update",
+    "requests": 3,
+    "quotes": 1,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "6e984302",
+    "type": "temporal-reasoning",
+    "requests": 2,
+    "quotes": 1,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "gpt4_1d80365e",
+    "type": "temporal-reasoning",
+    "requests": 2,
+    "quotes": 2,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "60036106",
+    "type": "multi-session",
+    "requests": 2,
+    "quotes": 2,
+    "control": 1,
+    "checked": 1
+  },
+  {
+    "id": "gpt4_45189cb4",
+    "type": "temporal-reasoning",
+    "requests": 6,
+    "quotes": 3,
+    "control": 1,
+    "checked": 1
+  }
+]

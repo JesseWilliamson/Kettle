@@ -1,3 +1,4 @@
+import { FieldTools } from "./BaseFields";
 import { useState, useEffect } from "react";
 import { ArrowUp, ArrowDown, X, Plus } from "lucide-react";
 import {
@@ -668,6 +669,7 @@ export function ColumnTools({
         />
         <button>Rename</button>
       </form>
+      <FieldTools active={active} cfg={cfg} s={s} save={save} fail={E} />
       <label>
         Summary{" "}
         <select

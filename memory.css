@@ -1,0 +1,396 @@
+.km-shade {
+  position: fixed;
+  inset: 0;
+  background: #0007;
+  z-index: 141;
+}
+.km {
+  position: fixed;
+  z-index: 142;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(640px, 94vw);
+  height: min(760px, 92dvh);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 18px 72px #0004;
+  font-size: 14px;
+}
+.km :is(h2, p) {
+  margin: 0;
+}
+.km h2 {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.km p,
+.km small,
+.km-source,
+.km-chat p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.km :is(svg.lucide),
+.km-trace button svg,
+.km-quick svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.km button,
+.km-chat button,
+button.km-save,
+.km-quick button,
+.km-trace button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.km button:hover,
+.km button[aria-pressed="true"],
+button.km-save:hover,
+.km-quick button:hover,
+.km-trace button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.km .km-blue,
+.km .km-blue:hover {
+  background: var(--accent);
+  color: var(--text-on-accent, #fff);
+  font-weight: 600;
+}
+.km-top,
+.km-top h2,
+.km-bar,
+.km-summary,
+.km-filters,
+.km-meta,
+.km-links,
+.km-actions,
+.km-date,
+.km-search,
+.km [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.km-top,
+.km-summary {
+  justify-content: space-between;
+}
+.km-top {
+  padding: 18px 16px 10px 22px;
+}
+.km-bar {
+  padding: 4px 18px 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 3px;
+}
+.km-right {
+  margin-left: auto;
+}
+.km-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.km-scroll form,
+.km-scroll,
+.km section,
+.km label:not(.km-date) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.km-scroll > * {
+  flex: none;
+}
+.km label:not(.km-date) {
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.km input,
+.km select,
+.km textarea,
+.km .slate-select,
+.km-quick button {
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 9px;
+  font: inherit;
+}
+.km textarea {
+  resize: vertical;
+  min-height: 104px;
+}
+.km-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.km-search input {
+  flex: 1;
+}
+.km-filters,
+.km-links,
+.km-meta,
+.km-actions {
+  flex-wrap: wrap;
+}
+.km section,
+.km-chat {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  gap: 9px;
+}
+.km-meta,
+.km-source,
+.km-links button,
+.km-summary,
+button.km-save,
+.km-trace,
+.km-chat p {
+  font-size: 12px;
+}
+.km time {
+  margin-left: auto;
+  color: var(--muted);
+}
+.km-kind,
+.km-links button,
+.km [role="status"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  padding: 5px 8px;
+  border-radius: 6px;
+  max-width: 100%;
+  white-space: normal;
+}
+.km-text {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.km [role="alert"] {
+  color: #ed6559;
+}
+.km-empty {
+  text-align: center;
+  max-width: 330px;
+  margin: auto;
+  padding: 32px 0;
+}
+.km-empty svg.lucide:first-child:not(button *) {
+  width: 34px;
+  height: 34px;
+  color: var(--accent);
+  margin-bottom: 14px;
+}
+.km-empty p,
+.km details p {
+  margin: 12px 0;
+}
+.km summary,
+.km-trace summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.km-chat button,
+button.km-save {
+  padding-inline: 0;
+  color: var(--accent);
+}
+.km-chat input[type="checkbox"] {
+  width: auto;
+  height: auto;
+  accent-color: var(--accent);
+}
+.km-quick {
+  display: none;
+}
+.km-trace {
+  margin: 8px 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.km-trace button {
+  padding: 5px 0;
+  font-weight: 500;
+}
+.km-trace button svg:first-child {
+  color: var(--bot);
+}
+.km-trace button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.km-trace ol {
+  list-style: none;
+  margin: 6px 8px 14px;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--line);
+}
+.km-trace li {
+  position: relative;
+  margin-bottom: 8px;
+}
+.km-trace li:before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 6px;
+  border-radius: 50%;
+  background: var(--bot);
+  width: 7px;
+  height: 7px;
+}
+.km-trace strong {
+  color: var(--text);
+  font-weight: 500;
+  margin-right: 6px;
+}
+.km-route {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--side);
+  fill: var(--bot);
+}
+.km-route line {
+  stroke: var(--bot);
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .km-live li {
+    animation: km-step 0.25s ease-out both;
+  }
+  .km-live .km-route line {
+    stroke-dasharray: 1;
+    animation: km-line 0.32s ease-out backwards;
+  }
+  .km-live .km-route circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: km-node 0.33s ease-out backwards;
+  }
+}
+@keyframes km-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes km-node {
+  from {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.22);
+  }
+}
+@keyframes km-step {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.slate-phone .km {
+  inset: var(--app-top, 0px) 0 auto;
+  transform: none;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: 0;
+}
+.slate-phone .km-bar {
+  padding-inline: 10px;
+}
+.slate-phone .km button {
+  min-height: 41px;
+  padding-inline: 7px;
+}
+.slate-phone .km :is(input, textarea, select) {
+  font-size: 16px;
+}
+.slate-phone .km-scroll {
+  padding: 16px;
+}
+.slate-phone .km-grid {
+  grid-template-columns: 1fr;
+}
+.slate-phone .km-quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.slate-phone .km-quick button {
+  font-size: 13px;
+  min-height: 46px;
+  padding: 6px;
+}
+.slate-phone .km-quick + .sc-suggestions {
+  display: none;
+}
+.slate-phone .sc-intro .sc-mascot {
+  width: 116px;
+  height: 116px;
+}
+.slate-phone .phone-dock:has([aria-label="AI chat"]) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding-inline: 5px;
+}
+.slate-phone
+  .phone-dock:has([aria-label="AI chat"])
+  button[aria-label="New note"] {
+  background: none;
+  color: var(--muted);
+  height: 100%;
+  width: 100%;
+}
+.slate-phone
+  .phone-dock:has([aria-label="AI chat"])
+  button[aria-label="New note"]
+  svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.slate-phone .phone-nav .phone-dock button[aria-label="AI chat"] {
+  background: var(--accent);
+  color: var(--text-on-accent, #fff);
+  width: min(100%, 50px);
+  height: 48px;
+  justify-self: center;
+  border-radius: 19px;
+  gap: 2px;
+}
+@media (max-width: 360px) {
+  .km-bar button svg {
+    display: none;
+  }
+}

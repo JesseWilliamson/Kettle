@@ -180,3 +180,50 @@ test(
     }
   },
 );
+
+test("desktop computer uses the selected plan, isolates profiles and pauses on quota", async (t) => {
+  const { call, electron, api } = setup(t);
+  electron.safeStorage.encryptString = (x) => Buffer.from(x);
+  electron.safeStorage.decryptString = (x) => x.toString();
+  const cmd = (op, extra = {}) =>
+    call("computer", { id: "default", profileId: "one", op, ...extra });
+  await assert.rejects(cmd("get"));
+  await call("status");
+  await assert.rejects(cmd("get", { profileId: "two" }));
+  const config = {
+    name: "Example",
+    task: "report",
+    repo: "",
+    note: "example",
+    model: "model",
+    interval: 1,
+    token: "",
+  };
+  await assert.rejects(
+    cmd("save", { rev: 0, config: { ...config, model: "unknown" } }),
+  );
+  let state = await cmd("save", { rev: 0, config });
+  api.streamResponse = async (opts) => {
+    assert.match(opts.input, /example/);
+    assert.match(opts.instructions, /Markdown/);
+    assert.equal(opts.model, "model");
+    return { text: "plan response" };
+  };
+  async function run() {
+    state = await cmd("run", { rev: state.rev });
+    for (let i = 0; i < 40 && state.running; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      state = await cmd("get");
+    }
+    assert.equal(state.running, false);
+  }
+  await run();
+  assert.equal(state.history[0].text, "plan response");
+  api.streamResponse = async () => {
+    throw Object.assign(Error(), { status: 429 });
+  };
+  await run();
+  assert.equal(state.interval, 0);
+  await call("signOut");
+  await assert.rejects(cmd("get"));
+});

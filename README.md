@@ -2,6 +2,16 @@
 
 Kettle Notes is an independent local Markdown workspace for Linux, desktop browsers and phones. It uses React, TypeScript, shadcn/ui, Tailwind CSS, Radix UI, Electron, CodeMirror 6, D3 Force, PDF.js, Marked, KaTeX and Vite. This is a preview with partial Obsidian compatibility. Start with a **copy of your vault**. See [PARITY.md](PARITY.md) for evidence and open issues.
 
+## Repository map
+
+Use Node 24. Run `npm ci --ignore-scripts`, then `npm run build` for the web client. For desktop, install Electron's binary with `node node_modules/electron/install.js` before `npm start`.
+
+- [Study](STUDY.md) and [iOS](START-HERE.md) share the Notes client. Run `npm run ios:sync` before opening Xcode.
+- [Kettlebot](kettlebot/README.md) accepts scoped tasks. Build it with `npm run build:kettlebot`. [Factory](factory/README.md) and [Pilot](pilot/README.md) have separate execution and review controls.
+- [Memory bridge](memory-bridge/README.md) and [retrieval benchmarks](bench/README.md) include local agent tools and evaluation scripts. Run `npm ci --ignore-scripts` inside memory-bridge before its tests.
+- [Bot computers](computer/README.md) include [Modal](computer/MODAL.md), [remote development](computer/DEVELOPMENT.md) and [app builds](computer/BUILD-APPS.md). The optional personal ChatGPT desktop build uses plan sign-in for chat and computer prompts. Run `bash ai/install-chatgpt.sh` and rebuild, then use `KETTLE_LOCAL_CHATGPT=1 bash package-linux.sh` on Linux x64. Modal requires separate credentials and can incur compute charges.
+- [AWS and Neon](cloud/README.md) includes [Terraform](cloud/terraform/README.md) for Sydney. Build the web client first, then run `cd cloud && npm ci --ignore-scripts && node build.mjs && npm test`. Configure Neon Auth separately. No deployment runs on push.
+
 ## Bots and local agents in 1.6.12
 
 Open **AI chat → Chat settings → New bot**, give it a name and press **Create bot**. Pick a folder or tag from the suggestions, or type a value and press Enter. Use **Customise blob** to change this bot’s appearance. The header switches bots. Each chat remembers its bot. Switching with messages or a draft starts a separate chat. Profiles and restrictions are saved locally per vault and account.

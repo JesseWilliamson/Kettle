@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';form-action 'none'"><title>Sign in · Kettle Notes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#191919;color:#eee;font:15px/1.5 system-ui}main{width:min(370px,88vw)}header{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:36px}svg{width:34px;height:34px}h1{font-size:28px;letter-spacing:-1px;margin:0}p{color:#aaa;margin:8px 0 24px}label[hidden]{display:none}label{display:block;font-size:13px}input,button{font:inherit;font-size:16px;color:inherit;padding:12px;border-radius:10px;width:100%;margin:6px 0 14px;background:#242424;border:1px solid #444}button{background:#49afff;color:#0a1822;cursor:pointer;font-weight:600;border:0}button:disabled{opacity:.6}#reset{background:none;color:#bbb;font-size:14px;margin:0}small{display:block;color:#999}#status{font-size:14px;color:#fbb788}
+</style>
+<main><header><!--LOGO-->Kettle Notes</header><h1>Sign in or create an account</h1><p id="help">Enter your email to receive a one-time code.</p>
+<form><label>Email address<input id="email" type="email" autocomplete="email" maxlength="254" required></label>
+<label id="verify" hidden>Verification code<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled></label>
+<button id="submit">Send code</button><button id="reset" type="button" hidden>Change email or request a new code</button></form><div id="status" role="status"></div><small>Use a trusted device. Local notes stay in this browser after you sign out.</small></main>
+<script>
+const el=id=>document.getElementById(id)
+el('reset').onclick=()=>location.reload()
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault()
+ const verify=!el('otp').disabled, email=el('email').value.trim()
+ el('submit').disabled=true;el('email').readOnly=true;el('status').textContent=verify?'Checking code…':'Sending code…'
+ try{
+ const res=await fetch(verify?'/auth/verify':'/auth/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,otp:el('otp').value}),redirect:'error'})
+ if(!res.ok)throw Error(res.status===429?'Please wait before trying again.':verify?'Check the code or request a new one.':'Could not send a code. Try again later.')
+ if(verify){location.replace('/');return}
+ el('verify').hidden=el('reset').hidden=el('otp').disabled=false;el('otp').required=true;el('otp').focus()
+ el('submit').textContent='Continue';el('help').textContent='Enter the six-digit code sent to your email.';el('status').textContent=''
+ }catch(err){el('status').textContent=err.message;if(!verify)el('email').readOnly=false}
+ finally{el('submit').disabled=false}
+}
+</script></html>
