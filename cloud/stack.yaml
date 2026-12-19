@@ -9,6 +9,12 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^$|https://[a-zA-Z0-9.-]+\.neon\.tech/[a-zA-Z0-9_-]+/auth'
+  NeonAiSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:aws:secretsmanager:ap-southeast-2:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+'
+Conditions:
+  HostedAI: !Not [!Equals [!Ref NeonAiSecretArn, '']]
 Resources:
   Api:
     Type: AWS::ApiGatewayV2::Api
@@ -98,6 +104,16 @@ Resources:
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt Logs.Arn
+        - !If
+          - HostedAI
+          - PolicyName: read-neon-ai
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref NeonAiSecretArn
+          - !Ref AWS::NoValue
   Web:
     Type: AWS::Lambda::Function
     Properties:
@@ -109,13 +125,14 @@ Resources:
       Runtime: nodejs22.x
       Architectures: [arm64]
       Handler: index.handler
-      Timeout: 20
+      Timeout: !If [HostedAI, 29, 20]
       MemorySize: 512
       Environment:
         Variables:
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           VAULT_BUCKET: !Ref Vaults
           NEON_AUTH_URL: !Ref NeonAuthUrl
+          NEON_AI_SECRET_ARN: !Ref NeonAiSecretArn
   Handler:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
@@ -123,7 +140,7 @@ Resources:
       IntegrationType: AWS_PROXY
       IntegrationUri: !GetAtt Web.Arn
       PayloadFormatVersion: '2.0'
-      TimeoutInMillis: 22000
+      TimeoutInMillis: !If [HostedAI, 30000, 22000]
   Invoke:
     Type: AWS::Lambda::Permission
     Properties:

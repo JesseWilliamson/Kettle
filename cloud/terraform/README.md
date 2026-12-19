@@ -28,8 +28,10 @@ Review the IAM policy and costs. The plan includes the stack template. Review it
 
 Only after review, run `terraform apply setup.tfplan`. Get the exact origin from `terraform output -raw site`. Follow the Neon setup in ../README.md and trust only this origin. Save the public URL in terraform.tfvars as `neon_auth_url = "https://example.neon.tech/neondb/auth"` using your actual branch URL. Keep that file for all later plans. Omitting the URL disables login. Plan and review again before applying. Verify /health, email OTP, logout, account isolation and encrypted sync with test data.
 
+For optional hosted chat and Study, follow [Neon AI setup](../AI.md) and set `neon_ai_secret_arn` to the Sydney secret ARN. Only the ARN goes into Terraform. An empty value leaves the provider disabled. Review the additional secret read permission and changes to the request timeout.
+
 Keep the previous ZIP for rollback. Restore it as ../lambda.zip and plan again. The stack has prevent_destroy enabled. Removing its resource block removes that safeguard. Deleting the stack retains the data bucket, which can continue to incur charges. Never destroy the stack as a routine pause.
 
 ## Verification
 
-Five application tests passed with simulated services. Terraform formatting and the isolated checks in bash check-inputs.sh passed. The build environment blocked the provider's local Unix socket. Complete terraform validate and terraform test before creating a real plan. No cloud account was used for these tests.
+Run `bash check-inputs.sh` to validate the input constraints without the AWS provider. Full validation and the mock-provider tests require a local Terraform provider socket. Neither the isolated checks nor the mock tests deploy resources.

@@ -10,7 +10,7 @@ Use Node 24. Run `npm ci --ignore-scripts`, then `npm run build` for the web cli
 - [Kettlebot](kettlebot/README.md) accepts scoped tasks. Build it with `npm run build:kettlebot`. [Factory](factory/README.md) and [Pilot](pilot/README.md) have separate execution and review controls.
 - [Memory bridge](memory-bridge/README.md) and [retrieval benchmarks](bench/README.md) include local agent tools and evaluation scripts. Run `npm ci --ignore-scripts` inside memory-bridge before its tests.
 - [Bot computers](computer/README.md) include [Modal](computer/MODAL.md), [remote development](computer/DEVELOPMENT.md) and [app builds](computer/BUILD-APPS.md). The optional personal ChatGPT desktop build uses plan sign-in for chat and computer prompts. Run `bash ai/install-chatgpt.sh` and rebuild, then use `KETTLE_LOCAL_CHATGPT=1 bash package-linux.sh` on Linux x64. Modal requires separate credentials and can incur compute charges.
-- [AWS and Neon](cloud/README.md) includes [Terraform](cloud/terraform/README.md) for Sydney. Build the web client first, then run `cd cloud && npm ci --ignore-scripts && node build.mjs && npm test`. Configure Neon Auth separately. No deployment runs on push.
+- [AWS and Neon](cloud/README.md) includes [Terraform](cloud/terraform/README.md) for Sydney. Build the web client first, then run `cd cloud && npm ci --ignore-scripts && node build.mjs && npm test`. Configure Neon Auth separately. [Hosted AI](cloud/AI.md) adds opt-in chat and Study with shared account limits through Neon AI Gateway. No deployment runs on push.
 
 ## Bots and local agents in 1.6.12
 

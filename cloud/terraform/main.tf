@@ -44,9 +44,10 @@ resource "aws_cloudformation_stack" "notes" {
   capabilities  = ["CAPABILITY_IAM"]
   template_body = file("${path.module}/../stack.yaml")
   parameters = {
-    ArtifactBucket = aws_s3_bucket.release.id
-    ArtifactKey    = aws_s3_object.code.key
-    NeonAuthUrl    = var.neon_auth_url
+    ArtifactBucket  = aws_s3_bucket.release.id
+    ArtifactKey     = aws_s3_object.code.key
+    NeonAuthUrl     = var.neon_auth_url
+    NeonAiSecretArn = var.neon_ai_secret_arn
   }
   lifecycle {
     prevent_destroy = true

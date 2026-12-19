@@ -1,3 +1,4 @@
+import { askNeon, hasHostedAI, NeonSettings } from "./neon";
 import { TaskHandoff } from "./TaskHandoff";
 import {Computer,planComputer} from "./Computer"
 import { research, type Citation } from "./research";
@@ -348,9 +349,10 @@ export function Chat({
   );
   const [ollamaModel, setModel] = useState("");
   const [provider, setProvider] = useState<
-    "device" | "openai" | "acp" | "chatgpt"
+    "device" | "openai" | "acp" | "chatgpt" | "neon"
   >(planComputer?"chatgpt":"device");
   const memoryOn = memoryScope === scope + ":" + provider && !!memoryScope;
+  const hosted = provider === "neon";
   const openAI = provider === "openai";
   const acp = provider === "acp";
   const agent = useAgent(scope);
@@ -366,7 +368,9 @@ export function Chat({
       ? "ACP · " + (agent.agent?.name || "Choose agent")
       : openAI
         ? "openai:" + openAIModel
-        : ollamaModel;
+        : hosted
+          ? "Neon · GPT-5.4 nano"
+          : ollamaModel;
   const providerRow = useRef<HTMLDivElement>(null);
   const [settings, configure] = useState(() => book.setup.has(threadId));
   useEffect(() => {
@@ -378,6 +382,7 @@ export function Chat({
   const [reviews, review] = useState<Record<number, Proposal[]>>({});
   const [access, setAccess] = useState({
     chatgpt: true,
+    neon: false,
     openai: false,
     device: false,
     acp: false,
@@ -400,16 +405,23 @@ export function Chat({
   const valid =
     !!bot &&
     !(restricted && acp) &&
-    (chatGPT
-      ? gpt.valid
-      : acp
-        ? !!agent.agent && !agent.operation
-        : openAI
-          ? /^[a-zA-Z0-9._:-]+$/.test(openAIModel) &&
-            /^[!-~]+$/.test(pairingToken) &&
-            !/^sk-/i.test(pairingToken)
-          : !model ||
-            (/^[\w./:-]+$/.test(model) && !/cloud|^openai:/i.test(model)));
+    (hosted
+      ? hasHostedAI
+      : chatGPT
+        ? gpt.valid
+        : acp
+          ? !!agent.agent && !agent.operation
+          : openAI
+            ? /^[a-zA-Z0-9._:-]+$/.test(openAIModel) &&
+              /^[!-~]+$/.test(pairingToken) &&
+              !/^sk-/i.test(pairingToken)
+            : !model ||
+              (/^[\w./:-]+$/.test(model) && !/cloud|^openai:/i.test(model)));
+  function askModel(input: string, history: Turn[], signal: AbortSignal) {
+    if (hosted) return askNeon(input, history, signal);
+    if (chatGPT) return gpt.send(input, signal);
+    return generate(model, input, history, signal, pairingToken);
+  }
   useEffect(() => {
     if (!valid || acp || !model || !bot) return;
     return registerTutor(threadId, {
@@ -424,9 +436,7 @@ export function Chat({
       send: (input, signal) => {
         if (pending.current)
           throw Error("Wait for this chat to finish responding.");
-        return chatGPT
-          ? gpt.send(input, signal)
-          : generate(model, input, [], signal, pairingToken);
+        return askModel(input, [], signal);
       },
     });
   });
@@ -758,29 +768,21 @@ export function Chat({
           recalled.length
             ? JSON.stringify(request)
             : q;
-        const reply = chatGPT
-          ? await gpt.send(input, controller.signal)
-          : acp
-            ? await agent.send(
-                input,
-                controller.signal,
-                audit ? () => {} : setStream,
-              )
-            : model
-              ? await generate(
-                  model,
-                  input,
-                  history,
-                  controller.signal,
-                  pairingToken,
-                )
-              : localAnswer(
-                  q,
-                  [
-                    parts.text || reader?.initialText || "",
-                    ...recalled.map((m) => m.text),
-                  ].join("\n"),
-                );
+        const reply = acp
+          ? await agent.send(
+              input,
+              controller.signal,
+              audit ? () => {} : setStream,
+            )
+          : model
+            ? await askModel(input, history, controller.signal)
+            : localAnswer(
+                q,
+                [
+                  parts.text || reader?.initialText || "",
+                  ...recalled.map((m) => m.text),
+                ].join("\n"),
+              );
         controller.signal.throwIfAborted();
         if (!bots.current() || latestVault.current !== vault)
           throw Error(
@@ -820,25 +822,31 @@ export function Chat({
       result = {
         ...current,
         error: true,
-        answer: chatGPT
-          ? controller.signal.aborted
-            ? "ChatGPT timed out. Check your usage before retrying."
+        answer: hosted
+          ? controller.signal.aborted || error instanceof TypeError
+            ? "Lost the connection to Neon AI. Check your allowance before retrying."
             : error instanceof Error
               ? error.message
-              : "ChatGPT request failed."
-          : controller.signal.aborted
-            ? acp
-              ? "The agent timed out. Check the agent and try again."
-              : openAI
-                ? "OpenAI bridge timed out. Usage may still be billed."
-                : "Ollama timed out. Try a smaller model."
-            : error instanceof TypeError
-              ? openAI
-                ? "Couldn’t reach the OpenAI bridge. Start the local bridge on port 11435 and check browser permissions."
-                : "Couldn’t reach Ollama. Check the local service and browser permissions in Chat settings."
+              : "Neon AI request failed."
+          : chatGPT
+            ? controller.signal.aborted
+              ? "ChatGPT timed out. Check your usage before retrying."
               : error instanceof Error
                 ? error.message
-                : "Couldn’t generate a reply.",
+                : "ChatGPT request failed."
+            : controller.signal.aborted
+              ? acp
+                ? "The agent timed out. Check the agent and try again."
+                : openAI
+                  ? "OpenAI bridge timed out. Usage may still be billed."
+                  : "Ollama timed out. Try a smaller model."
+              : error instanceof TypeError
+                ? openAI
+                  ? "Couldn’t reach the OpenAI bridge. Start the local bridge on port 11435 and check browser permissions."
+                  : "Couldn’t reach Ollama. Check the local service and browser permissions in Chat settings."
+                : error instanceof Error
+                  ? error.message
+                  : "Couldn’t generate a reply.",
       };
     } finally {
       clearTimeout(timeout);
@@ -1054,6 +1062,22 @@ export function Chat({
               >
                 OpenAI
               </Button>
+              {hasHostedAI && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={hosted}
+                  className={hosted ? "active" : ""}
+                  disabled={thinking}
+                  onClick={() => {
+                    setProvider("neon");
+                    setPairingToken("");
+                    attach([]);
+                  }}
+                >
+                  Neon AI
+                </Button>
+              )}
               {gpt.available && (
                 <Button
                   variant="outline"
@@ -1086,7 +1110,9 @@ export function Chat({
                 </Button>
               )}
             </div>
-            {chatGPT ? (
+            {hosted ? (
+              <NeonSettings />
+            ) : chatGPT ? (
               <ChatGPTSettings client={gpt} thinking={thinking} />
             ) : acp ? (
               <>
@@ -1725,7 +1751,9 @@ export function Chat({
               <small
                 className={chatGPT && gpt.valid ? "sc-gpt-usage" : undefined}
               >
-                {chatGPT ? (
+                {hosted ? (
+                  "Neon AI · Uses Kettle credits"
+                ) : chatGPT ? (
                   gpt.valid ? (
                     <>
                       <span>Using ChatGPT plan</span>

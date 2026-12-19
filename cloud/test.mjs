@@ -339,9 +339,240 @@ test("Unconfigured deployments never expose a vault or accept credentials", asyn
   try {
     delete process.env.NEON_AUTH_URL;
     assert.equal((await call("/health")).statusCode, 200);
-    for (const route of ["/", "/auth/login", "/v1/session", "/v1/vault", "/auth/code"])
-      assert.equal((await call(route, ["/auth/code", "/v1/vault"].includes(route) ? {} : undefined)).statusCode, 503);
+    for (const route of [
+      "/",
+      "/auth/login",
+      "/v1/session",
+      "/v1/vault",
+      "/auth/code",
+    ])
+      assert.equal(
+        (
+          await call(
+            route,
+            ["/auth/code", "/v1/vault"].includes(route) ? {} : undefined,
+          )
+        ).statusCode,
+        503,
+      );
   } finally {
     process.env.NEON_AUTH_URL = saved;
+  }
+});
+
+test("Hosted AI requires a verified session, expected account, JSON and matching origin", async () => {
+  const saved = process.env.NEON_AI_SECRET_ARN;
+  delete process.env.NEON_AI_SECRET_ARN;
+  try {
+    const dates = { createdAt: new Date(), updatedAt: new Date() };
+    const account = createHash("sha256").update("kettle:alice").digest("hex");
+    const headers = {
+      "x-slate-account": account,
+      "content-type": "application/json",
+    };
+    const body = { messages: [{ role: "user", content: "hello" }] };
+    const chat = (h, b = body) => call("/v1/ai/chat", b, { ...headers, ...h });
+    who = null;
+    assert.equal((await chat()).statusCode, 401);
+    who = {
+      user: {
+        id: "alice",
+        email: "alice@example.invalid",
+        emailVerified: false,
+        ...dates,
+      },
+      session: {
+        id: "s",
+        userId: "alice",
+        expiresAt: new Date(Date.now() + 3600000),
+        ...dates,
+      },
+    };
+    assert.equal((await chat()).statusCode, 401);
+    who.user.emailVerified = true;
+    assert.equal(
+      (await chat({ origin: "https://other.invalid" })).statusCode,
+      403,
+    );
+    assert.equal(
+      (await chat({ "x-slate-account": "0".repeat(64) })).statusCode,
+      403,
+    );
+    assert.equal((await call("/v1/ai/usage")).statusCode, 403);
+    assert.equal((await call("/v1/ai/chat")).statusCode, 405);
+    assert.equal(
+      (await chat({ "content-type": "text/plain" })).statusCode,
+      415,
+    );
+    assert.equal(
+      (await chat({}, { ...body, model: "override" })).statusCode,
+      400,
+    );
+    assert.equal(
+      (
+        await chat(
+          {},
+          { messages: [{ role: "user", content: "a".repeat(131072) }] },
+        )
+      ).statusCode,
+      413,
+    );
+    assert.equal((await chat()).statusCode, 503);
+    assert.equal(
+      (await call("/v1/ai/usage", undefined, headers)).statusCode,
+      503,
+    );
+    assert(!html(await call("/")).includes('<meta name="kettle-ai"'));
+    process.env.NEON_AI_SECRET_ARN = "synthetic-secret-arn";
+    const doc = html(await call("/"));
+    assert(doc.includes('<meta name="kettle-ai" content="neon">'));
+    assert(!doc.includes(process.env.NEON_AI_SECRET_ARN));
+  } finally {
+    if (saved) process.env.NEON_AI_SECRET_ARN = saved;
+    else delete process.env.NEON_AI_SECRET_ARN;
+    who = null;
+  }
+});
+
+test("Signed-in Neon AI is opt-in, shows quota, sends scoped chat and handles a 429 without retrying", async () => {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({
+    executablePath: await (
+      await import("@sparticuz/chromium")
+    ).default.executablePath(),
+    args: ["--no-sandbox"],
+  });
+  const dates = { createdAt: new Date(), updatedAt: new Date() };
+  const account = createHash("sha256").update("kettle:alice").digest("hex");
+  const saved = process.env.NEON_AI_SECRET_ARN;
+  try {
+    who = {
+      user: {
+        id: "alice",
+        email: "alice@example.invalid",
+        emailVerified: true,
+        ...dates,
+      },
+      session: {
+        id: "s",
+        userId: "alice",
+        expiresAt: new Date(Date.now() + 3600000),
+        ...dates,
+      },
+    };
+    process.env.NEON_AI_SECRET_ARN = "synthetic-secret-arn";
+    const doc = html(await call("/"));
+    for (const mobile of [false, true]) {
+      const page = await browser.newPage({
+        viewport: mobile
+          ? { width: 390, height: 844 }
+          : { width: 1440, height: 900 },
+        hasTouch: mobile,
+        isMobile: mobile,
+      });
+      const sent = [],
+        errors = [];
+      page.setDefaultTimeout(6000);
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.route("**/*", async (route) => {
+        const req = route.request(),
+          url = new URL(req.url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === "/")
+          return route.fulfill({ contentType: "text/html", body: doc });
+        if (url.pathname.startsWith("/v1/ai/")) {
+          assert.equal(req.headers()["x-slate-account"], account);
+          assert.equal(req.headers().authorization, undefined);
+          if (url.pathname === "/v1/ai/usage")
+            return route.fulfill({
+              json: {
+                perMinute: 10,
+                perDay: 40,
+                usedToday: 3,
+                usedMicros: 12123,
+                monthMicros: 500000,
+                dayReset: "2026-12-20T00:00:00Z",
+                monthReset: "2027-01-01T00:00:00Z",
+              },
+            });
+          assert.equal(url.pathname, "/v1/ai/chat");
+          sent.push(req.postDataJSON());
+          return sent.length === 1
+            ? route.fulfill({
+                json: { message: { content: "Example answer" } },
+              })
+            : route.fulfill({
+                status: 429,
+                headers: { "retry-after": "23" },
+                json: { error: "account_minute" },
+              });
+        }
+        if (url.pathname === "/v1/session")
+          return route.fulfill({
+            json: { account, email: who.user.email, signedIn: true },
+          });
+        return route.abort();
+      });
+      await page.goto(origin);
+      const click = (name) =>
+        page.getByRole("button", { name, exact: true }).first().click();
+      await click("AI chat");
+      await click("Chat settings");
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Neon AI", exact: true })
+          .getAttribute("aria-pressed"),
+        "false",
+      );
+      await click("Neon AI");
+      await page.getByText("37 of 40 calls left today").waitFor();
+      assert.equal(sent.length, 0);
+      assert(
+        await page
+          .locator(".sc-allowance span")
+          .evaluateAll((rows) =>
+            rows.every((row) => row.scrollWidth <= row.clientWidth),
+          ),
+      );
+      if (process.env.CAPTURE_AI) {
+        await page
+          .locator(".sc-allowance")
+          .evaluate((e) => e.scrollIntoView({ block: "center" }));
+        await page
+          .locator(".slate-chat:visible")
+          .first()
+          .screenshot({
+            path: "/tmp/kettle-neon-" + (mobile ? "phone" : "desktop") + ".png",
+          });
+      }
+      await click("Done");
+      const ask = async (q) => {
+        await page.getByLabel("Message Kettle").fill(q);
+        await click("Send message");
+      };
+      await ask("hello");
+      await page.getByText("Example answer", { exact: true }).first().waitFor();
+      assert.deepEqual(sent[0], {
+        messages: [{ role: "user", content: "hello" }],
+      });
+      await ask("more");
+      await page
+        .getByText(/Try again in 23 seconds/)
+        .first()
+        .waitFor();
+      assert.deepEqual(sent[1].messages, [
+        ...sent[0].messages,
+        { role: "assistant", content: "Example answer" },
+        { role: "user", content: "more" },
+      ]);
+      assert.equal(sent.length, 2);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally {
+    if (saved) process.env.NEON_AI_SECRET_ARN = saved;
+    else delete process.env.NEON_AI_SECRET_ARN;
+    who = null;
+    await browser.close();
   }
 });

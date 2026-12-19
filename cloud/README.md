@@ -2,10 +2,14 @@
 
 Build the local archive first following Rebuild below. This package supports staged deployments. If NeonAuthUrl is empty, /health stays available, / displays a setup page and account and vault operations return 503. To activate the app, update the existing stack with the branch auth URL after trusting its exact Site origin in Neon. The build creates the Lambda archive used by the Sydney CloudFormation template. Nothing in the archive is a live AWS credential, Neon key or user vault.
 
+## Optional hosted AI
+
+[Enable Neon AI Gateway and account limits](AI.md) for signed-in chat and Study. The provider stays disabled until the operator supplies a secret ARN. Enabling it requires a quota database and prepaid credits.
+
 ## How it works
 
 - API Gateway HTTP API forwards the app, sign-in and sync requests to one ARM64 Lambda. Lambda serves a compressed HTML bundle with a verified account scope. No always-on server, NAT gateway, load balancer or separate auth database is needed on AWS.
-- Neon Auth handles email OTP sign-in, account creation and sessions. The public branch auth URL is the only Neon setting in the stack. No Postgres password is required. Each protected request checks the upstream session and requires a verified email. Browser-visible login responses omit tokens. Session cookies use Secure, HttpOnly and SameSite=Lax.
+- Neon Auth handles email OTP sign-in, account creation and sessions. Sign-in and sync only require the public branch auth URL. Each protected request checks the upstream session and requires a verified email. Browser-visible login responses omit tokens. Session cookies use Secure, HttpOnly and SameSite=Lax.
 - Sync is manual. The client encrypts the vault with the existing Kettle protocol. The server checks the user, vault proof and revision, then signs an S3 transfer for 90 seconds. The upload signature binds the length, checksum, metadata and write condition. URLs are bearer credentials until expiry and must stay out of logs. The bucket retains noncurrent versions for seven days. The app checks for eight vaults per account before creating another. This check is not a transactional quota.
 - Notes on the existing site stay there. Moving to a new origin creates new browser storage. Back up notes and attachments and test importing a copy. Keep the recovery key outside the vault. Signing out leaves device files and recovery history on disk. FSRS scheduling state remains local. The iOS project and desktop app have not been migrated to this login.
 
@@ -19,4 +23,4 @@ Build the local archive first following Rebuild below. This package supports sta
 
 ## Rebuild
 
-From the source root with Node 24 and zip installed, run npm ci --ignore-scripts and npm run build. In cloud run npm ci --ignore-scripts, node build.mjs, then node --test test.mjs. Run cfn-lint stack.yaml -r ap-southeast-2. The tests use synthetic identities and storage. Rebuild after editing the web client. The standalone web build without the server has no Neon session.
+From the source root with Node 24 and zip installed, run npm ci --ignore-scripts and npm run build. In cloud run npm ci --ignore-scripts, node build.mjs, then npm test. Run cfn-lint stack.yaml -r ap-southeast-2. The tests use synthetic identities and storage. Rebuild after editing the web client. The standalone web build without the server has no Neon session.
