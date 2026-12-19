@@ -1,0 +1,64 @@
+<section class="hero wrap">
+  <div class="pitch">
+    <h1>Your notes,<br>connected.</h1>
+    <p>Write in Markdown, see how ideas fit together, and ask an AI companion about the notes you choose.</p>
+    <div class="actions"><a class="button primary" href="/app">Open Kettle</a><a class="button tint" href="/app?sample=1#harbour">Try a sample notebook</a></div>
+  </div>
+  <img class="drawing" src="/home/kettle.webp" alt="A round blue companion takes notes beside a kettle whose steam connects loose pages." width="1536" height="1024" fetchpriority="high">
+</section>
+<section class="tour wrap" id="tour" aria-label="Interactive preview with sample notes">
+  <div id="modes" role="group" aria-label="Choose a preview">
+    <button data-mode="notes" aria-pressed="true">{{NotebookPen}} Notes</button>
+    <button data-mode="graph" aria-pressed="false">{{Network}} Graph</button>
+    <button data-mode="chat" aria-pressed="false">{{MessageCircle}} AI chat</button>
+    <button data-mode="study" aria-pressed="false">{{GraduationCap}} Study</button>
+  </div>
+  <div class="stage">
+    <div class="workspace">
+      <div class="shelf">
+        <b><img alt="" src="/filament-knot.svg" width="21" height="21"> Field notes</b>
+        <button data-mode="graph">{{Network}} Graph view</button>
+        <button data-mode="chat">{{MessageCircle}} AI chat</button>
+        <button data-mode="study">{{GraduationCap}} Study</button>
+        <div class="shelf-label">Notebook</div>
+        <div class="folder">{{ChevronDown}} {{FolderOpen}} Coast</div>
+        <div id="files"></div>
+      </div>
+      <div class="view">
+        <div class="crumb"><span>{{Folder}} Coast</span><span class="slash">/</span><span id="crumb">Coastal field guide</span><span class="sample">Interactive preview</span></div>
+        <div id="pane"></div>
+      </div>
+    </div>
+  </div>
+  <p id="caption" class="caption" aria-live="polite">Explore a sample notebook. Select a linked title to open the next note.</p>
+  <noscript><a href="/app?sample=1#harbour">Open the sample notebook in Kettle</a></noscript>
+</section>
+<section id="control" class="split wrap">
+  <div>
+    <h2>You choose what <br>your bot can read.</h2>
+    <p>Give each companion its own rules. Exclude a whole folder or a tag such as <strong>#private</strong>. Review suggested edits before they change a note.</p>
+    <a class="text-link" href="/privacy">How Kettle handles your data</a>
+  </div>
+  <div class="scope">
+    <div class="permissions">
+      <div class="identity"><i class="orb" aria-hidden="true"></i><div><b>Scout</b><small>Sample bot permissions</small></div></div>
+      <div id="rules">
+        <button data-rule="Coast" aria-pressed="true">{{Folder}} Coast</button>
+        <button data-rule="Reading list" aria-pressed="true">{{Folder}} Reading list</button>
+        <button data-rule="private" aria-pressed="false">{{Hash}} private</button>
+      </div>
+      <div id="feedback" role="status"></div>
+    </div>
+  </div>
+</section>
+<section id="questions" class="wrap faq">
+  <h2>Before you start</h2>
+  <div class="answers">
+    <details><summary>Can I try Kettle without an account?</summary><p>Yes. <a href="/app?sample=1#harbour">Open the Harbour notebook</a> to explore a large collection of fictional field notes. You can edit the sample in this browser. Your own folder stays separate.</p></details>
+    <details><summary>Can I bring my existing notes?</summary><p>Kettle reads Markdown files and supports wiki links, Canvas and Bases. Some features of other editors work differently. Try a copy of your folder first, since Kettle saves edits directly to an open folder. <a href="/help#files">See the import and backup guide</a>.</p></details>
+    <details><summary>How does AI work in Kettle?</summary><p>Basic tools can find passages and tasks on this device. For generative chat, connect your own local model or a supported provider. You decide which notes to attach and whether to allow searches. <a href="/privacy#ai">See what each provider receives</a>.</p></details>
+    <details><summary>What does the preview cost?</summary><p>The browser preview is free to try. Connecting an external AI service may use a plan allowance or incur separate provider fees. The examples on this page use sample text and make no model calls.</p></details>
+    <details><summary>Who makes Kettle?</summary><p>Kettle is an independent project by Jesse Williamson. You can <a href="https://github.com/JesseWilliamson/Kettle">inspect the code on GitHub</a>, see what’s changing, or <a href="/help#support">report a problem</a>.</p></details>
+  </div>
+</section>
+<section class="last wrap"><i class="orb" aria-hidden="true"></i><h2>Start with one note.</h2><a class="button primary" href="/app">Open Kettle</a></section>
