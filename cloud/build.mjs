@@ -17,13 +17,14 @@ const html = read("../dist/index.html");
 if (!html.includes("connect-src blob:") || !html.includes("kettle-s3"))
   throw Error("Rebuild the web app first");
 fs.writeFileSync("bundle/client.html", html);
+fs.copyFileSync("../ai/Kettle.md", "bundle/Kettle.md");
 fs.writeFileSync(
   "bundle/login.html",
   read("login.html").replace("<!--LOGO-->", () => read("../hosted/slate.svg")),
 );
 execFileSync(
   "zip",
-  ["-q", "-9", "../lambda.zip", "index.cjs", "client.html", "login.html"],
+  ["-q", "-9", "../lambda.zip", "index.cjs", "client.html", "login.html", "Kettle.md"],
   { cwd: "bundle" },
 );
 import { createHash } from "node:crypto";

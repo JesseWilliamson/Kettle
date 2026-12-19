@@ -1,3 +1,4 @@
+import { aiRequest, maxBody } from "./ai.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
@@ -48,6 +49,9 @@ const html = (body, extra = {}) => ({
   isBase64Encoded: true,
   body: gzipSync(body, { level: 2 }).toString("base64"),
 });
+const prompt =
+  readFileSync("Kettle.md", "utf8") +
+  "\nYou have no tools for direct file access. Use only supplied text and Kettle's enabled lookups. Edits are proposals for review.";
 const page = readFileSync("client.html", "utf8");
 const login = html(readFileSync("login.html", "utf8"));
 const validId = (s) => /^[a-zA-Z0-9_-]{43}$/.test(s || "");
@@ -137,7 +141,7 @@ export async function handler(event) {
         return {
           statusCode: 503,
           headers: { ...headers, "content-type": "text/html; charset=utf-8" },
-          body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kettle Notes</title><style>body{background:#191919;color:#eee;font:16px/1.55 system-ui;margin:20vh auto;padding:24px;max-width:450px}p{color:#bbb}a{color:#55b4ff}</style><h1>Kettle Notes</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p><a href="https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site">Open the existing app</a>`
+          body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kettle Notes</title><style>body{background:#191919;color:#eee;font:16px/1.55 system-ui;margin:20vh auto;padding:24px;max-width:450px}p{color:#bbb}a{color:#55b4ff}</style><h1>Kettle Notes</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p><a href="https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site">Open the existing app</a>`,
         };
       return json(503, { error: "auth_unavailable" });
     }
@@ -147,15 +151,30 @@ export async function handler(event) {
         "/",
         "/v1/session",
         "/v1/vault",
+        "/v1/ai/chat",
+        "/v1/ai/usage",
         "/auth/logout",
         "/auth/code",
         "/auth/verify",
       ].includes(path)
     )
       return json(404);
-    if (method !== (["/", "/v1/session"].includes(path) ? "GET" : "POST"))
+    if (
+      method !==
+      (["/", "/v1/session", "/v1/ai/usage"].includes(path) ? "GET" : "POST")
+    )
       return json(405);
-    if ((event.body || "").length > 4096) return json(413);
+    const chat = path === "/v1/ai/chat";
+    if (Buffer.byteLength(event.body || "") > (chat ? maxBody : 4096))
+      return json(413, { error: "too_large" });
+    if (
+      chat &&
+      (event.isBase64Encoded ||
+        !/^application\/json(?:;\s*charset=utf-8)?$/i.test(
+          h["content-type"] || "",
+        ))
+    )
+      return json(415);
     const cookies = [];
     const auth = createAuthServer({
       baseUrl: process.env.NEON_AUTH_URL,
@@ -212,7 +231,10 @@ export async function handler(event) {
                 account +
                 '"><meta name="kettle-s3" content="' +
                 s3Origin +
-                '">',
+                '">' +
+                (process.env.NEON_AI_SECRET_ARN
+                  ? '<meta name="kettle-ai" content="neon">'
+                  : ""),
             )
             .replace(
               "connect-src blob:",
@@ -227,6 +249,20 @@ export async function handler(event) {
         cookies,
       };
     if (h["x-slate-account"] !== account) return json(403);
+    if (chat || path === "/v1/ai/usage") {
+      const result = await aiRequest(
+        account,
+        chat ? JSON.parse(event.body || "{}") : undefined,
+        prompt,
+      );
+      const response = json(result.status, result.body);
+      if (result.retryAfter)
+        response.headers = {
+          ...headers,
+          "retry-after": String(result.retryAfter),
+        };
+      return { ...response, cookies };
+    }
     if (path === "/auth/logout") {
       const r = await auth.signOut();
       return r.error

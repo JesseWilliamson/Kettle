@@ -17,6 +17,16 @@ variable "neon_auth_url" {
   }
 }
 
+variable "neon_ai_secret_arn" {
+  type        = string
+  default     = ""
+  description = "Optional ARN of the Kettle AI secret. Never pass a credential to Terraform."
+  validation {
+    condition     = var.neon_ai_secret_arn == "" || can(regex("^arn:aws:secretsmanager:ap-southeast-2:${var.account_id}:secret:[a-zA-Z0-9/_+=.@-]+$", var.neon_ai_secret_arn))
+    error_message = "Use a Sydney Secrets Manager ARN in the selected AWS account."
+  }
+}
+
 locals {
   archive = "${path.module}/../lambda.zip"
   digest  = filesha256(local.archive)
