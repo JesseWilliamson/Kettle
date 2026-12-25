@@ -8,6 +8,8 @@ const meta = (name: string) =>
 export const accountId = meta("account");
 /** Whether this deployment can chat. */
 export const chatAvailable = meta("chat") === "1";
+/** Where interactive pages open, or "" where there are none. */
+export const interactiveUrl = meta("interactive");
 
 /** Where this account's settings are kept in the browser. */
 export const scopeOf = (account: string) => "slate-user-" + account + ":";

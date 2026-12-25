@@ -4,7 +4,7 @@
 // signedIn() in routes and by the page itself.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { chatOrigin, originFor, securityHeaders } from "@/lib/server/site";
+import { chatOrigin, interactiveUrl, originFor, securityHeaders } from "@/lib/server/site";
 
 const refuse = (status: number, body: object = {}, headers = {}) =>
   NextResponse.json(body, { status, headers: { ...securityHeaders, ...headers } });
@@ -46,6 +46,7 @@ function pagePolicy(nonce: string) {
     "font-src 'self' data:",
     `connect-src 'self'${chat ? " " + chat : ""}`,
     "worker-src 'self' blob:",
+    ...(interactiveUrl() ? ["frame-src " + interactiveUrl()] : []),
     "manifest-src 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",

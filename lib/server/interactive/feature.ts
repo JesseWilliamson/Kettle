@@ -1,26 +1,15 @@
-// Interactive pages as a feature of the chat: the shape of ChatFeature in
-// lib/server/ai.ts, plus the routes. Knows nothing of S3 or the model API.
-import type { Build } from "./build.ts";
-import { checkFeedback, checkRef, checkRequest, checkState, checkUsed, isInteractiveId } from "./check.ts";
-import { plainText } from "./dress.ts";
-import { Invalid } from "./invalid.ts";
-import { newInteractiveId, type Store } from "./store.ts";
-import { CREATE_TOOL, INTERACTIVE_PROMPT, READ_TOOL } from "./tools.ts";
-import type { InteractiveEvent, InteractiveRef, PublicInteractive, Stage } from "./types.ts";
+// Interactive pages as a feature of the chat (ChatFeature in ../ai.ts), and what
+// the routes under /v2/interactives do.
+import type { ChatFeature, ToolContext } from "../ai";
+import type { Build } from "./build";
+import { checkFeedback, checkRef, checkRequest, checkState, checkUsed, isInteractiveId } from "./check";
+import { plainText } from "@/lib/interactive/dress";
+import { Invalid } from "../errors";
+import { newInteractiveId, type Store } from "./store";
+import { CREATE_TOOL, INTERACTIVE_PROMPT, READ_TOOL } from "./tools";
+import type { InteractiveEvent, InteractiveRef, PublicInteractive, Stage } from "@/lib/schema/interactive";
 
 type Chat = { id: string; messages: { interactives?: InteractiveRef[] }[] };
-export type ToolContext = {
-  account: string;
-  chatId: string;
-  emit: (event: any) => void;
-  /** Extra fields for the stored reply. */
-  reply: { interactives?: InteractiveRef[] };
-  /** To add in the chat's tool loop: aborts with the turn, counts towards
-      AI_TURN_USD, and says how much of it is left. */
-  signal?: AbortSignal;
-  spend?: (usd: number) => void;
-  roomUsd?: () => number;
-};
 export type Dependencies = { store: Store; build: Build; chats: { get(account: string, id: string): Promise<Chat | null> }; now?: () => Date; beatMs?: number };
 
 export const refsOf = (chat: Chat | null, more: InteractiveRef[] = []) => [...(chat?.messages ?? []).flatMap((m) => m.interactives ?? []), ...more];
@@ -53,7 +42,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
       const built = await build(request, {
         account: ctx.account,
         signal: ctx.signal,
-        roomUsd: ctx.roomUsd?.(),
+        roomUsd: ctx.roomUsd(),
         onSpend: ctx.spend,
         onStage: tell,
         ...(old ? { base: old } : {}),
@@ -104,7 +93,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
   }
 
   const title = (input: Record<string, unknown>) => (typeof input.title === "string" ? input.title : undefined);
-  const feature = {
+  const feature: ChatFeature = {
     prompt: INTERACTIVE_PROMPT,
     tools: [
       { ...CREATE_TOOL, run: create, label: (input: Record<string, unknown>, output?: unknown) => ({ label: output ? "Made an interactive page" : "Tried to make an interactive page", detail: title(input) }) },
@@ -114,7 +103,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
       checkUsed(input.interactives);
     },
     /** How the user left the pages, as part of their message's context. */
-    async begin({ chat, input }: { chat: Chat; input: Record<string, unknown> }) {
+    async begin({ chat, input }) {
       const refs = refsOf(chat);
       const lines = checkUsed(input.interactives).flatMap(({ id, version, state, error }) => {
         const ref = refs.find((r) => r.id === id && r.version === version);
@@ -133,38 +122,26 @@ export function createInteractives({ store, build, chats, now = () => new Date()
     if (!page) throw new Invalid("This page no longer exists.");
     return page;
   }
-  /** Path to body limit and handler. Accounts only reach their own folder. */
-  const routes = {
-    "/v2/interactives/get": {
-      maxBytes: 1024,
-      async run(account: string, input: Record<string, unknown>): Promise<PublicInteractive> {
-        const { id, version, title, kind, html } = await own(account, input);
-        const [state, feedback] = await Promise.all([store.getState(account, id, version), store.getFeedback(account, id, version)]);
-        return { id, version, title, kind, html, ...(state ? { state } : {}), ...(feedback ? { vote: feedback.vote } : {}) };
-      },
-    },
-    "/v2/interactives/state": {
-      maxBytes: 8192,
-      async run(account: string, input: Record<string, unknown>) {
-        const state = checkState(input.state);
-        const { id, version } = await own(account, input);
-        await store.putState(account, id, version, state);
-        return {};
-      },
-    },
-    "/v2/interactives/feedback": {
-      maxBytes: 1024,
-      async run(account: string, input: Record<string, unknown>) {
-        const feedback = checkFeedback(input);
-        const { id, version } = await own(account, input);
-        await store.putFeedback(account, id, version, { ...feedback, at: now().toISOString() });
-        return {};
-      },
-    },
-  };
+  async function get(account: string, input: Record<string, unknown>): Promise<PublicInteractive> {
+    const { id, version, title, kind, html } = await own(account, input);
+    const [state, feedback] = await Promise.all([store.getState(account, id, version), store.getFeedback(account, id, version)]);
+    return { id, version, title, kind, html, ...(state ? { state } : {}), ...(feedback ? { vote: feedback.vote } : {}) };
+  }
+  async function state(account: string, input: Record<string, unknown>) {
+    const checked = checkState(input.state);
+    const { id, version } = await own(account, input);
+    await store.putState(account, id, version, checked);
+    return { ok: true };
+  }
+  async function feedback(account: string, input: Record<string, unknown>) {
+    const checked = checkFeedback(input);
+    const { id, version } = await own(account, input);
+    await store.putFeedback(account, id, version, { ...checked, at: now().toISOString() });
+    return { ok: true };
+  }
   /** Call with the chat as it was, when it is deleted. */
   async function forget(account: string, chat: Chat | null) {
     for (const id of new Set(refsOf(chat).map((r) => r.id))) await store.remove(account, id);
   }
-  return { feature, routes, forget };
+  return { feature, get, state, feedback, forget };
 }

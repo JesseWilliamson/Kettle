@@ -1,11 +1,12 @@
 // Builds one page: the builder writes it, the verifier runs it, a reviewer
 // looks at it, and problems go back to the builder at most twice. Everything
 // it needs from outside is passed in.
-import { applyFix, checkDraft, type CheckChange, type Draft, type Request } from "./check.ts";
-import { Invalid } from "./invalid.ts";
-import { checkPage, sealPage } from "./page.ts";
-import { BUILDER_PROMPT, BUILDER_TOOLS, REVIEW_PROMPT, REVIEW_TOOL } from "./prompts.ts";
-import type { Check, Interactive, Problem, Report, Stage, Verified } from "./types.ts";
+import { applyFix, checkDraft, type CheckChange, type Draft, type Request } from "./check";
+import { Invalid } from "../errors";
+import { checkPage, sealPage } from "./page";
+import { BUILDER_PROMPT, BUILDER_TOOLS, REVIEW_PROMPT, REVIEW_TOOL } from "./prompts";
+import type { Stage } from "@/lib/schema/interactive";
+import type { Check, Interactive, Problem, Report, Verified } from "./types";
 
 type Block = Record<string, any> & { type: string };
 type Usage = Record<string, any>;

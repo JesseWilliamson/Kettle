@@ -1,6 +1,5 @@
-export type Value = number | string | boolean;
-/** What a page reports: its controls and the values it computes. */
-export type PageState = Record<string, Value>;
+// Interactive pages as the server keeps and checks them.
+import type { PageState, Value } from "@/lib/schema/interactive";
 
 export type Check = {
   /** Index into the page's facts. */
@@ -54,15 +53,3 @@ export type Interactive = {
   usd: number;
   createdAt: string;
 };
-/** What the browser may see. Facts and checks could answer an open question. */
-export type PublicInteractive = Pick<Interactive, "id" | "version" | "title" | "kind" | "html"> & { state?: PageState; vote?: Vote };
-/** On a stored reply. */
-export type InteractiveRef = { id: string; version: number; title: string; kind: "page" };
-export type Stage = "building" | "checking" | "repairing" | "ready" | "failed";
-export type InteractiveEvent = { type: "interactive"; id: string; title: string; state: Stage; version?: number };
-/** Sent with a chat turn for each page the learner has used since the last one. */
-export type UsedInteractive = { id: string; version: number; state: PageState; error?: string };
-
-export type Vote = 1 | -1 | 0;
-export const REASONS = ["confusing", "wrong", "broken", "not my style"] as const;
-export type Reason = (typeof REASONS)[number];

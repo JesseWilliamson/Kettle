@@ -1,36 +1,32 @@
-// A reply with interactive pages in it: Markdown pieces and pages as keyed
-// siblings, the card a page is shown in, and what stands in for it while it is
-// made or when it doesn't work.
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+"use client";
+
+// A reply with interactive pages in it (cloud/INTERACTIVE.md).
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { REASONS, type PageState, type PublicInteractive, type Reason, type Vote } from "../types.ts";
-import { openPage, type Look } from "./host.ts";
-import { split, type Entry } from "./split.ts";
-import { clearSuspect, isSuspect, noteRunning } from "./suspects.ts";
-import { noteUse } from "./used.ts";
+import { KeepsEnd } from "@/components/keeps-end";
+import { Button } from "@/components/ui/button";
+import { interactiveUrl } from "@/lib/account";
+import { api } from "@/lib/api";
+import { resolvedTheme, useAppearance } from "@/lib/appearance";
+import { openPage } from "@/lib/interactive/host";
+import { split, type Entry } from "@/lib/interactive/split";
+import { clearSuspect, isSuspect, noteRunning } from "@/lib/interactive/suspects";
+import { noteUse } from "@/lib/interactive/used";
+import { REASONS, type PageState, type PublicInteractive, type Reason, type Vote } from "@/lib/schema/interactive";
+import { useSession, type Session } from "@/lib/sessions";
+import "./interactive.css";
 
-type Ref = { id: string; version: number };
-/** What the app gives these components. */
-export type InteractiveApp = {
-  chatId?: string;
-  loaderUrl: string;
-  look: Look;
-  get(page: Ref): Promise<PublicInteractive>;
-  saveState(page: Ref, state: PageState): Promise<unknown>;
-  feedback(page: Ref, vote: Vote, reason?: Reason): Promise<unknown>;
-  /** Sends a normal chat message. Absent while a reply is running. */
-  send?: (text: string) => void;
-};
-export const InteractiveContext = createContext<InteractiveApp | null>(null);
-
-export function ReplyWithPages({ text, entries, streaming, markdown }: { text: string; entries: Entry[]; streaming: boolean; markdown: (text: string, streaming: boolean) => ReactNode }) {
-  const pieces = split(text, entries, streaming);
+/** The reply's text as Markdown, with its pages between the pieces. */
+export function ReplyWithPages({ text, entries, streaming, session, markdown }: { text: string; entries: Entry[]; streaming: boolean; session: Session; markdown: (text: string, streaming: boolean) => ReactNode }) {
+  const pieces = split(text, interactiveUrl ? entries : [], streaming);
   const last = pieces.findLast((p) => p.type === "text");
   return pieces.map((p) =>
     p.type === "text" ? (
       <div key={p.key}>{markdown(p.text, streaming && p === last)}</div>
     ) : p.entry.state === "ready" && p.entry.version ? (
-      <Page key={p.key} id={p.entry.id} version={p.entry.version} title={p.entry.title} />
+      <KeepsEnd key={p.key}>
+        <Page id={p.entry.id} version={p.entry.version} title={p.entry.title} session={session} />
+      </KeepsEnd>
     ) : (
       <Making key={p.key} entry={p.entry} />
     ),
@@ -53,10 +49,9 @@ function Making({ entry }: { entry: Entry }) {
   );
 }
 
-const Page = memo(function Page({ id, version, title }: { id: string; version: number; title: string }) {
-  const app = useContext(InteractiveContext)!;
-  const latest = useRef(app);
-  latest.current = app;
+const Page = memo(function Page({ id, version, title, session }: { id: string; version: number; title: string; session: Session }) {
+  const { accent: brand, ...appearance } = useAppearance();
+  const theme = resolvedTheme({ accent: brand, ...appearance });
   const key = id + "@" + version;
   const card = useRef<HTMLElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -72,14 +67,14 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
 
   // Only pages near the screen are loaded; once loaded they stay.
   useEffect(() => {
-    const watch = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && (setNear(true), watch.disconnect()), { rootMargin: "500px" });
+    const watch = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && (setNear(true), watch.disconnect()), { root: card.current!.closest("[data-scroller]"), rootMargin: "500px" });
     watch.observe(card.current!);
     return () => watch.disconnect();
   }, []);
   useEffect(() => setHeld(isSuspect(key)), [key]);
   const fetchPage = () => {
     setError(undefined);
-    latest.current.get({ id, version }).then(setPage, () => setError({ message: "This page couldn’t be loaded.", load: true }));
+    api.interactive({ id, version }).then(setPage, () => setError({ message: "This page couldn’t be loaded.", load: true }));
   };
   useEffect(() => {
     if (near && !held && !page) fetchPage();
@@ -93,12 +88,11 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
     let unsaved: PageState | undefined;
     const store = () => {
       clearTimeout(save);
-      if (unsaved) latest.current.saveState({ id, version }, unsaved).catch(() => {});
+      if (unsaved) api.saveInteractive({ id, version }, unsaved).catch(() => {});
       unsaved = undefined;
     };
-    const { chatId, loaderUrl, look } = latest.current;
     let state: PageState = {};
-    host.current = openPage(frame.current!, { html: page.html, loaderUrl, look, state: run ? undefined : page.state }, {
+    host.current = openPage(frame.current!, { html: page.html, loaderUrl: interactiveUrl, look: { theme, brand }, state: run ? undefined : page.state }, {
       onReady: () => setReady(true),
       onHeight: setHeight,
       onState({ playing: _playing, ...next }) {
@@ -106,7 +100,7 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
         const text = JSON.stringify(next);
         // The first is how the page starts, not something the person did.
         if (before !== undefined && before !== text) {
-          if (chatId) noteUse(chatId, { id, version }, next);
+          if (session.view.chatId) noteUse(session.view.chatId, { id, version }, next);
           unsaved = next;
           clearTimeout(save);
           save = window.setTimeout(store, 1500);
@@ -114,7 +108,7 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
         before = text;
       },
       onError(message) {
-        if (chatId) noteUse(chatId, { id, version }, state, message);
+        if (session.view.chatId) noteUse(session.view.chatId, { id, version }, state, message);
         setReady(false);
         setError({ message });
       },
@@ -125,7 +119,7 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
       done();
     };
   }, [page, run, held, !error]);
-  useEffect(() => host.current?.setLook(app.look), [app.look.theme, app.look.brand]);
+  useEffect(() => host.current?.setLook({ theme, brand }), [theme, brand]);
 
   useEffect(() => {
     if (full === "no") return;
@@ -151,7 +145,7 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
     setReady(false);
     setError(undefined);
     setRun((n) => n + 1);
-    void app.saveState({ id, version }, {}).catch(() => {});
+    void api.saveInteractive({ id, version }, {}).catch(() => {});
   };
 
   return (
@@ -159,41 +153,38 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
       <figcaption className="ia-head">
         <strong>{title}</strong>
         {page && !held && !error?.load && (
-          <button type="button" className="ia-btn" onClick={restart}>
+          <Button variant="ghost" size="sm" onClick={restart}>
             <RotateCcw aria-hidden /> <span>Reset</span>
-          </button>
+          </Button>
         )}
         {ready && (
-          <button type="button" className="ia-btn" onClick={toggleFull}>
+          <Button variant="ghost" size="sm" onClick={toggleFull}>
             {full === "no" ? <Maximize2 aria-hidden /> : <Minimize2 aria-hidden />} <span>{full === "no" ? "Full screen" : "Exit full screen"}</span>
-          </button>
+          </Button>
         )}
       </figcaption>
       {held ? (
         <div className="ia-note">
           <p>This page was open when Fillament stopped responding. It may happen again.</p>
-          <button
-            type="button"
-            className="ia-btn ia-solid"
+          <Button variant="outline" size="sm"
+           
             onClick={() => {
               clearSuspect(key);
               setHeld(false);
             }}
           >
             Open it anyway
-          </button>
+          </Button>
         </div>
       ) : error ? (
         <div className="ia-note" role="alert">
           <p>{error.load ? error.message : "This page stopped working."}</p>
           {error.load ? (
-            <button type="button" className="ia-btn ia-solid" onClick={fetchPage}>
+            <Button variant="outline" size="sm" onClick={fetchPage}>
               Try again
-            </button>
+            </Button>
           ) : (
-            <button type="button" className="ia-btn ia-solid" disabled={!app.send} onClick={() => app.send?.(`“${title}” stopped working. Please fix it.`)}>
-              Fix this
-            </button>
+            <Fix title={title} session={session} />
           )}
         </div>
       ) : (
@@ -211,35 +202,43 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
   );
 });
 
-function Feedback({ page, vote: stored }: { page: Ref; vote: Vote }) {
-  const app = useContext(InteractiveContext)!;
+function Fix({ title, session }: { title: string; session: Session }) {
+  const { busy } = useSession(session);
+  return (
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => session.ask(`“${title}” stopped working. Please fix it.`)}>
+      Fix this
+    </Button>
+  );
+}
+
+function Feedback({ page, vote: stored }: { page: { id: string; version: number }; vote: Vote }) {
   const [vote, setVote] = useState(stored);
   const [reason, setReason] = useState<Reason>();
   const say = (next: Vote, why?: Reason) => {
     const before = [vote, reason] as const;
     setVote(next);
     setReason(why);
-    app.feedback(page, next, why).catch(() => {
+    api.rateInteractive(page, next, why).catch(() => {
       setVote(before[0]);
       setReason(before[1]);
     });
   };
-  const id = useMemo(() => "ia-why-" + page.id + page.version, [page.id, page.version]);
+  const id = useId();
   return (
     <div className="ia-foot">
-      <button type="button" className="ia-btn ia-icon" aria-label="Helpful" title="Helpful" aria-pressed={vote === 1} onClick={() => say(vote === 1 ? 0 : 1)}>
+      <Button variant="ghost" size="icon" className="ia-press" aria-label="Helpful" title="Helpful" aria-pressed={vote === 1} onClick={() => say(vote === 1 ? 0 : 1)}>
         <ThumbsUp aria-hidden />
-      </button>
-      <button type="button" className="ia-btn ia-icon" aria-label="Not helpful" title="Not helpful" aria-pressed={vote === -1} onClick={() => say(vote === -1 ? 0 : -1)}>
+      </Button>
+      <Button variant="ghost" size="icon" className="ia-press" aria-label="Not helpful" title="Not helpful" aria-pressed={vote === -1} onClick={() => say(vote === -1 ? 0 : -1)}>
         <ThumbsDown aria-hidden />
-      </button>
+      </Button>
       {vote === -1 && (
         <div className="ia-why" role="group" aria-labelledby={id}>
           <span id={id}>What was wrong?</span>
           {REASONS.map((r) => (
-            <button key={r} type="button" className="ia-btn" aria-pressed={reason === r} onClick={() => say(-1, reason === r ? undefined : r)}>
+            <Button variant="ghost" size="sm" className="ia-press" key={r} aria-pressed={reason === r} onClick={() => say(-1, reason === r ? undefined : r)}>
               {r[0].toUpperCase() + r.slice(1)}
-            </button>
+            </Button>
           ))}
         </div>
       )}

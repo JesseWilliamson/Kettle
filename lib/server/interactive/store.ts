@@ -2,7 +2,8 @@
 // it was written with. Versions are found by counting up, which needs no index
 // and lets two changes at once each take the next free number.
 import { randomInt } from "node:crypto";
-import type { Interactive, PageState, Reason, Vote } from "./types.ts";
+import type { PageState, Reason, Vote } from "@/lib/schema/interactive";
+import type { Interactive } from "./types";
 
 /** The four S3 operations this needs; `files` in chat.ts's wiring note. */
 export type Files = {

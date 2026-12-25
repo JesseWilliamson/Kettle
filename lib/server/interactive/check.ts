@@ -1,8 +1,9 @@
 // Validates what the models and the browser send. Messages of Invalid go back
 // to whoever sent it.
-import { cleanState, plainText } from "./dress.ts";
-import { Invalid } from "./invalid.ts";
-import { REASONS, type Check, type PageState, type Reason, type UsedInteractive, type Value, type Vote } from "./types.ts";
+import { cleanState, plainText } from "@/lib/interactive/dress";
+import { Invalid } from "../errors";
+import { REASONS, type PageState, type Reason, type UsedInteractive, type Value, type Vote } from "@/lib/schema/interactive";
+import type { Check } from "./types";
 
 export const LIMITS = Object.freeze({ title: 80, goal: 500, brief: 4000, fact: 300, facts: 5, summary: 1200, control: 120, controls: 12, checks: 12, used: 5, state: 4096 });
 const KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;

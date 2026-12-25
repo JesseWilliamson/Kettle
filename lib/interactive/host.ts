@@ -1,8 +1,8 @@
 // The app's side of one page in its frame. Everything that comes from the
 // frame is hostile: only four kinds of message count, each checked, small and
 // limited in number, and a page that floods the app is dropped.
-import { cleanState, dress, plainText } from "../dress.ts";
-import type { PageState } from "../types.ts";
+import { cleanState, dress, plainText } from "./dress";
+import type { PageState } from "@/lib/schema/interactive";
 
 export type Look = { theme: "dark" | "light"; brand?: string };
 export type HostEvents = {

@@ -13,8 +13,13 @@ import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { productionClients, type Clients } from "./clients";
 import { Invalid } from "./errors";
+import { createBuilder } from "./interactive/build";
+import { createInteractives } from "./interactive/feature";
+import { s3Files } from "./interactive/s3";
+import { createStore as createInteractiveStore } from "./interactive/store";
 import { createPathways } from "./pathway-feature";
-import { createUsage, limitsFromEnv } from "./usage";
+import { interactiveUrl } from "./site";
+import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 // A queued or running job not heard from in this long has died.
@@ -113,8 +118,21 @@ function build(clients: Clients) {
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, importSource });
   const pathways = createPathways({ chats, graph });
-  // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [pathways.feature];
+  const model = process.env.AI_MODEL || "claude-opus-5-6";
+  const { verify } = clients;
+  const interactives = createInteractives({
+    store: createInteractiveStore(s3Files({ s3, bucket })),
+    chats,
+    build: createBuilder({
+      client,
+      model,
+      verify: verify ?? (() => Promise.reject(Error("No verifier"))),
+      usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output },
+    }),
+  });
+  // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
+  // without a domain to show it on and something to check it with.
+  const features: ChatFeature[] = [pathways.feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
   return {
     store,
     search,
@@ -122,13 +140,14 @@ function build(clients: Clients) {
     graph,
     chats,
     pathways,
+    interactives,
     extraction,
     enqueue,
     startJob,
     importSource,
     ai: createAi({
       client,
-      model: process.env.AI_MODEL || "claude-opus-5-6",
+      model,
       chats,
       graph,
       tools: tools.filter((t) => t.scope === "read"),

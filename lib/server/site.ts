@@ -19,3 +19,6 @@ export function originFor(host: string | null) {
 export const chatEnabled = () => !!process.env.CHAT_URL;
 /** Where the page streams replies from: another origin, except in local dev. */
 export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT_URL).origin : "");
+/** The one page interactive pages open in, on a domain of its own
+    (cloud/INTERACTIVE-PRODUCTION.md). Without it there are no such pages. */
+export const interactiveUrl = () => (process.env.INTERACTIVE_URL ? new URL(process.env.INTERACTIVE_URL).href : "");

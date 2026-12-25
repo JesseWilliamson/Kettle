@@ -2,7 +2,7 @@
 .ia-card {
   display: flex;
   flex-direction: column;
-  margin: 14px 0;
+  margin: 6px 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -28,49 +28,9 @@
   font-size: 14px;
   font-weight: 600;
 }
-.ia-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.ia-btn svg {
-  width: 15px;
-  height: 15px;
-}
-.ia-btn:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.ia-btn:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-.ia-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.ia-btn[aria-pressed="true"] {
+.ia-press[aria-pressed="true"] {
   background: var(--brand-soft);
   color: var(--brand-ink);
-}
-.ia-solid {
-  border: 1px solid var(--input);
-  background: var(--raised);
-  color: var(--foreground);
-}
-.ia-icon {
-  justify-content: center;
-  width: 32px;
-  padding: 0;
 }
 .ia-frame {
   position: relative;
@@ -159,12 +119,12 @@
 }
 /* Icons alone, still named for screen readers. */
 @container (max-width: 480px) {
-  .ia-head .ia-btn {
+  .ia-head button {
     justify-content: center;
     width: 40px;
     padding: 0;
   }
-  .ia-head .ia-btn span {
+  .ia-head button span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -173,11 +133,9 @@
   }
 }
 @media (pointer: coarse) {
-  .ia-btn {
-    min-height: 44px;
-  }
-  .ia-icon {
-    width: 44px;
+  .ia-card > :not(.ia-frame) button {
+    min-width: 44px;
+    height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

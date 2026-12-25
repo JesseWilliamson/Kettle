@@ -1,4 +1,4 @@
-import type { PageState } from "./types.ts";
+import type { PageState } from "@/lib/schema/interactive";
 
 const START = 'data-theme="dark"';
 /** Puts the app's theme and accent on a sealed page. The policy covers its

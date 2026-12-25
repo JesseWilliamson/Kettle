@@ -1,7 +1,7 @@
 // Where pages go in a reply. The text is cut at each [[i_…]] so that a page is
 // a component of its own between pieces of Markdown: Markdown replaces its
 // HTML as text streams in, which would reload a page inside it.
-import type { InteractiveEvent, InteractiveRef, Stage } from "../types.ts";
+import type { InteractiveEvent, InteractiveRef, Stage } from "@/lib/schema/interactive";
 
 export type Entry = { id: string; title: string; state: Stage; version?: number };
 export type Piece = { type: "text"; key: string; text: string } | { type: "page"; key: string; entry: Entry };

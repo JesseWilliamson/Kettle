@@ -9,10 +9,11 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserServer, type Frame, type Page } from "playwright-core";
-import { LOADER_HTML, loaderHeaders } from "../loader.ts";
-import { cleanState, plainText } from "../dress.ts";
-import type { Check, PageState, Problem, Report, Shot, Value, Verified } from "../types.ts";
-import { drawn } from "./png.ts";
+import { LOADER_HTML, loaderHeaders } from "../loader";
+import { cleanState, plainText } from "@/lib/interactive/dress";
+import type { PageState, Value } from "@/lib/schema/interactive";
+import type { Check, Problem, Report, Shot, Verified } from "../types";
+import { drawn } from "./png";
 
 export type VerifyOptions = {
   executablePath: string;

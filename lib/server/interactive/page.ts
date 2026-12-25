@@ -4,9 +4,9 @@
 // Any other script, however it got there, doesn't run.
 import { createHash, randomBytes } from "node:crypto";
 import { parse, serialize, html as ns, type DefaultTreeAdapterTypes as T } from "parse5";
-import { guard } from "./guard.ts";
-import { Invalid } from "./invalid.ts";
-import { KIT_CSS, KIT_JS, PRELUDE } from "./kit/kit.generated.ts";
+import { guard } from "./guard";
+import { Invalid } from "../errors";
+import { KIT_CSS, KIT_JS, PRELUDE } from "./kit/kit.generated";
 
 export const MAX_HTML = 200 * 1024;
 /** How every sealed page starts, so the app can set the theme. */
