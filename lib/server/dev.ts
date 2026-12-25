@@ -2,6 +2,8 @@
 // and S3 Vectors, saved to cloud/.dev-data/ between runs. No AWS, no sign-in.
 // A second server needs its own PORT and FILLAMENT_DEV_DATA folder.
 //
+// With LOCAL_CLAUDE=1 (`npm run dev:claude`) the `claude` command answers, on the
+// plan it is signed in with; see local-claude.ts. Use this for trials. Otherwise
 // Claude is real when the Anthropic SDK finds credentials (ANTHROPIC_API_KEY or
 // `ant auth login`), otherwise, or with FAKE_AI=1, a stand-in explains how to
 // connect it. Extraction runs in this process instead of a worker Lambda.
@@ -13,6 +15,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
+import { localClaude, signedInWithPlan } from "./local-claude";
 import { useClients } from "./services";
 import { worker } from "./worker";
 
@@ -21,14 +24,22 @@ type Bucket = ReturnType<typeof fakeS3>;
 const held = globalThis as { fillamentDev?: { bucket: Bucket } };
 
 function claude() {
-  let connected: Anthropic | undefined;
+  const local = process.env.LOCAL_CLAUDE === "1";
+  let connected: Clients["ai"] | undefined;
   /** Looks for credentials until it finds some, so signing in needs no restart. */
   async function connect() {
     if (connected || process.env.FAKE_AI === "1") return;
+    // Never falls through to billed credentials.
+    if (local) {
+      if (!(await signedInWithPlan())) return;
+      connected = localClaude();
+      console.log("Claude: connected through your local `claude` command (your plan's usage, no API billing).");
+      return;
+    }
     try {
       const client = new Anthropic();
       await client.models.list({ limit: 1 }, { maxRetries: 0, timeout: 5000 });
-      connected = client;
+      connected = client as unknown as Clients["ai"];
       console.log("Claude: connected with your local Anthropic credentials (API usage is billed).");
     } catch {}
   }
@@ -149,7 +160,11 @@ export async function startDev() {
   useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue });
   await connect();
   if (!isConnected())
-    console.log("Claude: not connected. Run `ant auth login`, or set ANTHROPIC_API_KEY and restart.");
+    console.log(
+      process.env.LOCAL_CLAUDE === "1"
+        ? "Claude: not connected. Run `claude` and sign in to your plan with /login."
+        : "Claude: not connected. Run `ant auth login`, or set ANTHROPIC_API_KEY and restart.",
+    );
 }
 
 /** Signed storage URLs point here in local dev. */

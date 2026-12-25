@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { chatAvailable } from "./account";
 import { api, failure, type Answer, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
 import { askChat } from "./chat-stream";
+import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
 import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
@@ -20,10 +21,13 @@ export type LocalMessage = ChatMessage & {
   attached?: Proposition[];
   /** User messages sent from here: the drawing as it was on the thinkpad. */
   drawn?: PadDraft;
+  /** User messages sent by choosing a piece on the map. */
+  jump?: string;
 };
 export type SessionView = {
   chatId?: string;
   title?: string;
+  pathway?: Pathway;
   messages: LocalMessage[];
   status: "new" | "loading" | "ready" | "missing" | "error";
   loadError?: string;
@@ -79,7 +83,7 @@ export class Session {
     try {
       const chat = await api.chat(id);
       if (this.view.busy) return;
-      this.set({ status: "ready", title: chat.title, messages: chat.messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
+      this.set({ status: "ready", title: chat.title, pathway: chat.pathway, messages: chat.messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
     } catch (e) {
       const missing = e instanceof Error && "status" in e && (e as { status: number }).status === 404;
       this.set(missing ? { status: "missing" } : { status: "error", loadError: failure(e, "Couldn’t load this chat.") });
@@ -100,7 +104,7 @@ export class Session {
   }
 
   /** Sends a message. Returns false when nothing could be sent. */
-  send(text = this.view.draft, attachments = this.view.attachments, drawn?: PadDraft) {
+  send(text = this.view.draft, attachments = this.view.attachments, { jump, drawn }: { jump?: string; drawn?: PadDraft } = {}) {
     const message = text.trim();
     if (!(message || drawn) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
@@ -112,14 +116,33 @@ export class Session {
       text: message,
       at: now,
       ...(attachments.length ? { attachments: attachments.map((a) => a.id), attached: attachments } : {}),
+      ...(jump ? { jump } : {}),
       ...sentDrawing(drawn),
     };
     if (drawn) clearDraft(chatPad(this.view.chatId));
-    this.begin(user, { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...turnDrawing(drawn) }, {
-      draft: "",
-      attachments: [],
-    });
+    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing(drawn) };
+    // Choosing a piece leaves what is being written alone.
+    this.begin(user, turn, jump ? {} : { draft: "", attachments: [] });
     return true;
+  }
+  /** Goes to a piece of the pathway. */
+  goTo(piece: Piece) {
+    return this.send("Let’s work on “" + piece.title + "”.", [], { jump: piece.id });
+  }
+  /** Marks a piece as known or skipped, or takes that back. */
+  async mark(piece: Piece, mark: Mark | null) {
+    const { chatId } = this.view;
+    if (!chatId) return;
+    try {
+      this.setPathway(await api.markPiece(chatId, piece.id, mark));
+    } catch (e) {
+      toast(failure(e, "Couldn’t change this piece. Try again."), { tone: "error" });
+    }
+  }
+  private setPathway(pathway: Pathway) {
+    this.set({ pathway });
+    const { chatId: id } = this.view;
+    if (id) upsertChat({ id, pathway: { topic: pathway.topic, shown: pathway.shown, total: pathway.total } });
   }
   /** Answers the question the last reply ended with. */
   answer(answer: Answer, drawn?: PadDraft) {
@@ -184,6 +207,10 @@ export class Session {
         case "question":
           flush();
           this.patchMessage(replyId, { question: event.question });
+          break;
+        case "pathway":
+          this.setPathway(event.pathway);
+          if (event.map) this.patchMessage(replyId, { map: event.map });
           break;
         case "error":
           failed ||= event.message;
@@ -287,7 +314,7 @@ export class Session {
     const sent = this.view.messages[i - 1];
     if (sent?.answer || (sent?.drawing && !sent.drawn)) return void this.send("Please continue.", []);
     const question = this.takeBack(replyId);
-    if (question) this.send(question.text, attachedTo(question), question.drawn);
+    if (question) this.send(question.text, attachedTo(question), question);
   }
   edit(replyId: string) {
     if (this.view.busy) return;

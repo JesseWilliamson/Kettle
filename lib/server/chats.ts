@@ -7,10 +7,11 @@ import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sd
 import type { Chat, ChatMessage, ChatSummary } from "@/lib/schema/chat";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
+import { pathwaySummary, type StoredPathway } from "./pathways";
 
 /** A message as stored: with a question's answer key and the context Claude got. */
 export type StoredMessage = ChatMessage & { hidden?: Record<string, unknown>; context?: string };
-export type StoredChat = Omit<Chat, "messages"> & { messages: StoredMessage[] };
+export type StoredChat = Omit<Chat, "messages" | "pathway"> & { messages: StoredMessage[]; pathway?: StoredPathway };
 export type NewMessage = Omit<StoredMessage, "id" | "at"> & { id?: string };
 type ChatDoc = StoredChat & { rev: number };
 type IndexEntry = ChatSummary & { rev: number };
@@ -48,6 +49,7 @@ const summaryOf = (chat: ChatDoc): IndexEntry => ({
   createdAt: chat.createdAt,
   updatedAt: chat.updatedAt,
   messages: chat.messages.length,
+  ...(chat.pathway ? { pathway: pathwaySummary(chat.pathway) } : {}),
   rev: chat.rev,
 });
 // rev orders concurrent index updates; it is internal, like the tombstones.

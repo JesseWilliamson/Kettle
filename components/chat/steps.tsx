@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { ChevronDown, CircleDot, FileText, Library, Search, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleDot, FileText, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { Step } from "@/lib/schema/chat";
 
 // How a tool shows in a reply. A tool that isn't listed gets a wrench.
@@ -11,6 +11,8 @@ const icons: Record<string, LucideIcon> = {
   get_proposition: CircleDot,
   list_sources: Library,
   read_source: FileText,
+  start_pathway: Waypoints,
+  update_pathway: Waypoints,
 };
 const stepIcon = (tool: string) => icons[tool] ?? Wrench;
 
@@ -28,7 +30,9 @@ export function summarise(steps: Step[]) {
   if (count("list_sources")) phrases.push("listed your sources");
   const read = new Set(steps.filter((s) => s.tool === "read_source").map((s) => s.detail || s.label)).size;
   if (read) phrases.push("read " + (read === 1 ? "a source" : read + " sources"));
-  const other = steps.length - ["search_graph", "get_proposition", "list_sources", "read_source"].reduce((n, t) => n + count(t), 0);
+  if (count("start_pathway")) phrases.push("mapped out the topic");
+  else if (count("update_pathway")) phrases.push("updated the map");
+  const other = steps.length - Object.keys(icons).reduce((n, t) => n + count(t), 0);
   if (other) phrases.push("used " + other + (other === 1 ? " tool" : " tools"));
   const text = phrases.length > 1 ? phrases.slice(0, -1).join(", ") + " and " + phrases.at(-1) : phrases[0] || "";
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -4,6 +4,7 @@
 import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
+import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
 import type { Usage } from "./schema/usage";
 
@@ -102,6 +103,9 @@ export const api = {
           body: JSON.stringify({ id }),
         }).then(() => ({ ok: true as const }))
       : call<{ ok: true }>("/v2/chats/delete", { id }),
+  /** `/v2/pathway/mark` — null takes the mark back. */
+  markPiece: (chatId: string, piece: string, mark: Mark | null) =>
+    call<{ pathway: Pathway }>("/v2/pathway/mark", { chatId, piece, mark }).then((r) => r.pathway),
   /** `/v2/graph` — the whole graph with sources and recent jobs. */
   graph: () =>
     call<GraphSnapshot>("/v2/graph", {}, 30000).then(

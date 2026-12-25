@@ -15,6 +15,7 @@ import { productionClients, type Clients } from "./clients";
 import { drawingFeature } from "./drawing-feature";
 import { createDrawings } from "./drawings";
 import { Invalid } from "./errors";
+import { createPathways } from "./pathway-feature";
 import { createUsage, limitsFromEnv } from "./usage";
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
@@ -115,8 +116,9 @@ function build(clients: Clients) {
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, importSource });
+  const pathways = createPathways({ chats, graph });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [drawingFeature(drawings)];
+  const features: ChatFeature[] = [pathways.feature, drawingFeature(drawings)];
   return {
     store,
     search,
@@ -124,6 +126,7 @@ function build(clients: Clients) {
     graph,
     chats,
     drawings,
+    pathways,
     extraction,
     enqueue,
     startJob,

@@ -30,6 +30,7 @@ const areas = {
     tests: ["thinkpad"],
     pictures: ["thinkpad"],
   },
+  pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },

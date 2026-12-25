@@ -75,7 +75,7 @@ export function Composer({
     const drawing = padInUse(pad) ? await finishDraft(pad) : undefined;
     const text = appendText(session.view.draft, dictation.take(), MAX_MESSAGE);
     // After a recording, useVoiceBox puts the focus back.
-    if (session.send(text, session.view.attachments, drawing) && !recording) box.current?.focus();
+    if (session.send(text, session.view.attachments, { drawn: drawing }) && !recording) box.current?.focus();
   };
   return (
     <Popover open={picking} onOpenChange={setPicking}>

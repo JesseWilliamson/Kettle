@@ -481,7 +481,7 @@ function resultLines(question: Question, answer: Answer | null, drawing?: Drawin
 // pick and an unsure pick without reasoning cannot, so they are settled here,
 // without asking Claude. Whether a typed message answers the question takes
 // reading it, so that is left to the extractor.
-function mayShow({ asked, answer, drawing }: Exchange) {
+export function mayShow({ asked, answer, drawing }: Exchange) {
   const { question } = asked;
   const hidden = hiddenOf(asked);
   if (!answer || question.kind !== "choice") return true;

@@ -10,7 +10,7 @@ Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS 
 | Where | What |
 | --- | --- |
 | `app/` | Routes only. `(app)/[[...view]]` is the one page behind every address of the signed-in app; the rest are route handlers |
-| `components/{shell,chat,graph,questions,voice,sources,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
+| `components/{shell,chat,graph,questions,pathway,voice,sources,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
 | `lib/` | Browser code without markup: stores (zustand), API calls (`api.ts`), addresses (`route-path.ts`) |
 | `lib/schema/` | zod schemas and types both sides share |
 | `lib/server/` | Server code. `services.ts` builds everything once; never import this from a client component |
@@ -38,10 +38,12 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 ## Tests
 
 - `npm run test:changed`: what your uncommitted changes can affect (`npm run test:changed main` for a whole branch). Use this while working.
-- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `sources`, `settings`, `sign-in`, `dev`).
+- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `pathway`, `sources`, `settings`, `sign-in`, `dev`).
 - `npm test`: everything, before committing.
 - `npm run test:watch`: server and unit tests on save.
 - `npm run test:visual -- -u` updates the pictures. Only for an intended change to the design.
 - Views not ported yet are listed in `playwright.config.ts`; take one off the lists to port it. `npm run test:old` runs the suite on the old app.
+
+Trials with a real Claude run locally on the user's own plan, never on billed API calls: `PORT=… NEXT_DIST_DIR=… FILLAMENT_DEV_DATA=… npm run dev:claude` (`lib/server/local-claude.ts` says how it differs from the API).
 
 Ports and temporary files are picked per run, so worktrees can test at the same time.

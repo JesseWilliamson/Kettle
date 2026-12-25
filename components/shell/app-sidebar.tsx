@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Spinner } from "@/components/spinner";
+import { PathwayProgress } from "@/components/pathway/pathway-progress";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -255,6 +256,7 @@ function ChatItem({ chat, active, busy }: { chat: ChatSummary; active: boolean; 
           onClick={closeDrawer}
         >
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{name}</span>
+          {!busy && <PathwayProgress pathway={chat.pathway} />}
           {busy && <Spinner label="Replying" className="size-3 text-brand" />}
         </ViewLink>
       </SidebarMenuButton>
