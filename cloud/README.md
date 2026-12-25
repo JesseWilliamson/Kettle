@@ -48,7 +48,7 @@ npm run dev:account        # from the repo root, then open http://localhost:8787
 - You're signed in as a fixed dev account. Production data is never touched.
 - The web app rebuilds when you save (`vite build --watch`). Reload the page to see changes. Server code restarts automatically.
 - Claude is real when the Anthropic SDK finds local credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). API usage is then billed to that Console organization. Without credentials, chat replies with a note saying Claude isn't connected. `FAKE_AI=1` forces the stand-in.
-- `PORT=9000 npm run dev:account` changes the port.
+- `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data folder: `PORT=9000 FILLAMENT_DEV_DATA=/tmp/fillament-dev npm run dev:account`.
 
 Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 

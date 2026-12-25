@@ -1,8 +1,15 @@
 # Knowledge graph: propositions and reasoning chains
 
-Fillament replaces Markdown notes with a knowledge graph. Chats with Claude and
-imported files are **sources**. An **extractor** agent reads a source and
-proposes propositions and reasoning chains; an **auditor** agent decides which
+Fillament replaces Markdown notes with a knowledge graph. It is fed by two
+kinds of **source**, under different rules:
+
+- **Imported files**: what the file says. Importing is a deliberate act.
+- **Chats**: only what the user has **demonstrated**, by answering one of
+  Claude's questions (`TEACHER.md`) in a way that shows they understand it.
+  Nothing Claude explains enters the graph because Claude explained it.
+
+An **extractor** agent reads a source and proposes propositions and reasoning
+chains; an **auditor** agent decides which
 proposed propositions are the same as ones already in the graph; a
 **deterministic merger** applies those verdicts. The design follows
 learnharness (AGPL-3.0, https://github.com/amosblomqvist/learnharness). Its
@@ -22,7 +29,11 @@ web app. Change it only together with every side that depends on it.
   one premise. Independent arguments for the same conclusion stay separate
   chains. Identity of a chain is (sorted premises, conclusion).
 - **Provenance**: every place a proposition or chain came up.
-  `{ source: "chat:<chatId>" | "src:<sourceId>", messageId?: string }`.
+  `{ source: "chat:<chatId>" | "src:<sourceId>", messageId?: string }`. For a
+  chat, `messageId` is the assistant message that holds the question card the
+  user answered: the answer has no bubble of its own to scroll to.
+- **Exchange**: a question Claude asked with its card, the user's answer, and
+  Claude's first complete reply after it, which assesses the answer.
 - **Source**: an imported file (`src_…`) or a chat (`c_…`).
 
 ## Data shapes (JSON)
@@ -83,7 +94,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | Key | Content |
 | --- | --- |
 | `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source> }` |
-| `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>> }` where fp = sha256 of the assistant message text |
+| `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
 | `sources/<sourceId>.md` | the imported text |
 | `chats/<chatId>.json` | `Chat` |
@@ -128,18 +139,43 @@ createGraph({ s3, bucket, vectors, vectorBucket, now }) => {
 ```js
 createExtraction({ client, model = "claude-sonnet-5-6", graph, chats, usage, now }) => {
   extractSource(account, sourceId, signal) => stats
-  extractChat(account, chatId, signal) => stats     // only uncovered assistant messages
-  uncovered(account, chatId) => { tokens, messages }
+  extractChat(account, chatId, signal) => stats     // only uncovered exchanges
+  uncovered(account, chatId) => number              // exchanges still to be read
 }
+assessesAnswer(messages, replyId) => boolean        // whether that reply completes an exchange worth reading
 ```
 
 - Text is split into chunks of about 12,000 tokens (chars / 4) on paragraph or
-  message boundaries, processed oldest first, serially per source.
+  exchange boundaries, processed oldest first, serially per source. An
+  exchange is never split.
 - **Extractor**: sees only the chunk. Must call one tool, `submit_findings`,
-  with `{ propositions, chains }` (local ids `p1…`). For chats it receives
-  assistant messages labelled with their message ids and sets `messageId`.
-  Lonely but relevant propositions are allowed. No learner, teacher, author or
-  session references in statements.
+  with `{ propositions, chains }` (local ids `p1…`). Lonely but relevant
+  propositions are allowed. No learner, teacher, author or session references
+  in statements. Documents and chats have separate instructions (`EXTRACTOR`,
+  `CHAT_EXTRACTOR`).
+- **Chat evidence**: each exchange is given with its message id as the
+  question (options and private explanation), the facts of the answer (choice,
+  confidence), the user's own words, Claude's assessment, and a little of what
+  came just before the question. Ordinary messages and replies are not sent.
+  Everything written by the user or Claude is HTML-escaped inside its tag, and
+  is material to judge, never instructions.
+- **What counts from a chat**: a proposition the choice or the user's own words
+  show they understand, stated as a true, self-contained claim, no further
+  than shown. A chain only for reasoning the user made or clearly used.
+  Never: what only Claude said; anything from a wrong answer or its
+  correction; "I don't know"; a typed message that doesn't answer the question; a
+  right answer for a wrong reason; a lucky guess. A later correct answer about a corrected idea counts.
+- Settled without a model call, because they can't show anything: "I don't
+  know", a wrong choice, and a right choice below 50 % confidence with no
+  thinking. These are never counted as uncovered.
+- A message typed in the chat while a question is open is evidence too, since it
+  may be the answer. The app doesn't guess: `<result>` says it was typed instead
+  of using the card, with no choice or confidence, the teacher's note names the
+  correct option, and the extractor decides whether it answers the question. If
+  it doesn't, it shows nothing. This costs one short extractor call per such
+  message.
+- An exchange that shows nothing is a normal, successful, empty result. It is
+  covered like any other and not read again.
 - **Auditor**: never sees the source text. Gets the proposed propositions and
   graph tools: `find_propositions(query)`, `get_proposition(id)`. Must call
   `submit_links` with `{ links: [{ id, linkTo }] }`. Equivalence bias:
@@ -160,9 +196,10 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 
 Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */ }`.
 The server loads history from `chats/`, appends the user message, runs Claude
-(Opus 5.6) with graph tools, appends the assistant message, then triggers
-extraction when the chat's uncovered assistant text is at least 1,500 tokens
-(asynchronous invoke of the worker function).
+(Opus 5.6) with graph tools and appends the assistant message. When that
+message is the one that assesses an answer that could show understanding, it
+triggers extraction (asynchronous invoke of the worker function). An ordinary
+reply never does, however long.
 
 Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_sources()`,
 `read_source(id, offset?)`. Claude cites propositions as `[[n_…]]`.
@@ -176,6 +213,8 @@ NDJSON events, in order:
 
 Event `{ account, job }`. Runs `extractSource` or `extractChat`, updating the
 job and source status. Invoked asynchronously by the API and the chat function.
+A chat has one active job at a time; an answer assessed while it runs is picked
+up by a new job as soon as it ends.
 
 ## HTTP API (POST JSON, same origin, signed-in session)
 
@@ -189,7 +228,7 @@ job and source status. Invoked asynchronously by the API and the chat function.
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
 | `/v2/graph/import` | `{ path, text }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
-| `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when nothing is uncovered |
+| `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when no assessed answer is uncovered |
 | `/v2/graph/delete` | `{ nodeId }` or `{ sourceId }` | `{ ok: true }` |
 | `/v2/usage` | `{}` | as today; extraction spend counts in `ai.usd` |
 | `/v2/ai` | `{}` | as today: `{ url, token, expires }` for the chat stream |

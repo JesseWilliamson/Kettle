@@ -84,8 +84,8 @@ export function UsageMeters() {
       />
       <Meter name="Agents" used={agents.count} limit={agents.limit} text={agents.count + " of " + agents.limit} />
       <p className="usage-note">
-        AI spend is estimated from token counts at Claude API prices. It includes Claude reading your sources and
-        chats into your graph. Chat stops when a limit is reached and resumes when it resets.
+        AI spend is estimated from token counts at list prices. It includes reading your
+        files and answers for your graph. Chat stops when a limit is reached and resumes when it resets.
         <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh usage" title="Refresh usage">
           <RefreshCw />
         </button>

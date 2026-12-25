@@ -387,7 +387,7 @@ test("Mobile login opens the account's chat app", async () => {
     await p.getByLabel("Verification code").fill("123456");
     await p.getByText("Continue", { exact: true }).click();
     // The chat-first app: a composer for Claude, and the sidebar in a drawer.
-    await p.getByLabel("Message Claude").waitFor();
+    await p.getByRole("textbox", { name: "Message" }).waitFor();
     await p.getByRole("button", { name: "Open menu" }).click();
     await p.getByRole("navigation", { name: "Fillament" }).waitFor();
     // Claude is the only AI provider: no other provider or key field is offered.

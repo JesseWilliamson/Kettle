@@ -290,7 +290,7 @@ function Picker({ attached, onPick }: { attached: Proposition[]; onPick: (node: 
         </p>
       )}
       {empty && (
-        <p className="fa-picker-note">Your graph is empty. Propositions appear as you chat and import sources.</p>
+        <p className="fa-picker-note">Your graph is empty. It fills as you answer questions in chats and import files.</p>
       )}
       <p className="fa-picker-foot">Replies take attached propositions into account.</p>
     </>

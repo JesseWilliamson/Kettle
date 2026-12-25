@@ -446,9 +446,9 @@ try {
   await page.context().close();
 
   page = await open("scenario=skipped");
-  await check("skipped: compact, no form", async () => {
+  await check("replied to in the chat: compact, no form", async () => {
     assert.equal(await page.locator(".qc").getAttribute("data-state"), "skipped");
-    assert.ok(await page.getByText("Skipped", { exact: true }).isVisible());
+    assert.ok(await page.getByText("Replied in chat", { exact: true }).isVisible());
     assert.equal(await page.locator(".qc form, .qc input, .qc textarea").count(), 0);
   });
   await page.context().close();

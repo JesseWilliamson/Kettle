@@ -172,7 +172,7 @@ export const api = {
   /** `/v2/graph/import` — extraction runs later in the worker. */
   importSource: (path: string, text: string, signal?: AbortSignal) =>
     call<{ source: Source; job: Job }>("/v2/graph/import", { path, text }, 120000, signal),
-  /** `/v2/graph/extract` — job is null when the chat has nothing new. */
+  /** `/v2/graph/extract` — job is null when the chat has no new answers to check. */
   extractChat: (chatId: string) => call<{ job: Job | null }>("/v2/graph/extract", { chatId }),
   /** `/v2/graph/delete` with a proposition id; chains that use it go too. */
   deleteNode: (nodeId: string) => call<{ ok: true }>("/v2/graph/delete", { nodeId }),

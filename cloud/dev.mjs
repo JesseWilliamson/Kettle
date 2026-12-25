@@ -1,5 +1,6 @@
 // Local dev server for the account site: the real server code over in-memory
-// S3 and S3 Vectors, saved to .dev-data/ between runs. No AWS, no sign-in.
+// S3 and S3 Vectors, saved to .dev-data/ between runs. No AWS, no sign-in. A
+// second server needs its own PORT and FILLAMENT_DEV_DATA folder.
 //
 //   npm run dev:account        then open http://localhost:8787
 //
@@ -13,7 +14,8 @@ import { once } from "node:events";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { serialize, deserialize } from "node:v8";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import { fakeS3, fakeVectors, fakeSign, storageRequest } from "./fakes.mjs";
 
@@ -55,8 +57,10 @@ Object.assign(process.env, {
   CHAT_URL: origin + "/chat",
 });
 
-// Data survives restarts in .dev-data/state.bin.
-const dataDir = new URL("./.dev-data/", import.meta.url);
+// Data survives restarts in state.bin, in .dev-data/ or FILLAMENT_DEV_DATA.
+const dataDir = process.env.FILLAMENT_DEV_DATA
+  ? pathToFileURL(resolve(process.env.FILLAMENT_DEV_DATA) + "/")
+  : new URL("./.dev-data/", import.meta.url);
 const stateFile = new URL("state.bin", dataDir);
 const bucket = fakeS3();
 const vectors = fakeVectors();
@@ -94,6 +98,7 @@ function standIn() {
   // A message containing "quiz" gets a sample question, so the question card
   // can be tried without Claude; an answer gets the text the model would see.
   const demo = {
+    message: "A sample question (Claude isn't connected in local dev).",
     question: "Which of these numbers is prime?",
     options: ["$4$", "$7$", "$9$"],
     correct: 1,
@@ -113,7 +118,6 @@ function standIn() {
         stop_reason: "tool_use",
         usage,
         content: [
-          { type: "text", text: "A sample question (Claude isn't connected in local dev)." },
           { type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: demo },
         ],
       };

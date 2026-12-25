@@ -46,8 +46,8 @@ export function SourcesView({ sourceId }: { sourceId?: string }) {
         <header className="fa-page-head">
           <h1 id="fa-sources-title">Sources</h1>
           <p>
-            Files you import and your chats are sources. Fillament reads each one and adds the propositions it finds to
-            your graph.
+            Your graph grows from two places: what your imported files say, and what you show you understand by
+            answering questions in chats.
           </p>
           {graph && (
             <p className="fa-summary">
@@ -214,7 +214,7 @@ function Queue() {
       </div>
       <progress max={items.length || 1} value={finished} aria-label="Import progress" />
       {!running && done > 0 && (
-        <p className="fa-muted">Fillament is reading them now. Each source shows its progress below.</p>
+        <p className="fa-muted">They’re being read now. Each source shows its progress below.</p>
       )}
       <ul className="fa-queue-list">
         {items.map((i) => (
@@ -262,7 +262,7 @@ function Queue() {
   );
 }
 
-/** Chats being read into the graph. Imported files show progress in their own rows. */
+/** Chats whose answers are being read for what they show. Imported files show progress in their own rows. */
 function Activity({ jobs }: { jobs: Job[] }) {
   const chats = useApp((s) => s.chats);
   const active = jobs.filter((j) => j.kind === "chat" && (j.state === "queued" || j.state === "running"));
@@ -272,15 +272,15 @@ function Activity({ jobs }: { jobs: Job[] }) {
   if (!active.length && !failed.length) return null;
   const title = (id: string) => chats?.find((c) => c.id === id)?.title || "a chat";
   return (
-    <section className="fa-card fa-activity" aria-label="Chats being added">
+    <section className="fa-card fa-activity" aria-label="Answers being checked">
       <ul>
         {active.map((j) => (
           <li key={j.id}>
             {j.state === "running" ? <Spinner /> : <Clock aria-hidden="true" />}
             <MessageSquare aria-hidden="true" />
             <span>
-              {j.state === "running" ? "Adding " : "Waiting to add "}
-              <a href={href({ view: "chat", chatId: j.target })}>{title(j.target)}</a> to your graph
+              {j.state === "running" ? "Checking" : "Waiting to check"} your answers in{" "}
+              <a href={href({ view: "chat", chatId: j.target })}>{title(j.target)}</a>
             </span>
           </li>
         ))}
@@ -289,8 +289,8 @@ function Activity({ jobs }: { jobs: Job[] }) {
             <AlertTriangle aria-hidden="true" />
             <MessageSquare aria-hidden="true" />
             <span>
-              Couldn’t add <a href={href({ view: "chat", chatId: j.target })}>{title(j.target)}</a>.{" "}
-              {j.error || "It will be tried again after your next message."}
+              Couldn’t check your answers in <a href={href({ view: "chat", chatId: j.target })}>{title(j.target)}</a>.{" "}
+              {j.error || "It will be tried again after your next answer there."}
             </span>
           </li>
         ))}
@@ -373,7 +373,7 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight?: str
       </div>
       {!sources.length ? (
         <p className="fa-muted fa-list-empty">
-          No files yet. Import notes, articles or transcripts and Fillament will add what they say to your graph.
+          No files yet. Import notes, articles or transcripts to add what they say to your graph.
         </p>
       ) : !sorted.length ? (
         <p className="fa-muted fa-list-empty">No sources match “{filter.trim()}”.</p>

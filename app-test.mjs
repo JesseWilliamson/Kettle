@@ -245,6 +245,8 @@ const routes = {
     return [200, { source, job }];
   },
   "/v2/graph/extract": (db, { chatId }) => {
+    // Only answers can add to the graph.
+    if (!db.chats.find((c) => c.id === chatId)?.messages.some((m) => m.answer)) return [200, { job: null }];
     const job = { id: "job_" + ++db.seq, kind: "chat", target: chatId, state: "queued", createdAt: iso(), updatedAt: iso() };
     db.jobs.push(job);
     return [200, { job }];
@@ -486,6 +488,7 @@ async function test(name, fn) {
 await test("start state is a blank composer under a question", async () => {
   const { page, errors, close } = await open();
   await page.getByRole("heading", { name: "What are you curious about?" }).waitFor();
+  await page.getByText("Learn by answering questions. What you show you understand goes in your graph.").waitFor();
   const box = page.getByRole("textbox", { name: "Message" });
   assert.equal(await box.inputValue(), "");
   assert.ok(await box.evaluate((el) => el === document.activeElement), "the composer has focus");
@@ -563,7 +566,7 @@ await test("a message streams a reply whose citation chip opens the graph", asyn
   await close();
 });
 
-await test("propositions attach as context, and a chat can be added to the graph", async () => {
+await test("propositions attach as context, and a chat without answers adds nothing to the graph", async () => {
   const { page, db, errors, close } = await open();
   await page.getByRole("button", { name: "Attach propositions" }).click();
   const search = page.getByRole("combobox", { name: "Search propositions to attach" });
@@ -580,11 +583,9 @@ await test("propositions attach as context, and a chat can be added to the graph
   assert.deepEqual(db.turns[0].attachments, ["n_TwinPrimes01"]);
   await page.locator(".fa-msg-user .fa-cite", { hasText: "Twin primes" }).waitFor();
   await page.getByRole("button", { name: "Chat options" }).click();
-  await page.getByRole("menuitem", { name: "Add to graph now" }).click();
-  await page.getByText("Adding this chat to your graph. Follow along in Sources.").waitFor();
-  await page.getByRole("navigation", { name: "Fillament" }).getByRole("link", { name: /^Sources/ }).click();
-  await page.getByText(/Waiting to add|Adding/).first().waitFor();
-  await page.getByRole("link", { name: "Tell me more about these" }).first().waitFor();
+  await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
+  await page.getByText("Nothing new to add. Answer questions in this chat to show what you understand.").waitFor();
+  assert.deepEqual(db.jobs, []);
   clean(errors);
   await close();
 });
@@ -599,7 +600,7 @@ async function quiz(options) {
 await test("the teacher asks a question, and the answer goes back with confidence and thinking", async () => {
   const { page, db, errors, submit, close } = await quiz();
   await shot(page, "desktop-question");
-  await page.getByPlaceholder("Answer above, or type to skip").waitFor();
+  await page.getByPlaceholder("Answer above or here").waitFor();
   await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
   await page.getByRole("slider").fill("80");
   await page.locator(".fa-thread textarea").fill("30031 is 59 times 509");
@@ -619,6 +620,20 @@ await test("the teacher asks a question, and the answer goes back with confidenc
   assert.equal(await submit.count(), 0, "the card collapsed");
   assert.equal(await page.locator(".fa-msg-user").count(), 1, "the answer has no bubble of its own");
   await shot(page, "desktop-answered");
+  // Once the answer is assessed the graph is loaded again, to show its job.
+  const loads = db.graphCalls;
+  await until(() => db.graphCalls > loads);
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
+  await page.getByText("Checking your answers for what you’ve shown you understand. Follow along in Sources.").waitFor();
+  const nav = page.getByRole("navigation", { name: "Fillament" });
+  await nav.getByRole("link", { name: /^Sources/ }).click();
+  await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();
+  await page.getByText("what you show you understand by answering questions in chats").waitFor();
+  // A proposition links to the question card, which is found and highlighted.
+  const card = db.chats.find((c) => c.messages.some((m) => m.answer)).messages.find((m) => m.question);
+  await page.evaluate((hash) => (location.hash = hash), "#/c/" + db.turns.at(-1).chatId + "/" + card.id);
+  await page.locator("#m-" + card.id + "[data-highlight]").waitFor();
   await page.reload();
   await page.getByText("Right, and your reason holds").waitFor();
   assert.equal(await submit.count(), 0);
@@ -627,11 +642,12 @@ await test("the teacher asks a question, and the answer goes back with confidenc
   await close();
 });
 
-await test("a question can be skipped, and a failed reply keeps the answer", async () => {
+await test("a question can be replied to in the chat, and a failed reply keeps the answer", async () => {
   const { page, db, errors, submit, close } = await quiz();
   await page.getByRole("textbox", { name: "Message" }).fill("Just tell me about Euclid");
   await page.getByRole("textbox", { name: "Message" }).press("Enter");
-  await page.getByText("Skipped").first().waitFor();
+  await page.getByText("Replied in chat").first().waitFor();
+  assert.equal(await page.getByText("Skipped").count(), 0);
   await page.getByText(/^Not directly|Euclid proved/).first().waitFor();
   await page.getByRole("textbox", { name: "Message" }).fill("Another quiz please");
   await page.getByRole("textbox", { name: "Message" }).press("Enter");
@@ -1192,6 +1208,7 @@ await test("the graph draws, searches, opens details and deletes a proposition",
 await test("an empty graph explains what will appear", async () => {
   const { page, errors, close } = await open({ db: seed({ empty: true }), hash: "#/graph" });
   await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
+  await page.getByText(/the ideas you show you understand appear here\. So do the key claims in files you import/).waitFor();
   await page.locator(".fa-empty").getByRole("link", { name: "Import sources" }).waitFor();
   await shot(page, "desktop-graph-empty");
   await page.locator(".fa-empty").getByRole("button", { name: "New chat" }).click();
@@ -1324,6 +1341,7 @@ await test("settings show account, usage, agents and appearance", async () => {
   await sections.getByRole("link", { name: "Usage & limits" }).click();
   await page.getByRole("heading", { level: 2, name: "Usage & limits" }).waitFor();
   await page.locator("meter").first().waitFor();
+  await page.getByText("It includes reading your files and answers for your graph.").waitFor();
   await shot(page, "desktop-settings-usage");
   await sections.getByRole("link", { name: "Agent access" }).click();
   await page.getByText(/connect over MCP/).waitFor();

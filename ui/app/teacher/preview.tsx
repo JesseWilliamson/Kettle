@@ -121,7 +121,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: "skipped",
-    label: "Skipped",
+    label: "Replied in chat",
     card: () => <QuestionCard question={{ ...pendulum, id: "q-skipped" }} skipped onSubmit={() => {}} />,
   },
   {
