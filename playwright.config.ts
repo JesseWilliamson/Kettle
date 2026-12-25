@@ -12,7 +12,6 @@ const notPorted = [
   "question-card",
   "question-voice",
   "questions-in-chat",
-  "settings",
   "voice",
 ];
 // The same for the pictures in visual.spec.ts, by the name of the state.
@@ -24,7 +23,6 @@ const picturesNotPorted = [
   "small graph",
   "200 propositions",
   "empty graph",
-  "settings",
 ];
 const old = process.env.TEST_APP === "old";
 const skipped = old ? [] : notPorted.map((name) => name + ".spec.ts");

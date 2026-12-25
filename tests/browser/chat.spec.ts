@@ -120,7 +120,6 @@ test("propositions attach as context, and a chat without answers adds nothing to
 });
 
 test("chat views are nameless and faceless", async ({ open }) => {
-  needs("settings");
   const { page, ui } = await open({ speech: "ok" });
   const plain = async (where) => {
     const found = await page.evaluate(() => {
