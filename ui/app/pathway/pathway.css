@@ -1,0 +1,520 @@
+/* The learning pathway: the map, the strip under the chat header, and the
+   panel with the chosen piece. Status is always a shape as well as a colour. */
+
+/* Status marks ------------------------------------------------------------- */
+.pw-status {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pw-status .pw-half {
+  fill: var(--muted);
+  stroke: none;
+}
+.pw-status[data-status="current"] {
+  stroke: var(--accent-ink);
+}
+.pw-status .pw-dot {
+  fill: var(--accent-ink);
+  stroke: none;
+}
+.pw-status[data-status="shown"] {
+  stroke: var(--bg);
+}
+.pw-status[data-status="shown"] circle {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+.pw-status[data-status="known"] circle {
+  stroke-dasharray: 2.4 2.3;
+}
+.pw-status[data-status="known"] {
+  stroke: var(--muted);
+}
+
+/* The map ------------------------------------------------------------------ */
+.pw-map {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  border-radius: inherit;
+}
+.pw-map:active {
+  cursor: grabbing;
+}
+.pw-map[data-still] {
+  touch-action: auto;
+  cursor: default;
+}
+.pw-map[data-cropped] {
+  mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+}
+.pw-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  animation: pw-in 240ms ease-out;
+}
+.pw-layer[data-gliding] {
+  transition: transform 220ms var(--ease);
+}
+.pw-layer svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  font: 500 14px/1.2 var(--font);
+  font-feature-settings: normal;
+  user-select: none;
+}
+.pw-layer .edge path {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  transition: stroke 240ms;
+}
+.pw-layer .edge path.marker {
+  fill: var(--line-strong);
+  stroke: none;
+  transition: fill 240ms;
+}
+.pw-layer .edge[data-open] path {
+  stroke: var(--faint);
+}
+.pw-layer .edge[data-open] path.marker {
+  fill: var(--faint);
+  stroke: none;
+}
+.pw-layer .node {
+  cursor: pointer;
+  outline: none;
+}
+.pw-layer .pw-box {
+  fill: var(--raised);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  transition: fill 240ms, stroke 240ms, stroke-width 240ms;
+}
+.pw-layer .node > text {
+  fill: var(--text);
+  transition: fill 240ms;
+}
+.pw-layer .node:hover .pw-box {
+  fill: var(--hover);
+}
+.pw-layer .node:is([data-status="new"], [data-status="skipped"]) > text {
+  fill: var(--muted);
+}
+.pw-layer .node:is([data-status="known"], [data-status="skipped"]) .pw-box {
+  stroke-dasharray: 5 4;
+}
+.pw-layer .node[data-status="skipped"] > text {
+  text-decoration: line-through;
+}
+.pw-layer .node[data-status="shown"] .pw-box {
+  fill: color-mix(in srgb, var(--ok) 10%, var(--raised));
+  stroke: color-mix(in srgb, var(--ok) 65%, var(--line-strong));
+}
+.pw-layer .node[data-status="current"] .pw-box {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--raised));
+  stroke: var(--accent-ink);
+  stroke-width: 2.5;
+}
+.pw-layer .node[data-status="current"] > text {
+  font-weight: 600;
+}
+.pw-layer .node[data-selected] .pw-box {
+  filter: drop-shadow(0 0 0.5px var(--text)) drop-shadow(0 2px 5px rgb(0 0 0 / 0.28));
+}
+.pw-layer .node[data-selected]:not([data-status="current"], [data-status="shown"]) .pw-box {
+  stroke: var(--text);
+}
+.pw-layer .node:focus-visible .pw-box {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+}
+
+/* Badges on the pieces. Not started has none. */
+.pw-badge circle {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.pw-badge .pw-half {
+  fill: var(--muted);
+  display: none;
+}
+.pw-glyph {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: none;
+}
+.node:is([data-status="new"], [data-status="current"]) .pw-badge,
+.node:not([data-status="current"]) .pw-now {
+  display: none;
+}
+.node[data-status="working"] .pw-half,
+.node[data-status="shown"] .pw-glyph[data-for="shown"],
+.node[data-status="known"] .pw-glyph[data-for="known"],
+.node[data-status="skipped"] .pw-glyph[data-for="skipped"] {
+  display: inline;
+}
+.node[data-status="shown"] .pw-badge circle {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+.node[data-status="shown"] .pw-glyph {
+  stroke: var(--bg);
+}
+.node[data-status="known"] .pw-badge circle {
+  stroke-dasharray: 2.8 2.4;
+}
+.pw-now rect {
+  fill: var(--accent-ink);
+}
+.pw-now text {
+  fill: var(--bg);
+  font-size: 11px;
+  font-weight: 650;
+}
+.pw-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--raised);
+}
+
+/* The list ----------------------------------------------------------------- */
+.pw-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+.pw-list button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+.pw-list button:hover {
+  background: var(--hover);
+}
+.pw-list button[aria-pressed="true"] {
+  background: var(--raised-2);
+}
+.pw-list .pw-status {
+  margin-top: 2px;
+}
+.pw-list span {
+  min-width: 0;
+}
+.pw-list strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.pw-list button[data-status="skipped"] strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.pw-list small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* In the conversation ------------------------------------------------------ */
+.pw-inline {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--side) 60%, var(--bg));
+}
+.pw-note-line {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.pw-note-line svg {
+  width: 14px;
+  height: 14px;
+}
+.pw-note-line:hover {
+  color: var(--text);
+}
+
+/* The strip ---------------------------------------------------------------- */
+.pw-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-block: 1px solid var(--line);
+}
+.pw-strip-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.pw-strip-main:focus-visible {
+  outline-offset: -2px;
+}
+.pw-strip-place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-strip-place em {
+  margin-right: 4px;
+  color: var(--muted);
+  font-style: normal;
+}
+.pw-strip-place strong {
+  font-weight: 600;
+}
+.pw-strip small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pw-strip-open {
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.pw-strip-main > svg {
+  width: 14px;
+  height: 14px;
+  margin-left: -8px;
+  color: var(--accent-ink);
+  transition: transform 160ms;
+}
+.pw-strip-main[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.pw-bar {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  width: clamp(56px, 14%, 120px);
+}
+.pw-bar i {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background-color 240ms;
+}
+.pw-bar i[data-status="current"] {
+  height: 10px;
+  margin-block: -2px;
+  background: var(--accent);
+}
+.pw-bar i[data-status="shown"] {
+  background: var(--ok);
+}
+.pw-bar i[data-status="known"] {
+  background: repeating-linear-gradient(135deg, var(--faint) 0 2px, transparent 2px 4px);
+}
+.pw-bar i[data-status="skipped"] {
+  height: 2px;
+  margin-block: 2px;
+}
+
+/* The panel ---------------------------------------------------------------- */
+.pw-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.pw-panel > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 10px 10px 18px;
+}
+.pw-panel > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.pw-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pw-panel > header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pw-panel-map {
+  flex: 1 0 280px;
+  min-height: 280px;
+  margin: 0 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--side) 60%, var(--bg));
+}
+.pw-legend {
+  list-style: none;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 18px 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pw-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pw-legend .pw-status {
+  width: 13px;
+  height: 13px;
+}
+.pw-piece {
+  flex: none;
+  padding: 16px 18px max(18px, env(safe-area-inset-bottom));
+}
+.pw-piece-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pw-piece h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.pw-goal {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.pw-because {
+  margin: 10px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--ok);
+  color: var(--muted);
+}
+.pw-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.pw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.pw-piece dl {
+  margin: 6px 0 0;
+}
+.pw-fact {
+  margin-top: 12px;
+}
+.pw-fact dt {
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pw-fact dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.pw-fact .fa-chip-btn {
+  height: auto;
+  min-height: 28px;
+  padding-block: 4px;
+  text-align: left;
+}
+@keyframes pw-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 639px) {
+  .pw-strip {
+    padding: 0 6px;
+  }
+  .pw-strip-main {
+    gap: 9px;
+  }
+  .pw-strip small {
+    font-size: 12px;
+  }
+  .pw-strip-open {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .pw-actions .fa-btn {
+    min-height: 44px;
+  }
+  .pw-fact :is(.fa-chip-btn, .fa-cite) {
+    min-height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-layer,
+  .pw-layer * {
+    animation: none;
+    transition: none !important;
+  }
+}
