@@ -6,7 +6,7 @@
   "main": "electron.cjs",
   "scripts": {
     "test": "npm run build && node app-test.mjs && node graph-test.mjs && node teacher-ui-test.mjs && node --test ai/test.mjs && node --test ai/acp-test.cjs && node --test ai/desktop-test.cjs && node --test ai/chatgpt-test.cjs && node --test kettlebot/contract.test.mjs && node sync/model-test.cjs",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node lazy/build.mjs",
     "start": "electron .",
     "dev": "vite",
     "dev:account": "node cloud/dev.mjs",

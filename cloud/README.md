@@ -52,6 +52,17 @@ npm run dev:account        # from the repo root, then open http://localhost:8787
 
 Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 
+## Large libraries
+
+The page is one HTML file, so a large library that few visits need stays out of it. Each folder in `lazy/` is built on its own and loaded the first time something asks for it, from `/lazy/` on the same origin. Files have a content hash in their names and are cached for good, apart from `manifest.json`, which names the current ones. They ship inside `lambda.zip`, so a deploy needs nothing extra.
+
+To add one:
+
+1. Add the package to the root `devDependencies` and create `lazy/<name>/index.ts` (or `.tsx`). Its exports are the interface to the app. Import the library's CSS there; fonts and images that the CSS or code refers to are included. An optional `lazy/<name>/vite.config.mjs` adds Vite settings, for example to leave out parts of the library.
+2. Load it with `loadLibrary<typeof import("../../lazy/<name>")>("<name>")` from `ui/app/lazy.ts`. Use the import as a type only, or the library ends up in the page. The promise rejects when the library can't be loaded, for example offline: show that, with a button that calls it again.
+
+`npm run build` and `npm run dev:account` build every library. Each becomes one script, which must stay under 4 MB compressed (a Lambda response is at most 6 MB). The content policy allows scripts, styles and fonts from `/lazy/` only, so remove any address on another site that a library loads from. A library that includes React has its own copy: give it an element to render into instead of returning components.
+
 ## Staging
 
 `npm run deploy:staging` builds the app, runs the cloud tests and deploys to a separate `kettle-notes-staging` stack ([terraform-staging](terraform-staging/README.md)). It never changes production.

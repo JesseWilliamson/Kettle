@@ -11,5 +11,5 @@
     "strict": true,
     "allowSyntheticDefaultImports": true
   },
-  "include": ["*.tsx", "*.ts", "ui/app/**/*.ts", "ui/app/**/*.tsx"]
+  "include": ["*.tsx", "*.ts", "ui/app/**/*.ts", "ui/app/**/*.tsx", "lazy/**/*.ts", "lazy/**/*.tsx"]
 }
