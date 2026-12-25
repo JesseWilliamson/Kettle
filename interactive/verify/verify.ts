@@ -120,8 +120,11 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
     watch = setInterval(() => pid && memoryOf(pid) > memoryBytes && end("slow", "The page used too much memory."), 100);
     browser = await within(10_000, chromium.connect(server.wsEndpoint()));
 
-    // Every look at the page starts from a fresh copy in a fresh context.
+    // Every look at the page starts from a fresh copy in a fresh context. One
+    // that didn't start isn't looked at again.
+    let started = true;
     const visit = async <T>(view: { width: number; theme: "dark" | "light" }, look: (at: { frame: Frame; page: Page; log: () => Promise<any[]> }) => Promise<T>) => {
+      if (!started) return;
       const context = await browser!.newContext({ viewport: { width: view.width, height: 900 }, serviceWorkers: "block", acceptDownloads: false, colorScheme: view.theme });
       try {
         await context.route("**/*", (route) => {
@@ -142,16 +145,18 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
           document.body.append(frame);
         }, [html.replace('data-theme="dark"', `data-theme="${view.theme}"`), PAGE + "/"] as const);
         const log = () => within(3000, page.evaluate(() => (window as unknown as { log: any[] }).log.splice(0)));
-        const started = Date.now();
+        let until = Date.now() + 5000;
         const said: any[] = [];
         while (!said.some((m) => m.k === "ready" || m.stopped)) {
-          if (Date.now() - started > 5000) break;
+          if (said.some((m) => m.k === "error")) until = Math.min(until, Date.now() + 500);
+          if (Date.now() >= until) break;
           await new Promise((r) => setTimeout(r, 40));
           said.push(...(await log()));
         }
         errors(said, "while loading");
-        if (!said.some((m) => m.k === "ready")) {
-          if (!said.some((m) => m.k === "error")) add("ready", "kit.ready() wasn't called within 5 seconds.");
+        if (!said.some((m) => m.k === "ready") || said.some((m) => m.stopped)) {
+          started = false;
+          if (!said.some((m) => m.k === "error" || m.k === "ready")) add("ready", "kit.ready() wasn't called within 5 seconds.");
           return;
         }
         const frame = page.frames().find((f) => f !== page.mainFrame())!;
@@ -165,8 +170,15 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
     };
     const ask = <T, A>(frame: Frame, fn: (arg: A) => T, arg: A) => within(4000, frame.evaluate(fn as any, arg as any) as Promise<T>);
     const settle = (frame: Frame) => ask(frame, () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))), null);
-    const set = async (frame: Frame, values: PageState) => {
-      await ask(frame, (v) => (window as unknown as { kit: Kit }).kit.set(v), values);
+    const set = async (frame: Frame, values: PageState, when: string) => {
+      const failed = await ask(frame, (v) => {
+        try {
+          (window as unknown as { kit: Kit }).kit.set(v);
+        } catch (e) {
+          return String((e as Error)?.message ?? e);
+        }
+      }, values);
+      if (failed) errors([{ k: "error", message: failed }], when);
       await settle(frame);
     };
 
@@ -208,7 +220,7 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
       };
       for (const c of list)
         for (const value of range(c)) {
-          await set(frame, { [c.key]: value });
+          await set(frame, { [c.key]: value }, `with ${c.key} set to ${value}`);
           errors(await log(), `with ${c.key} set to ${value}`);
         }
       for (let i = 0; i < Math.min(found.buttons, 12); i++) {
@@ -217,13 +229,13 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
         errors(await log(), "after pressing a button");
       }
       if (list.some((c) => c.key === "playing")) {
-        await set(frame, { playing: true });
+        await set(frame, { playing: true }, "while playing");
         await new Promise((r) => setTimeout(r, 500));
-        await set(frame, { playing: false });
+        await set(frame, { playing: false }, "while playing");
         errors(await log(), "while playing");
       }
       const maximum = Object.fromEntries(list.filter((c) => c.type === "slider").map((c) => [c.key, c.max ?? 100]));
-      await set(frame, maximum);
+      await set(frame, maximum, "with every slider at its maximum");
       shots.push({ width: 760, theme: "dark", at: "maximum", png: await within(8000, page.locator("iframe").screenshot({ type: "png" })) });
     });
 
@@ -233,7 +245,7 @@ export async function verify(html: string, checks: Check[], options: VerifyOptio
       await visit({ width: 760, theme: "dark" }, async ({ frame, log }) => {
         const missing = Object.keys(check.set).filter((key) => !(key in controls));
         if (missing.length) return add("check", `A check sets ${missing.join(", ")}, but the controls are ${Object.keys(controls).join(", ") || "none"}.`);
-        await set(frame, check.set);
+        await set(frame, check.set, "during a check");
         if (check.waitMs) await new Promise((r) => setTimeout(r, Math.min(3000, check.waitMs!)));
         const state = cleanState(await ask(frame, () => (window as unknown as { kit: Kit }).kit.state(), null));
         got = state[check.read];

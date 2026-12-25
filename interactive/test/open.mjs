@@ -1,5 +1,6 @@
 // The stand-in app in a browser, with pages put straight into a chat.
-// BROWSER=<path to Chrome> runs the same tests in it instead.
+// BROWSER=<path to Chrome or Playwright's Firefox> runs the same tests there.
+// Playwright turns Firefox's site isolation off; this puts it back as shipped.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ export async function openApp({ args = [], client = clientFor(), ...options } = 
   const app = parts({ client, ...options });
   const site = await serve({ dir, app });
   const path = process.env.BROWSER;
-  const browser = path?.includes("firefox") ? await firefox.launch({ executablePath: path }) : await chromium.launch({ executablePath: path || executablePath, args: ["--no-sandbox", ...args] });
+  const browser = path?.includes("firefox") ? await firefox.launch({ executablePath: path, firefoxUserPrefs: { "fission.webContentIsolationStrategy": 1, "fission.autostart": true } }) : await chromium.launch({ executablePath: path || executablePath, args: ["--no-sandbox", ...args] });
   /** Puts pages into a chat as a finished reply. Raw html skips sealing. */
   async function seed(...pages) {
     const chat = await app.chats.create(ACCOUNT, "Test");

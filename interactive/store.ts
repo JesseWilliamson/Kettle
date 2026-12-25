@@ -26,7 +26,7 @@ export function createStore(files: Files) {
     const text = await files.read(key);
     return text === null ? null : (JSON.parse(text) as T);
   };
-  const get = (account: string, id: string, version: number) => load<Interactive>(folder(account, id) + version + ".json");
+  const get = async (account: string, id: string, version: number) => load<Interactive>(folder(account, id) + version + ".json");
   /** Stores the page under the next free version after `from`. */
   async function add(account: string, page: Omit<Interactive, "version">, from = 0): Promise<Interactive> {
     for (let version = from + 1; version <= MAX_VERSIONS; version++) {

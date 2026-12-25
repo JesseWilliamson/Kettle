@@ -31,7 +31,7 @@ async function attack(script, { wait = 600, beside = [] } = {}) {
   const page = await t.show({ chatId });
   const frame = await t.frameOf(page);
   await page.waitForTimeout(wait);
-  const out = await frame.evaluate(() => window.out).catch(() => null);
+  const out = await frame?.evaluate(() => window.out).catch(() => null);
   return { page, frame, out };
 }
 const attempt = `const attempt=async(name,fn)=>{try{const v=await fn();out[name]=v===undefined?"no error":String(v)}catch(e){out[name]="refused"}};`;
