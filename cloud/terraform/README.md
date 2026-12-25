@@ -4,7 +4,7 @@ This directory is the entry point for the Sydney web app. Use this workflow inst
 
 ## Before applying
 
-Build from the repository root with Node 24 and zip installed. Run `npm ci --ignore-scripts && npm run build`, then `(cd cloud && npm ci --ignore-scripts && node build.mjs && npm test)`. The generated ZIP stays outside Git.
+Build from the repository root with Node 24 and zip installed. Run `npm ci --ignore-scripts && (cd cloud && npm ci --ignore-scripts) && npm test && npm run package`. The generated ZIP stays outside Git.
 
 Use Terraform 1.12 or newer within 1.x and temporary AWS credentials. Verify the target account and check for an existing kettle-notes stack and retained vault buckets. Use the existing state for updates. Only import the stack if it exists in AWS and is missing from state. Stop if a change replaces the API or vault bucket. A newly created stack does not reconnect retained data automatically.
 
