@@ -152,9 +152,6 @@ function setTheme({ theme, account }: { theme: string; account: string }) {
   const key = "slate-user-" + account + ":fillament:appearance";
   if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme }));
 }
-/** Skips a test that also visits views not ported to the Next app yet. */
-export const needs = (...views: ("graph" | "questions" | "sources" | "settings" | "voice")[]) =>
-  test.skip(process.env.TEST_APP !== "old" && views.length > 0, "waits for " + views.join(" and "));
 /** Where the app is, whether it keeps its place in the path or the hash. */
 export const place = (page: Page) =>
   page.evaluate(() => (location.hash.startsWith("#/") ? location.hash.slice(1) : location.pathname));

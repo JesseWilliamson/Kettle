@@ -1,25 +1,5 @@
 import { defineConfig } from "@playwright/test";
 
-// The views still being ported to the Next app. Take a file off this list to
-// port it: its tests say when it is done. TEST_APP=old runs everything on the
-// app being replaced.
-const notPorted = [
-  "phone",
-  "question-card",
-  "question-voice",
-  "questions-in-chat",
-  "voice",
-];
-// The same for the pictures in visual.spec.ts, by the name of the state.
-const picturesNotPorted = [
-  "questions",
-  "answered questions",
-  "recording a message",
-  "recording an answer",
-];
-const old = process.env.TEST_APP === "old";
-const skipped = old ? [] : notPorted.map((name) => name + ".spec.ts");
-
 export default defineConfig({
   globalSetup: "./tests/support/global-setup.ts",
   testDir: "tests/browser",
@@ -32,8 +12,8 @@ export default defineConfig({
   expect: { timeout: 6_000, toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled" } },
   // Pictures define how the app looks; behaviour doesn't depend on them.
   projects: [
-    { name: "behaviour", testIgnore: ["visual.spec.ts", ...skipped] },
-    { name: "visual", testMatch: "visual.spec.ts", ...(old || !picturesNotPorted.length ? {} : { grepInvert: RegExp("(^| )(" + picturesNotPorted.join("|") + "), (desktop|phone)-") }) },
+    { name: "behaviour", testIgnore: "visual.spec.ts" },
+    { name: "visual", testMatch: "visual.spec.ts" },
   ],
   use: { actionTimeout: 6_000, trace: "retain-on-failure" },
   reporter: [["line"]],

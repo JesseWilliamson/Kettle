@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Ellipsis,
   Library,
@@ -196,16 +196,21 @@ function ChatItem({ chat, active, busy }: { chat: ChatSummary; active: boolean; 
   const [title, setTitle] = useState(chat.title);
   const input = useRef<HTMLInputElement>(null);
   const item = useRef<HTMLLIElement>(null);
-  useEffect(() => {
+  const refocus = useRef(false);
+  // Before anything else can take the focus: a frame later could pull it out of
+  // a menu or a box opened since.
+  useLayoutEffect(() => {
     if (editing) {
       input.current?.focus();
       input.current?.select();
-    }
+    } else if (refocus.current) item.current?.querySelector("a")?.focus();
+    refocus.current = false;
   }, [editing]);
-  const finish = (save: boolean) => {
+  const finish = (save: boolean, byKey = false) => {
+    // Clicking elsewhere has already moved the focus.
+    refocus.current = byKey;
     setEditing(false);
     if (save) void renameChat(chat.id, title);
-    requestAnimationFrame(() => item.current?.querySelector("a")?.focus());
   };
   if (editing)
     return (
@@ -221,7 +226,7 @@ function ChatItem({ chat, active, busy }: { chat: ChatSummary; active: boolean; 
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== "Escape") return;
             e.preventDefault();
-            finish(e.key === "Enter");
+            finish(e.key === "Enter", true);
           }}
         />
       </SidebarMenuItem>

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, noOverflow, quiz, test } from "../support/app";
+import { at, expect, noOverflow, quiz, stream, test } from "../support/app";
 import { voice } from "../support/controls";
 import { heardText, listening, maybe, ramble, running, say, speechCall, tidyRow, tracks, waveHeight } from "../support/speech";
 
@@ -198,6 +198,7 @@ test("a dropped connection, leaving the chat and a lost level never lose words",
   await listening(page);
   await say(page, maybe("plus this"));
   await ui.nav.getByRole("link", { name: /^Sources/ }).click();
+  await page.getByRole("region", { name: "Imported files" }).waitFor();
   await ui.nav.getByRole("button", { name: "New chat" }).click();
   await expect(v.box).toHaveValue("the first half of my thought is safe and so is the second plus this");
   await expect.poll(() => running(page)).toBe(0);
@@ -237,16 +238,16 @@ test("a long transcript grows the box, follows the newest words and lets you scr
   const words = ramble.split(" ");
   for (let i = 0; i < words.length; i += 12) await say(page, words.slice(i, i + 12).join(" "));
   await say(page, maybe("and that's the whole"));
-  const at = () => v.words.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop, el.clientHeight]);
+  const place = () => v.words.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop, el.clientHeight]);
   await say(page, ramble + " " + ramble, maybe("and that's the whole"));
-  let [top, below, height] = await at();
+  let [top, below, height] = await place();
   expect(top > 0 && below < 2, "the newest words are in view").toBeTruthy();
   expect(height).toBeLessThanOrEqual(860 * 0.4 + 1);
   await v.words.evaluate((el) => (el.scrollTop = 0));
   // Two frames, for the scroll to be noticed.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await say(page, maybe("and that's the whole argument"));
-  [top] = await at();
+  [top] = await place();
   expect(top, "scrolling back to reread isn't fought").toBe(0);
   await page.keyboard.press("Enter");
   await expect.poll(async () => db.turns.length).toBeTruthy();
@@ -330,4 +331,19 @@ test("in a question card, thinking aloud is the main way to answer, one micropho
   expect(answer.dictated).toBe(true);
   expect(answer.thinking.startsWith("um 30031 is 59 times 509 so") && answer.thinking.endsWith("so B")).toBeTruthy();
   await expect.poll(async () => (await tracks(page)).every((t) => t === "ended")).toBeTruthy();
+});
+
+test("a recording goes on while a new chat gets its first reply", async ({ open }) => {
+  const { page, ui } = await open({ speech: "ok", live: true });
+  const v = voice(page);
+  await v.box.fill("Why are there infinitely many primes?");
+  await v.box.press("Enter");
+  await v.mic.click();
+  await say(page, "and is there a largest");
+  await stream(page, { type: "chat", id: "c_Live00000001", title: "Primes" }, { type: "text", text: "Euclid proved it." });
+  await at(page, "/c/c_Live00000001");
+  await ui.replies.getByText("Euclid proved it.").waitFor();
+  await expect(v.words, "still recording").toBeFocused();
+  await say(page, maybe("one"));
+  expect(await heardText(v.words)).toBe("and is there a largest one");
 });

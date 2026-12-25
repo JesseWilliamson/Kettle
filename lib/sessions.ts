@@ -300,7 +300,13 @@ let fresh: Session | undefined;
 
 /** The session for a chat id, or the unsent new chat. */
 export function sessionFor(chatId?: string): Session {
-  if (!chatId) return (fresh ??= new Session());
+  if (!chatId) {
+    // Next reports a new address a little late. A new chat that just got its id
+    // must not turn into another empty one, and lose its focus, meanwhile.
+    const now = getRoute();
+    if (now.view === "chat" && now.chatId) return sessionFor(now.chatId);
+    return (fresh ??= new Session());
+  }
   let s = sessions.get(chatId);
   if (!s) {
     s = new Session(chatId);

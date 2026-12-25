@@ -65,6 +65,7 @@ export function Conversation({ session, messageId }: { session: Session; message
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]"
         ref={scroller}
+        data-scroller
         onScroll={(e) => {
           const el = e.currentTarget;
           const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -115,7 +116,13 @@ export function Conversation({ session, messageId }: { session: Session; message
             <ArrowDown className="size-[17px]" />
           </button>
         )}
-        <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"} autoFocus />
+        <Composer
+          session={session}
+          view={view}
+          placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"}
+          autoFocus
+          noteClassName="mb-2"
+        />
         <LimitNotice className="text-center" />
       </div>
     </>
