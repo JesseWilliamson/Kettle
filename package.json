@@ -10,6 +10,7 @@
     "start": "electron .",
     "dev": "vite",
     "dev:account": "node cloud/dev.mjs",
+    "deploy:staging": "bash cloud/terraform-staging/deploy.sh",
     "test:desktop": "electron native-test.cjs && electron viewer-test.cjs && electron acp-native-test.cjs",
     "ai:bridge": "node ai/bridge.mjs",
     "setup:chatgpt": "(test -f .chatgpt-runtime/dist/index.js || bash ai/install-chatgpt.sh) && npm run build && node --test ai/chatgpt-test.cjs",
