@@ -1,0 +1,31 @@
+.page {
+  display: flex;
+  height: 100dvh;
+}
+.page-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  overflow-y: auto;
+}
+.page-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  font-size: 15.5px;
+}
+.page-card p {
+  margin: 0;
+}
+.page-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.drawing-sent {
+  align-self: flex-end;
+}

@@ -1,0 +1,426 @@
+/* The thinkpad and drawings in the chat, on the app's tokens. */
+
+/* Beside the chat, or over it where there isn't room for both. */
+.pad-layout {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.pad-chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.pad-slot {
+  display: contents;
+}
+.pad {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.pad[data-mode="side"] {
+  flex: none;
+  width: clamp(460px, 58%, 1100px);
+  border-left: 1px solid var(--line);
+  animation: fa-fade 160ms ease-out;
+}
+.pad[data-mode="sheet"] {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: pad-rise 220ms var(--ease);
+}
+@keyframes pad-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pad {
+    animation: none !important;
+  }
+}
+.pad-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.pad-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.pad-voice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.pad-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 8px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  font-size: 14.5px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.pad-question > div {
+  flex: 1;
+  min-width: 0;
+  max-height: 3em;
+  overflow: hidden;
+}
+.pad-question[data-whole] > div {
+  max-height: 34dvh;
+  overflow-y: auto;
+}
+.pad-question :is(p:first-child) {
+  margin-top: 0;
+}
+.pad-question :is(p:last-child) {
+  margin-bottom: 0;
+}
+.pad-question svg {
+  transition: transform 160ms;
+}
+.pad-question[data-whole] .fa-icon-btn svg {
+  transform: rotate(180deg);
+}
+.pad-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.pad-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+.pad-wait p {
+  max-width: 34ch;
+  margin: 0;
+  line-height: 1.5;
+}
+.pad-wait strong {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+.pad-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 60px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pad-foot p {
+  flex: 1 1 150px;
+  min-width: 0;
+  margin: 0;
+}
+.pad-foot strong {
+  color: var(--text);
+  font-weight: 550;
+}
+
+/* Include earlier versions. */
+.pad-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+}
+.pad-steps label {
+  cursor: pointer;
+}
+.pad-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--faint);
+  transition: background-color 140ms;
+}
+.pad-switch::after {
+  content: "";
+  position: absolute;
+  inset: -12px -6px;
+}
+.pad-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 140ms var(--ease);
+}
+.pad-switch[aria-checked="true"] {
+  background: var(--accent);
+}
+.pad-switch[aria-checked="true"] i {
+  transform: translateX(14px);
+}
+
+/* Opening it, and the draft where it is sent from. */
+.pad-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 120ms, border-color 120ms;
+}
+.pad-button svg {
+  width: 17px;
+  height: 17px;
+}
+.pad-button:hover:not(:disabled),
+.pad-button[aria-expanded="true"] {
+  background: var(--hover);
+}
+.pad-draft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 4px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--raised) 60%, var(--bg));
+}
+.pad-draft-text {
+  flex: 1 1 56px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.pad-draft-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.pad-link {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.pad-link:hover {
+  background: var(--hover);
+}
+
+/* Pictures. A drawing is on white paper in both themes. */
+.drawing-thumbs {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drawing-thumb {
+  display: block;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.drawing-thumb img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.drawing-thumb:hover {
+  border-color: var(--accent);
+}
+.drawing-thumb[aria-current] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.drawing-paper {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  background: #fff;
+  overflow: hidden;
+}
+.drawing-paper img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.drawing-sent {
+  max-width: 100%;
+}
+.drawing-card {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.drawing-card .drawing-paper {
+  height: 200px;
+  max-width: 100%;
+  padding: 6px;
+}
+.drawing-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(28 28 28 / 0.82);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+}
+.drawing-card:hover {
+  border-color: var(--accent);
+}
+.drawing-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+}
+.drawing-failed svg {
+  width: 15px;
+  height: 15px;
+}
+.drawing-viewer {
+  position: fixed;
+  inset: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  z-index: 81;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: fa-fade 160ms ease-out;
+}
+.drawing-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.drawing-viewer-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.drawing-viewer .drawing-paper {
+  flex: 1;
+  padding: 12px;
+  border-radius: 10px;
+}
+.drawing-film {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.drawing-viewer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.drawing-viewer-foot p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .pad-head {
+    padding-left: 12px;
+  }
+  .pad-foot {
+    padding: 8px 12px;
+  }
+  .drawing-card .drawing-paper {
+    height: 160px;
+  }
+}
+@media (pointer: coarse) {
+  .pad :is(.fa-icon-btn, .fa-btn),
+  .pad-draft .fa-icon-btn,
+  .drawing-viewer .fa-icon-btn,
+  .pad-link {
+    min-width: 44px;
+    height: 44px;
+  }
+}
