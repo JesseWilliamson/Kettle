@@ -31,7 +31,7 @@ confident and wrong, unsure but right, right for the wrong reason, and
 "I don't know" are all handled differently, and a misconception is repaired
 before building on it.
 
-## Tools (server, `cloud/teacher.mjs`)
+## Tools (server, `lib/server/teacher.ts`)
 
 Both end Claude's turn: the server stops the tool loop after emitting the
 question and waits for the user's answer as the next chat turn. A question
@@ -71,7 +71,7 @@ Options labelled "A) …", "1. …" are stripped of the labels when every option
 carries its own position's label; "all/none of the above"-style options are
 refused.
 
-`cloud/teacher.mjs` exports:
+`lib/server/teacher.ts` exports:
 - `TEACHER_PROMPT` (system prompt section) and `teacherTools` (frozen tool
   definitions with strict JSON schemas), `isTeacherTool(name)`.
 - `questionFromTool(name, input)` → `{ question, hidden }` (validated; `question`
@@ -194,7 +194,7 @@ Claude asks by calling a tool, so its turn ends on a `tool_use` block. The
 Messages API only accepts a history in which every `tool_use` is answered by a
 `tool_result` at the start of the very next user message, so the answer (or
 the typed reply) travels in the *next* request as that `tool_result`. The chat code
-calls `cloud/teacher.mjs` at these points:
+calls `lib/server/teacher.ts` at these points:
 
 1. **Every request.** System prompt: the chat prompt, a blank line, then
    `TEACHER_PROMPT` (constant, so the prompt cache holds). Tools: the chat
@@ -252,7 +252,7 @@ as received and start the next user message with `toolResultFor(question,
 hidden, answer)`, or with `toolResultFor(question, hidden, null)` followed by
 the user's text when they typed instead.
 
-The two sequences as API messages (`cloud/teacher-test.mjs` checks both
+The two sequences as API messages (`lib/server/teacher.test.ts` checks both
 against the API's tool rules):
 
 ```text

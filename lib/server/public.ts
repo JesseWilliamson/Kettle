@@ -2,7 +2,7 @@
 // there unless it is listed here. A field added to a message is sent, so a
 // private one has to be taken out here.
 import type { Chat, ChatMessage } from "@/lib/schema/chat";
-import { publicMessage } from "../../cloud/teacher.mjs";
+import { publicMessage } from "./teacher";
 import type { StoredChat, StoredMessage } from "./chats";
 
 /** Without a question's answer key and the context the message was sent to Claude with. */

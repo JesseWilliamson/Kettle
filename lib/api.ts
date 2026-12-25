@@ -4,8 +4,10 @@
 import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
+import type { Agent } from "./schema/agents";
 import type { Usage } from "./schema/usage";
 
+export type * from "./schema/agents";
 export type * from "./schema/chat";
 export type * from "./schema/graph";
 export type * from "./schema/usage";
@@ -130,6 +132,13 @@ export const api = {
   deleteSource: (sourceId: string) => call<{ ok: true }>("/v2/graph/delete", { sourceId }),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
+  /** `/v2/agents` */
+  agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
+  /** `/v2/agents` — the token is only ever sent here. */
+  createAgent: (name: string, scope: Agent["scope"]) =>
+    call<{ agent: Agent; token: string }>("/v2/agents", { action: "create", name, scope }),
+  /** `/v2/agents` */
+  revokeAgent: (id: string) => call<{ revoked: boolean }>("/v2/agents", { action: "revoke", id }),
   /** `/v2/ai` — a short-lived grant for the chat stream. */
   chatGrant: () => call<ChatGrant>("/v2/ai"),
 };

@@ -2,12 +2,12 @@
 // the tools, built on the clients for this process. Route handlers reach
 // everything through `services()`.
 import { createHash } from "node:crypto";
-import { createAgents } from "../../cloud/agents.mjs";
-import { createExtraction } from "../../cloud/extract.mjs";
-import { createGraph } from "../../cloud/graph.mjs";
-import { createMcp, graphTools } from "../../cloud/mcp.mjs";
-import { createSearch } from "../../cloud/search.mjs";
-import { createStore } from "../../cloud/store.mjs";
+import { createAgents } from "./agents";
+import { createExtraction } from "./extract";
+import { createGraph } from "./graph";
+import { createMcp, graphTools } from "./graph-tools";
+import { createSearch } from "./search";
+import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
@@ -43,12 +43,12 @@ function build(clients: Clients) {
   const bucket = process.env.VAULT_BUCKET!;
   const vectorBucket = process.env.VECTOR_BUCKET;
   const limits = limitsFromEnv();
-  const store: any = createStore({ s3, sign: clients.sign, bucket, maxBytes: limits.storageBytes });
+  const store = createStore({ s3, sign: clients.sign, bucket, maxBytes: limits.storageBytes });
   const usage = createUsage({ s3, bucket, limits });
-  const search: any = createSearch({ s3, vectors, bucket, vectorBucket, store });
-  const graph: any = createGraph({ s3, bucket, vectors, vectorBucket });
+  const search = createSearch({ s3, vectors, bucket, vectorBucket, store });
+  const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
-  const extraction: any = createExtraction({
+  const extraction = createExtraction({
     client,
     model: process.env.EXTRACT_MODEL || "claude-sonnet-5-6",
     graph,
@@ -66,7 +66,7 @@ function build(clients: Clients) {
     { reuse = false }: { reuse?: boolean } = {},
   ): Promise<Job> {
     if (reuse) {
-      const active = ((await graph.jobs.list(account)) as Job[]).find(
+      const active = (await graph.jobs.list(account)).find(
         (j) =>
           j.kind === kind &&
           j.target === target &&
@@ -81,7 +81,7 @@ function build(clients: Clients) {
       return job;
     } catch (e: any) {
       console.error("enqueue", e?.name, e?.message);
-      const failed = { state: "failed", error: "Extraction could not start. Try again." };
+      const failed = { state: "failed", error: "Extraction could not start. Try again." } as const;
       return (await graph.jobs.update(account, job.id, failed)) ?? job;
     }
   }
@@ -110,7 +110,7 @@ function build(clients: Clients) {
     return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools: any[] = graphTools({ graph, importSource });
+  const tools = graphTools({ graph, importSource });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
   const features: ChatFeature[] = [];
   return {
@@ -134,8 +134,8 @@ function build(clients: Clients) {
       startJob,
       turnUsd: Number(process.env.AI_TURN_USD) || 1,
     }),
-    mcp: createMcp({ tools, usage }) as any,
-    agents: createAgents({ s3, bucket }) as any,
+    mcp: createMcp({ tools, usage }),
+    agents: createAgents({ s3, bucket }),
     s3,
     sign: clients.sign,
   };

@@ -45,14 +45,15 @@ test.afterAll(async () => {
 });
 
 test("a chat is answered, listed and still there after a reload and a restart", async ({ browser }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
+  // next dev compiles each route on first use, and again after the restart.
   const page = await browser.newPage();
+  page.setDefaultTimeout(30_000);
   const ui = controls(page);
   await page.goto(origin, { timeout: 30_000 });
   await ui.message.fill("Hello there");
   await ui.send.click();
-  // The first message waits for next dev to compile the chat routes.
-  await ui.replies.getByText("Claude isn't connected in local dev").waitFor({ timeout: 30_000 });
+  await ui.replies.getByText("Claude isn't connected in local dev").waitFor();
   await expect(page).toHaveURL(/\/c\/c_\w{12}$/);
   await ui.nav.getByRole("link", { name: "Hello there" }).waitFor();
   await page.reload();
@@ -63,6 +64,7 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   await stop();
   await start();
   const later = await browser.newPage();
+  later.setDefaultTimeout(30_000);
   await later.goto(chat, { timeout: 30_000 });
   await controls(later).replies.getByText("Claude isn't connected in local dev").waitFor();
   await later.close();

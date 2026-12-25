@@ -8,15 +8,15 @@
 // a section of the prompt, context for one turn, pictures or text placed with
 // a message, and extra fields on questions. List it in services.ts.
 //
-// Claude is also a teacher (TEACHER.md, teacher.mjs): its question tools follow
+// Claude is also a teacher (TEACHER.md, teacher.ts): its question tools follow
 // the chat tools, a round that asks ends the turn with a question event, and
 // the next turn carries the answer (or a typed reply) as that call's tool_result.
 import { CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
-import { assessesAnswer } from "../../cloud/extract.mjs";
-import { isNodeId } from "../../cloud/graph.mjs";
+import { assessesAnswer } from "./extract";
+import { isNodeId } from "./graph";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
 import { cost, type createUsage } from "./usage";
@@ -32,7 +32,7 @@ import {
   publicQuestion,
   replay,
   withContext,
-} from "../../cloud/teacher.mjs";
+} from "./teacher";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ToolUse = Anthropic.Beta.BetaToolUseBlock;

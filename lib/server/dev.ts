@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import Anthropic from "@anthropic-ai/sdk";
-import { fakeS3, fakeSign, fakeVectors, storageRequest } from "../../cloud/fakes.mjs";
+import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
 import { useClients } from "./services";
