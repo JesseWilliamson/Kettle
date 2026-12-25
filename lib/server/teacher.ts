@@ -46,7 +46,7 @@ const newQuestionId = () => "q_" + Array.from({ length: 12 }, () => BASE62[rando
 const isObject = (value: unknown): value is Record<string, any> => value !== null && typeof value === "object" && !Array.isArray(value);
 // Keeps line breaks and tabs, drops other control characters and replaces
 // unpaired surrogates with U+FFFD.
-function cleanText(value: unknown) {
+export function cleanText(value: unknown) {
   if (typeof value !== "string") return "";
   return value
     .toWellFormed()
@@ -261,8 +261,9 @@ export function pendingQuestion(messages: StoredMessage[]) {
 
 // Validates the user's Answer to `question` and returns it normalised: control
 // characters removed, confidence rounded and dropped where it has no meaning.
-// Throws Invalid with a message for the user.
-export function checkAnswer(question: Question, answer: unknown): Answer {
+// Throws Invalid with a message for the user. An open question can be answered
+// by speech alone (`aloud`), which is stored beside the answer.
+export function checkAnswer(question: Question, answer: unknown, aloud = false): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
   const out: Answer = { questionId: question.id };
@@ -274,10 +275,10 @@ export function checkAnswer(question: Question, answer: unknown): Answer {
   } else {
     if (answer.text !== undefined && typeof answer.text !== "string") throw new Invalid("The answer must be text.");
     const text = cleanText(answer.text);
-    if (!text) throw new Invalid("Write an answer first.");
+    if (!text && !aloud) throw new Invalid("Write an answer first.");
     if (text.length > LIMITS.answer)
       throw new Invalid(`Answers can be at most ${LIMITS.answer.toLocaleString("en")} characters.`);
-    out.text = text;
+    if (text) out.text = text;
   }
   if (
     question.confidence &&
@@ -304,7 +305,7 @@ export function checkAnswer(question: Question, answer: unknown): Answer {
 // "B · 70 % confident". The model never sees it: it gets answerText().
 export function answerSummary(question: Question, answer: Answer) {
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
-  if (question.kind !== "choice") return [answer.text, ...confident].join(" · ");
+  if (question.kind !== "choice") return [answer.text || "Answered aloud", ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
   return [LETTERS[answer.choice as number], ...confident].join(" · ");
 }
@@ -347,12 +348,15 @@ export function answerText(question: Question, hidden: Hidden | undefined, answe
     else lines.push(`They chose ${option(question, answer.choice as number)}, which is not the correct option. ${correctOption}`);
     if (question.confidence && answer.choice !== "unknown") lines.push(confidenceLine(answer.confidence));
   } else {
-    lines.push(`The user answered your open question ${question.id}. Their answer is quoted below.`);
+    lines.push(
+      `The user answered your open question ${question.id}. ` +
+        (answer.text ? "Their answer is quoted below." : "They wrote nothing down: their answer is what they said aloud, quoted in <user_spoken> below."),
+    );
     if (question.confidence) lines.push(confidenceLine(answer.confidence));
   }
   if (!answer.thinking) lines.push("They did not write down their thinking.");
   const quoted: string[] = [];
-  if (question.kind !== "choice") quoted.push(quote("user_answer", answer.text ?? ""));
+  if (question.kind !== "choice" && answer.text) quoted.push(quote("user_answer", answer.text));
   if (answer.thinking) quoted.push(quote("user_thinking", answer.thinking));
   if (!quoted.length) return lines.join("\n");
   const note =
@@ -416,6 +420,8 @@ export type Exchange = {
   asked: StoredMessage & { question: Question };
   answer: Answer | null;
   typed?: string;
+  /** What they said aloud along with it. */
+  spoken?: string;
   before: StoredMessage | null;
   reply: StoredMessage | null;
 };
@@ -425,12 +431,13 @@ export function answeredExchanges(messages: StoredMessage[]) {
     const asked = messages[i - 1];
     if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
-    if (!answer && !message.text?.trim()) return;
+    if (!answer && !message.text?.trim() && !message.spoken) return;
     const before = messages[i - 2];
     out.push({
       asked: asked as Exchange["asked"],
       answer,
       ...(answer ? {} : { typed: message.text }),
+      ...(message.spoken ? { spoken: message.spoken } : {}),
       before: before?.role === "user" && !before.answer ? before : null,
       reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,
     });

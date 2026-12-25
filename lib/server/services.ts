@@ -7,6 +7,7 @@ import { createExtraction } from "./extract";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
 import { createSearch } from "./search";
+import { spokenFeature } from "./spoken";
 import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
@@ -112,7 +113,7 @@ function build(clients: Clients) {
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, importSource });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [];
+  const features: ChatFeature[] = [spokenFeature];
   return {
     store,
     search,
