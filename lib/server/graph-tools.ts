@@ -3,6 +3,8 @@
 import { Conflict, Invalid, LimitReached } from "./errors";
 import type { Job, Proposition, Provenance, Source } from "@/lib/schema/graph";
 import { isNodeId, isSourceId, type createGraph } from "./graph";
+import { isNoteId, type createNotes } from "./notes";
+import { noteName } from "@/lib/schema/notes";
 import type { createUsage } from "./usage";
 
 type Scope = "read" | "write";
@@ -43,14 +45,22 @@ const brief = (node: Proposition) => ({
   ...(node.aliases?.length ? { aliases: node.aliases.slice(0, 5) } : {}),
 });
 
+function partOf(text: string, offset: number) {
+  const content = text.slice(offset, offset + READ_LIMIT);
+  const end = offset + content.length;
+  return { total_length: text.length, offset, content, ...(end < text.length ? { next_offset: end } : {}) };
+}
+
 // Each tool: MCP fields (name, description, inputSchema, annotations), the
 // scope that may call it, run(input, ctx) and a label for chat progress.
 // importSource(account, path, text) => { source, job } backs import_source.
 export function graphTools({
   graph,
+  notes,
   importSource,
 }: {
   graph: Pick<ReturnType<typeof createGraph>, "find" | "read" | "sourceText">;
+  notes: Pick<ReturnType<typeof createNotes>, "list" | "get">;
   importSource: (account: string, path: unknown, text: unknown) => Promise<{ source: Source; job: Job }>;
 }): GraphTool[] {
   return [
@@ -119,14 +129,16 @@ export function graphTools({
     },
     {
       name: "list_sources",
-      description: "List the documents imported into the graph, with ids, paths, sizes and extraction status.",
+      description:
+        "List the documents imported into the graph (sources), with ids, paths, sizes and extraction status, and the notes the user wrote in Fillament (notes), newest first. What the user wrote is not in the graph.",
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: true },
       scope: "read",
       label: () => ({ label: "Listed sources" }),
       async run(_input, { account }) {
-        const { sources } = await graph.read(account);
+        const [{ sources }, written] = await Promise.all([graph.read(account), notes.list(account)]);
         return {
+          notes: written.slice(0, 200).map(({ id, name, chars, updatedAt }) => ({ id, name, chars, updatedAt })),
           sources: Object.values(sources)
             .sort((a, b) => a.path.localeCompare(b.path))
             .slice(0, 500)
@@ -144,11 +156,11 @@ export function graphTools({
     },
     {
       name: "read_source",
-      description: "Read an imported document by id. Long documents come in parts of 12,000 characters; pass next_offset to continue.",
+      description: "Read an imported document, or a note the user wrote, by id. Long ones come in parts of 12,000 characters; pass next_offset to continue.",
       inputSchema: {
         type: "object",
         properties: {
-          id: { type: "string", description: "A source id such as src_0123456789abcdef" },
+          id: { type: "string", description: "A source id such as src_0123456789abcdef, or a note id such as note_8fK2pQ1xZ0aB" },
           offset: { type: "integer", minimum: 0, default: 0 },
         },
         required: ["id"],
@@ -157,22 +169,17 @@ export function graphTools({
       scope: "read",
       label: (input, output) => ({ label: "Read a source", detail: output?.name ?? input.id }),
       async run(input, { account }) {
-        if (!isSourceId(input.id)) throw new Invalid("id must be a source id such as src_0123456789abcdef");
         const offset = int(input.offset, "offset", 0, Number.MAX_SAFE_INTEGER, 0);
+        if (isNoteId(input.id)) {
+          const note = await notes.get(account, input.id);
+          if (!note) throw new Invalid("No note has the id " + input.id);
+          return { id: note.id, name: noteName(note), ...partOf(note.text, offset) };
+        }
+        if (!isSourceId(input.id)) throw new Invalid("id must be a source id such as src_0123456789abcdef");
         const [{ sources }, text] = await Promise.all([graph.read(account), graph.sourceText(account, input.id)]);
         const source = sources[input.id];
         if (!source || text === null) throw new Invalid("No source has the id " + input.id);
-        const part = text.slice(offset, offset + READ_LIMIT);
-        const end = offset + part.length;
-        return {
-          id: source.id,
-          name: source.name,
-          path: source.path,
-          total_length: text.length,
-          offset,
-          content: part,
-          ...(end < text.length ? { next_offset: end } : {}),
-        };
+        return { id: source.id, name: source.name, path: source.path, ...partOf(text, offset) };
       },
     },
     {
