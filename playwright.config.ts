@@ -4,10 +4,6 @@ import { defineConfig } from "@playwright/test";
 // port it: its tests say when it is done. TEST_APP=old runs everything on the
 // app being replaced.
 const notPorted = [
-  "graph-look",
-  "graph-motion",
-  "graph-page",
-  "graph-touch-and-keys",
   "phone",
   "question-card",
   "question-voice",
@@ -22,9 +18,6 @@ const picturesNotPorted = [
   "answered questions",
   "recording a message",
   "recording an answer",
-  "small graph",
-  "200 propositions",
-  "empty graph",
   "sources",
   "settings",
 ];

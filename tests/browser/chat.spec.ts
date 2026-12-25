@@ -22,7 +22,6 @@ test("start state is a blank composer under a question", async ({ open }) => {
 });
 
 test("a message streams a reply whose citation chip opens the graph", async ({ open }) => {
-  needs("graph");
   const { page, ui, db } = await open();
   const box = ui.message;
   await box.fill("Why are there infinitely many primes?");
