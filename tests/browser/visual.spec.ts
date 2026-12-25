@@ -1,0 +1,338 @@
+// How the app looks: every main state, on a desktop and a phone, dark and light.
+// Taken from the app as it was on 26 December 2026 (28a2c1d). Update a picture
+// only for a change to the design: npm run test:visual -- -u
+import type { Page } from "@playwright/test";
+import { iso, seed, server, sourceId } from "../support/account";
+import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
+import { voice } from "../support/controls";
+import { graph } from "../support/graph";
+import { openGraph, type GraphOptions } from "../support/graph-view";
+import { trigonometry } from "../support/pathway";
+import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
+import { maybe, ramble, say, speechCall } from "../support/speech";
+
+// A Saturday morning, so "Yesterday" and the dates always read the same.
+const now = Date.parse("2026-12-26T10:00:00+11:00");
+const real = server.now;
+base.beforeAll(() => void (server.now = () => now));
+base.afterAll(() => void (server.now = real));
+
+const looks = [
+  { look: "desktop-dark", phone: false, theme: "dark" },
+  { look: "desktop-light", phone: false, theme: "light" },
+  { look: "phone-dark", phone: true, theme: "dark" },
+  { look: "phone-light", phone: true, theme: "light" },
+] as const;
+
+type Tools = {
+  open: (o?: OpenOptions) => ReturnType<any>;
+  options: OpenOptions;
+  shot: (page: Page, name: string) => Promise<void>;
+  phone: boolean;
+};
+function state(name: string, run: (t: Tools) => Promise<void>) {
+  for (const { look, phone, theme } of looks)
+    base(name + ", " + look, async ({ open }) => {
+      const options: OpenOptions = {
+        phone,
+        theme,
+        scale: 1,
+        clock: "paused",
+        now,
+        speech: "quiet-level",
+      };
+      await run({
+        open: (o) => open({ ...options, ...o }),
+        options,
+        phone,
+        shot: async (page, picture) => {
+          await page.evaluate(() => document.fonts.ready);
+          await page.clock.runFor(400);
+          // The address agents connect to has this run's port in it.
+          for (const address of await page.locator("code").filter({ hasText: "/mcp" }).all())
+            await address.evaluate((el) => void (el.textContent = "https://fillament.xyz/mcp"));
+          await expect(page).toHaveScreenshot(`${picture}-${look}.png`);
+        },
+      });
+    });
+}
+
+state("start", async ({ open, shot, phone }) => {
+  const { page, ui } = await open();
+  await page.getByText("$1.23 of $5.00 this month").waitFor();
+  await shot(page, "start");
+  if (!phone) return;
+  await ui.openMenu.click();
+  await ui.menu.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await shot(page, "menu");
+});
+
+state("chat", async ({ open, shot }) => {
+  const { page, ui } = await open();
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await page.getByText("$1.25 of $5.00 this month").waitFor();
+  await page.mouse.move(1, 1);
+  await shot(page, "chat");
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).waitFor();
+  await shot(page, "chat-menu");
+});
+
+state("reply on its way", async ({ open, shot }) => {
+  const { page, ui } = await open({ live: true });
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await page.getByText("Thinking").waitFor();
+  await shot(page, "thinking");
+  await stream(
+    page,
+    { type: "chat", id: "c_Live00000001", title: "Infinitely many primes" },
+    {
+      type: "tool",
+      name: "search_graph",
+      label: "Searched your graph",
+      detail: "primes",
+    },
+    {
+      type: "text",
+      text: "Euclid proved it by contradiction. Start from a [[n_FiniteList01]], and multiply the primes",
+    },
+  );
+  await page.clock.runFor(100);
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await shot(page, "streaming");
+  await stream(
+    page,
+    {
+      type: "error",
+      message: "Replies are busy right now. Try again in a moment.",
+    },
+    { type: "done", messageId: null },
+    null,
+  );
+  await page.getByRole("button", { name: "Retry" }).waitFor();
+  await shot(page, "reply-failed");
+});
+
+state("attaching propositions", async ({ open, shot }) => {
+  const { page, ui } = await open();
+  await page.getByRole("button", { name: "Attach propositions" }).click();
+  await page.getByText("Recently added").waitFor();
+  await shot(page, "attach");
+  await page.getByRole("option", { name: /Twin primes/ }).click();
+  await ui.message.fill("Tell me more");
+  await shot(page, "attached");
+});
+
+state("questions", async ({ open, options, shot }) => {
+  const asked = (question: any, more = {}) => ask(open as any, question, { ...options, ...more });
+  const choice = await asked(pendulum);
+  await shot(choice.page, "question-choice");
+  await choice.ui.option("It doubles").click();
+  await choice.slider.fill("70");
+  await choice.thinking.fill("Because L is under the root");
+  await shot(choice.page, "question-filled");
+  const open_ = await asked(heavier);
+  await open_.submit.click({ force: true });
+  await open_.page.getByText("Write an answer first.").waitFor();
+  await shot(open_.page, "question-open");
+  await shot((await asked(limit)).page, "question-maths");
+});
+state("answered questions", async ({ open, options, shot }) => {
+  const asked = (question: any, more = {}) => ask(open as any, question, { ...options, ...more });
+  const done = await asked(pendulum, { answer: ramblingAnswer });
+  await shot(done.page, "answered");
+  await done.summary.getByRole("button", { name: "Show more" }).click();
+  await done.summary.getByText("All options").click();
+  await shot(done.page, "answered-expanded");
+  await shot((await asked(heavier, { answer: openAnswer })).page, "answered-open");
+  await shot((await asked(pendulum, { answer: unknownAnswer })).page, "answered-unknown");
+  await shot((await asked(pendulum, { typed: "Just show me" })).page, "question-replied");
+});
+
+state("recording a message", async ({ open, shot }) => {
+  const { page } = await open();
+  const v = voice(page);
+  await v.mic.click();
+  await page.getByRole("note").waitFor();
+  await shot(page, "recording-first-time");
+  await page.getByRole("button", { name: "Got it" }).click();
+  await say(page, "so um the thing I don't get is why you add one", maybe("at the end"));
+  await page.clock.runFor(1000);
+  await shot(page, "recording");
+  await page.clock.runFor(6000);
+  await v.quiet.waitFor();
+  await shot(page, "recording-quiet");
+  await say(page, ramble, maybe("so that's it"));
+  await shot(page, "recording-long");
+  await speechCall(page, "fail", "network");
+  await page.getByRole("alert").waitFor();
+  await shot(page, "recording-error");
+});
+state("recording an answer", async ({ open, options, shot }) => {
+  const { page, form, ui } = await ask(open as any, pendulum, options);
+  await ui.option("It doubles").click();
+  const v = voice(page, form);
+  await v.mic.click();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
+  await shot(page, "question-recording");
+});
+
+state("pathway", async ({ open, shot, phone }) => {
+  const { page } = await open(trigonometry());
+  const circle = page.getByRole("group", { name: "Map of Trigonometry" }).getByRole("button", { name: /^The unit circle/ });
+  await circle.waitFor();
+  await shot(page, "pathway");
+  await (phone ? page.getByRole("button", { name: /^Trigonometry pathway/ }) : circle).click();
+  await page.getByRole("button", { name: "Fit the map" }).waitFor();
+  await shot(page, "pathway-panel");
+});
+
+/** 200 propositions over eight sources, in clusters. */
+function clusters() {
+  let s = 7;
+  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  const words = "energy field proof cell market limit series vector theorem price gene ring".split(" ");
+  const names = Array.from({ length: 200 }, (_, i) => {
+    const text = [0, 1, 2].map(() => words[Math.floor(rand() * words.length)]).join(" ");
+    return text[0].toUpperCase() + text.slice(1) + " " + i;
+  });
+  const chains = names.slice(8).map((n, i) => {
+    const from = names[(i % 8) + 8 * Math.floor((rand() * i) / 8)];
+    return rand() < 0.2 && from !== names[i % 8] ? `${from} + ${names[i % 8]} > ${n}` : `${from} > ${n}`;
+  });
+  const g = graph(names, chains, (i) => "s" + (i % 8));
+  g.sources = Array.from({ length: 8 }, (_, i) => ({
+    ...g.sources[0],
+    id: "s" + i,
+    name: "Topic " + (i + 1),
+    path: `Topic ${i + 1}.md`,
+  }));
+  return g;
+}
+const graphOptions = (o: OpenOptions): GraphOptions => {
+  const { speech: _speech, ...rest } = o;
+  return {
+    ...rest,
+    settings: { sources: true },
+    ...(o.phone ? {} : { width: 1360, height: 860 }),
+  };
+};
+state("small graph", async ({ open, options, shot, phone }) => {
+  const db = seed();
+  const { page, ui, rest, button } = await openGraph(
+    open,
+    {
+      nodes: db.nodes,
+      chains: db.chains,
+      sources: db.sources,
+      chats: db.chats,
+    },
+    graphOptions(options),
+  );
+  await rest();
+  await shot(page, "graph-small");
+  await button("Graph settings").click();
+  for (const section of ["Groups", "Display", "Forces"]) {
+    const toggle = page.getByRole("button", { name: section, exact: true });
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  }
+  await rest();
+  await shot(page, "graph-settings");
+  await button("Close graph settings").click();
+  await go(page, "/graph/n_InfPrimes001");
+  await ui.details("Infinitely many primes").getByText("Came from").waitFor();
+  if (!phone) await rest();
+  await shot(page, "graph-details");
+});
+state("200 propositions", async ({ open, options, shot }) => {
+  const { page, rest, run, button } = await openGraph(open, clusters(), graphOptions(options));
+  await rest();
+  await shot(page, "graph-200");
+  await page.getByRole("combobox", { name: "Search propositions" }).fill("proof");
+  await run(1200);
+  await shot(page, "graph-search");
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Search propositions" }).fill("");
+  await button("Group by source").click();
+  await page.mouse.move(1, 1);
+  await rest();
+  await shot(page, "graph-ungrouped");
+});
+state("empty graph", async ({ open, shot }) => {
+  const { page } = await open({ db: seed({ empty: true }), at: "/graph" });
+  await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
+  await shot(page, "graph-empty");
+});
+
+state("sources", async ({ open, shot }) => {
+  const db = seed();
+  const more = (name: string, status: string, extra = {}) => {
+    const path = "Notes/" + name;
+    db.sources.push({
+      id: sourceId(path),
+      name,
+      path,
+      chars: 5120,
+      importedAt: iso(now - 3 * 86400e3),
+      status,
+      ...extra,
+    } as any);
+  };
+  more("Sets.md", "partial", {
+    stats: { propositions: 9, chains: 4, linked: 2 },
+    error: "Two parts couldn’t be read.",
+  });
+  more("Rings.md", "extracting");
+  more("Fields.md", "queued");
+  more("Scan.txt", "failed", { error: "Nothing in this file could be read." });
+  Object.assign(db, { still: true });
+  const { page } = await open({ db, at: "/sources" });
+  await page.getByText("Couldn’t read").waitFor();
+  await shot(page, "sources");
+  await page.getByLabel("Choose files to import").setInputFiles([
+    {
+      name: "Alpha.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("- Alpha comes first.\n"),
+    },
+    { name: "photo.png", mimeType: "image/png", buffer: Buffer.from([1]) },
+  ]);
+  await page.getByRole("heading", { name: "1 file imported" }).waitFor();
+  await shot(page, "sources-imported");
+  await page.getByRole("button", { name: "Delete Primes.md" }).click();
+  await page.getByRole("alertdialog").waitFor();
+  await shot(page, "sources-delete");
+});
+
+state("settings", async ({ open, shot }) => {
+  const { page } = await open({ at: "/settings/account" });
+  await page.getByText("ada@example.com").waitFor();
+  await shot(page, "settings-account");
+  for (const [section, ready] of [
+    ["usage", "It includes reading your files"],
+    ["agents", "Create token"],
+    ["appearance", "Mint"],
+  ]) {
+    await go(page, "/settings/" + section);
+    await (section === "appearance" ? page.getByRole("radio", { name: ready }) : page.getByText(ready).first()).waitFor();
+    await shot(page, "settings-" + section);
+  }
+});
+
+for (const { look, phone, theme } of looks)
+  base("sign-in, " + look, async ({ browser, site }) => {
+    const page = await browser.newPage({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1360, height: 860 },
+      colorScheme: theme,
+      reducedMotion: "reduce",
+    });
+    await page.goto(site.origin + "/auth/login");
+    await page.getByLabel("Email address").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot(`sign-in-${look}.png`);
+    await page.close();
+  });

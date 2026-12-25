@@ -1,5 +1,5 @@
 // Server-side chat history over in-memory S3. No AWS or network.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fakeS3 } from "./fakes.mjs";

@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "strict": false,
+    "noImplicitAny": false,
+    "types": ["node", "vite/client"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
+  },
+  "include": ["**/*.ts"]
+}

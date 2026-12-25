@@ -1,9 +1,10 @@
 // Per-note storage, agent tokens, MCP, AI chat, chats and the knowledge graph
 // against in-memory S3 and S3 Vectors fakes and a scripted Claude. No AWS
 // credentials or network access needed.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { fakeS3, fakeVectors, fakeSign, hashOf } from "./fakes.mjs";
 
 const sum = (value) => createHash("sha256").update(value).digest("hex");
@@ -24,7 +25,8 @@ Object.assign(process.env, {
   MCP_DAILY_CALLS: "40",
   CHAT_URL: "https://chat.example.lambda-url.ap-southeast-2.on.aws/",
 });
-process.chdir("bundle");
+mkdirSync(import.meta.dirname + "/bundle", { recursive: true });
+process.chdir(import.meta.dirname + "/bundle");
 const { useClients, agentRequest, notesRequest, handler, chatStream, chatToken, verifyChatToken, worker } = await import("./bundle/index.cjs");
 
 const sign = fakeSign("https://kettle-test-only.s3.ap-southeast-2.amazonaws.com");
@@ -390,6 +392,8 @@ test("AI chat answers from the graph, keeps history on the server and never extr
     "get_proposition",
     "list_sources",
     "read_source",
+    "start_pathway",
+    "update_pathway",
     "ask_multiple_choice",
     "ask_open",
   ]);

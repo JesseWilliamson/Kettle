@@ -1,0 +1,21 @@
+// Which addresses this deployment answers on, and the headers on everything.
+
+export const securityHeaders = {
+  "cache-control": "no-store, private",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+  "strict-transport-security": "max-age=31536000",
+};
+
+/** The origin a request came in on, or null for a host that isn't ours. The
+    API Gateway address stays usable beside the site's own domain. */
+export function originFor(host: string | null) {
+  const { SITE_DOMAIN, APP_ORIGIN = "" } = process.env;
+  if (SITE_DOMAIN && host === SITE_DOMAIN) return "https://" + SITE_DOMAIN;
+  return host === null || host === new URL(APP_ORIGIN).host ? APP_ORIGIN : null;
+}
+
+export const chatEnabled = () => !!process.env.CHAT_URL;
+/** Where the page streams replies from: another origin, except in local dev. */
+export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT_URL).origin : "");
