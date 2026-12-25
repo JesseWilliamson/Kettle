@@ -11,11 +11,14 @@ import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, Questio
 export function QuestionSummary({
   question,
   answer,
+  drawing,
   root,
 }: {
   question: Question;
   /** Missing when the user replied in the chat instead. */
   answer?: Answer;
+  /** The drawing sent with it. */
+  drawing?: ReactNode;
   root: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
@@ -69,6 +72,8 @@ export function QuestionSummary({
             )}
             {sure}
           </div>
+        ) : !answer.text ? (
+          <div className="mt-2 flex">{sure}</div>
         ) : (
           <Said
             label="Your answer"
@@ -80,6 +85,11 @@ export function QuestionSummary({
             }
           >
             <Expandable text={answer.text ?? ""} lines={4} />
+          </Said>
+        )}
+        {drawing && (
+          <Said label="Your drawing" about={null}>
+            {drawing}
           </Said>
         )}
         {thinking && (

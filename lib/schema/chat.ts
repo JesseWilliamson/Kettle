@@ -6,6 +6,21 @@ import { z } from "zod";
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
 export const ChatId = id("c");
 
+/** A drawing sent with a message. Its pictures are fetched one by one. */
+export const Drawing = z.object({
+  id: z.string(),
+  /** Earlier states in order, then the finished drawing. `at` is seconds of work. */
+  images: z.array(z.object({ w: z.number(), h: z.number(), at: z.number(), change: z.literal("erased").optional() })),
+  /** What was typed on it. */
+  text: z.string().optional(),
+  /** Whether it can be opened again on the thinkpad. */
+  scene: z.boolean().optional(),
+});
+export type Drawing = z.infer<typeof Drawing>;
+
+/** Whether a question invites the user to draw the answer. */
+const Sketch = z.boolean().optional();
+
 /** A question that ends a reply. */
 export const Question = z.discriminatedUnion("kind", [
   z.object({
@@ -14,6 +29,7 @@ export const Question = z.discriminatedUnion("kind", [
     question: z.string(),
     options: z.array(z.string()),
     confidence: z.boolean(),
+    sketch: Sketch,
   }),
   z.object({
     id: z.string(),
@@ -21,6 +37,7 @@ export const Question = z.discriminatedUnion("kind", [
     question: z.string(),
     placeholder: z.string().optional(),
     confidence: z.boolean(),
+    sketch: Sketch,
   }),
 ]);
 export type Question = z.infer<typeof Question>;
@@ -58,6 +75,8 @@ export const ChatMessage = z.object({
   question: Question.optional(),
   /** User messages: the answer to the question before it. */
   answer: Answer.optional(),
+  /** User messages: a drawing, as or with the answer or text. */
+  drawing: Drawing.optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -88,10 +107,16 @@ export const ChatEvent = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
+/** A drawing on its way to the server, the finished picture last. */
+export type DrawingTurn = {
+  images: { /** A PNG, base64-encoded. */ data: string; at: number; change?: "erased" }[];
+  text?: string;
+  /** The editable drawing, gzipped and base64-encoded. */
+  scene?: string;
+};
+
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
-export type ChatTurn =
-  | { chatId?: string; text: string; attachments?: string[] }
-  | { chatId?: string; answer: Answer };
+export type ChatTurn = { chatId?: string; drawing?: DrawingTurn } & ({ text: string; attachments?: string[] } | { answer: Answer });
 
 /** A short-lived pass to the chat endpoint, which can't see the session cookie. */
 export type ChatGrant = { url: string; token: string; expires: number };

@@ -21,6 +21,7 @@ import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat
 import { Conflict, Invalid, LimitReached } from "./errors";
 import { cost, type createUsage } from "./usage";
 import {
+  EMPTY,
   TEACHER_PROMPT,
   teacherTools,
   isTeacherTool,
@@ -70,11 +71,15 @@ export type ChatFeature = {
   questionTool?: (tool: any) => any;
   /** Whether this request is a message without any text, e.g. a drawing alone. */
   standsAlone?: (input: Record<string, unknown>) => boolean;
+  /** A new chat's title when its first message has no text. */
+  title?: (input: Record<string, unknown>) => string | undefined;
   /** Refuses a bad request (by throwing Invalid) before the reply starts. */
   check?: (input: Record<string, unknown>) => void;
   /** Runs before the person's message is stored: text for Claude to read with
-      it, and fields to store on it. */
-  begin?: (turn: Turn) => Promise<{ context?: string; message?: Partial<StoredMessage> } | undefined>;
+      it, and fields to store on it. undo() runs if the message is refused. */
+  begin?: (
+    turn: Turn,
+  ) => Promise<{ context?: string; message?: Partial<StoredMessage>; undo?: () => Promise<unknown> } | undefined>;
   /** Content to place before the text of stored messages, by message id, each
       time the chat is sent to Claude. */
   content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
@@ -122,11 +127,11 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Invalid("Send a JSON object.");
   if (input.chatId != null && !isChatId(input.chatId)) throw new Invalid("chatId must be a chat id.");
   const answer = input.answer ?? null;
+  const alone = features.some((f) => f.standsAlone?.(input));
   if (answer !== null) {
     if (typeof answer !== "object" || Array.isArray(answer)) throw new Invalid("Send an answer to the open question.");
     if (input.chatId == null) throw new Invalid("That question is no longer open.");
   } else {
-    const alone = features.some((f) => f.standsAlone?.(input));
     if (typeof input.text !== "string" || !(input.text.trim() || alone)) throw new Invalid("Write a message first.");
     if (input.text.length > MAX_MESSAGE_CHARS) throw new Invalid("A message can be at most 32,000 characters.");
   }
@@ -139,20 +144,29 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
     text: (answer ? "" : input.text) as string,
     attachments: [...new Set(attachments)] as string[],
     answer,
+    alone,
   };
 }
 
 // The answer as checked against the chat's open question; throws Invalid
 // (a 400 before the stream opens) when it isn't open or the answer is bad.
-function checkOpenAnswer(chat: StoredChat, answer: any) {
+function checkOpenAnswer(chat: StoredChat, answer: any, alone: boolean) {
   const open = pendingQuestion(chat.messages);
   if (!open || open.question.id !== answer?.questionId) throw new Invalid("That question is no longer open.");
-  return { open, answer: checkAnswer(open.question, answer) };
+  return { open, answer: checkAnswer(open.question, answer, alone) };
 }
 
 const blocks = (content: string | Block[]): Block[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
-const size = (content: any[]) =>
-  content.reduce<number>((n, b) => n + (b.type === "tool_use" ? JSON.stringify(b.input).length : (b.text ?? b.content ?? "").length), 0);
+// A PNG's width and height are bytes 16 to 24. Claude reads a picture as one
+// token for each 28-pixel square, and a token is about four characters.
+function pictureSize(data: string) {
+  const head = Buffer.from(data.slice(0, 32), "base64");
+  if (head.length < 24) return 0;
+  return 4 * Math.ceil(head.readUInt32BE(16) / 28) * Math.ceil(head.readUInt32BE(20) / 28);
+}
+const sizeOf = (b: any) =>
+  b.type === "tool_use" ? JSON.stringify(b.input).length : b.type === "image" ? pictureSize(b.source.data) : (b.text ?? b.content ?? "").length;
+const size = (content: any[]) => content.reduce<number>((n, b) => n + sizeOf(b), 0);
 // Stored messages as Claude messages: replay() turns a question into its
 // tool_use and the next message into the matching tool_result (TEACHER.md);
 // each user message keeps the context it was sent with, after any
@@ -173,6 +187,9 @@ function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMes
       const content: Block[] = [...(context ? withContext(turn.content, context) : blocks(turn.content))];
       // A tool_result has to stay first.
       const more = extra.get(m.id);
+      // Without text of its own, only the extra content speaks.
+      const last = content.at(-1);
+      if (more && last?.type === "text" && last.text === EMPTY) content.pop();
       if (more) content.splice(content[0]?.type === "tool_result" ? 1 : 0, 0, ...more);
       return { role: turn.role, content };
     });
@@ -304,9 +321,9 @@ export function createAi({
   // Checks what must be refused before the stream opens: an answer to a
   // question that isn't open, or an invalid answer. Returns what run() needs.
   async function prepare(account: string, input: unknown): Promise<Prepared> {
-    const { chatId, answer } = checkInput(input, features);
+    const { chatId, answer, alone } = checkInput(input, features);
     const chat = chatId ? await chats.get(account, chatId) : null;
-    if (answer && chat) checkOpenAnswer(chat, answer);
+    if (answer && chat) checkOpenAnswer(chat, answer, alone);
     return { chat };
   }
 
@@ -319,7 +336,7 @@ export function createAi({
     signal?: AbortSignal,
     prepared?: Prepared,
   ) {
-    const { chatId, text, attachments, answer: given } = checkInput(input, features);
+    const { chatId, text, attachments, answer: given, alone } = checkInput(input, features);
     let chat: StoredChat | null = null;
     if (chatId) {
       chat = prepared?.chat?.id === chatId ? prepared.chat : await chats.get(account, chatId);
@@ -328,29 +345,36 @@ export function createAi({
     }
     await usage.startTurn(account);
     if (!chat) {
-      chat = await chats.create(account, titleFrom(text));
+      chat = await chats.create(account, titleFrom(text.trim() || features.map((f) => f.title?.(input)).find(Boolean)));
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const contexts = [await context(account, attachments)];
     let fields: Partial<StoredMessage> = {};
+    const undo: (() => Promise<unknown>)[] = [];
     for (const feature of features) {
       const added = await feature.begin?.({ account, chat, input, emit });
       if (added?.context) contexts.push(added.context);
       fields = { ...fields, ...added?.message };
+      if (added?.undo) undo.push(added.undo);
     }
     const about = { ...fields, context: contexts.join("\n\n"), ...(attachments.length ? { attachments } : {}) };
     // On its card or by typing, the user is replying to an open question.
     const responding = Boolean(pendingQuestion(chat.messages));
     let asked: NewMessage;
     let stored: StoredMessage;
-    if (given) {
-      const { open, answer: checked } = checkOpenAnswer(chat, given);
-      asked = { role: "user", text: answerSummary(open.question, checked), answer: checked, ...about };
-      // Checked again inside the write, so two answers can't both land.
-      stored = await chats.append(account, chat.id, asked, (current) => checkOpenAnswer(current, given));
-    } else {
-      asked = { role: "user", text, ...about };
-      stored = await chats.append(account, chat.id, asked);
+    try {
+      if (given) {
+        const { open, answer: checked } = checkOpenAnswer(chat, given, alone);
+        asked = { role: "user", text: answerSummary(open.question, checked), answer: checked, ...about };
+        // Checked again inside the write, so two answers can't both land.
+        stored = await chats.append(account, chat.id, asked, (current) => checkOpenAnswer(current, given, alone));
+      } else {
+        asked = { role: "user", text, ...about };
+        stored = await chats.append(account, chat.id, asked);
+      }
+    } catch (e) {
+      for (const run of undo) await run().catch((e) => console.error("chat undo", e?.message));
+      throw e;
     }
     const past = [...chat.messages, stored];
     const extra = new Map<string, Block[]>();
@@ -512,5 +536,5 @@ export function createAi({
       console.error("chat extraction", e?.name, e?.message);
     }
   }
-  return { run, prepare, checkInput, runTool, SYSTEM: prompt };
+  return { run, prepare, checkInput: (input: unknown) => checkInput(input, features), runTool, SYSTEM: prompt };
 }

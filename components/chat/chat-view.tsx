@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ViewHeader } from "@/components/shell/view-header";
 import { Button } from "@/components/ui/button";
 import { sessionFor, startChat, useSession } from "@/lib/sessions";
+import { PadLayout } from "@/components/thinkpad/thinkpad";
 import { ChatMenu, ChatTitle } from "./chat-header";
 import { Conversation } from "./conversation";
 import { Start } from "./start";
@@ -17,45 +18,46 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
       <ViewHeader title={view.chatId && <ChatTitle id={view.chatId} title={view.title || "New chat"} />}>
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
-      {/* A line about the chat, such as its progress, goes here. A panel beside
-          the messages goes in a row with what follows. */}
-      {view.status === "loading" ? (
-        <div
-          className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"
-          role="status"
-          aria-label="Loading chat"
-        >
-          <i className="ml-auto h-[38px]! w-[40%] rounded-2xl!" />
-          <i className="w-[92%]" />
-          <i className="w-[70%]" />
-        </div>
-      ) : view.status === "missing" ? (
-        <EmptyState
-          title="This chat isn’t here"
-          actions={
-            <Button onClick={() => startChat()}>
-              <SquarePen /> New chat
-            </Button>
-          }
-        >
-          It may have been deleted. Propositions that came from it stay in your graph.
-        </EmptyState>
-      ) : view.status === "error" ? (
-        <EmptyState
-          title="Couldn’t open this chat"
-          actions={
-            <Button variant="outline" onClick={() => void session.load()}>
-              <RotateCw /> Try again
-            </Button>
-          }
-        >
-          {view.loadError || "Check your connection and try again."}
-        </EmptyState>
-      ) : view.messages.length ? (
-        <Conversation session={session} messageId={messageId} />
-      ) : (
-        <Start session={session} />
-      )}
+      {/* A line about the chat, such as its progress, goes here. */}
+      <PadLayout>
+        {view.status === "loading" ? (
+          <div
+            className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"
+            role="status"
+            aria-label="Loading chat"
+          >
+            <i className="ml-auto h-[38px]! w-[40%] rounded-2xl!" />
+            <i className="w-[92%]" />
+            <i className="w-[70%]" />
+          </div>
+        ) : view.status === "missing" ? (
+          <EmptyState
+            title="This chat isn’t here"
+            actions={
+              <Button onClick={() => startChat()}>
+                <SquarePen /> New chat
+              </Button>
+            }
+          >
+            It may have been deleted. Propositions that came from it stay in your graph.
+          </EmptyState>
+        ) : view.status === "error" ? (
+          <EmptyState
+            title="Couldn’t open this chat"
+            actions={
+              <Button variant="outline" onClick={() => void session.load()}>
+                <RotateCw /> Try again
+              </Button>
+            }
+          >
+            {view.loadError || "Check your connection and try again."}
+          </EmptyState>
+        ) : view.messages.length ? (
+          <Conversation session={session} messageId={messageId} />
+        ) : (
+          <Start session={session} />
+        )}
+      </PadLayout>
     </section>
   );
 }

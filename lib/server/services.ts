@@ -12,6 +12,8 @@ import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { productionClients, type Clients } from "./clients";
+import { drawingFeature } from "./drawing-feature";
+import { createDrawings } from "./drawings";
 import { Invalid } from "./errors";
 import { createUsage, limitsFromEnv } from "./usage";
 
@@ -48,11 +50,13 @@ function build(clients: Clients) {
   const search = createSearch({ s3, vectors, bucket, vectorBucket, store });
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
+  const drawings = createDrawings({ s3, bucket });
   const extraction = createExtraction({
     client,
     model: process.env.EXTRACT_MODEL || "claude-sonnet-5-6",
     graph,
     chats,
+    drawings,
     usage,
     s3,
     bucket,
@@ -112,13 +116,14 @@ function build(clients: Clients) {
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, importSource });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [];
+  const features: ChatFeature[] = [drawingFeature(drawings)];
   return {
     store,
     search,
     usage,
     graph,
     chats,
+    drawings,
     extraction,
     enqueue,
     startJob,

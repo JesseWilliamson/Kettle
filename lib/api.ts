@@ -79,6 +79,17 @@ export const api = {
   /** `/v2/chats/get` */
   chat: (id: string) =>
     call<Chat>("/v2/chats/get", { id }).then((c) => ({ ...c, messages: list<ChatMessage>(c.messages) })),
+  /** `/v2/chats/drawing` — a picture by its position, or the drawing itself, gzipped. */
+  drawing: async (chatId: string, drawing: string, part: number | "scene") => {
+    const r = await accountFetch("/v2/chats/drawing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: chatId, drawing, part }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) throw new ApiError(fallback(r.status), r.status);
+    return r.blob();
+  },
   /** `/v2/chats/rename` */
   renameChat: (id: string, title: string) => call<{ ok: true }>("/v2/chats/rename", { id, title }),
   /** `/v2/chats/delete` — the graph keeps what came from the chat. */

@@ -8,7 +8,7 @@
 // private note, the tool call id) may leave the server: publicMessage() strips it.
 import { randomInt } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Answer, ChatMessage, Question } from "@/lib/schema/chat";
+import type { Answer, ChatMessage, Drawing, Question } from "@/lib/schema/chat";
 import type { StoredMessage } from "./chats";
 import { Invalid } from "./errors";
 
@@ -96,6 +96,7 @@ export function questionFromTool(name: string, input: unknown): { question: Ques
   const explanation = cleanText(optionalText(input.explanation, "explanation"));
   if (explanation.length > LIMITS.explanation) throw tooLong("The explanation", explanation.length, LIMITS.explanation);
   const id = newQuestionId();
+  const sketch = input.sketch === true ? { sketch: true } : {};
   if (name === OPEN) {
     const placeholder = oneLine(optionalText(input.placeholder, "placeholder"));
     if (placeholder.length > LIMITS.placeholder)
@@ -107,6 +108,7 @@ export function questionFromTool(name: string, input: unknown): { question: Ques
         question: text,
         ...(placeholder && { placeholder }),
         confidence: input.confidence === true,
+        ...sketch,
       },
       hidden: explanation ? { explanation } : {},
     };
@@ -142,10 +144,12 @@ export function questionFromTool(name: string, input: unknown): { question: Ques
       "Add the explanation: why the correct option is right and what each other option reveals. It is never shown to the user.",
     );
   return {
-    question: { id, kind: "choice", question: text, options, confidence: input.confidence !== false },
+    question: { id, kind: "choice", question: text, options, confidence: input.confidence !== false, ...sketch },
     hidden: { correct, explanation },
   };
 }
+
+const sketchOf = (question: Question) => (question.sketch ? { sketch: true } : {});
 
 // The tool input as the model is shown it again in later turns: the validated
 // question (labels stripped, defaults filled in) plus the hidden fields.
@@ -158,12 +162,14 @@ function callInput(question: Question, hidden: Hidden = {}) {
       correct: hidden.correct,
       ...explanation,
       confidence: question.confidence,
+      ...sketchOf(question),
     };
   return {
     question: question.question,
     ...(question.placeholder && { placeholder: question.placeholder }),
     ...explanation,
     confidence: question.confidence,
+    ...sketchOf(question),
   };
 }
 
@@ -261,8 +267,9 @@ export function pendingQuestion(messages: StoredMessage[]) {
 
 // Validates the user's Answer to `question` and returns it normalised: control
 // characters removed, confidence rounded and dropped where it has no meaning.
-// Throws Invalid with a message for the user.
-export function checkAnswer(question: Question, answer: unknown): Answer {
+// Throws Invalid with a message for the user. With `alone`, something else in
+// the turn, such as a drawing, can be the whole answer to an open question.
+export function checkAnswer(question: Question, answer: unknown, alone = false): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
   const out: Answer = { questionId: question.id };
@@ -274,10 +281,10 @@ export function checkAnswer(question: Question, answer: unknown): Answer {
   } else {
     if (answer.text !== undefined && typeof answer.text !== "string") throw new Invalid("The answer must be text.");
     const text = cleanText(answer.text);
-    if (!text) throw new Invalid("Write an answer first.");
+    if (!text && !alone) throw new Invalid("Write an answer first.");
     if (text.length > LIMITS.answer)
       throw new Invalid(`Answers can be at most ${LIMITS.answer.toLocaleString("en")} characters.`);
-    out.text = text;
+    if (text) out.text = text;
   }
   if (
     question.confidence &&
@@ -304,7 +311,7 @@ export function checkAnswer(question: Question, answer: unknown): Answer {
 // "B · 70 % confident". The model never sees it: it gets answerText().
 export function answerSummary(question: Question, answer: Answer) {
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
-  if (question.kind !== "choice") return [answer.text, ...confident].join(" · ");
+  if (question.kind !== "choice") return [answer.text || "Drawing", ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
   return [LETTERS[answer.choice as number], ...confident].join(" · ");
 }
@@ -347,12 +354,12 @@ export function answerText(question: Question, hidden: Hidden | undefined, answe
     else lines.push(`They chose ${option(question, answer.choice as number)}, which is not the correct option. ${correctOption}`);
     if (question.confidence && answer.choice !== "unknown") lines.push(confidenceLine(answer.confidence));
   } else {
-    lines.push(`The user answered your open question ${question.id}. Their answer is quoted below.`);
+    lines.push(`The user answered your open question ${question.id}. ${answer.text ? "Their answer is quoted below." : "Their answer is the drawing that follows."}`);
     if (question.confidence) lines.push(confidenceLine(answer.confidence));
   }
   if (!answer.thinking) lines.push("They did not write down their thinking.");
   const quoted: string[] = [];
-  if (question.kind !== "choice") quoted.push(quote("user_answer", answer.text ?? ""));
+  if (answer.text) quoted.push(quote("user_answer", answer.text));
   if (answer.thinking) quoted.push(quote("user_thinking", answer.thinking));
   if (!quoted.length) return lines.join("\n");
   const note =
@@ -374,7 +381,8 @@ export function toolResultFor(question: Question, hidden: Hidden | undefined, an
   };
 }
 
-const nonEmpty = (text: unknown) => (typeof text === "string" && text.trim() ? text : "(empty message)");
+export const EMPTY = "(empty message)";
+const nonEmpty = (text: unknown) => (typeof text === "string" && text.trim() ? text : EMPTY);
 
 // Turns stored ChatMessages into API messages. Plain messages become their
 // text. A message that asked a question becomes the question's tool_use, with
@@ -416,6 +424,7 @@ export type Exchange = {
   asked: StoredMessage & { question: Question };
   answer: Answer | null;
   typed?: string;
+  drawing?: Drawing;
   before: StoredMessage | null;
   reply: StoredMessage | null;
 };
@@ -425,12 +434,13 @@ export function answeredExchanges(messages: StoredMessage[]) {
     const asked = messages[i - 1];
     if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
-    if (!answer && !message.text?.trim()) return;
+    if (!answer && !message.text?.trim() && !message.drawing) return;
     const before = messages[i - 2];
     out.push({
       asked: asked as Exchange["asked"],
       answer,
       ...(answer ? {} : { typed: message.text }),
+      ...(message.drawing ? { drawing: message.drawing } : {}),
       before: before?.role === "user" && !before.answer ? before : null,
       reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,
     });
@@ -451,13 +461,14 @@ export function withContext(content: string | Block[], text: string): Block[] {
 // Only the public Question fields, whatever else a stored question carries.
 export function publicQuestion(question: Question): Question {
   if (question.kind === "choice")
-    return { id: question.id, kind: question.kind, question: question.question, options: [...question.options], confidence: Boolean(question.confidence) };
+    return { id: question.id, kind: question.kind, question: question.question, options: [...question.options], confidence: Boolean(question.confidence), ...sketchOf(question) };
   return {
     id: question.id,
     kind: question.kind,
     question: question.question,
     ...(question.placeholder && { placeholder: question.placeholder }),
     confidence: Boolean(question.confidence),
+    ...sketchOf(question),
   };
 }
 

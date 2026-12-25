@@ -3,10 +3,11 @@
 import type { ChatEvent } from "@/lib/schema/chat";
 import { explain } from "./ai";
 import { verifyChatToken } from "./chat-token";
+import { MAX_BODY as MAX_WITH_DRAWING } from "./drawings";
 import { Invalid, LimitReached } from "./errors";
 import { services } from "./services";
 
-/** Longest turn, in characters. Pictures would need a larger one. */
+/** Longest turn, in characters, not counting a drawing. */
 const MAX_BODY = 512 * 1024;
 const headers = { "content-type": "application/x-ndjson", "cache-control": "no-store" };
 const line = (event: ChatEvent) => JSON.stringify(event) + "\n";
@@ -23,12 +24,14 @@ export async function chatResponse(request: Request) {
   const account = await verifyChatToken(token);
   if (!account) return refuse(401, "Sign in again to chat.");
   const body = await request.text();
-  if (body.length > MAX_BODY) return refuse(413, "This chat is too long. Start a new chat.");
+  const tooLong = () => refuse(413, "This message is too long to send.");
+  if (body.length > MAX_WITH_DRAWING) return tooLong();
   const { ai } = services();
   let input: any;
   let prepared: Awaited<ReturnType<typeof ai.prepare>>;
   try {
     input = JSON.parse(body);
+    if (body.length > MAX_BODY && body.length - (JSON.stringify(input?.drawing)?.length ?? 0) > MAX_BODY) return tooLong();
     // Also refuses an answer to a question that is no longer open.
     prepared = await ai.prepare(account, input);
   } catch (e: any) {

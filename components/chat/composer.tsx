@@ -5,6 +5,7 @@ import { ArrowUp, AtSign, Square, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DraftDrawing, Thinkpad, ThinkpadButton } from "@/components/thinkpad/thinkpad";
 import { MicButton } from "@/components/voice/mic-button";
 import { useVoiceBox } from "@/components/voice/use-voice-box";
 import { VoiceControls, voiceRow } from "@/components/voice/voice-controls";
@@ -12,6 +13,7 @@ import { VoiceNote } from "@/components/voice/voice-note";
 import { VoiceWords } from "@/components/voice/voice-words";
 import { chatAvailable } from "@/lib/account";
 import { appendText, useDictation } from "@/lib/dictation";
+import { chatPad, finishDraft, padInUse, usePad } from "@/lib/thinkpad/pads";
 import type { Session, SessionView } from "@/lib/sessions";
 import { PropositionPicker } from "./proposition-picker";
 
@@ -50,7 +52,9 @@ export function Composer({
   const recording = dictation.active;
   const refocus = useVoiceBox(dictation, form, box, disabled);
   // Words still being recognised count: they're sent with the message.
-  const canSend = !!(view.draft.trim() || dictation.words) && !view.busy && !disabled;
+  const pad = chatPad(view.chatId);
+  const { draft: drawn } = usePad(pad);
+  const canSend = !!(view.draft.trim() || dictation.words || drawn) && !view.busy && !disabled;
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
@@ -66,14 +70,16 @@ export function Composer({
     window.addEventListener("fillament:focus-composer", focus);
     return () => window.removeEventListener("fillament:focus-composer", focus);
   }, []);
-  const send = () => {
+  const send = async () => {
     if (!canSend) return;
+    const drawing = padInUse(pad) ? await finishDraft(pad) : undefined;
     const text = appendText(session.view.draft, dictation.take(), MAX_MESSAGE);
     // After a recording, useVoiceBox puts the focus back.
-    if (session.send(text) && !recording) box.current?.focus();
+    if (session.send(text, session.view.attachments, drawing) && !recording) box.current?.focus();
   };
   return (
     <Popover open={picking} onOpenChange={setPicking}>
+      <Thinkpad padKey={pad} goesWith="message" />
       <VoiceNote dictation={dictation} refocus={refocus} className={noteClassName} />
       <PopoverAnchor asChild>
         <form
@@ -86,7 +92,7 @@ export function Composer({
           )}
           onSubmit={(e) => {
             e.preventDefault();
-            send();
+            void send();
           }}
         >
           {!!view.attachments.length && (
@@ -115,6 +121,7 @@ export function Composer({
               ))}
             </ul>
           )}
+          <DraftDrawing padKey={pad} className="my-1 mr-1 -ml-1" />
           <label className="sr-only" htmlFor={"message-" + session.uid}>
             Message
           </label>
@@ -123,7 +130,7 @@ export function Composer({
               dictation={dictation}
               text={view.draft}
               className={cn(writing, "max-h-[max(160px,40vh)] min-h-[34px] pb-1.5")}
-              onEnter={send}
+              onEnter={() => void send()}
             />
           )}
           <textarea
@@ -139,7 +146,7 @@ export function Composer({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
                 e.preventDefault();
-                send();
+                void send();
               } else if (e.key === "Escape" && view.busy) {
                 e.preventDefault();
                 session.stop();
@@ -151,8 +158,6 @@ export function Composer({
               <VoiceControls dictation={dictation} />
             ) : (
               <>
-                {/* More to add to a message, such as a drawing, gets its button here.
-                    What was added shows above the text, as attachments do. */}
                 <PopoverTrigger asChild>
                   <button
                     type="button"
@@ -165,6 +170,12 @@ export function Composer({
                     <span>Attach</span>
                   </button>
                 </PopoverTrigger>
+                <ThinkpadButton
+                  padKey={pad}
+                  disabled={disabled}
+                  className="h-[34px] gap-1.5 pr-3 pl-2.5 text-[13px] font-[550] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:h-[38px] @max-[300px]/voice:px-2.5"
+                  labelClassName="@max-[300px]/voice:hidden"
+                />
                 <i className="flex-1" />
                 <MicButton dictation={dictation} disabled={disabled} />
               </>

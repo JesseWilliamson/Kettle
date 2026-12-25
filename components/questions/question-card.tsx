@@ -17,6 +17,7 @@ import {
 } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { DraftDrawing, ThinkpadButton } from "@/components/thinkpad/thinkpad";
 import { MicButton } from "@/components/voice/mic-button";
 import { useVoiceBox } from "@/components/voice/use-voice-box";
 import { VoiceControls, voiceRow } from "@/components/voice/voice-controls";
@@ -24,20 +25,25 @@ import { VoiceNote } from "@/components/voice/voice-note";
 import { VoiceWords } from "@/components/voice/voice-words";
 import { appendText, useDictation } from "@/lib/dictation";
 import type { Answer, Question } from "@/lib/schema/chat";
+import { finishDraft, padInUse, usePad, type PadDraft } from "@/lib/thinkpad/pads";
 import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
 
 export type QuestionCardProps = {
   question: Question;
+  /** Where its drawing is kept until sent. */
+  padKey: string;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
+  /** The drawing sent with the answer. */
+  drawing?: ReactNode;
   /** Read-only, e.g. while a reply streams. */
   disabled?: boolean;
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
-  onSubmit(answer: Answer): void;
+  onSubmit(answer: Answer, drawn?: PadDraft): void;
 };
 
 /** Longest answer or thinking the server accepts, in characters. */
@@ -46,7 +52,15 @@ const MAX_ANSWER_TEXT = 10_000;
 // As in the composer: on touch screens Return adds a line and the button sends.
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export function QuestionCard({ question, answered, disabled = false, skipped = false, onSubmit }: QuestionCardProps) {
+export function QuestionCard({
+  question,
+  padKey,
+  answered,
+  drawing,
+  disabled = false,
+  skipped = false,
+  onSubmit,
+}: QuestionCardProps) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   const [confidence, setConfidence] = useState(50);
@@ -103,7 +117,8 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
 
   const open = question.kind === "open";
   // Words still being recognised count: they're sent with the answer.
-  const valid = open ? !!(text.trim() || words) : choice !== null;
+  const { draft: drawn } = usePad(padKey);
+  const valid = open ? !!(text.trim() || words || drawn) : choice !== null;
   const unknown = choice === "unknown";
 
   const choose = (to: number | "unknown") => {
@@ -111,15 +126,17 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
     setNudge("");
   };
 
-  function submit(e?: FormEvent) {
+  async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
     if (!valid) {
-      setNudge(open ? "Write an answer first." : "Choose an answer first.");
+      setNudge(open ? "Write or draw an answer first." : "Choose an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
       return;
     }
+    lastSent.current = Date.now();
+    const sketch = padInUse(padKey) ? await finishDraft(padKey) : undefined;
     const spoken = take();
     const said = appendText(text, spoken, MAX_ANSWER_TEXT).trim();
     const fromMic = dictated || !!spoken;
@@ -135,13 +152,12 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
       if (said) answer.thinking = said;
       if (said && fromMic) answer.dictated = true;
     } else {
-      answer.text = said;
+      if (said) answer.text = said;
       if (question.confidence) answer.confidence = confidence;
       if (fromMic) answer.dictated = true;
     }
-    lastSent.current = Date.now();
     refocus.current = true;
-    onSubmit(answer);
+    onSubmit(answer, sketch);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -151,10 +167,10 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
     if (target.closest("button, a, summary")) return;
     if (target instanceof HTMLTextAreaElement && onTouch() && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    submit();
+    void submit();
   }
 
-  if (answered || skipped) return <QuestionSummary question={question} answer={answered} root={root} />;
+  if (answered || skipped) return <QuestionSummary question={question} answer={answered} drawing={drawing} root={root} />;
 
   const labelId = id + "label";
   const questionId = id + "question";
@@ -175,6 +191,9 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
           {open ? "Your answer" : "Your thinking"}
         </label>
         {!open && <span className="text-xs leading-normal text-faint">Optional</span>}
+        {question.sketch && (
+          <span className="ml-auto text-[13px] leading-normal text-muted-foreground">A drawing would help here.</span>
+        )}
       </div>
       <div
         className={cn(
@@ -200,22 +219,27 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
             setNudge("");
           }}
         />
-        {/* Other ways to answer, such as a drawing, get their button in this row
-            and show what they added between the text and the row. */}
-        {dictation.supported && (
-          <div className={cn(voiceRow, "mt-1 -ml-1 min-h-10 pointer-coarse:min-h-[46px]")} ref={tools}>
-            {recording ? (
-              <VoiceControls dictation={dictation} className="mr-0 @max-[440px]/voice:mr-0" />
-            ) : (
-              <>
-                <MicButton dictation={dictation} disabled={disabled} label="Think aloud" />
-                <span className="ml-3 min-w-0 text-[13px] text-faint">
-                  {text ? "to add more" : "or type. Half-formed thoughts are fine."}
-                </span>
-              </>
-            )}
-          </div>
-        )}
+        <DraftDrawing padKey={padKey} className="my-1 -ml-1" />
+        <div className={cn(voiceRow, "mt-1 -ml-1 min-h-10 pointer-coarse:min-h-[46px]")} ref={tools}>
+          {recording ? (
+            <VoiceControls dictation={dictation} className="mr-0 @max-[440px]/voice:mr-0" />
+          ) : (
+            <>
+              <MicButton dictation={dictation} disabled={disabled} label="Think aloud" />
+              <ThinkpadButton
+                padKey={padKey}
+                disabled={disabled}
+                className={cn(
+                  "ml-1.5 h-10 gap-2 border-input pr-4 pl-3.5 text-sm font-semibold first:ml-0 hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:h-[46px] pointer-coarse:text-[15px]",
+                  question.sketch && "border-brand-line bg-brand-soft [&_svg]:text-brand-ink",
+                )}
+              />
+              <span className="ml-3 min-w-0 text-[13px] text-faint @max-[540px]/voice:hidden">
+                {text || drawn ? "to add more" : "or type. Half-formed thoughts are fine."}
+              </span>
+            </>
+          )}
+        </div>
       </div>
       <VoiceNote dictation={dictation} refocus={focusBox} className="mt-2" />
     </div>
