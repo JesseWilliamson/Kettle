@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   Check,
@@ -12,36 +12,11 @@ import {
   CircleDot,
   Wrench,
 } from "lucide-react";
-import { Bot, BlobContext } from "../Bot";
-import { studio } from "../sculpt";
 import type { Step } from "./api";
 import { plain, render } from "./markdown";
 import { navigate } from "./route";
-import type { LocalMessage, Mood, Session } from "./sessions";
+import type { LocalMessage, Session } from "./sessions";
 import { lookup, requestNodes, toast, useApp } from "./store";
-
-// One rendered face per character and colour, shared by every finished reply.
-const faces = new Map<string, string>();
-function faceUrl(face: number, color: string) {
-  const key = face + color;
-  let url = faces.get(key);
-  if (!url) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 96;
-    studio(canvas, face, color)({ yaw: 0, pitch: 0, roll: 0, lift: 0, stretch: 1, blink: 1, gazeX: 0, gazeY: 0, joy: 0 });
-    url = canvas.toDataURL();
-    faces.set(key, url);
-  }
-  return url;
-}
-export function Avatar({ mood }: { mood?: Mood }) {
-  const { look } = useContext(BlobContext);
-  return (
-    <span className="fa-avatar" aria-hidden="true">
-      {mood ? <Bot state={mood} /> : <img alt="" src={faceUrl(look.face, look.color)} />}
-    </span>
-  );
-}
 
 const stepIcon = (tool: string) =>
   tool === "search_graph" ? Search : tool === "get_proposition" ? CircleDot : tool === "list_sources" ? Library : tool === "read_source" ? FileText : Wrench;
@@ -128,6 +103,7 @@ const Markdown = memo(function Markdown({ text, streaming }: { text: string; str
   return (
     <div
       className="fa-md"
+      data-streaming={streaming || undefined}
       dangerouslySetInnerHTML={{ __html: html }}
       onClick={(e) => {
         const target = e.target as HTMLElement;
@@ -190,7 +166,6 @@ function Attached({ ids, known }: { ids: string[]; known?: { id: string; name: s
 export function Message({
   message,
   session,
-  live,
   highlight,
   latest,
   answering,
@@ -198,8 +173,6 @@ export function Message({
 }: {
   message: LocalMessage;
   session: Session;
-  /** The reply that is streaming now: its avatar is animated. */
-  live?: Mood;
   highlight?: boolean;
   /** The last message in the chat: only its reply can be retried. */
   latest?: boolean;
@@ -212,7 +185,7 @@ export function Message({
   const streaming = message.state === "streaming";
   if (message.role === "user")
     return (
-      <div className="fa-msg fa-msg-user" id={"m-" + message.id} data-highlight={highlight || undefined}>
+      <article className="fa-msg fa-msg-user" id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
         {!!message.attachments?.length && <Attached ids={message.attachments} known={message.attached} />}
         <div className="fa-bubble">{message.text}</div>
         <div className="fa-msg-actions">
@@ -220,7 +193,7 @@ export function Message({
             {copied ? <Check /> : <Copy />}
           </button>
         </div>
-      </div>
+      </article>
     );
   const thinking = streaming && !message.text && !message.steps?.length && !message.question;
   return (
@@ -228,19 +201,13 @@ export function Message({
       className="fa-msg fa-msg-assistant"
       id={"m-" + message.id}
       aria-busy={streaming}
-      aria-label="Claude"
+      aria-label="Reply"
       data-highlight={highlight || undefined}
     >
-      <div className="fa-msg-head">
-        <Avatar mood={live} />
-        <span>Claude</span>
-      </div>
       {!!message.steps?.length && <Steps steps={message.steps} live={streaming && !message.text && !message.question} />}
       {thinking && (
         <p className="fa-thinking" role="status">
-          Thinking<i>.</i>
-          <i>.</i>
-          <i>.</i>
+          <span>Thinking…</span>
         </p>
       )}
       {!!message.text && <Markdown text={message.text} streaming={streaming} />}
@@ -248,7 +215,7 @@ export function Message({
       {message.state === "error" && (
         <div className="fa-msg-error" role="alert">
           <AlertCircle />
-          <p>{message.error || "Claude couldn’t finish this reply."}</p>
+          <p>{message.error || "This reply couldn’t be finished."}</p>
         </div>
       )}
       {children}

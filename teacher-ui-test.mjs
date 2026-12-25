@@ -1,6 +1,6 @@
-// Teacher question card and dictation (cloud/TEACHER.md, ui/app/teacher/).
+// Teacher question card and thinking aloud (cloud/TEACHER.md, ui/app/teacher/).
 // Bundles ui/app/teacher/preview.tsx with esbuild and drives it in headless
-// Chromium with a fake SpeechRecognition.
+// Chromium with a fake SpeechRecognition (fake-speech.mjs).
 //
 //   node teacher-ui-test.mjs                    run the checks
 //   SHOTS=/some/dir node teacher-ui-test.mjs    also save screenshots there
@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { fakeSpeech, micFlags, speechWav } from "./fake-speech.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const shots = process.env.SHOTS;
@@ -39,70 +40,14 @@ fs.writeFileSync(
 );
 const url = (query = "") => pathToFileURL(path.join(out, "index.html")).href + (query ? "?" + query : "");
 
-// A stand-in for Chrome's speech recognition that the test drives by hand.
-function fakeSpeech() {
-  const log = { instances: [], starts: 0, stops: 0, aborts: 0 };
-  class FakeRecognition {
-    constructor() {
-      Object.assign(this, { continuous: false, interimResults: false, lang: "", maxAlternatives: 0 });
-      this.onresult = this.onerror = this.onend = null;
-      this.running = false;
-      this.results = [];
-      log.instances.push(this);
-    }
-    start() {
-      if (this.running) throw new DOMException("Already started", "InvalidStateError");
-      this.running = true;
-      log.starts++;
-    }
-    stop() {
-      log.stops++;
-      if (this.running) queueMicrotask(() => this.end());
-    }
-    abort() {
-      log.aborts++;
-      if (!this.running) return;
-      this.running = false;
-      setTimeout(() => {
-        this.onerror?.({ error: "aborted" });
-        this.onend?.();
-      });
-    }
-    // Test helpers: hear words (replacing the unfinished tail), fail, end.
-    say(parts) {
-      const kept = this.results.filter((r) => r.isFinal);
-      this.results = [
-        ...kept,
-        ...parts.map((p) => Object.assign([{ transcript: p.text, confidence: 0.9 }], { isFinal: !!p.final })),
-      ];
-      this.onresult?.({ resultIndex: kept.length, results: this.results });
-    }
-    fail(error) {
-      this.onerror?.({ error });
-    }
-    end() {
-      if (!this.running) return;
-      this.running = false;
-      this.onend?.();
-    }
-  }
-  for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
-    Object.defineProperty(window, name, { value: FakeRecognition, configurable: true, writable: true });
-  window.__speech = log;
-}
-function noSpeech() {
-  for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
-    Object.defineProperty(window, name, { value: undefined, configurable: true, writable: true });
-}
-
 const browser = await chromium.launch({
   executablePath: await (await import("@sparticuz/chromium")).default.executablePath(),
-  args: ["--no-sandbox"],
+  args: ["--no-sandbox", ...micFlags(speechWav(path.join(out, "speech.wav")))],
 });
 const problems = [];
-async function open(query, { phone = false, speech = true, motion = "no-preference" } = {}) {
+async function open(query, { phone = false, width = 390, speech = true, motion = "no-preference" } = {}) {
   const context = await browser.newContext({
-    viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 900 },
+    viewport: phone ? { width, height: 844 } : { width: 1100, height: 900 },
     isMobile: phone,
     hasTouch: phone,
     deviceScaleFactor: phone ? 2 : 1,
@@ -110,13 +55,13 @@ async function open(query, { phone = false, speech = true, motion = "no-preferen
   });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  await page.addInitScript(speech ? fakeSpeech : noSpeech);
+  await page.addInitScript(fakeSpeech, speech ? "ok" : "none");
   page.on("pageerror", (e) => problems.push(query + ": " + e.message));
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(query + ": " + m.text());
   });
   await page.goto(url(query));
-  await page.locator(".qc, .fa-composer").first().waitFor();
+  await page.locator(".qc").first().waitFor();
   return page;
 }
 const shot = async (page, name) => {
@@ -133,7 +78,7 @@ const answers = (page) => page.evaluate(() => window.__answers);
 const seen = (locator) =>
   locator.evaluate((el) => {
     const copy = el.cloneNode(true);
-    copy.querySelectorAll(".qc-sr").forEach((n) => n.remove());
+    copy.querySelectorAll(".qc-sr, .fa-sr").forEach((n) => n.remove());
     el.after(copy);
     const text = copy.innerText;
     copy.remove();
@@ -155,7 +100,10 @@ try {
   const submit = page.getByRole("button", { name: "Submit answer" });
   const slider = page.getByRole("slider", { name: "How sure are you?" });
   const thinking = page.getByRole("textbox", { name: "Your thinking" });
-  const mic = page.getByRole("button", { name: "Dictate" });
+  const mic = page.getByRole("button", { name: "Think aloud" });
+  const done = page.getByRole("button", { name: "Done recording" });
+  const cancel = page.getByRole("button", { name: "Cancel recording" });
+  const words = page.locator(".voice-words");
 
   await check("choice card: labelled options, I don't know, slider, thinking, mic", async () => {
     assert.equal(await card.getAttribute("data-state"), "open");
@@ -166,9 +114,10 @@ try {
     assert.equal(await slider.inputValue(), "50");
     assert.equal(await slider.getAttribute("aria-valuetext"), "50 %");
     assert.equal(await card.locator(".qc-percent").textContent(), "50 %");
-    assert.equal(await mic.getAttribute("aria-pressed"), "false");
     assert.equal(await mic.getAttribute("aria-keyshortcuts"), "Control+Shift+M");
-    assert.match(await thinking.getAttribute("placeholder"), /How did you get there\? Type, or think aloud with the mic\./);
+    assert.equal(await mic.innerText(), "Think aloud", "a labelled button");
+    assert.ok(await card.getByText("or type. Half-formed thoughts are fine.").isVisible());
+    assert.equal(await thinking.getAttribute("placeholder"), "How did you get there?");
     assert.ok(await card.locator(".qc-question .katex").count(), "math in the question");
     assert.ok(await page.getByText("Enter to submit").isVisible());
   });
@@ -190,7 +139,7 @@ try {
     assert.ok(await radio("B: It doubles").isChecked());
     assert.equal(await card.locator(".qc-option[data-checked]").count(), 1);
     assert.equal(await submit.getAttribute("aria-disabled"), null);
-    assert.equal(await page.getByRole("status").textContent(), "", "nudge cleared");
+    assert.equal(await card.locator(".qc-nudge").textContent(), "", "nudge cleared");
   });
 
   await check("arrow keys move between options, through I don't know, with a visible focus ring", async () => {
@@ -277,81 +226,86 @@ try {
     assert.equal(await card.locator(".qc-sure").count(), 0);
   });
 
-  // Dictation in the card -----------------------------------------------------
+  // Thinking aloud in the card -------------------------------------------------
   await page.reload();
   await card.waitFor();
-  await check("mic starts continuous recognition with interim results and the one-time notice", async () => {
+  const listening = () => page.locator(".voice-prompt", { hasText: "Listening" }).waitFor();
+  await check("Think aloud turns the box into a recording, with the one-time note below it", async () => {
     await card.getByText("It doubles", { exact: true }).click();
+    const before = await card.locator(".qc-box").boundingBox();
     await mic.click();
-    assert.equal(await mic.getAttribute("aria-pressed"), "true");
+    await page.getByText("Listening. Take your time.").waitFor();
     const rec = await page.evaluate(() => {
       const r = window.__speech.instances.at(-1);
       return { continuous: r.continuous, interimResults: r.interimResults, running: r.running };
     });
     assert.deepEqual(rec, { continuous: true, interimResults: true, running: true });
-    await page
-      .getByText("Your browser's speech service turns your voice into text. Chrome sends the audio to Google.")
-      .waitFor();
-    await card.getByText("Listening…").waitFor();
+    assert.deepEqual(await card.locator(".qc-box").boundingBox(), before, "the box doesn't jump");
+    const note = await page.getByRole("note").boundingBox();
+    assert.ok(note.y >= before.y + before.height, "the note has a place of its own under the box");
+    assert.match(await page.getByRole("note").innerText(), /Chrome sends the audio to Google/);
     assert.equal(await page.evaluate(() => localStorage.getItem("fillament:dictation-notice")), "1");
-    assert.equal(
-      await card.locator(".mic-dot").evaluate((el) => getComputedStyle(el).animationName),
-      "mic-pulse",
-      "the recording dot pulses",
-    );
+    assert.ok(await words.evaluate((el) => el === document.activeElement));
+    assert.equal(await thinking.count(), 0, "the text box waits");
   });
 
-  await check("interim words show live; final words append to the thinking", async () => {
+  await check("words show live, settled ones as text and the tail dimmer", async () => {
     await speech(page, "say", [{ text: "so the period", final: false }]);
-    await card.locator(".mic-live").filter({ hasText: "so the period" }).waitFor();
-    assert.equal(await thinking.inputValue(), "");
-    await shot(page, "choice-dictating-desktop");
+    await until(page, () => document.querySelector(".voice-interim")?.textContent === "so the period");
     await speech(page, "say", [{ text: "so the period doubles", final: true }]);
-    await until(page, () => document.querySelector(".qc-textarea").value === "so the period doubles");
-    await card.locator(".mic-live").filter({ hasText: "Listening…" }).waitFor();
+    await until(page, () => document.querySelector(".voice-latest")?.textContent.trim() === "so the period doubles");
+    assert.equal(await page.locator(".voice-interim").count(), 0);
+    await shot(page, "choice-recording-desktop");
   });
 
   await check("Chrome ending the session restarts it; unfinished words are kept", async () => {
     await speech(page, "say", [{ text: " because of the root", final: false }]);
     await speech(page, "end");
-    await until(page, () => document.querySelector(".qc-textarea").value === "so the period doubles because of the root");
+    await until(page, () => document.querySelector(".voice-words").textContent.includes("so the period doubles because of the root"));
     assert.equal((await counts(page)).starts, 2);
-    assert.equal(await mic.getAttribute("aria-pressed"), "true");
+    await speech(page, "say", [{ text: "", final: false }]);
     await speech(page, "fail", "no-speech");
     await speech(page, "end");
     assert.equal((await counts(page)).starts, 3, "silence is not an error");
-    assert.equal(await card.locator(".mic-error").count(), 0);
+    assert.equal(await page.getByRole("alert").count(), 0);
   });
 
-  await check("Ctrl+Shift+M toggles the mic from inside the card; stopping doesn't restart", async () => {
-    await thinking.focus();
+  await check("Ctrl+Shift+M finishes and starts, Escape cancels; finishing doesn't restart", async () => {
     await page.keyboard.press("Control+Shift+M");
-    assert.equal(await mic.getAttribute("aria-pressed"), "false");
-    await page.waitForTimeout(50);
-    const after = await counts(page);
-    assert.equal(after.starts, 3);
-    assert.equal(after.stops, 1);
+    await thinking.waitFor();
+    assert.equal(await thinking.inputValue(), "so the period doubles because of the root");
+    assert.ok(await thinking.evaluate((el) => el === document.activeElement), "ready to edit");
+    assert.equal((await counts(page)).starts, 3);
     await page.keyboard.press("Control+Shift+M");
-    assert.equal(await mic.getAttribute("aria-pressed"), "true");
+    await listening();
     assert.equal((await counts(page)).starts, 4);
+    await speech(page, "say", [{ text: "scrap that", final: true }]);
     await page.keyboard.press("Escape");
-    assert.equal(await mic.getAttribute("aria-pressed"), "false", "Escape stops dictation");
-    await page.getByRole("button", { name: "Got it" }).click();
-    assert.equal(await page.getByText("Chrome sends the audio to Google").count(), 0);
+    await thinking.waitFor();
+    assert.equal(await thinking.inputValue(), "so the period doubles because of the root", "Escape cancels");
+    await page.getByRole("button", { name: "Undo" }).click();
+    assert.equal(await thinking.inputValue(), "so the period doubles because of the root scrap that");
   });
 
   await check("errors: blocked mic, network, interruption, each with a way forward", async () => {
     for (const [error, message] of [
-      ["not-allowed", "Microphone access is blocked. Allow it in your browser's site settings, then try again."],
-      ["network", "Dictation couldn't reach your browser's speech service. Check your connection and try again."],
-      ["aborted", "Dictation was interrupted. Press the mic to continue."],
+      ["not-allowed", "Your browser is blocking the microphone. Allow it in the site settings, then try again."],
+      ["audio-capture", "No microphone found. Connect one, then try again."],
+      ["network", "Couldn’t reach your browser’s speech service. Check your connection, then try again."],
+      ["aborted", "The recording was interrupted."],
     ]) {
       await mic.click();
-      assert.equal(await mic.getAttribute("aria-pressed"), "true");
+      await listening();
+      if (error === "audio-capture") {
+        // The first one only costs the waveform; without it, it's the microphone.
+        await until(page, () => document.querySelector(".voice-wave").dataset.source === "level");
+        await speech(page, "fail", error);
+        await until(page, () => window.__speech.instances.filter((r) => r.running).length === 1 && document.querySelector(".voice-wave").dataset.source === "words");
+      }
       const before = (await counts(page)).starts;
       await speech(page, "fail", error);
       await page.getByRole("alert").filter({ hasText: message }).waitFor();
-      assert.equal(await mic.getAttribute("aria-pressed"), "false", error);
+      await thinking.waitFor();
       await speech(page, "end");
       assert.equal((await counts(page)).starts, before, error + " does not restart");
       if (error === "not-allowed") await shot(page, "choice-mic-error-desktop");
@@ -360,13 +314,12 @@ try {
     assert.equal(await page.getByRole("alert").count(), 0);
   });
 
-  await check("submitting while dictating sends the words heard so far, marked dictated", async () => {
+  await check("submitting while recording sends the words heard so far, marked dictated", async () => {
     await thinking.fill("");
     await mic.click();
+    await listening();
     await speech(page, "say", [{ text: "it doubles", final: true }]);
     await speech(page, "say", [{ text: "because root four", final: false }]);
-    await card.locator(".mic-live").filter({ hasText: "because root four" }).waitFor();
-    const aborts = (await counts(page)).aborts;
     await submit.click();
     await card.and(page.locator('[data-state="answered"]')).waitFor();
     assert.deepEqual((await answers(page)).at(-1), {
@@ -376,17 +329,42 @@ try {
       thinking: "it doubles because root four",
       dictated: true,
     });
-    assert.equal((await counts(page)).aborts, aborts + 1, "recognition stops with the card");
+    await until(page, () => !window.__speech.instances.some((r) => r.running));
+    assert.ok(
+      await page.evaluate(() => window.__speech.streams.every((s) => s.getTracks().every((t) => t.readyState === "ended"))),
+      "the microphone is released with the card",
+    );
     assert.ok(await card.getByText("Dictated").isVisible());
   });
 
-  await check("the privacy notice shows only once", async () => {
+  await check("Enter submits a recording; cancelled words are not sent", async () => {
+    await page.getByRole("button", { name: "Reopen" }).click();
+    await thinking.fill("typed");
+    await mic.click();
+    await listening();
+    await speech(page, "say", [{ text: "never mind", final: true }]);
+    await cancel.click();
+    await submit.click();
+    await card.and(page.locator('[data-state="answered"]')).waitFor();
+    assert.equal((await answers(page)).at(-1).thinking, "typed");
+    await page.getByRole("button", { name: "Reopen" }).click();
+    await mic.click();
+    await listening();
+    await speech(page, "say", [{ text: "and spoken", final: false }]);
+    await page.keyboard.press("Enter");
+    await card.and(page.locator('[data-state="answered"]')).waitFor();
+    assert.equal((await answers(page)).at(-1).thinking, "typed and spoken");
+    assert.equal((await answers(page)).at(-1).dictated, true);
+  });
+
+  await check("the privacy note shows only once", async () => {
     await page.reload();
     await card.waitFor();
     await mic.click();
-    await card.getByText("Listening…").waitFor();
-    assert.equal(await page.getByText("Chrome sends the audio to Google").count(), 0);
-    await mic.click();
+    await listening();
+    assert.equal(await page.getByRole("note").count(), 0);
+    await done.click();
+    await thinking.waitFor();
   });
   await page.context().close();
 
@@ -413,9 +391,9 @@ try {
   });
   await check("open question: dictation goes into the answer and marks it dictated", async () => {
     await page.getByRole("button", { name: "Reopen" }).click();
-    await page.getByRole("button", { name: "Dictate" }).click();
+    await page.getByRole("button", { name: "Think aloud" }).click();
+    await page.locator(".voice-prompt", { hasText: "Listening" }).waitFor();
     await speech(page, "say", [{ text: "uh the mass cancels out", final: true }]);
-    await until(page, () => document.querySelector(".qc-textarea").value.endsWith("the mass cancels out"));
     await page.getByRole("button", { name: "Submit answer" }).click();
     await page.locator('.qc[data-state="answered"]').waitFor();
     assert.deepEqual((await answers(page)).at(-1), {
@@ -437,7 +415,7 @@ try {
     assert.equal(await q.locator(".qc-option[data-checked]").count(), 0);
     assert.ok(await page.getByRole("textbox", { name: "Your thinking" }).isDisabled());
     assert.ok(await page.getByRole("slider").isDisabled());
-    assert.ok(await page.getByRole("button", { name: "Dictate" }).isDisabled());
+    assert.ok(await page.getByRole("button", { name: "Think aloud" }).isDisabled());
     assert.ok(await page.getByRole("button", { name: "Submit answer" }).isDisabled());
     await q.focus();
     await page.keyboard.press("Control+Shift+M");
@@ -475,61 +453,20 @@ try {
   });
   await page.context().close();
 
-  // Several mics on one page ----------------------------------------------------
   page = await open("");
-  await check("one mic at a time; the composer mic dictates into the message", async () => {
-    const composerMic = page.locator(".fa-composer").getByRole("button", { name: "Dictate" });
-    const cardMic = page.locator('[data-scenario="choice"]').getByRole("button", { name: "Dictate" });
-    await composerMic.click();
-    assert.equal(await composerMic.getAttribute("aria-pressed"), "true");
-    await speech(page, "say", [{ text: "skip this one please", final: true }]);
-    await until(page, () => document.querySelector("#pv-box").value === "skip this one please");
-    await cardMic.click();
-    assert.equal(await cardMic.getAttribute("aria-pressed"), "true");
-    assert.equal(await composerMic.getAttribute("aria-pressed"), "false", "starting one stops the other");
-    await page.locator("#pv-box").focus();
-    await page.keyboard.press("Control+Shift+M");
-    assert.equal(await composerMic.getAttribute("aria-pressed"), "true", "shortcut works in the composer form");
-    assert.equal(await cardMic.getAttribute("aria-pressed"), "false");
-    await shot(page, "composer-dictating-desktop");
-    // Escape stops dictation first; only the next one reaches the page (where
-    // the app's composer stops a reply).
-    await page.evaluate(() => {
-      window.__escapes = 0;
-      window.addEventListener("keydown", (e) => e.key === "Escape" && window.__escapes++);
-    });
-    await page.keyboard.press("Escape");
-    assert.equal(await composerMic.getAttribute("aria-pressed"), "false");
-    assert.equal(await page.evaluate(() => window.__escapes), 0);
-    await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.__escapes), 1);
-    await page.keyboard.press("Enter");
-    assert.deepEqual(await page.evaluate(() => window.__messages), ["skip this one please"]);
-    await page.getByRole("button", { name: "Dictate" }).first().hover();
-    await page.getByRole("tooltip").filter({ hasText: "Ctrl+Shift+M" }).waitFor();
-  });
   await shot(page, "all-desktop");
   await page.context().close();
 
   // No speech recognition ------------------------------------------------------
   page = await open("", { speech: false });
   await check("browsers without speech recognition get no mic anywhere", async () => {
-    assert.equal(await page.locator(".mic-button, .mic-status").count(), 0);
+    assert.equal(await page.locator(".voice-start, .voice-note, .qc-box-tools").count(), 0);
     assert.equal(
       await page.locator('[data-scenario="choice"] .qc-textarea').getAttribute("placeholder"),
       "How did you get there?",
     );
-    assert.equal(await page.locator('[data-scenario="choice"] .qc-box-tools').count(), 1);
-    assert.equal(await page.locator('[data-scenario="choice"] .qc-box-tools').isVisible(), false);
-  });
-  await page.context().close();
-
-  // Reduced motion ---------------------------------------------------------------
-  page = await open("scenario=choice", { motion: "reduce" });
-  await check("reduced motion: the recording dot stays still", async () => {
-    await page.getByRole("button", { name: "Dictate" }).click();
-    assert.equal(await page.locator(".mic-dot").evaluate((el) => getComputedStyle(el).animationName), "none");
-    assert.equal(await page.locator(".mic-dot").evaluate((el) => getComputedStyle(el).opacity), "1");
+    await page.locator('[data-scenario="choice"] .qc-textarea').press("Control+Shift+M");
+    assert.equal(await page.locator(".voice-words").count(), 0);
   });
   await page.context().close();
 
@@ -550,7 +487,7 @@ try {
   await page.context().close();
 
   // Phone --------------------------------------------------------------------------
-  for (const scenario of ["choice", "open", "answered", "math", "composer"]) {
+  for (const scenario of ["choice", "open", "answered", "math"]) {
     page = await open("scenario=" + scenario, { phone: true });
     await check("phone (390 px): " + scenario + " fits without sideways scrolling", async () => {
       const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -564,7 +501,7 @@ try {
       await check("phone: big tap targets, no Enter hint, Return adds a line", async () => {
         for (const row of await page.locator(".qc-option").all()) assert.ok((await row.boundingBox()).height >= 44);
         assert.ok((await page.getByRole("button", { name: "Submit answer" }).boundingBox()).height >= 44);
-        assert.ok((await page.getByRole("button", { name: "Dictate" }).boundingBox()).width >= 40);
+        assert.ok((await page.getByRole("button", { name: "Think aloud" }).boundingBox()).height >= 44);
         assert.equal(await page.getByText("Enter to submit").isVisible(), false);
         await page.getByText("It doubles", { exact: true }).tap();
         assert.ok(await page.getByRole("radio", { name: "B: It doubles" }).isChecked());
@@ -582,38 +519,31 @@ try {
       });
     }
     if (scenario === "open") {
-      await check("phone: dictating into an open answer", async () => {
-        await page.getByRole("button", { name: "Dictate" }).tap();
-        await speech(page, "say", [{ text: "because the heavier one also needs more force to get going", final: false }]);
-        await page.locator(".mic-live").filter({ hasText: "more force" }).waitFor();
-        assert.equal(
-          await page.getByRole("button", { name: "Submit answer" }).getAttribute("aria-disabled"),
-          null,
-          "words still being recognised already count as an answer",
-        );
-        assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
-        await shot(page, "open-dictating-phone");
-        await page.getByRole("button", { name: "Dictate" }).tap();
-        await until(page, () => document.querySelector(".qc-textarea").value.endsWith("to get going"));
-      });
-    }
-    if (scenario === "composer") {
-      await check("phone: dictating in the composer keeps the row inside the screen", async () => {
-        await page.getByRole("button", { name: "Dictate" }).tap();
-        await speech(page, "say", [{ text: "I think the period doubles when the string gets longer", final: false }]);
-        await page.locator(".mic-live").filter({ hasText: "the period doubles" }).waitFor();
-        assert.ok(await page.getByText("Chrome sends the audio to Google").isVisible());
-        assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
-        const status = await page.locator(".mic-status").boundingBox();
-        const micBox = await page.getByRole("button", { name: "Dictate" }).boundingBox();
-        assert.ok(status.y + status.height <= micBox.y, "the status has a line of its own above the buttons");
-        assert.ok(status.width > 300, "and the full width of it");
-        for (const name of ["Dictate", "Send message"]) {
-          const r = await page.getByRole("button", { name }).boundingBox();
-          assert.ok(r.x >= 0 && r.x + r.width <= 390, name + " inside the screen");
-        }
-        await shot(page, "composer-dictating-phone");
-      });
+      for (const width of [390, 320])
+        await check("phone (" + width + " px): thinking aloud in an open answer", async () => {
+          if (width === 320) {
+            await page.context().close();
+            page = await open("scenario=open", { phone: true, width });
+          }
+          await page.getByRole("button", { name: "Think aloud" }).tap();
+          await page.locator(".voice-prompt", { hasText: "Listening" }).waitFor();
+          await speech(page, "say", [{ text: "because the heavier one also needs more force to get going", final: false }]);
+          assert.equal(
+            await page.getByRole("button", { name: "Submit answer" }).getAttribute("aria-disabled"),
+            null,
+            "words still being recognised already count as an answer",
+          );
+          assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= width);
+          const row = await page.locator(".voice-row").evaluate((el) =>
+            [...el.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left, r.right]),
+          );
+          row.slice(1).forEach(([left], i) => assert.ok(left >= row[i][1] - 0.5, "controls don't overlap"));
+          await page.waitForTimeout(1200);
+          await shot(page, "open-recording-phone" + width);
+          await page.getByRole("button", { name: "Done recording" }).tap();
+          await until(page, () => document.querySelector("textarea").value.endsWith("to get going"));
+          assert.notEqual(await page.evaluate(() => document.activeElement.tagName), "TEXTAREA", "no keyboard jumps up");
+        });
     }
     await shot(page, scenario + "-phone");
     await page.context().close();

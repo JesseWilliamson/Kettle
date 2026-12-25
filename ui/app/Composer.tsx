@@ -6,10 +6,12 @@ import { api, type Proposition } from "./api";
 import type { Session, SessionView } from "./sessions";
 import { failure, getApp, rememberAll, useApp } from "./store";
 import { appendText, useDictation } from "./teacher/dictation";
-import { DictationStatus, MicButton } from "./teacher/MicButton";
+import { MicButton, useVoiceBox, VoiceControls, VoiceNote, VoiceWords } from "./teacher/Voice";
 import { Spinner } from "./ui";
 
 const coarse = matchMedia("(pointer: coarse)");
+/** Longest message the server accepts, in characters. */
+const MAX_MESSAGE = 32_000;
 
 export function Composer({
   session,
@@ -22,19 +24,25 @@ export function Composer({
   placeholder: string;
   autoFocus?: boolean;
 }) {
+  const form = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const [picking, setPicking] = useState(false);
   const disabled = !cloudAi || view.status === "loading";
-  const dictation = useDictation({ onText: (phrase) => session.setDraft(appendText(session.view.draft, phrase)) });
+  const dictation = useDictation({
+    onText: (words) => session.setDraft(appendText(session.view.draft, words)),
+    room: () => MAX_MESSAGE - session.view.draft.length,
+  });
+  const recording = dictation.active;
+  const refocus = useVoiceBox(dictation, form, box, disabled);
   // Words still being recognised count: they're sent with the message.
-  const canSend = !!(view.draft.trim() || dictation.interim.trim()) && !view.busy && !disabled;
+  const canSend = !!(view.draft.trim() || dictation.words) && !view.busy && !disabled;
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || recording) return;
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight + 2, Math.max(160, innerHeight * 0.4)) + "px";
-  }, [view.draft]);
+  }, [view.draft, recording]);
   useEffect(() => {
     if (autoFocus && !coarse.matches) box.current?.focus();
   }, [autoFocus, session]);
@@ -45,15 +53,18 @@ export function Composer({
   }, []);
   const send = () => {
     if (!canSend) return;
-    const text = appendText(session.view.draft, dictation.interim);
-    dictation.cancel();
-    if (session.send(text)) box.current?.focus();
+    const text = appendText(session.view.draft, dictation.take(), MAX_MESSAGE);
+    // After a recording, useVoiceBox puts the focus back.
+    if (session.send(text) && !recording) box.current?.focus();
   };
   return (
     <Popover.Root open={picking} onOpenChange={setPicking}>
+      <VoiceNote dictation={dictation} refocus={refocus} />
       <Popover.Anchor asChild>
         <form
+          ref={form}
           className="fa-composer"
+          data-recording={recording || undefined}
           data-disabled={disabled || undefined}
           onSubmit={(e) => {
             e.preventDefault();
@@ -81,11 +92,13 @@ export function Composer({
             </ul>
           )}
           <label className="fa-sr" htmlFor={"fa-box-" + session.uid}>
-            Message Claude
+            Message
           </label>
+          {recording && <VoiceWords dictation={dictation} text={view.draft} onEnter={send} />}
           <textarea
             id={"fa-box-" + session.uid}
             ref={box}
+            hidden={recording}
             rows={1}
             value={view.draft}
             disabled={disabled}
@@ -101,35 +114,40 @@ export function Composer({
               }
             }}
           />
-          <div className="fa-composer-row">
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className="fa-composer-tool"
-                disabled={disabled || view.attachments.length >= 10}
-                aria-label="Attach propositions"
-                title="Attach propositions from your graph"
-              >
-                <AtSign />
-                <span>Attach</span>
-              </button>
-            </Popover.Trigger>
-            <i className="fa-grow" />
-            {dictation.supported && (
-              <span
-                className="mic-group"
-                data-status={dictation.notice || !!dictation.error || dictation.listening || !!dictation.interim || undefined}
-              >
-                <DictationStatus dictation={dictation} />
+          <div className="fa-composer-row voice-row">
+            {recording ? (
+              <VoiceControls dictation={dictation} />
+            ) : (
+              <>
+                <Popover.Trigger asChild>
+                  <button
+                    type="button"
+                    className="fa-composer-tool"
+                    disabled={disabled || view.attachments.length >= 10}
+                    aria-label="Attach propositions"
+                    title="Attach propositions from your graph"
+                  >
+                    <AtSign />
+                    <span>Attach</span>
+                  </button>
+                </Popover.Trigger>
+                <i className="fa-grow" />
                 <MicButton dictation={dictation} disabled={disabled} />
-              </span>
+              </>
             )}
-            {view.busy ? (
+            {/* A stop square beside a recording would read as stopping that. */}
+            {view.busy && !recording ? (
               <button type="button" className="fa-send" data-stop aria-label="Stop reply" title="Stop (Esc)" onClick={() => session.stop()}>
                 <Square />
               </button>
             ) : (
-              <button type="submit" className="fa-send" disabled={!canSend} aria-label="Send message" title="Send (Enter)">
+              <button
+                type="submit"
+                className="fa-send"
+                disabled={!canSend}
+                aria-label="Send message"
+                title={view.busy ? "You can send when the reply is finished" : recording ? "Send now (Enter)" : "Send (Enter)"}
+              >
                 <ArrowUp />
               </button>
             )}
@@ -274,7 +292,7 @@ function Picker({ attached, onPick }: { attached: Proposition[]; onPick: (node: 
       {empty && (
         <p className="fa-picker-note">Your graph is empty. Propositions appear as you chat and import sources.</p>
       )}
-      <p className="fa-picker-foot">Claude reads attached propositions before it answers.</p>
+      <p className="fa-picker-foot">Replies take attached propositions into account.</p>
     </>
   );
 }
@@ -290,7 +308,7 @@ export function UsageLine() {
   const full = usd >= budgetUsd;
   return (
     <p className="fa-usage" data-level={full ? "full" : usd >= budgetUsd * 0.8 ? "high" : undefined}>
-      Claude · ${usd.toFixed(2)} of ${budgetUsd.toFixed(2)} this month
+      ${usd.toFixed(2)} of ${budgetUsd.toFixed(2)} this month
       {full && <> · Limit reached until {resetDay(usage.month)}</>}
     </p>
   );

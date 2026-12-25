@@ -1,4 +1,4 @@
-// A question from Claude in the chat (cloud/TEACHER.md): pick an option or
+// A question in the chat (cloud/TEACHER.md): pick an option or
 // write an answer, say how sure you are, and think aloud. Once answered (or
 // skipped) it collapses into a compact summary.
 import {
@@ -16,14 +16,14 @@ import { Check, ChevronDown, CircleHelp, CornerDownRight, Mic } from "lucide-rea
 import type { Answer, Question } from "./types";
 import { renderInline, renderMarkdown } from "./markdown";
 import { appendText, useDictation } from "./dictation";
-import { DictationStatus, MicButton } from "./MicButton";
+import { MicButton, useVoiceBox, VoiceControls, VoiceNote, VoiceWords } from "./Voice";
 import "./question-card.css";
 
 export type QuestionCardProps = {
   question: Question;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
-  /** Read-only, e.g. while Claude is replying. */
+  /** Read-only, e.g. while a reply streams. */
   disabled?: boolean;
   /** The user sent an ordinary message instead: show the question compactly. */
   skipped?: boolean;
@@ -47,26 +47,37 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
   const dictation = useDictation({
-    onText(phrase) {
-      setText((t) => appendText(t, phrase, MAX_ANSWER_TEXT));
+    onText(words) {
+      setText((t) => appendText(t, words, MAX_ANSWER_TEXT));
       setDictated(true);
       setNudge("");
-      requestAnimationFrame(() => {
-        if (box.current) box.current.scrollTop = box.current.scrollHeight;
-      });
     },
+    room: () => MAX_ANSWER_TEXT - text.length,
   });
-  const { cancel, stop } = dictation;
+  const { take, active: recording, words } = dictation;
+  const focusBox = useVoiceBox(dictation, root, box, disabled);
   useEffect(() => {
-    if (answered || skipped) cancel();
-  }, [answered, skipped, cancel]);
-  useEffect(() => {
-    if (disabled) stop();
-  }, [disabled, stop]);
+    if (answered || skipped) take();
+  }, [answered, skipped, take]);
+  // Starting, and as the words grow the box, keep its controls on screen,
+  // unless you scrolled away from them, say to reread the question.
+  useLayoutEffect(() => {
+    const scroller = tools.current?.closest(".fa-scroll");
+    if (!recording || !tools.current || !scroller) {
+      follow.current = true;
+      return;
+    }
+    const edge = scroller.getBoundingClientRect().bottom - 12;
+    const over = tools.current.getBoundingClientRect().bottom - edge;
+    if (over > 0 && follow.current) scroller.scrollTop += over;
+    follow.current = tools.current.getBoundingClientRect().bottom <= edge + 1;
+  }, [recording, words]);
   // A second Enter before the chat has taken the answer is ignored; once the
   // card is answered, reopened or re-enabled, sending works again.
   useEffect(() => {
@@ -83,7 +94,7 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
 
   const open = question.kind === "open";
   // Words still being recognised count: they're sent with the answer.
-  const valid = open ? !!(text.trim() || dictation.interim.trim()) : choice !== null;
+  const valid = open ? !!(text.trim() || words) : choice !== null;
   const unknown = choice === "unknown";
 
   function submit(e?: FormEvent) {
@@ -95,17 +106,22 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
       first?.focus();
       return;
     }
-    const words = appendText(text, dictation.interim, MAX_ANSWER_TEXT).trim();
-    const fromMic = dictated || !!dictation.interim.trim();
-    cancel();
+    const spoken = take();
+    const said = appendText(text, spoken, MAX_ANSWER_TEXT).trim();
+    const fromMic = dictated || !!spoken;
+    // Kept here too, in case the answer isn't taken and the card reopens.
+    if (spoken) {
+      setText(said);
+      setDictated(true);
+    }
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
       if (question.confidence && !unknown) answer.confidence = confidence;
-      if (words) answer.thinking = words;
-      if (words && fromMic) answer.dictated = true;
+      if (said) answer.thinking = said;
+      if (said && fromMic) answer.dictated = true;
     } else {
-      answer.text = words;
+      answer.text = said;
       if (question.confidence) answer.confidence = confidence;
       if (fromMic) answer.dictated = true;
     }
@@ -130,10 +146,11 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
   const questionId = id + "question";
   const textId = id + "text";
   const sliderId = id + "confidence";
-  const aloud = dictation.supported ? " Type, or think aloud with the mic." : "";
   const placeholder = open
-    ? (question.placeholder ?? "Type your answer" + (dictation.supported ? ", or think aloud with the mic." : "."))
-    : (unknown ? "What do you know so far?" : "How did you get there?") + aloud;
+    ? (question.placeholder ?? "What do you think, and why?")
+    : unknown
+      ? "What do you know so far?"
+      : "How did you get there?";
 
   const textBox = (
     <div className="qc-field">
@@ -143,9 +160,11 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
         </label>
         {!open && <span className="qc-optional">Optional</span>}
       </div>
-      <div className="qc-box" data-listening={dictation.listening || undefined}>
+      <div className="qc-box" data-recording={recording || undefined}>
+        {recording && <VoiceWords dictation={dictation} text={text} className="qc-textarea" />}
         <textarea
           ref={box}
+          hidden={recording}
           id={textId}
           className="qc-textarea"
           rows={3}
@@ -160,11 +179,20 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
             setNudge("");
           }}
         />
-        <div className="qc-box-tools">
-          <DictationStatus dictation={dictation} />
-          <MicButton dictation={dictation} />
-        </div>
+        {dictation.supported && (
+          <div className="qc-box-tools voice-row" ref={tools}>
+            {recording ? (
+              <VoiceControls dictation={dictation} />
+            ) : (
+              <>
+                <MicButton dictation={dictation} disabled={disabled} label="Think aloud" />
+                <span className="qc-aloud-hint">{text ? "to add more" : "or type. Half-formed thoughts are fine."}</span>
+              </>
+            )}
+          </div>
+        )}
       </div>
+      <VoiceNote dictation={dictation} refocus={focusBox} />
     </div>
   );
 
@@ -175,7 +203,6 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
       data-state="open"
       data-kind={question.kind}
       data-disabled={disabled || undefined}
-      data-mic-scope=""
       aria-labelledby={labelId}
       noValidate
       onSubmit={submit}

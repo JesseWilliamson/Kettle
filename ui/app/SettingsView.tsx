@@ -2,7 +2,6 @@ import { Check, Gauge, Palette, PlugZap, UserRound } from "lucide-react";
 import { AccountPanel } from "../../AccountPanel";
 import { AgentAccess } from "../../AgentAccess";
 import { UsageMeters } from "../../UsageMeters";
-import { BlobSettings } from "../Bot";
 import { accents, setAppearance, useAppearance, type Theme } from "./appearance";
 import { href, type Section } from "./route";
 import { ViewHeader } from "./shell";
@@ -40,9 +39,16 @@ export function SettingsView({ section }: { section: Section }) {
               </div>
             )}
             {current.id === "usage" && (
-              <div className="fa-card fa-reused">
-                <UsageMeters />
-              </div>
+              <>
+                <div className="fa-card fa-reused">
+                  <UsageMeters />
+                </div>
+                <p className="fa-disclosure">
+                  Replies come from Claude, an AI model made by Anthropic. Your messages, the chat so far, and any
+                  propositions or sources a reply draws on are sent to Anthropic to write them. Sources
+                  you import are sent there too, to be read.
+                </p>
+              </>
             )}
             {current.id === "agents" && (
               <div className="fa-card fa-reused">
@@ -65,47 +71,42 @@ function Appearance() {
     ["system", "Match system"],
   ];
   return (
-    <>
-      <div className="fa-card fa-rows">
-        <fieldset className="fa-row">
-          <legend>Theme</legend>
-          <div className="fa-segmented">
-            {themes.map(([value, label]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="fa-theme"
-                  value={value}
-                  checked={appearance.theme === value}
-                  onChange={() => setAppearance({ theme: value })}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="fa-row">
-          <legend>Accent colour</legend>
-          <div className="fa-swatches">
-            {accents.map(([name, color]) => (
-              <label key={color} title={name} style={{ "--swatch": color } as React.CSSProperties}>
-                <input
-                  type="radio"
-                  name="fa-accent"
-                  value={color}
-                  aria-label={name}
-                  checked={appearance.accent.toLowerCase() === color}
-                  onChange={() => setAppearance({ accent: color })}
-                />
-                <span aria-hidden="true">{appearance.accent.toLowerCase() === color && <Check />}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-      <div className="fa-card fa-reused fa-character">
-        <BlobSettings hideName />
-      </div>
-    </>
+    <div className="fa-card fa-rows">
+      <fieldset className="fa-row">
+        <legend>Theme</legend>
+        <div className="fa-segmented">
+          {themes.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="fa-theme"
+                value={value}
+                checked={appearance.theme === value}
+                onChange={() => setAppearance({ theme: value })}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="fa-row">
+        <legend>Accent colour</legend>
+        <div className="fa-swatches">
+          {accents.map(([name, color]) => (
+            <label key={color} title={name} style={{ "--swatch": color } as React.CSSProperties}>
+              <input
+                type="radio"
+                name="fa-accent"
+                value={color}
+                aria-label={name}
+                checked={appearance.accent.toLowerCase() === color}
+                onChange={() => setAppearance({ accent: color })}
+              />
+              <span aria-hidden="true">{appearance.accent.toLowerCase() === color && <Check />}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
   );
 }

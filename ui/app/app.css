@@ -37,7 +37,7 @@
   --g-muted: #8f8f8f;
   --g-edge: #6b6b6b;
   --g-ring: #ffffff;
-  /* Names the reused account, usage and character panels read. */
+  /* Names the reused account and usage panels read. */
   --border: var(--line);
   --sel: var(--accent-soft);
   --color-base-35: var(--line-strong);

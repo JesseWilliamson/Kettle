@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DropdownMenu } from "radix-ui";
 import { ArrowDown, Ellipsis, Pencil, RotateCw, SquarePen, Trash2, Waypoints } from "lucide-react";
-import { Bot } from "../Bot";
 import { cloudAi } from "../cloudAi";
 import { api } from "./api";
 import { Composer, UsageLine } from "./Composer";
@@ -66,17 +65,16 @@ function Start({ session }: { session: Session }) {
   return (
     <div className="fa-start">
       <div className="fa-start-inner">
-        <div className="fa-start-bot">
-          <Bot state={view.draft ? "listening" : "idle"} />
+        <div className="fa-start-top">
+          <h1>What are you curious about?</h1>
+          <p className="fa-start-lead">Ask, explain or think aloud. What you learn is added to your knowledge graph.</p>
         </div>
-        <h1>What are you curious about?</h1>
-        <p className="fa-start-lead">Chat with Claude. What you learn is added to your knowledge graph.</p>
-        <Composer session={session} view={view} placeholder="Ask Claude anything" autoFocus />
+        <Composer session={session} view={view} placeholder="Ask anything" autoFocus />
         <UsageLine />
         {fresh && cloudAi && (
           <p className="fa-start-hint">
-            Have notes already? <a href={href({ view: "sources" })}>Import them as sources</a> to give Claude more to work
-            with.
+            Have notes already? <a href={href({ view: "sources" })}>Import them as sources</a> to give replies more to
+            work with.
           </p>
         )}
       </div>
@@ -106,6 +104,19 @@ function Conversation({ session, messageId }: { session: Session; messageId?: st
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [session, count && last?.role === "user" ? count : 0]);
+  // The composer grows while you speak: stay at the end if you were there.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let height = el.clientHeight;
+    const watch = new ResizeObserver(() => {
+      const shrunk = height - el.clientHeight;
+      height = el.clientHeight;
+      if (pinned.current && shrunk > 0) el.scrollTop += shrunk;
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     if (!messageId) return;
     const el = document.getElementById("m-" + messageId);
@@ -144,7 +155,6 @@ function Conversation({ session, messageId }: { session: Session; messageId?: st
                 key={m.key ?? m.id}
                 message={m}
                 session={session}
-                live={i === count - 1 && m.state === "streaming" ? view.mood : undefined}
                 highlight={flash === m.id}
                 latest={i === count - 1}
                 answering={!!view.messages[i - 1]?.answer}
@@ -170,7 +180,7 @@ function Conversation({ session, messageId }: { session: Session; messageId?: st
             <ArrowDown />
           </button>
         )}
-        <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above, or type to skip" : "Reply to Claude"} autoFocus />
+        <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above, or type to skip" : "Reply"} autoFocus />
         <UsageLine />
       </div>
     </>

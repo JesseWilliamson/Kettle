@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { Dialog } from "radix-ui";
 import { RotateCw } from "lucide-react";
 import { accountId, preferences } from "../../account";
-import { BlobContext, readLook } from "../Bot";
-import { setAppearance, useAppearance } from "./appearance";
 import { ChatView } from "./ChatView";
 import { GraphView } from "./GraphView";
 import { useRoute } from "./route";
@@ -27,7 +25,6 @@ function Signed() {
   const narrow = useMedia(narrowQuery);
   const [hidden, setHidden] = useState(() => preferences.getItem(sidebarKey) === "hidden");
   const [drawer, setDrawer] = useState(false);
-  const appearance = useAppearance();
   const signedOut = useApp((s) => s.signedOut);
   const chats = useApp((s) => s.chats);
   const mode: SidebarMode = narrow ? "drawer" : hidden ? "hidden" : "open";
@@ -72,53 +69,49 @@ function Signed() {
   }, [route, chats]);
   const session = route.view === "chat" ? sessionFor(route.chatId) : undefined;
   return (
-    <BlobContext.Provider
-      value={{ look: readLook(appearance.blob), change: (look) => setAppearance({ blob: JSON.stringify(look) }) }}
-    >
-      <Shell.Provider value={{ sidebar: mode, showSidebar: () => (narrow ? setDrawer(true) : hide(false)) }}>
-        <a
-          className="fa-skip"
-          href="#fa-main"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById("fa-main")?.focus();
-          }}
-        >
-          Skip to content
-        </a>
-        <div className="fa-app" data-sidebar={mode}>
-          {mode === "open" && <Sidebar drawer={false} onClose={() => hide(true)} />}
-          {mode === "drawer" && (
-            <Dialog.Root open={drawer} onOpenChange={setDrawer}>
-              <Dialog.Portal>
-                <Dialog.Overlay className="fa-overlay fa-drawer-overlay" />
-                <Dialog.Content className="fa-drawer" aria-describedby={undefined}>
-                  <Dialog.Title className="fa-sr">Menu</Dialog.Title>
-                  <Sidebar drawer onClose={() => setDrawer(false)} />
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+    <Shell.Provider value={{ sidebar: mode, showSidebar: () => (narrow ? setDrawer(true) : hide(false)) }}>
+      <a
+        className="fa-skip"
+        href="#fa-main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("fa-main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <div className="fa-app" data-sidebar={mode}>
+        {mode === "open" && <Sidebar drawer={false} onClose={() => hide(true)} />}
+        {mode === "drawer" && (
+          <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fa-overlay fa-drawer-overlay" />
+              <Dialog.Content className="fa-drawer" aria-describedby={undefined}>
+                <Dialog.Title className="fa-sr">Menu</Dialog.Title>
+                <Sidebar drawer onClose={() => setDrawer(false)} />
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )}
+        <main id="fa-main" className="fa-main" tabIndex={-1}>
+          {signedOut && (
+            <div className="fa-banner" role="alert">
+              <span>Your session ended. Reload the page to sign in again.</span>
+              <button className="fa-btn fa-btn-small" onClick={() => location.reload()}>
+                <RotateCw /> Reload
+              </button>
+            </div>
           )}
-          <main id="fa-main" className="fa-main" tabIndex={-1}>
-            {signedOut && (
-              <div className="fa-banner" role="alert">
-                <span>Your session ended. Reload the page to sign in again.</span>
-                <button className="fa-btn fa-btn-small" onClick={() => location.reload()}>
-                  <RotateCw /> Reload
-                </button>
-              </div>
-            )}
-            {route.view === "chat" && session && (
-              <ChatView key={session.uid} chatId={route.chatId} messageId={route.messageId} />
-            )}
-            {route.view === "graph" && <GraphView nodeId={route.nodeId} />}
-            {route.view === "sources" && <SourcesView sourceId={route.sourceId} />}
-            {route.view === "settings" && <SettingsView section={route.section} />}
-          </main>
-        </div>
-        <Toasts />
-      </Shell.Provider>
-    </BlobContext.Provider>
+          {route.view === "chat" && session && (
+            <ChatView key={session.uid} chatId={route.chatId} messageId={route.messageId} />
+          )}
+          {route.view === "graph" && <GraphView nodeId={route.nodeId} />}
+          {route.view === "sources" && <SourcesView sourceId={route.sourceId} />}
+          {route.view === "settings" && <SettingsView section={route.section} />}
+        </main>
+      </div>
+      <Toasts />
+    </Shell.Provider>
   );
 }
 
@@ -128,7 +121,7 @@ function Unavailable() {
     <main className="fa-unavailable">
       <Logo />
       <h1>Fillament</h1>
-      <p>Sign in to chat with Claude and build your knowledge graph.</p>
+      <p>Sign in to chat and build your knowledge graph.</p>
       <a className="fa-btn fa-btn-primary" href="https://fillament.xyz">
         Open Fillament
       </a>

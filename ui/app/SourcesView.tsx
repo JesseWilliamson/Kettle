@@ -46,7 +46,7 @@ export function SourcesView({ sourceId }: { sourceId?: string }) {
         <header className="fa-page-head">
           <h1 id="fa-sources-title">Sources</h1>
           <p>
-            Files you import and your chats are sources. Claude reads each one and adds the propositions it finds to
+            Files you import and your chats are sources. Fillament reads each one and adds the propositions it finds to
             your graph.
           </p>
           {graph && (
@@ -214,7 +214,7 @@ function Queue() {
       </div>
       <progress max={items.length || 1} value={finished} aria-label="Import progress" />
       {!running && done > 0 && (
-        <p className="fa-muted">Claude is reading them now. Each source shows its progress below.</p>
+        <p className="fa-muted">Fillament is reading them now. Each source shows its progress below.</p>
       )}
       <ul className="fa-queue-list">
         {items.map((i) => (
@@ -373,7 +373,7 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight?: str
       </div>
       {!sources.length ? (
         <p className="fa-muted fa-list-empty">
-          No files yet. Import notes, articles or transcripts and Claude will add what they say to your graph.
+          No files yet. Import notes, articles or transcripts and Fillament will add what they say to your graph.
         </p>
       ) : !sorted.length ? (
         <p className="fa-muted fa-list-empty">No sources match “{filter.trim()}”.</p>
@@ -422,7 +422,7 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight?: str
           {unique
             ? plural(unique, "proposition") +
               " came only from this source and will be deleted, with the chains that use them. "
-            : "Everything Claude found here also came from other sources or chats, so your graph keeps it. "}
+            : "Everything found here also came from other sources or chats, so your graph keeps it. "}
           {unique ? "Propositions also found elsewhere stay in your graph. " : ""}
           This can’t be undone.
         </p>

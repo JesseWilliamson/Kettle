@@ -36,17 +36,6 @@ main.pv-page[data-only] {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.pv-scenario .fa-msg-user {
-  margin-bottom: 16px;
-  margin-left: auto;
-}
-.pv-avatar {
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 38% 42%, #fff 0 9%, transparent 10%),
-    radial-gradient(circle at 62% 42%, #fff 0 9%, transparent 10%),
-    var(--accent);
-}
 .pv-after {
   display: flex;
   align-items: flex-start;

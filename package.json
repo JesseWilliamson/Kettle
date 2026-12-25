@@ -5,7 +5,7 @@
   "description": "Fillament: chat with Claude over a knowledge graph",
   "main": "electron.cjs",
   "scripts": {
-    "test": "npm run build && node app-test.mjs && node teacher-ui-test.mjs && node --test ai/test.mjs && node idle-test.mjs && node --test ai/acp-test.cjs && node --test ai/desktop-test.cjs && node --test ai/chatgpt-test.cjs && node --test kettlebot/contract.test.mjs && node sync/model-test.cjs",
+    "test": "npm run build && node app-test.mjs && node teacher-ui-test.mjs && node --test ai/test.mjs && node --test ai/acp-test.cjs && node --test ai/desktop-test.cjs && node --test ai/chatgpt-test.cjs && node --test kettlebot/contract.test.mjs && node sync/model-test.cjs",
     "build": "tsc && vite build",
     "start": "electron .",
     "dev": "vite",

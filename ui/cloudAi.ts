@@ -9,7 +9,7 @@ export type ChatMessage = { role: "user" | "assistant"; content: string };
 
 // A chat turn (cloud/GRAPH.md): the server keeps the history, so the client
 // sends only the new message. A missing chatId starts a new chat.
-// An answer to Claude's open question goes in place of text.
+// An answer to the open question goes in place of text.
 export type ChatTurn =
   | { chatId?: string; text: string; attachments?: string[] }
   | { chatId?: string; answer: Answer };

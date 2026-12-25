@@ -1,10 +1,10 @@
-// Theme, accent colour and the bot character, saved per account. The first
-// run carries over what was chosen in the notes app.
+// Theme and accent colour, saved per account. The first run carries over what
+// was chosen in the notes app.
 import { useSyncExternalStore } from "react";
 import { preferences } from "../../account";
 
 export type Theme = "dark" | "light" | "system";
-export type Appearance = { theme: Theme; accent: string; blob: string };
+export type Appearance = { theme: Theme; accent: string };
 export const accents = [
   ["Blue", "#339cff"],
   ["Sky", "#65aff2"],
@@ -17,21 +17,19 @@ const key = "fillament:appearance";
 const hex = (s: unknown): s is string => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
 
 function load(): Appearance {
-  const fallback: Appearance = { theme: "dark", accent: accents[0][1], blob: "" };
+  const fallback: Appearance = { theme: "dark", accent: accents[0][1] };
   try {
     const saved = JSON.parse(preferences.getItem(key) || "null");
     if (saved && typeof saved === "object")
       return {
         theme: ["dark", "light", "system"].includes(saved.theme) ? saved.theme : "dark",
         accent: hex(saved.accent) ? saved.accent : fallback.accent,
-        blob: typeof saved.blob === "string" ? saved.blob : "",
       };
     const old = JSON.parse(preferences.getItem("slate:preferences") || "null");
     if (old && typeof old === "object")
       return {
         theme: old.light === true ? "light" : "dark",
         accent: hex(old.accent) ? old.accent : fallback.accent,
-        blob: typeof old.blob === "string" ? old.blob : "",
       };
   } catch {}
   return fallback;
@@ -48,10 +46,6 @@ export function applyAppearance() {
   root.dataset.theme = theme;
   root.style.setProperty("--accent", current.accent);
   root.style.colorScheme = theme;
-  // The character picker's styles still read the notes app's theme classes.
-  document.body.classList.toggle("theme-light", theme === "light");
-  document.body.classList.toggle("theme-dark", theme === "dark");
-  document.body.classList.toggle("light", theme === "light");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#1c1c1c");
 }
 light.addEventListener("change", () => {

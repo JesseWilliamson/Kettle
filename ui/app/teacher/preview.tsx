@@ -1,27 +1,22 @@
-// Development preview: every state of the question card, under a Claude
-// message on the app's own styles, plus the composer's action row with the
-// mic. Used by teacher-ui-test.mjs.
+// Development preview: every state of the question card, under a reply on the
+// app's own styles. Used by teacher-ui-test.mjs.
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowUp, AtSign, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import "katex/dist/katex.min.css";
 import "../app.css";
 import "../chat.css";
 import "./preview.css";
 import { QuestionCard } from "./QuestionCard";
-import { Dictate } from "./MicButton";
-import { appendText } from "./dictation";
 import type { Answer, Question } from "./types";
 
 declare global {
   interface Window {
     __answers: Answer[];
-    __messages: string[];
   }
 }
 window.__answers = [];
-window.__messages = [];
 
 const pendulum: Question = {
   id: "q-choice",
@@ -131,7 +126,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: "disabled",
-    label: "Disabled while Claude replies",
+    label: "Disabled while a reply streams",
     card: () => <QuestionCard question={{ ...pendulum, id: "q-disabled" }} disabled onSubmit={() => {}} />,
   },
   {
@@ -168,63 +163,6 @@ function Interactive({ question }: { question: Question }) {
   );
 }
 
-// The app's composer markup (ui/app/Composer.tsx) with <Dictate> in its
-// `extra` slot, as the chat view would mount it.
-function Composer() {
-  const [draft, setDraft] = useState("");
-  const [sent, setSent] = useState<string[]>([]);
-  const send = () => {
-    if (!draft.trim()) return;
-    window.__messages.push(draft.trim());
-    setSent((s) => [...s, draft.trim()]);
-    setDraft("");
-  };
-  return (
-    <>
-      {sent.map((m, i) => (
-        <div key={i} className="fa-msg fa-msg-user">
-          <div className="fa-bubble">{m}</div>
-        </div>
-      ))}
-      <form
-        className="fa-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <label className="fa-sr" htmlFor="pv-box">
-          Message Claude
-        </label>
-        <textarea
-          id="pv-box"
-          rows={1}
-          value={draft}
-          placeholder="Answer the question above, or type to skip it"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-        <div className="fa-composer-row">
-          <button type="button" className="fa-composer-tool" aria-label="Attach propositions">
-            <AtSign />
-            <span>Attach</span>
-          </button>
-          <i className="fa-grow" />
-          <Dictate onText={(phrase) => setDraft((d) => appendText(d, phrase))} />
-          <button type="submit" className="fa-send" disabled={!draft.trim()} aria-label="Send message">
-            <ArrowUp />
-          </button>
-        </div>
-      </form>
-    </>
-  );
-}
-
 function Preview() {
   const params = new URLSearchParams(location.search);
   const only = params.get("scenario");
@@ -252,11 +190,7 @@ function Preview() {
         {shown.map((s) => (
           <section key={s.name} className="pv-scenario" data-scenario={s.name} aria-label={s.label}>
             {!only && <h2>{s.label}</h2>}
-            <article className="fa-msg fa-msg-assistant" aria-label="Claude">
-              <div className="fa-msg-head">
-                <span className="fa-avatar pv-avatar" aria-hidden="true" />
-                <span>Claude</span>
-              </div>
+            <article className="fa-msg fa-msg-assistant" aria-label="Reply">
               {s.prose && (
                 <div className="fa-md">
                   <p>{s.prose}</p>
@@ -266,12 +200,6 @@ function Preview() {
             </article>
           </section>
         ))}
-        {(!only || only === "composer") && (
-          <section className="pv-scenario" data-scenario="composer" aria-label="Composer with mic">
-            {!only && <h2>Composer with mic</h2>}
-            <Composer />
-          </section>
-        )}
       </div>
     </main>
   );

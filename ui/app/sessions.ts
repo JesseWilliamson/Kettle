@@ -16,7 +16,6 @@ export type LocalMessage = ChatMessage & {
   /** User messages sent from here: the attached propositions themselves. */
   attached?: Proposition[];
 };
-export type Mood = "idle" | "thinking" | "talking";
 export type SessionView = {
   chatId?: string;
   title?: string;
@@ -26,7 +25,6 @@ export type SessionView = {
   draft: string;
   attachments: Proposition[];
   busy: boolean;
-  mood: Mood;
 };
 
 let uids = 0;
@@ -52,7 +50,6 @@ export class Session {
       draft: "",
       attachments: [],
       busy: false,
-      mood: "idle",
     };
     if (chatId) void this.load();
   }
@@ -119,7 +116,7 @@ export class Session {
     });
     return true;
   }
-  /** Answers the question Claude's last reply ended with. */
+  /** Answers the question the last reply ended with. */
   answer(answer: Answer) {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !cloudAi || messages.at(-1)?.question?.id !== answer.questionId) return;
@@ -136,7 +133,6 @@ export class Session {
       messages: [...this.view.messages, user, reply],
       ...patch,
       busy: true,
-      mood: "thinking",
     });
     if (this.view.chatId) setBusy(this.view.chatId, true);
     void this.stream(replyId, turn);
@@ -147,7 +143,7 @@ export class Session {
     this.controller = controller;
     const timeout = window.setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), 300000);
     let failed = "";
-    // Whether the server took the message. It stores it before Claude replies,
+    // Whether the server took the message. It stores it before the reply starts,
     // so any part of a reply, or a stored reply, shows that it did.
     let taken = false;
     const flush = () => {
@@ -170,7 +166,6 @@ export class Session {
         case "text":
           this.pendingText += event.text;
           this.unseen += event.text.length;
-          if (this.view.mood !== "talking") this.set({ mood: "talking" });
           if (!this.frame) this.frame = requestAnimationFrame(flush);
           break;
         case "tool":
@@ -211,17 +206,17 @@ export class Session {
         this.patchMessage(replyId, {
           state: "error",
           error: controller.signal.aborted
-            ? "Claude took too long to reply. Try again."
+            ? "The reply took too long. Try again."
             : e instanceof TypeError
-              ? "Couldn’t reach Claude. Check your connection and try again."
-              : failure(e, "Couldn’t reach Claude. Try again."),
+              ? "Couldn’t get a reply. Check your connection and try again."
+              : failure(e, "Couldn’t get a reply. Try again."),
         });
     } finally {
       window.clearTimeout(timeout);
     }
     if (this.controller !== controller) return;
     this.controller = undefined;
-    this.set({ busy: false, mood: "idle" });
+    this.set({ busy: false });
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;
     if (id) {
@@ -272,8 +267,8 @@ export class Session {
   }
   retry(replyId: string) {
     if (this.view.busy) return;
-    // The server already has the answer and takes only one, so ask Claude to
-    // pick up from it.
+    // The server already has the answer and takes only one, so ask for the
+    // reply to pick up from it.
     const i = this.view.messages.findIndex((m) => m.id === replyId);
     if (this.view.messages[i - 1]?.answer) return void this.send("Please continue.", []);
     const question = this.takeBack(replyId);

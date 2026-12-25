@@ -5,11 +5,13 @@
 //   SHOTS=/some/folder node app-test.mjs     also saves screenshots
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import chromiumBin from "@sparticuz/chromium";
 import { chromium } from "playwright-core";
+import { fakeSpeech, micFlags, speechWav } from "./fake-speech.mjs";
 
 const account = "ab".repeat(32);
 const shots = process.env.SHOTS || "";
@@ -300,7 +302,7 @@ async function chatStream(route, db) {
   events.push({ type: "tool", name: "search_graph", label: "Searched your graph", detail: "primes" });
   if (/fail/i.test(input.text) && !db.failed) {
     db.failed = true;
-    events.push({ type: "error", message: "Claude is busy right now. Try again in a moment." }, { type: "done", messageId: "m_a" + ++db.seq, usd: 0 });
+    events.push({ type: "error", message: "Replies are busy right now. Try again in a moment." }, { type: "done", messageId: "m_a" + ++db.seq, usd: 0 });
     return send(200, events);
   }
   if (/quiz/i.test(input.text)) {
@@ -325,7 +327,7 @@ async function chatStream(route, db) {
   return send(200, events);
 }
 
-// An answer is stored before Claude replies, and only while its question is open.
+// An answer is stored before the reply, and only while its question is open.
 function answerStream(send, db, { chatId, answer }) {
   const chat = db.chats.find((c) => c.id === chatId);
   if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
@@ -337,7 +339,7 @@ function answerStream(send, db, { chatId, answer }) {
     return send(200, [first, { type: "error", message: "The monthly AI budget is used up." }, { type: "done", messageId: null, usd: 0 }]);
   chat.messages.push({ id: "m_u" + ++db.seq, role: "user", text: "B · 80 % confident", at: iso(), answer });
   const messageId = "m_a" + ++db.seq;
-  const error = mode === "fail" ? "Claude is busy right now. Try again in a moment." : undefined;
+  const error = mode === "fail" ? "Replies are busy right now. Try again in a moment." : undefined;
   const text = error ? "" : "Right, and your reason holds: N can be composite.";
   chat.messages.push({ id: messageId, role: "assistant", text, at: iso(), usd: 0.01, ...(error ? { error } : {}) });
   return send(200, [first, error ? { type: "error", message: error } : { type: "text", text }, { type: "done", messageId, usd: 0.01 }]);
@@ -365,18 +367,25 @@ async function mock(context, db) {
 }
 
 // Harness ------------------------------------------------------------------
-const browser = await chromium.launch({ executablePath: await chromiumBin.executablePath(), args: ["--no-sandbox"] });
+const temp = mkdtempSync(join(tmpdir(), "app-test-"));
+const browser = await chromium.launch({
+  executablePath: await chromiumBin.executablePath(),
+  args: ["--no-sandbox", ...micFlags(speechWav(join(temp, "speech.wav")))],
+});
 const phoneSize = { width: 390, height: 844 };
 const graphLink = /^Graph( [\d,]+ propositions?)?$/;
-async function open({ phone = false, db = seed(), hash = "#/" } = {}) {
-  const context = await browser.newContext(
-    phone
-      ? { viewport: phoneSize, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
-      : { viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1 },
-  );
+async function open({ phone = false, width, db = seed(), hash = "#/", speech, motion, clock } = {}) {
+  const context = await browser.newContext({
+    ...(phone
+      ? { viewport: { ...phoneSize, width: width ?? phoneSize.width }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+      : { viewport: { width: width ?? 1360, height: 860 }, deviceScaleFactor: 1 }),
+    reducedMotion: motion,
+  });
+  if (speech) await context.addInitScript(fakeSpeech, speech);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await mock(context, db);
   const page = await context.newPage();
+  if (clock) await page.clock.install();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -474,15 +483,14 @@ async function test(name, fn) {
 }
 
 // Tests ----------------------------------------------------------------------
-await test("start state is a blank composer under the character", async () => {
+await test("start state is a blank composer under a question", async () => {
   const { page, errors, close } = await open();
   await page.getByRole("heading", { name: "What are you curious about?" }).waitFor();
-  const box = page.getByLabel("Message Claude");
+  const box = page.getByRole("textbox", { name: "Message" });
   assert.equal(await box.inputValue(), "");
   assert.ok(await box.evaluate((el) => el === document.activeElement), "the composer has focus");
   assert.ok(await page.getByRole("button", { name: "Send message" }).isDisabled());
-  assert.equal(await page.locator(".fa-start canvas.slate-bot").count(), 1);
-  await page.getByText("Claude · $1.23 of $5.00 this month").waitFor();
+  await page.getByText("$1.23 of $5.00 this month").waitFor();
   const nav = page.getByRole("navigation", { name: "Fillament" });
   await nav.getByRole("button", { name: "New chat" }).waitFor();
   for (const name of [graphLink, /^Sources/, /^Settings/]) await nav.getByRole("link", { name }).waitFor();
@@ -497,7 +505,7 @@ await test("start state is a blank composer under the character", async () => {
 
 await test("a message streams a reply whose citation chip opens the graph", async () => {
   const { page, db, errors, close } = await open();
-  const box = page.getByLabel("Message Claude");
+  const box = page.getByRole("textbox", { name: "Message" });
   await box.fill("Why are there infinitely many primes?");
   await box.press("Enter");
   const replies = page.locator("article.fa-msg-assistant");
@@ -518,7 +526,7 @@ await test("a message streams a reply whose citation chip opens the graph", asyn
   assert.ok((await first.locator(".katex").count()) > 0, "maths is typeset");
   assert.equal(await first.locator("li").count(), 2);
   await first.getByText("$0.02").waitFor();
-  await page.getByText("Claude · $1.25 of $5.00 this month").waitFor();
+  await page.getByText("$1.25 of $5.00 this month").waitFor();
   // Steps open to show each tool call.
   await first.getByRole("button", { name: /Searched your graph/ }).click();
   await first.locator(".fa-steps li", { hasText: "primes" }).waitFor();
@@ -565,8 +573,8 @@ await test("propositions attach as context, and a chat can be added to the graph
   await page.getByRole("option", { name: /Twin primes/ }).click();
   const composer = page.locator("form.fa-composer");
   await composer.locator(".fa-attachment", { hasText: "Twin primes" }).waitFor();
-  assert.ok(await page.getByLabel("Message Claude").evaluate((el) => el === document.activeElement), "focus returns to the composer");
-  await page.getByLabel("Message Claude").fill("Tell me more about these");
+  assert.ok(await page.getByRole("textbox", { name: "Message" }).evaluate((el) => el === document.activeElement), "focus returns to the composer");
+  await page.getByRole("textbox", { name: "Message" }).fill("Tell me more about these");
   await page.getByRole("button", { name: "Send message" }).click();
   await page.locator("article.fa-msg-assistant").getByText("Euclid proved").waitFor();
   assert.deepEqual(db.turns[0].attachments, ["n_TwinPrimes01"]);
@@ -583,12 +591,12 @@ await test("propositions attach as context, and a chat can be added to the graph
 
 async function quiz(options) {
   const p = await open(options);
-  await p.page.getByLabel("Message Claude").fill("Quiz me on primes");
+  await p.page.getByRole("textbox", { name: "Message" }).fill("Quiz me on primes");
   await p.page.getByRole("button", { name: "Send message" }).click();
   await p.page.getByRole("radio", { name: /its prime factors are new/ }).waitFor();
   return { ...p, submit: p.page.getByRole("button", { name: /^Submit/ }) };
 }
-await test("Claude asks a question, and the answer goes back with confidence and thinking", async () => {
+await test("the teacher asks a question, and the answer goes back with confidence and thinking", async () => {
   const { page, db, errors, submit, close } = await quiz();
   await shot(page, "desktop-question");
   await page.getByPlaceholder("Answer above, or type to skip").waitFor();
@@ -621,16 +629,16 @@ await test("Claude asks a question, and the answer goes back with confidence and
 
 await test("a question can be skipped, and a failed reply keeps the answer", async () => {
   const { page, db, errors, submit, close } = await quiz();
-  await page.getByLabel("Message Claude").fill("Just tell me about Euclid");
-  await page.getByLabel("Message Claude").press("Enter");
+  await page.getByRole("textbox", { name: "Message" }).fill("Just tell me about Euclid");
+  await page.getByRole("textbox", { name: "Message" }).press("Enter");
   await page.getByText("Skipped").first().waitFor();
   await page.getByText(/^Not directly|Euclid proved/).first().waitFor();
-  await page.getByLabel("Message Claude").fill("Another quiz please");
-  await page.getByLabel("Message Claude").press("Enter");
+  await page.getByRole("textbox", { name: "Message" }).fill("Another quiz please");
+  await page.getByRole("textbox", { name: "Message" }).press("Enter");
   await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
   db.answerMode = "fail";
   await submit.click();
-  await page.getByText("Claude is busy right now").waitFor();
+  await page.getByText("Replies are busy right now").waitFor();
   assert.equal(await submit.count(), 0, "the stored answer stays");
   assert.equal(await page.getByRole("button", { name: "Edit message" }).count(), 0);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -641,38 +649,435 @@ await test("a question can be skipped, and a failed reply keeps the answer", asy
   await close();
 });
 
-await test("dictated words land in the composer and are sent, even mid-phrase", async () => {
-  const { page, db, errors, close } = await open();
-  await page.evaluate(() => {
-    class Fake {
-      start() { window.mic = this; }
-      stop() { this.onend?.(); }
-      abort() { this.onend?.(); }
-      say(text, isFinal) {
-        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence: 0.9 }], { isFinal })] });
-      }
-    }
-    window.SpeechRecognition = window.webkitSpeechRecognition = Fake;
+// Thinking aloud in the composer ----------------------------------------------
+const say = (page, ...parts) =>
+  page.evaluate((parts) => window.__speech.instances.at(-1).say(parts), parts.map((p) => (typeof p === "string" ? { text: p, final: true } : p)));
+const maybe = (text) => ({ text, final: false });
+const speechCall = (page, method, ...args) =>
+  page.evaluate(([method, args]) => window.__speech.instances.at(-1)[method](...args), [method, args]);
+/** Waits until a new recording has the microphone. */
+const listening = (page) => page.locator(".voice-prompt", { hasText: "Listening" }).waitFor();
+const tracks = (page) => page.evaluate(() => window.__speech.streams.flatMap((s) => s.getTracks().map((t) => t.readyState)));
+const running = (page) => page.evaluate(() => window.__speech.instances.filter((r) => r.running).length);
+const voice = (page, root = "form.fa-composer") => {
+  const area = page.locator(root);
+  return {
+    box: area.locator("textarea"),
+    mic: area.getByRole("button", { name: "Think aloud" }),
+    words: area.locator(".voice-words"),
+    cancel: area.getByRole("button", { name: "Cancel recording" }),
+    done: area.getByRole("button", { name: "Done recording" }),
+    wave: area.locator("canvas.voice-wave"),
+    row: area.locator(".voice-row"),
+  };
+};
+/** The words on screen, without the screen-reader hint. */
+const heardText = (words) =>
+  words.evaluate((el) => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll(".fa-sr").forEach((n) => n.remove());
+    return copy.textContent.trim();
   });
-  // The composer looks for speech support when it mounts.
-  await page.getByRole("link", { name: /^Sources/ }).first().click();
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await page.getByRole("button", { name: "Dictate" }).click();
-  await page.evaluate(() => window.mic.say("so um why are primes", true));
-  assert.equal(await page.getByLabel("Message Claude").inputValue(), "so um why are primes");
-  await page.evaluate(() => window.mic.say("infinite", false));
-  await shot(page, "desktop-dictating");
-  await page.getByRole("button", { name: "Send message" }).click();
+/** The tallest bar of the waveform, in CSS pixels. */
+const waveHeight = (wave) =>
+  wave.evaluate((c) => {
+    const { data, width, height } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    let tallest = 0;
+    for (let x = 0; x < width; x++) {
+      let n = 0;
+      for (let y = 0; y < height; y++) if (data[(y * width + x) * 4 + 3] > 60) n++;
+      tallest = Math.max(tallest, n);
+    }
+    return (tallest * c.clientHeight) / c.height;
+  });
+/** Nothing in the control row overlaps, sticks out or is cut off. */
+async function tidyRow(row) {
+  const problems = await row.evaluate((el) => {
+    const outer = el.getBoundingClientRect();
+    const parts = [...el.children].filter((c) => c.getBoundingClientRect().width);
+    const out = [];
+    parts.forEach((c, i) => {
+      const r = c.getBoundingClientRect();
+      if (r.left < outer.left - 1 || r.right > outer.right + 1) out.push(c.className + " sticks out");
+      if (c.scrollWidth > c.clientWidth + 1) out.push(c.className + " is cut off");
+      const next = parts[i + 1]?.getBoundingClientRect();
+      if (next && next.left < r.right - 0.5) out.push(c.className + " overlaps the next");
+    });
+    return out;
+  });
+  assert.deepEqual(problems, []);
+}
+const ramble =
+  "okay so um if there were only finitely many primes I could write them all down in a list and multiply them together and then add one and hmm " +
+  "that new number leaves a remainder of one when I divide it by anything on the list so none of the primes on my list divide it but every number bigger than one has some prime factor right so there has to be a prime that I missed " +
+  "wait no is the new number itself prime I think not necessarily because it could be made of two primes that are both missing from the list so the point isn't that it's prime it's that its factors are new " +
+  "and that breaks the assumption that the list was complete so there can't be a finite list and I guess it doesn't matter which list I start with";
+
+await test("recording is a mode of the composer: live words, a real waveform, and Done puts the text in the box", async () => {
+  const { page, db, errors, close } = await open({ speech: "ok" });
+  const v = voice(page);
+  const composer = page.locator("form.fa-composer");
+  const send = page.getByRole("button", { name: "Send message" });
+  await v.box.fill("Primes:");
+  const before = [await composer.boundingBox(), await send.boundingBox()];
+  await v.mic.click();
+  await v.words.waitFor();
+  await page.getByText("Listening…").waitFor();
+  assert.deepEqual([await composer.boundingBox(), await send.boundingBox()], before, "the composer keeps its size and Send its place");
+  assert.ok(await v.words.evaluate((el) => el === document.activeElement), "the recording has focus");
+  assert.equal(await v.box.isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "Attach propositions" }).count(), 0);
+  // The privacy note has its own place, outside the box.
+  const note = page.getByRole("note");
+  assert.match(await note.textContent(), /Chrome sends the audio to Google/);
+  assert.equal(await composer.locator(".voice-note").count(), 0);
+  await shot(page, "desktop-recording-first-time");
+  await page.getByRole("button", { name: "Got it" }).click();
+  assert.equal(await note.count(), 0);
+  // Settled words read as text, the unsettled tail is dimmer.
+  await say(page, "so um why are there", maybe("infinitely many"));
+  assert.equal(await heardText(v.words), "Primes: so um why are there infinitely many");
+  const [text, tail] = await v.words.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.querySelector(".voice-interim")).color]);
+  assert.notEqual(text, tail);
+  assert.equal(await v.box.inputValue(), "Primes:", "the draft is untouched while recording");
+  assert.equal(await page.locator('[aria-live="polite"]').filter({ hasText: "why are" }).count(), 0, "words aren't announced one by one");
+  // The waveform follows the microphone.
+  await page.waitForFunction(() => document.querySelector(".voice-wave").dataset.source === "level");
+  await until(async () => (await waveHeight(v.wave)) > 10);
+  assert.deepEqual(await tracks(page), ["live"]);
+  await until(async () => /^0:0[1-9]$/.test(await page.getByRole("timer").textContent()));
+  await tidyRow(v.row);
+  await sleep(2500);
+  await shot(page, "desktop-recording");
+  // Done: the last words settle and land in the box, unsent.
+  await page.evaluate(() => (window.__speechSlow = true));
+  await v.done.click();
+  await page.getByText("Finishing…").waitFor();
+  await say(page, "infinitely many of them");
+  await speechCall(page, "end");
+  await v.box.waitFor();
+  assert.equal(await v.box.inputValue(), "Primes: so um why are there infinitely many of them");
+  assert.deepEqual(
+    await v.box.evaluate((el) => [el === document.activeElement, el.selectionStart === el.value.length]),
+    [true, true],
+    "ready to edit at the end",
+  );
+  assert.deepEqual(await tracks(page), ["ended"], "the microphone is released");
+  await until(async () => (await running(page)) === 0);
+  assert.equal(db.turns.length, 0, "nothing was sent");
+  await shot(page, "desktop-recording-done");
+  // The note shows once, even after a reload.
+  await page.reload();
+  await v.mic.click();
+  await page.getByText("Listening. Take your time.").waitFor();
+  assert.equal(await page.getByRole("note").count(), 0);
+  clean(errors);
+  await close();
+});
+
+await test("cancelling a recording restores the draft exactly, and Undo brings the words back", async () => {
+  const { page, errors, close } = await open({ speech: "ok" });
+  const v = voice(page);
+  const draft = "First line \n  second, with odd  spaces ";
+  await v.box.fill(draft);
+  await v.mic.click();
+  await say(page, "never mind this", maybe("bit"));
+  await page.keyboard.press("Escape");
+  await v.box.waitFor();
+  assert.equal(await v.box.inputValue(), draft);
+  assert.ok(await v.box.evaluate((el) => el === document.activeElement));
+  await until(async () => (await running(page)) === 0);
+  await until(async () => (await tracks(page)).every((t) => t === "ended"));
+  await page.getByText("Recording discarded.").first().waitFor();
+  await shot(page, "desktop-recording-cancelled");
+  await page.getByRole("button", { name: "Undo" }).click();
+  assert.equal(await v.box.inputValue(), draft + "never mind this bit");
+  // Cancelled before a word was said: nothing to undo. The keyboard starts it.
+  await v.box.press("Control+Shift+M");
+  await v.words.waitFor();
+  await v.cancel.click();
+  assert.equal(await page.getByRole("button", { name: "Undo" }).count(), 0);
+  // The shortcut finishes too, also right after a cancel.
+  await v.box.press("Control+Shift+M");
+  await listening(page);
+  await say(page, "and more");
+  await page.keyboard.press("Control+Shift+M");
+  await v.box.waitFor();
+  assert.equal(await v.box.inputValue(), draft + "never mind this bit and more");
+  clean(errors);
+  await close();
+});
+
+await test("Enter or Send sends a recording mid-phrase, and Escape spares the reply", async () => {
+  const { page, db, errors, close } = await open({ speech: "ok" });
+  const v = voice(page);
+  const send = page.getByRole("button", { name: "Send message" });
+  await v.mic.click();
+  await v.words.waitFor();
+  assert.ok(await send.isDisabled(), "nothing to send yet");
+  await say(page, "so um why are primes", maybe("infinite"));
+  await send.click();
   await page.locator("article.fa-msg-assistant").getByText("Euclid proved").waitFor();
   assert.equal(db.turns[0].text, "so um why are primes infinite");
-  assert.equal(await page.getByLabel("Message Claude").inputValue(), "");
+  assert.equal(await v.box.inputValue(), "");
+  await until(async () => (await tracks(page)).every((t) => t === "ended"));
+  assert.equal(await page.getByRole("button", { name: "Undo" }).count(), 0);
+  await v.mic.click();
+  await say(page, maybe("does the argument give the next prime"));
+  await page.keyboard.press("Enter");
+  await page.locator("article.fa-msg-assistant").nth(1).getByText("Not directly").waitFor();
+  assert.equal(db.turns[1].text, "does the argument give the next prime");
+  // Speaking while a reply streams: Escape ends the recording, not the reply.
+  await v.box.fill("A slow question");
+  await v.box.press("Enter");
+  await page.getByRole("button", { name: "Stop reply" }).waitFor();
+  await v.mic.click();
+  await say(page, "while it thinks");
+  assert.equal(await page.getByRole("button", { name: "Stop reply" }).count(), 0, "no second stop beside the recording");
+  assert.ok(await send.isDisabled());
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Stop reply" }).waitFor();
+  assert.equal(await page.getByText("You stopped this reply.").count(), 0);
+  clean(errors);
+  await close();
+});
+
+await test("long pauses are fine: it keeps listening for minutes, and a forgotten microphone keeps its words", async () => {
+  const { page, errors, close } = await open({ speech: "quiet-level", clock: true });
+  const v = voice(page);
+  await v.mic.click();
+  await say(page, "hmm let me think");
+  await page.clock.runFor(6000);
+  await page.locator(".voice-quiet", { hasText: "Still listening" }).waitFor();
+  assert.equal(await v.wave.getAttribute("data-source"), "words", "no pretend level without a microphone level");
+  await tidyRow(v.row);
+  await shot(page, "desktop-recording-quiet");
+  // The browser gives up on silence every few seconds; the recording doesn't.
+  for (let i = 0; i < 30; i++) {
+    await speechCall(page, "fail", "no-speech");
+    await speechCall(page, "end");
+    await page.clock.runFor(8000);
+  }
+  assert.equal(await page.getByRole("alert").count(), 0);
+  assert.equal(await page.getByRole("timer").textContent(), "4:06");
+  assert.equal(await running(page), 1);
+  await say(page, "right it's the remainder");
+  assert.equal(await page.locator(".voice-quiet").count(), 0);
+  assert.equal(await heardText(v.words), "hmm let me think right it's the remainder");
+  await page.clock.fastForward(11 * 60_000);
+  await page.getByRole("alert").filter({ hasText: "Recording stopped after a long silence. Your words are in the box." }).waitFor();
+  assert.equal(await v.box.inputValue(), "hmm let me think right it's the remainder");
+  await until(async () => (await running(page)) === 0);
+  clean(errors);
+  await close();
+});
+
+await test("recording problems say what to do and never lose words", async () => {
+  let p = await open({ speech: "denied" });
+  let v = voice(p.page);
+  await v.box.fill("Keep me");
+  await v.mic.click();
+  await p.page.getByRole("alert").filter({ hasText: "Your browser is blocking the microphone. Allow it in the site settings, then try again." }).waitFor();
+  assert.equal(await v.box.inputValue(), "Keep me");
+  assert.equal(await p.page.evaluate(() => window.__speech.asked), 0, "a refused microphone isn't asked for again");
+  assert.equal(await p.page.evaluate(() => localStorage.getItem("fillament:dictation-notice")), null, "the note waits for a real recording");
+  await shot(p.page, "desktop-recording-blocked");
+  clean(p.errors);
+  await p.close();
+  // The connection drops mid-thought.
+  p = await open({ speech: "ok" });
+  v = voice(p.page);
+  await v.mic.click();
+  await p.page.getByRole("button", { name: "Got it" }).click();
+  await say(p.page, "the first half of my thought", maybe("is safe"));
+  await speechCall(p.page, "fail", "network");
+  await p.page.getByRole("alert").filter({ hasText: "Couldn’t reach your browser’s speech service. Check your connection, then try again. Your words are in the box." }).waitFor();
+  assert.equal(await v.box.inputValue(), "the first half of my thought is safe");
+  await until(async () => (await tracks(p.page)).every((t) => t === "ended"));
+  await shot(p.page, "desktop-recording-error");
+  await p.page.getByRole("button", { name: "Keep going" }).click();
+  await listening(p.page);
+  await say(p.page, "and so is the second");
+  await v.done.click();
+  await v.box.waitFor();
+  assert.equal(await v.box.inputValue(), "the first half of my thought is safe and so is the second");
+  // Leaving the chat mid-recording keeps the words in its draft.
+  await v.mic.click();
+  await listening(p.page);
+  await say(p.page, maybe("plus this"));
+  await p.page.getByRole("link", { name: /^Sources/ }).first().click();
+  await p.page.getByRole("button", { name: "New chat" }).first().click();
+  assert.equal(await v.box.inputValue(), "the first half of my thought is safe and so is the second plus this");
+  await until(async () => (await running(p.page)) === 0);
+  // The level taking the microphone away costs the waveform, not the words.
+  await v.mic.click();
+  await p.page.waitForFunction(() => document.querySelector(".voice-wave")?.dataset.source === "level");
+  await speechCall(p.page, "fail", "audio-capture");
+  await until(async () => (await running(p.page)) === 1 && (await tracks(p.page)).every((t) => t === "ended"));
+  assert.equal(await p.page.getByRole("alert").count(), 0);
+  await say(p.page, "still here");
+  assert.match(await heardText(v.words), /still here$/);
+  await p.page.waitForFunction(() => document.querySelector(".voice-wave").dataset.source === "words");
+  clean(p.errors);
+  await p.close();
+  for (const speech of ["no-media", "none"]) {
+    p = await open({ speech });
+    v = voice(p.page);
+    await v.box.waitFor();
+    if (speech === "none") assert.equal(await v.mic.count(), 0, "no mic without speech recognition");
+    else {
+      await v.mic.click();
+      await say(p.page, "words without a level");
+      await p.page.waitForFunction(() => document.querySelector(".voice-wave").dataset.source === "words");
+      await v.done.click();
+      assert.equal(await v.box.inputValue(), "words without a level");
+    }
+    clean(p.errors);
+    await p.close();
+  }
+});
+
+await test("a long transcript grows the box, follows the newest words and lets you scroll back", async () => {
+  const { page, db, errors, close } = await open({ speech: "ok", hash: "#/c/c_PrimeSeed001" });
+  const v = voice(page);
+  await v.mic.click();
+  await page.getByRole("button", { name: "Got it" }).click();
+  const words = ramble.split(" ");
+  for (let i = 0; i < words.length; i += 12) await say(page, words.slice(i, i + 12).join(" "));
+  await say(page, maybe("and that's the whole"));
+  const at = () => v.words.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop, el.clientHeight]);
+  await say(page, ramble + " " + ramble, maybe("and that's the whole"));
+  let [top, below, height] = await at();
+  assert.ok(top > 0 && below < 2, "the newest words are in view");
+  assert.ok(height <= 860 * 0.4 + 1);
+  await sleep(1500);
+  await shot(page, "desktop-recording-long");
+  await v.words.evaluate((el) => (el.scrollTop = 0));
+  await sleep(50);
+  await say(page, maybe("and that's the whole argument"));
+  [top] = await at();
+  assert.equal(top, 0, "scrolling back to reread isn't fought");
+  await page.keyboard.press("Enter");
+  await until(() => db.turns.length);
+  assert.ok(db.turns[0].text.endsWith("and that's the whole argument"));
+  clean(errors);
+  await close();
+});
+
+for (const width of [320, 390])
+  await test("recording fits a phone " + width + " px wide", async () => {
+    const { page, errors, close } = await open({ phone: true, width, speech: "ok", hash: "#/c/c_PrimeSeed001" });
+    const v = voice(page);
+    const send = page.getByRole("button", { name: "Send message" });
+    await v.mic.waitFor();
+    await shot(page, "phone" + width + "-chat-idle");
+    const before = await page.locator("form.fa-composer").boundingBox();
+    await v.mic.tap();
+    await page.getByRole("note").waitFor();
+    assert.deepEqual(await page.locator("form.fa-composer").boundingBox(), before, "no jump");
+    await say(page, "so if I multiply them all", maybe("and add one"));
+    await tidyRow(v.row);
+    await noOverflow(page);
+    for (const b of [v.cancel, v.done, send]) {
+      const r = await b.boundingBox();
+      assert.ok(r.height >= 44 && r.width >= 44, "big enough to tap");
+    }
+    await sleep(1800);
+    await shot(page, "phone" + width + "-recording-first-time");
+    await page.getByRole("button", { name: "Got it" }).tap();
+    await page.evaluate(() => window.__speech.streams.forEach((s) => s.getTracks().forEach((t) => (t.enabled = false))));
+    await page.locator(".voice-quiet").waitFor({ timeout: 12000 });
+    await tidyRow(v.row);
+    await shot(page, "phone" + width + "-recording-quiet");
+    await say(page, ramble, maybe("and that's the whole argument"));
+    await tidyRow(v.row);
+    await noOverflow(page);
+    await shot(page, "phone" + width + "-recording-long");
+    await speechCall(page, "fail", "aborted");
+    await page.getByRole("alert").filter({ hasText: "The recording was interrupted. Your words are in the box." }).waitFor();
+    await noOverflow(page);
+    await shot(page, "phone" + width + "-recording-error");
+    clean(errors);
+    await close();
+  });
+
+await test("reduced motion: the waveform is a still meter", async () => {
+  const { page, errors, close } = await open({ speech: "ok", motion: "reduce" });
+  const v = voice(page);
+  await v.mic.click();
+  await page.waitForFunction(() => document.querySelector(".voice-wave").dataset.source === "level");
+  await until(async () => (await waveHeight(v.wave)) > 10);
+  await shot(page, "desktop-recording-reduced-motion");
+  clean(errors);
+  await close();
+});
+
+await test("in a question card, thinking aloud is the main way to answer, one microphone at a time", async () => {
+  const { page, db, errors, submit, close } = await quiz({ speech: "ok" });
+  const card = voice(page, "form.qc");
+  const composer = voice(page);
+  await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
+  const box = await card.mic.boundingBox();
+  assert.ok(box.width > 110 && box.height >= 40, "a full button, not a corner icon");
+  await composer.mic.click();
+  await say(page, maybe("skip this"));
+  await card.mic.click();
+  await listening(page);
+  assert.equal(await composer.box.inputValue(), "skip this", "starting one finishes the other");
+  await say(page, "um 30031 is 59 times 509 so", maybe("it isn't prime itself"));
+  await tidyRow(card.row);
+  await sleep(1500);
+  await shot(page, "desktop-question-recording");
+  // Choosing an option mid-thought doesn't end it.
+  await page.locator(".qc-option", { hasText: "I don't know" }).click();
+  await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
+  await say(page, maybe("it isn't prime itself but"));
+  // Growing keeps the controls on screen.
+  await say(page, ramble, maybe("so B"));
+  const inView = await card.row.evaluate((el) => el.getBoundingClientRect().bottom <= document.querySelector(".fa-scroll").getBoundingClientRect().bottom);
+  assert.ok(inView, "Cancel and Done stay in view");
+  await shot(page, "desktop-question-recording-long");
+  await submit.click();
+  await page.getByText("Right, and your reason holds").waitFor();
+  const { answer } = db.turns.at(-1);
+  assert.equal(answer.dictated, true);
+  assert.ok(answer.thinking.startsWith("um 30031 is 59 times 509 so") && answer.thinking.endsWith("so B"));
+  await until(async () => (await tracks(page)).every((t) => t === "ended"));
+  clean(errors);
+  await close();
+});
+
+await test("chat views are nameless and faceless", async () => {
+  const { page, errors, close } = await open({ speech: "ok" });
+  const plain = async (where) => {
+    const found = await page.evaluate(() => {
+      const text = [document.body.innerText, document.title];
+      for (const e of document.querySelectorAll("*")) for (const a of ["aria-label", "title", "placeholder", "alt"]) text.push(e.getAttribute(a) || "");
+      return [/claude/i.exec(text.join("\n"))?.[0], ...[...document.querySelectorAll('.fa-avatar, .slate-bot, [class*="blob"]')].map((e) => e.className)].filter(Boolean);
+    });
+    assert.deepEqual(found, [], where);
+  };
+  await page.getByPlaceholder("Ask anything").waitFor();
+  await plain("start");
+  await page.getByRole("textbox", { name: "Message" }).fill("Why are there infinitely many primes?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("article", { name: "Reply" }).getByText("Euclid proved").waitFor();
+  assert.equal(await page.getByRole("article", { name: "You" }).count(), 1);
+  await page.getByPlaceholder("Reply").waitFor();
+  await plain("conversation");
+  await page.evaluate(() => (location.hash = "#/settings/appearance"));
+  await page.getByRole("radio", { name: "Dark" }).waitFor();
+  await plain("appearance settings");
+  // One factual line says who writes the replies and what is sent there.
+  await page.evaluate(() => (location.hash = "#/settings/usage"));
+  await page.getByText(/Replies come from Claude, an AI model made by Anthropic\./).waitFor();
   clean(errors);
   await close();
 });
 
 await test("a reply can be stopped, edited and retried", async () => {
   const { page, errors, close } = await open();
-  const box = page.getByLabel("Message Claude");
+  const box = page.getByRole("textbox", { name: "Message" });
   await box.fill("A slow question");
   await box.press("Enter");
   await page.getByText("Thinking").waitFor();
@@ -682,10 +1087,10 @@ await test("a reply can be stopped, edited and retried", async () => {
   assert.equal(await box.inputValue(), "A slow question");
   await box.fill("Please fail once");
   await box.press("Enter");
-  await page.getByRole("alert").filter({ hasText: "Claude is busy right now. Try again in a moment." }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "Replies are busy right now. Try again in a moment." }).waitFor();
   await page.getByRole("button", { name: "Retry" }).click();
   await page.locator("article.fa-msg-assistant").getByText("Euclid proved").waitFor();
-  assert.equal(await page.getByText("Claude is busy right now").count(), 0);
+  assert.equal(await page.getByText("Replies are busy right now").count(), 0);
   assert.equal(await page.locator(".fa-msg-user").count(), 1);
   clean(errors);
   await close();
@@ -893,7 +1298,7 @@ await test("sources import two files one at a time and follow extraction", async
   await alpha.getByText("Added").waitFor({ timeout: 20000 });
   await alpha.getByText("2 propositions · 1 chain").waitFor();
   await list.locator("li", { hasText: "Beta.txt" }).getByText("Added").waitFor({ timeout: 20000 });
-  assert.ok(db.graphCalls >= 3, "polled while Claude was reading");
+  assert.ok(db.graphCalls >= 3, "polled while the source was read");
   await page.getByRole("button", { name: "Done" }).click();
   await shot(page, "desktop-sources");
   // Deleting explains what goes with it.
@@ -985,7 +1390,7 @@ await test("on a phone the sidebar is a drawer and nothing scrolls sideways", as
   await shot(page, "phone-drawer");
   await drawer.getByRole("button", { name: "Close menu" }).click();
   await drawer.waitFor({ state: "hidden" });
-  await page.getByLabel("Message Claude").fill("Why are there infinitely many primes?");
+  await page.getByRole("textbox", { name: "Message" }).fill("Why are there infinitely many primes?");
   await page.getByRole("button", { name: "Send message" }).tap();
   await page.locator("article.fa-msg-assistant").getByText("Euclid proved").waitFor();
   await noOverflow(page);
@@ -1019,8 +1424,53 @@ await test("on a phone the sidebar is a drawer and nothing scrolls sideways", as
   await close();
 });
 
+// The same states in the light theme, and a reply on its way: pictures only.
+if (shots)
+  for (const phone of [false, true]) {
+    const name = (n) => (phone ? "phone-light-" : "desktop-light-") + n;
+    const { page, close } = await open({ phone, speech: "ok", hash: "#/settings/appearance" });
+    const v = voice(page);
+    await page.getByRole("radio", { name: "Light" }).check({ force: true });
+    await page.evaluate(() => (location.hash = "#/"));
+    await v.mic.click();
+    await listening(page);
+    await shot(page, name("recording-first-time"));
+    await page.getByRole("button", { name: "Got it" }).click();
+    await say(page, "so um the thing I don't get is why you add one", maybe("at the end"));
+    await sleep(2500);
+    await shot(page, name("recording"));
+    await say(page, ramble, maybe("so that's it"));
+    await sleep(800);
+    await shot(page, name("recording-long"));
+    await speechCall(page, "fail", "network");
+    await shot(page, name("recording-error"));
+    await v.box.fill("Why are there infinitely many primes?");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await page.getByText("Euclid proved").waitFor();
+    await shot(page, name("chat"));
+    await page.locator(".fa-md").last().evaluate((el) => (el.dataset.streaming = "true"));
+    await shot(page, name("streaming"));
+    await v.box.fill("Quiz me on primes");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
+    await shot(page, name("question"));
+    await page.locator("form.qc").getByRole("button", { name: "Think aloud" }).click();
+    await listening(page);
+    await say(page, "um 30031 is 59 times 509 so", maybe("it isn't prime itself"));
+    await sleep(2000);
+    await shot(page, name("question-recording"));
+    await page.getByRole("button", { name: /^Submit/ }).click();
+    await page.getByText("Right, and your reason holds").waitFor();
+    await v.box.fill("A slow question");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await page.getByText("Thinking…").waitFor();
+    await shot(page, name("thinking"));
+    await close();
+  }
+
 await browser.close();
 server.close();
+rmSync(temp, { recursive: true, force: true });
 const failed = results.filter(([ok]) => !ok);
 console.log("\n" + (results.length - failed.length) + " of " + results.length + " passed");
 process.exit(failed.length ? 1 : 0);

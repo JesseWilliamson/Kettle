@@ -1,0 +1,349 @@
+/* Thinking aloud: the mic buttons and the recording mode of a text box, on
+   the app's tokens (ui/app/app.css). */
+
+/* Entry points ------------------------------------------------------------- */
+.voice-mic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin: 0 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  transition: background-color 120ms;
+}
+.voice-mic svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.9;
+}
+.voice-mic:hover:not(:disabled) {
+  background: var(--hover);
+}
+:root[data-theme="dark"] .voice-mic:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.voice-aloud {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  margin: 0;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 120ms, border-color 120ms, transform 120ms;
+}
+.voice-aloud svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent-ink);
+  stroke-width: 2.1;
+}
+.voice-aloud:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.voice-aloud:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.voice-start:disabled {
+  opacity: 0.45;
+}
+.voice-start:focus-visible,
+.voice-btn:focus-visible,
+.voice-note button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The box waits, with its text and cursor, while the words stand in for it. */
+textarea[hidden] {
+  display: none !important;
+}
+
+/* The words ------------------------------------------------------------------ */
+.voice-words {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  user-select: text;
+  outline: none;
+  cursor: default;
+}
+/* Earlier words slip under the top edge instead of being cut. */
+.voice-words[data-scrolled] {
+  mask-image: linear-gradient(transparent, #000 28px);
+}
+.voice-interim {
+  color: var(--muted);
+}
+.voice-prompt {
+  color: var(--faint);
+}
+.voice-latest {
+  animation: voice-settle 420ms ease-out;
+}
+@keyframes voice-settle {
+  from {
+    color: var(--muted);
+  }
+}
+
+/* The controls ----------------------------------------------------------------- */
+.voice-row {
+  container: voice / inline-size;
+}
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 120ms, color 120ms;
+}
+.voice-btn svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.2;
+}
+.voice-btn:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.voice-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.voice-cancel {
+  border-color: transparent;
+  color: var(--muted);
+}
+.voice-cancel:hover {
+  color: var(--text);
+}
+.voice-done {
+  margin-right: 4px;
+}
+.voice-sound {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0 8px 0 4px;
+}
+.voice-wave {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  color: var(--accent-ink);
+  mask-image: linear-gradient(90deg, transparent, #000 44px);
+}
+.voice-quiet {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  animation: fa-fade 300ms;
+}
+.voice-time {
+  flex: none;
+  min-width: 4.2ch;
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@container voice (max-width: 440px) {
+  .voice-cancel {
+    width: 36px;
+    padding: 0;
+  }
+  .voice-cancel span {
+    display: none;
+  }
+  .voice-done {
+    padding: 0 13px;
+    margin-right: 2px;
+  }
+  .voice-done svg {
+    display: none;
+  }
+  .voice-sound {
+    justify-content: center;
+    margin: 0 4px 0 2px;
+  }
+  /* No room for both: a quiet waveform is flat, so the words take its place. */
+  .voice-sound[data-quiet] .voice-wave {
+    display: none;
+  }
+  .voice-quiet {
+    font-size: 12.5px;
+  }
+  .voice-time {
+    margin-right: 6px;
+  }
+}
+@media (pointer: coarse) {
+  .voice-mic {
+    width: 44px;
+    height: 44px;
+  }
+  .voice-mic svg {
+    width: 21px;
+    height: 21px;
+  }
+  .voice-aloud {
+    height: 46px;
+    font-size: 15px;
+  }
+  .voice-btn {
+    height: 44px;
+  }
+}
+@container voice (max-width: 440px) {
+  @media (pointer: coarse) {
+    .voice-cancel {
+      width: 44px;
+    }
+  }
+}
+
+/* The note beside the box --------------------------------------------------------- */
+.voice-note {
+  scroll-margin: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--raised) 60%, var(--bg));
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  animation: fa-fade 200ms;
+}
+.voice-note > svg {
+  width: 17px;
+  height: 17px;
+}
+.voice-note p {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+.voice-note button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  margin: 0 0 0 auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+}
+.voice-note button:hover {
+  background: var(--hover);
+}
+.voice-note button svg {
+  width: 15px;
+  height: 15px;
+}
+.voice-note-actions {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.voice-note-actions button {
+  margin: 0;
+}
+.voice-note .voice-note-close {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+  color: var(--muted);
+}
+.voice-note[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+  color: var(--text);
+}
+.voice-note[data-tone="error"] > svg {
+  color: var(--danger);
+}
+.voice-note[data-tone="undo"] {
+  width: fit-content;
+}
+.voice-note[data-tone="undo"] p {
+  flex-basis: auto;
+}
+@media (pointer: coarse) {
+  .voice-note button {
+    height: 40px;
+  }
+  .voice-note .voice-note-close {
+    width: 40px;
+  }
+}
+
+/* Tooltip: the app's popover surface, small. Touch has no use for one. */
+@media (hover: none) {
+  .voice-tip {
+    display: none !important;
+  }
+}
+.voice-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 70;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.voice-tip kbd {
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+}
