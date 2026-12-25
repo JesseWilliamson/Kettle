@@ -170,7 +170,7 @@ function Conversation({ session, messageId }: { session: Session; messageId?: st
             <ArrowDown />
           </button>
         )}
-        <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above, or type to skip" : "Reply to Claude"} autoFocus />
+        <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply to Claude"} autoFocus />
         <UsageLine />
       </div>
     </>

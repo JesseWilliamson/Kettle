@@ -36,7 +36,7 @@ export class Session {
   readonly uid = ++uids;
   private listeners = new Set<() => void>();
   private controller?: AbortController;
-  /** An answer Claude hasn't finished assessing. The assessment may add to the graph. */
+  /** A reply to a question that Claude hasn't finished assessing. The assessment may add to the graph. */
   private unassessed = false;
   private pendingText = "";
   private frame = 0;
@@ -226,7 +226,8 @@ export class Session {
       upsertChat({ id, updatedAt: new Date().toISOString(), messages: this.view.messages.length });
     }
     void loadUsage();
-    if ("answer" in turn && taken) this.unassessed = true;
+    // The question, what the user sent, and this reply. Typed text may be an answer too.
+    if (("answer" in turn && taken) || this.view.messages.at(-3)?.question) this.unassessed = true;
     // The server reads an answer into the graph once Claude has assessed it, so
     // refresh the graph to show that job.
     if (this.unassessed && !this.view.messages.find((m) => m.id === replyId)?.state) {
@@ -267,7 +268,7 @@ export class Session {
     this.takeBack(replyId);
     if (reply.state !== "error") return;
     toast(reply.error || "Couldn’t send your answer. Try again.", { tone: "error" });
-    // Answered or skipped elsewhere: show the chat as it is now.
+    // Answered elsewhere: show the chat as it is now.
     if (/no longer open/.test(reply.error || "")) void this.load();
   }
   retry(replyId: string) {

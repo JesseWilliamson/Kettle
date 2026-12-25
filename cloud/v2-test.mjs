@@ -627,7 +627,7 @@ const primeQuestion = {
   confidence: true,
 };
 
-test("AI chat asks a question, takes the answer as its tool_result, and lets ordinary text skip one", async () => {
+test("AI chat asks a question, takes the answer as its tool_result, and takes ordinary text as a possible answer", async () => {
   const claude = fakeClaude([
     {
       stop_reason: "tool_use",
@@ -758,7 +758,7 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   assert.equal(again.status, 400);
   assert.match(again.lines[0].message, /no longer open/);
 
-  // 5. An open question, skipped by typing: the skip note is its tool_result,
+  // 5. An open question, replied to by typing: the note about that is its tool_result,
   // then the context and the user's text.
   claude.script.push({
     stop_reason: "tool_use",
@@ -782,30 +782,33 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
     placeholder: "A sentence is enough.",
     confidence: false,
   });
+  // Whatever was typed gets a response: a new question alone is refused.
+  claude.script.push({ stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_q3", name: "ask_open", input: { message: "", question: "And 0?" } }] });
   claude.script.push({ stop_reason: "end_turn", usage, content: [{ type: "text", text: "Twin primes differ by 2." }] });
-  const skipped = await turn({ chatId, text: "Tell me about twin primes instead" });
-  assert.deepEqual(skipped.lines.map((l) => l.type), ["chat", "text", "done"]);
-  const skipRequest = claude.calls.at(-1).params.messages;
-  assertValidRequest(skipRequest);
-  assert.deepEqual(skipRequest.slice(0, 3), answerRequest, "earlier turns, the answered question included, replay byte for byte");
-  assert.deepEqual(skipRequest.at(-2).content.at(-1), { type: "tool_use", id: "toolu_q2", name: "ask_open", input: {
+  const typed = await turn({ chatId, text: "Tell me about twin primes instead" });
+  assert.deepEqual(typed.lines.map((l) => l.type), ["chat", "text", "done"]);
+  assert.match(claude.calls.at(-1).params.messages.at(-1).content[0].content, /no response to what they just sent/);
+  const typedRequest = claude.calls.at(-2).params.messages;
+  assertValidRequest(typedRequest);
+  assert.deepEqual(typedRequest.slice(0, 3), answerRequest, "earlier turns, the answered question included, replay byte for byte");
+  assert.deepEqual(typedRequest.at(-2).content.at(-1), { type: "tool_use", id: "toolu_q2", name: "ask_open", input: {
     message: "Now in your own words.",
     question: "Why is 1 not prime?",
     placeholder: "A sentence is enough.",
     explanation: "Unique factorisation.",
     confidence: false,
   } });
-  const [skip, context, text] = skipRequest.at(-1).content;
-  assert.deepEqual([skip.type, skip.tool_use_id, skip.is_error], ["tool_result", "toolu_q2", undefined]);
-  assert.match(skip.content, /closed question q_[0-9A-Za-z]{12} without using the answer card/);
+  const [note, context, text] = typedRequest.at(-1).content;
+  assert.deepEqual([note.type, note.tool_use_id, note.is_error], ["tool_result", "toolu_q2", undefined]);
+  assert.match(note.content, /instead of using the card for question q_[0-9A-Za-z]{12}\./);
   assert.match(context.text, /^Today is /);
   assert.equal(text.text, "Tell me about twin primes instead");
   const last = (await chats.get(account, chatId)).messages;
   assert.equal(last.length, 8);
-  assert.equal(last[6].answer, undefined, "a skip is an ordinary message");
-  // Nothing is open now, so an answer to the skipped question is refused.
+  assert.equal(last[6].answer, undefined, "a typed reply is an ordinary message");
+  // Nothing is open now, so an answer from its card is refused.
   assert.equal((await turn({ chatId, answer: { questionId: second.id, text: "late" } })).status, 400);
-  assert.equal(queued.length, 1, "neither asking nor a skipped question queues extraction");
+  assert.equal(queued.length, 2, "asking queues nothing; the reply to a typed message, which may be an answer, does");
 });
 
 test("AI chat refuses questions that break the rules with is_error results and keeps going", async () => {
@@ -898,7 +901,7 @@ test("What Claude says with a question is kept once, and an answer is never met 
   const { question } = first.at(-2);
   assert.match(claude.calls[1].params.messages.at(-1).content[0].content, /say the same thing.*Your message was shown/s);
   const second = await turn({ chatId, answer: { questionId: question.id, choice: 2, confidence: 95, thinking: "9 is odd" } });
-  assert.match(claude.calls[3].params.messages.at(-1).content[0].content, /waiting to hear about their last answer/);
+  assert.match(claude.calls[3].params.messages.at(-1).content[0].content, /no response to what they just sent/);
   assert.equal(second.at(-2).type, "question");
   const { messages } = await chats.get(account, chatId);
   assert.deepEqual(messages.filter((m) => m.role === "assistant").map((m) => m.text), ["Let's start here.", "Not quite: 9 is 3 × 3."]);

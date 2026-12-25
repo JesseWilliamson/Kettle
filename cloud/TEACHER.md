@@ -79,16 +79,19 @@ refused.
   server only; throws `Invalid` with a message for Claude).
 - `teacherRound(message, { owed })` → `null | { question, hidden, message } |
   { results }`: what the tool loop does with one model round (Integration,
-  step 3). `owed`: the user's answer has had no response yet.
+  step 3). `owed`: the user has just replied to
+  a question, on its card or by typing, and has had no response yet.
 - `partialMessage(json)`: the part of `message` in a call's unfinished input.
-- `answeredExchanges(messages)`: each answered question with its answer and the
+- `answeredExchanges(messages)`: each answered question with its answer (or, when
+  the user typed instead of using the card, `answer: null` and `typed`) and the
   reply that assesses it, for extraction.
 - `pendingQuestion(messages)`, `checkAnswer(question, answer)` (normalised
   `Answer`; throws `Invalid` for the user), `answerSummary(question, answer)`.
 - `answerText(question, hidden, answer)` → the text the model sees for the
   user's answer turn (which option, whether it matched `correct`, confidence,
   and the thinking, quoted and escaped as the user's own untrusted words); with
-  `answer` null it is the note that the user skipped the question.
+  `answer` null it is the note that the user typed a message instead of using
+  the card, which may or may not be an answer.
 - `toolUseFor(question, hidden, text)`, `toolResultFor(question, hidden, answer | null)`,
   `replay(messages)`, `withContext(content, text)`: the API blocks that carry a
   question and its answer across turns.
@@ -120,8 +123,9 @@ type Answer = {
   model never sees it).
 
 A question is **open** while its message is the chat's last, **answered** when
-the next message carries an `answer` for it, and **skipped** when the next
-message is an ordinary user message. No flag is stored.
+the next message carries an `answer` for it, and **replied to in the chat** when
+the next message is an ordinary user message. That message may be an answer or
+something else; the app doesn't guess which, and no flag is stored.
 
 ## Stream and API
 
@@ -133,9 +137,11 @@ message is an ordinary user message. No flag is stored.
   gives the model `answerText(...)` as the `tool_result` of the question's
   `tool_use`. Any `text` sent with an `answer` is ignored: the card's thinking
   box is where the user adds words.
-- A question stays open until answered. If the user sends ordinary text
-  instead, that message skips it: the model gets the skip note as the
-  `tool_result`, then the text, and continues normally.
+- A question stays open until the next user message. If that is ordinary text
+  instead of an `answer`, the model gets the typed-reply note as the
+  `tool_result`, then the text. The note says the message may be an answer
+  (assess it and say whether it was right) or something else (respond to it).
+  There is no choice, confidence or thinking to report.
 - `/v2/chats/get` returns questions without `hidden`; answered questions show
   the chosen option, confidence and thinking. Correctness is not shown to the
   user unless Claude says it in its reply. `chats.get` returns stored messages
@@ -163,8 +169,10 @@ message is an ordinary user message. No flag is stored.
   thinking" box with mic, Submit (disabled until an option is chosen or text
   entered). After submitting it collapses into a compact answered state:
   chosen option, confidence, thinking (expandable).
-- The composer below is disabled while a question card is open, with a quiet
-  "Answer the question above, or type to skip it" affordance.
+- The composer below stays usable while a question card is open, with a quiet
+  "Answer above or here" placeholder: text typed there while a question is open
+  may be the answer. The card then collapses to "Replied in chat", which is true
+  either way.
 - `useDictation()` hook and `MicButton` component, reused by the composer and
   the card.
 
@@ -173,7 +181,7 @@ message is an ordinary user message. No flag is stored.
 Claude asks by calling a tool, so its turn ends on a `tool_use` block. The
 Messages API only accepts a history in which every `tool_use` is answered by a
 `tool_result` at the start of the very next user message, so the answer (or
-the skip) travels in the *next* request as that `tool_result`. The chat code
+the typed reply) travels in the *next* request as that `tool_result`. The chat code
 calls `cloud/teacher.mjs` at these points:
 
 1. **Every request.** System prompt: the chat prompt, a blank line, then
@@ -186,7 +194,7 @@ calls `cloud/teacher.mjs` at these points:
    `replay(chat.messages)`. A stored question becomes the question's `tool_use`
    (id `hidden.toolUseId`, input rebuilt from the message's text as `message`,
    `question` and `hidden`); the user message after it becomes the matching
-   `tool_result`, first in its content: `answerText` for an answer, or the skip
+   `tool_result`, first in its content: `answerText` for an answer, or the typed-reply
    note followed by the user's text. Add per-request context (date,
    attachments) to the last message with `withContext(content, text)`, which
    keeps `tool_result` blocks first. Don't replay earlier turns' thinking
@@ -215,21 +223,22 @@ calls `cloud/teacher.mjs` at these points:
    400 too) and append `{ role: "user", text: answerSummary(open.question,
    answer), answer }`. Then step 2 and the usual loop.
 5. **Text request while a question is open:** append the user message as
-   usual and nothing else. It carries no `answer`, so the question counts as
-   skipped and `replay` sends the skip note.
+   usual and nothing else. It carries no `answer`, so `replay` sends the
+   typed-reply note and Claude decides whether it answers the question.
 6. **Responses.** Every message that leaves the server (`/v2/chats/get`, the
    stream, anything else) goes through `publicMessage`; `hidden` never leaves.
    The `{ type: "question" }` event comes before `done`.
 7. **Trimming and extraction.** Trim history from the front at a user
    message; `replay` renders an answer whose question was cut off as its
-   summary text. Extraction reads answered questions, not replies; it is
-   queued after the reply that assesses an answer.
+   summary text. Extraction reads answered questions, typed replies
+   to a question included, not Claude's replies; it is queued after the reply
+   that assesses an answer.
 
 If the chat code later stores raw API messages instead (to keep thinking and
 cache hits across turns), replay the asking turn's assistant message exactly
 as received and start the next user message with `toolResultFor(question,
 hidden, answer)`, or with `toolResultFor(question, hidden, null)` followed by
-the user's text for a skip.
+the user's text when they typed instead.
 
 The two sequences as API messages (`cloud/teacher-test.mjs` checks both
 against the API's tool rules):
@@ -241,7 +250,7 @@ Ask → answer
   request 2               …, assistant: [tool_use {id: T, input: text + question + hidden}]
                           user: [tool_result {tool_use_id: T, content: answerText(question, hidden, answer)}, text <context>]
 
-Ask → skip
+Ask → typed reply
   request 2               …, assistant: [tool_use {id: T, …}]
-                          user: [tool_result {tool_use_id: T, content: <skip note>}, text <context>, text <user's message>]
+                          user: [tool_result {tool_use_id: T, content: <typed-reply note>}, text <context>, text <user's message>]
 ```

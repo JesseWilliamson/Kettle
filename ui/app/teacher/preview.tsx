@@ -126,7 +126,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: "skipped",
-    label: "Skipped",
+    label: "Replied in chat",
     card: () => <QuestionCard question={{ ...pendulum, id: "q-skipped" }} skipped onSubmit={() => {}} />,
   },
   {
@@ -200,7 +200,7 @@ function Composer() {
           id="pv-box"
           rows={1}
           value={draft}
-          placeholder="Answer the question above, or type to skip it"
+          placeholder="Answer above or here"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

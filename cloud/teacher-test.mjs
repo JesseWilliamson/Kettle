@@ -361,7 +361,7 @@ test("what Claude says with a question travels in the call, since text before a 
   const silent = toolUse("ask_open", { message: " ", question: "Is 51 prime?" });
   const { results } = teacherRound(reply("tool_use", silent), { owed: true });
   assert.deepEqual([results[0].tool_use_id, results[0].is_error], [silent.id, true]);
-  assert.match(results[0].content, /waiting to hear about their last answer.*not shown to the user/s);
+  assert.match(results[0].content, /no response to what they just sent.*not shown to the user/s);
   assert.ok(teacherRound(reply("tool_use", silent)).question, "otherwise a question may stand alone");
 });
 
@@ -379,7 +379,7 @@ test("a question's message can be read while the call is still streaming", () =>
   assert.equal(partialMessage('{"question":"Why?","message":"x"}'), "");
 });
 
-test("answeredExchanges pairs each answered question with the first complete reply after it", () => {
+test("answeredExchanges pairs each question that was answered or replied to with the first complete reply after it", () => {
   const q = (n) => ({ id: "q_" + n, kind: "open", question: "Q" + n, confidence: false });
   const answer = (n) => ({ role: "user", text: "a", answer: { questionId: "q_" + n, text: "a" } });
   const messages = [
@@ -389,15 +389,16 @@ test("answeredExchanges pairs each answered question with the first complete rep
     { id: "m4", role: "assistant", text: "Rig", error: "Chat is busy." },
     { id: "m5", role: "user", text: "Please continue." },
     { id: "m6", role: "assistant", text: "Right.", question: q(2) },
-    { id: "m7", role: "user", text: "Skip that" },
+    { id: "m7", role: "user", text: "is it 7?" },
     { id: "m8", role: "assistant", text: "Sure.", question: q(3) },
     { id: "m9", ...answer(3) },
   ];
   assert.deepEqual(
-    answeredExchanges(messages).map((x) => [x.asked.id, x.answer.questionId, x.before?.id, x.reply?.id]),
+    answeredExchanges(messages).map((x) => [x.asked.id, x.answer?.questionId, x.typed, x.before?.id, x.reply?.id]),
     [
-      ["m2", "q_1", "m1", "m6"],
-      ["m8", "q_3", "m7", undefined],
+      ["m2", "q_1", undefined, "m1", "m6"],
+      ["m6", undefined, "is it 7?", "m5", "m8"],
+      ["m8", "q_3", undefined, "m7", undefined],
     ],
   );
 });
@@ -620,13 +621,15 @@ test("answerText covers every kind of answer, with and without confidence, think
     for (const pattern of has) assert.match(text, pattern, name);
     for (const pattern of not) assert.doesNotMatch(text, pattern, name);
   }
-  // Skipped: the user typed an ordinary message instead.
-  for (const skipped of [null, undefined]) {
-    const text = answerText(choice.question, choice.hidden, skipped);
-    assert.match(text, new RegExp(`closed question ${choice.question.id} without using the answer card`));
-    assert.match(text, /If their message answers the question, treat it as their answer/);
+  // The user typed an ordinary message instead, which may be the answer.
+  for (const typed of [null, undefined]) {
+    const text = answerText(choice.question, choice.hidden, typed);
+    assert.match(text, new RegExp(`in the chat instead of using the card for question ${choice.question.id}\\.`));
+    assert.match(text, /may be their answer or something else/);
+    assert.match(text, /assess it as you would any answer and tell them first whether they were right/);
+    assert.doesNotMatch(text, /skip/i);
     assert.match(text, /don't press them to answer/);
-    assert.doesNotMatch(text, /29/, "a skip never reveals the answer");
+    assert.doesNotMatch(text, /29/, "the note never reveals the answer");
   }
 });
 
@@ -775,7 +778,7 @@ test("ask then answer: two turns of valid API messages, the answer as the tool_r
   assert.equal(pendingQuestion(chat.messages), null);
 });
 
-test("ask then skip: the next request closes the question, then carries the user's text", () => {
+test("ask then typed reply: the next request closes the question, then carries the user's text", () => {
   const chat = { messages: [] };
   const call = toolUse("ask_open", {
     question: "Predict: is 1 prime?",
@@ -794,11 +797,11 @@ test("ask then skip: the next request closes the question, then carries the user
   const [result, context, text] = messages[2].content;
   assert.equal(result.type, "tool_result");
   assert.equal(result.tool_use_id, call.id);
-  assert.equal("is_error" in result, false, "a skip is a normal outcome, not a tool failure");
-  assert.match(result.content, /closed question q_\w+ without using the answer card/);
+  assert.equal("is_error" in result, false, "a typed reply is a normal outcome, not a tool failure");
+  assert.match(result.content, /instead of using the card for question q_\w+\./);
   assert.deepEqual(context, say("Today is 2026-12-25."));
   assert.deepEqual(text, say("Actually, what is a prime gap?"));
-  // The stored user message is plain; later turns still replay the skip validly.
+  // The stored user message is plain; later turns still replay it validly.
   assert.deepEqual(Object.keys(chat.messages[2]).sort(), ["id", "role", "text"]);
   const third = chatTurn(chat, { text: "Thanks!" }, [reply("end_turn", say("Any time."))]);
   assertValidRequest(third.requests[0]);

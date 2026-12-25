@@ -13,7 +13,7 @@
 //
 // Claude is also a teacher (TEACHER.md, teacher.mjs): its question tools follow
 // the chat tools, a round that asks ends the turn with a question event, and
-// the next turn carries the answer (or a skip) as that call's tool_result.
+// the next turn carries the answer (or a typed reply) as that call's tool_result.
 import { CredentialsError } from "@anthropic-ai/sdk";
 import { isNodeId } from "./graph.mjs";
 import { isChatId, titleFrom } from "./chats.mjs";
@@ -260,6 +260,8 @@ export function createAi({
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const about = { context: await context(account, attachments), ...(attachments.length ? { attachments } : {}) };
+    // On its card or by typing, the user is replying to an open question.
+    const responding = Boolean(pendingQuestion(chat.messages));
     let asked;
     let stored;
     if (given) {
@@ -360,8 +362,8 @@ export function createAi({
           break;
         }
         // A valid question ends the turn: no tool runs and no tool_result is
-        // sent now; the answer (or a skip) is the next request's tool_result.
-        const teacher = teacherRound(message, { owed: Boolean(given) && !answer.trim() });
+        // sent now; the answer (or a typed reply) is the next request's tool_result.
+        const teacher = teacherRound(message, { owed: responding && !answer.trim() });
         if (teacher?.question) {
           question = teacher;
           if (teacher.message !== refused && teacher.message.startsWith(said.trimEnd())) speak(teacher.message);

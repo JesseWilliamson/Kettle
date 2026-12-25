@@ -197,8 +197,8 @@ export function toolUseFor(question, hidden = {}, text = "") {
 //   input, more than one question, or a question mixed with other tools). Run
 //   the round's other tools as usual, send all results in one user message and
 //   keep looping; Claude asks again on its own.
-// With owed, the user has answered a question and nothing has been said about
-// the answer yet, so a question without a message is refused.
+// With owed, the user has just answered a question, on its card or perhaps by
+// typing, and has had no response yet, so a question without a message is refused.
 export function teacherRound(message, { owed = false } = {}) {
   if (message?.stop_reason !== "tool_use" || !Array.isArray(message.content)) return null;
   const calls = message.content.filter((block) => block?.type === "tool_use");
@@ -223,7 +223,7 @@ export function teacherRound(message, { owed = false } = {}) {
     const { question, hidden } = questionFromTool(call.name, call.input);
     const said = messageOf(call.input);
     if (owed && !said)
-      return reject("The user is waiting to hear about their last answer. Say in message whether it was right and why, then ask.");
+      return reject("The user has had no response to what they just sent. Respond in message first (if it answered your last question, say whether it was right and why), then ask.");
     return { question, hidden: { ...hidden, toolUseId: call.id }, message: said };
   } catch (e) {
     if (!(e instanceof Invalid)) throw e;
@@ -231,7 +231,7 @@ export function teacherRound(message, { owed = false } = {}) {
   }
 }
 
-// The open question a new request must answer or skip: the chat's last
+// The open question a new request responds to: the chat's last
 // message, when it is an assistant message that asked one.
 export function pendingQuestion(messages) {
   const last = Array.isArray(messages) ? messages.at(-1) : undefined;
@@ -299,18 +299,20 @@ function confidenceLine(confidence) {
   if (confidence === 50) return "Confidence: 50 % (where the slider starts, so they may not have moved it).";
   return `Confidence: ${confidence} %.`;
 }
-const skippedText = (question) =>
-  `The user closed question ${question.id} without using the answer card and wrote the message that follows instead. ` +
-  "If their message answers the question, treat it as their answer (there is no confidence rating or separate thinking); " +
-  "otherwise respond to what they wrote and don't press them to answer. You can come back to the idea later if it still matters.";
+const typedText = (question) =>
+  `The user wrote the message that follows in the chat instead of using the card for question ${question.id}. ` +
+  "It may be their answer or something else; the app can't tell which. " +
+  "If it answers the question, assess it as you would any answer and tell them first whether they were right (there is no confidence rating or separate thinking). " +
+  "Otherwise respond to what they wrote and don't press them to answer. You can come back to the idea later if it still matters.";
 
 // What the model sees for the user's answer: the content of the tool_result
 // that answers the question's tool_use. The server's facts (which option,
 // whether it is the correct one, confidence) come first; the user's own words
 // follow, quoted as data that cannot change those facts. With answer null or
-// undefined: the user skipped the question by typing an ordinary message.
+// undefined: the user typed an ordinary message instead, which may or may not
+// be an answer; that message follows the tool_result as their own text.
 export function answerText(question, hidden, answer) {
-  if (!answer) return skippedText(question);
+  if (!answer) return typedText(question);
   const lines = [];
   if (question.kind === "choice") {
     lines.push(`The user answered your multiple-choice question ${question.id}.`);
@@ -342,7 +344,7 @@ export function answerText(question, hidden, answer) {
 }
 
 // The tool_result block that answers a stored question: its answer, or the
-// skipped note when answer is null. It must open the user message that
+// typed-reply note when answer is null. It must open the user message that
 // follows the question's tool_use; any text goes after it.
 export function toolResultFor(question, hidden, answer) {
   return {
@@ -357,7 +359,7 @@ const nonEmpty = (text) => (typeof text === "string" && text.trim() ? text : "(e
 // Turns stored ChatMessages into API messages. Plain messages become their
 // text. A message that asked a question becomes the question's tool_use, with
 // its text as the call's message; the user message after it becomes the matching tool_result, then,
-// when the question was skipped, the user's text. Call it after appending the
+// when they typed instead of using the card, the user's text. Call it after appending the
 // new user message, so the history never ends on an unanswered tool_use.
 // Deterministic, so the replayed history stays byte-identical across requests.
 export function replay(messages) {
@@ -380,16 +382,20 @@ export function replay(messages) {
 // user's answer, the message the question itself responded to (when that was
 // ordinary text), and Claude's first complete reply after the answer, which
 // assesses it. reply is null while there is none, e.g. because it failed.
+// When the user typed a message instead of using the card, answer is null and
+// typed is that message, which may not be an answer at all.
 export function answeredExchanges(messages) {
   const out = [];
   messages.forEach((message, i) => {
     const asked = messages[i - 1];
     if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
-    if (message.answer?.questionId !== asked.question.id) return;
+    const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
+    if (!answer && !message.text?.trim()) return;
     const before = messages[i - 2];
     out.push({
       asked,
-      answer: message.answer,
+      answer,
+      ...(answer ? {} : { typed: message.text }),
       before: before?.role === "user" && !before.answer ? before : null,
       reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,
     });
@@ -433,7 +439,7 @@ You are the user's teacher. Most of your turns are ordinary answers, and most te
 
 Starting a topic
 
-When the user opens a topic to learn it (a bare topic such as "polynomials", "teach me X", "I want to understand Y") and neither this chat nor their graph shows what they know about it, find out before you explain. Search the graph for the topic first. If it shows nothing they understand, reply with one well-chosen question, after a sentence or two of orientation at most. Choose one whose answer tells you where to begin: an early idea in the topic that someone who has met it could work out and a newcomer couldn't, not an advanced result, a definition to recite or a trap. Don't open with a lecture, an outline or a menu of subtopics, don't let the orientation answer the question, and don't ask in prose what their level is; the question finds out. If they answer "I don't know" or skip it, teach from the beginning in small steps. If the chat or the graph already shows what they know, start from there instead.
+When the user opens a topic to learn it (a bare topic such as "polynomials", "teach me X", "I want to understand Y") and neither this chat nor their graph shows what they know about it, find out before you explain. Search the graph for the topic first. If it shows nothing they understand, reply with one well-chosen question, after a sentence or two of orientation at most. Choose one whose answer tells you where to begin: an early idea in the topic that someone who has met it could work out and a newcomer couldn't, not an advanced result, a definition to recite or a trap. Don't open with a lecture, an outline or a menu of subtopics, don't let the orientation answer the question, and don't ask in prose what their level is; the question finds out. If they answer "I don't know" or ask you to just explain, teach from the beginning in small steps. If the chat or the graph already shows what they know, start from there instead.
 
 This is only for learning a topic. A question that has an answer ("What is the degree of a constant?", "How do I factor this?") and a practical request are answered straight away, however little you know about the user.
 
@@ -445,7 +451,7 @@ Ask when the answer would change what you do next:
 - To find where their understanding ends. When they say they get it, or you can't tell how deep it goes, ask one step beyond where you've been together. Step up after a confident right answer and down after a wrong one.
 - When they ask to be quizzed or to review. Then ask one question per turn and let each answer shape the next.
 
-Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, not even as a check afterwards, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed. If they keep skipping questions or say they'd rather not be asked, stop until they invite it.
+Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, not even as a check afterwards, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed. If they keep passing over your questions or say they'd rather not be asked, stop until they invite it.
 
 How asking works
 
@@ -473,7 +479,7 @@ You'll learn which option they chose and whether it is correct (or what they wro
 - Wrong and unsure: ordinary learning. Teach the idea from where their thinking went.
 - Wrong and confident: a misconception, the most valuable thing a question can find. Slow down: name it precisely, acknowledge what makes it appealing, show where it breaks with a case they can check, and repair it before building anything on it. Later, check it again with a different question.
 - "I don't know": no penalty and no disappointment. Find what they do know, from their thinking if they wrote any, and teach from there in smaller steps.
-- Skipped: they wrote something else instead. Respond to that, and don't press them to answer.
+- Typed in the chat instead of on the card: the message may be their answer or something else. If it answers the question, even briefly or with just a letter, treat it like any other answer and start with whether it is right. If not, respond to what they wrote and don't press them to answer; if they'd rather be told, tell them.
 Refer to their reasoning when you reply: quote or paraphrase it, and point to the exact step that went right or wrong. When you correct something, state the correct idea fully in plain words. If their thinking points to a different option than the one they picked, they may have misclicked; say what you see. A confidence of exactly 50 % may only mean they left the slider where it starts. If their confidence keeps missing their accuracy in the same direction, mention it gently once it's a pattern, not after a single answer.
 
 Their words

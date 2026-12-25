@@ -592,7 +592,7 @@ async function quiz(options) {
 await test("Claude asks a question, and the answer goes back with confidence and thinking", async () => {
   const { page, db, errors, submit, close } = await quiz();
   await shot(page, "desktop-question");
-  await page.getByPlaceholder("Answer above, or type to skip").waitFor();
+  await page.getByPlaceholder("Answer above or here").waitFor();
   await page.locator(".qc-option", { hasText: "its prime factors are new" }).click();
   await page.getByRole("slider").fill("80");
   await page.locator(".fa-thread textarea").fill("30031 is 59 times 509");
@@ -634,11 +634,12 @@ await test("Claude asks a question, and the answer goes back with confidence and
   await close();
 });
 
-await test("a question can be skipped, and a failed reply keeps the answer", async () => {
+await test("a question can be replied to in the chat, and a failed reply keeps the answer", async () => {
   const { page, db, errors, submit, close } = await quiz();
   await page.getByLabel("Message Claude").fill("Just tell me about Euclid");
   await page.getByLabel("Message Claude").press("Enter");
-  await page.getByText("Skipped").first().waitFor();
+  await page.getByText("Replied in chat").first().waitFor();
+  assert.equal(await page.getByText("Skipped").count(), 0);
   await page.getByText(/^Not directly|Euclid proved/).first().waitFor();
   await page.getByLabel("Message Claude").fill("Another quiz please");
   await page.getByLabel("Message Claude").press("Enter");

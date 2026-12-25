@@ -163,11 +163,17 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   show they understand, stated as a true, self-contained claim, no further
   than shown. A chain only for reasoning the user made or clearly used.
   Never: what only Claude said; anything from a wrong answer or its
-  correction; "I don't know"; skipped questions; a right answer for a wrong
-  reason; a lucky guess. A later correct answer about a corrected idea counts.
+  correction; "I don't know"; a typed message that doesn't answer the question; a
+  right answer for a wrong reason; a lucky guess. A later correct answer about a corrected idea counts.
 - Settled without a model call, because they can't show anything: "I don't
   know", a wrong choice, and a right choice below 50 % confidence with no
-  thinking. These and skipped questions are never counted as uncovered.
+  thinking. These are never counted as uncovered.
+- A message typed in the chat while a question is open is evidence too, since it
+  may be the answer. The app doesn't guess: `<result>` says it was typed instead
+  of using the card, with no choice or confidence, the teacher's note names the
+  correct option, and the extractor decides whether it answers the question. If
+  it doesn't, it shows nothing. This costs one short extractor call per such
+  message.
 - An exchange that shows nothing is a normal, successful, empty result. It is
   covered like any other and not read again.
 - **Auditor**: never sees the source text. Gets the proposed propositions and

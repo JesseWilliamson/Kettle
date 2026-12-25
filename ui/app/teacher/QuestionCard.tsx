@@ -1,6 +1,6 @@
 // A question from Claude in the chat (cloud/TEACHER.md): pick an option or
 // write an answer, say how sure you are, and think aloud. Once answered (or
-// skipped) it collapses into a compact summary.
+// replied to in the chat) it collapses into a compact summary.
 import {
   useEffect,
   useId,
@@ -25,7 +25,8 @@ export type QuestionCardProps = {
   answered?: Answer;
   /** Read-only, e.g. while Claude is replying. */
   disabled?: boolean;
-  /** The user sent an ordinary message instead: show the question compactly. */
+  /** The user typed a message in the chat instead, which may or may not be an
+   *  answer: show the question compactly. */
   skipped?: boolean;
   onSubmit(answer: Answer): void;
 };
@@ -290,7 +291,7 @@ function Summary({
   root,
 }: {
   question: Question;
-  /** Missing when the question was skipped. */
+  /** Missing when the user replied in the chat instead. */
   answer?: Answer;
   root: RefObject<HTMLElement | null>;
 }) {
@@ -326,7 +327,7 @@ function Summary({
           ) : (
             <span className="qc-done">
               <CornerDownRight aria-hidden="true" />
-              Skipped
+              Replied in chat
             </span>
           )}
         </div>
