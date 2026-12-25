@@ -37,7 +37,7 @@ export function alreadySaid(then: string[], now: string[]) {
   const b = now.map(plain);
   // A guess is revised, not replaced: with nothing in common this is another
   // phrase, and repeating a misheard word is better than losing what was said.
-  if (a.length > 2 && b.length >= a.length && !b.some((word) => a.some((sent) => difference(sent, word) < 1))) return 0;
+  if (a.length > 2 && b.length >= a.length && !b.slice(0, a.length + 1).some((word) => a.some((sent) => difference(sent, word) < 1))) return 0;
   let row = b.reduce((out, _, j) => [...out, j + 1], [0]);
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
