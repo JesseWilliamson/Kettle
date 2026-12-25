@@ -160,12 +160,12 @@ const Page = memo(function Page({ id, version, title }: { id: string; version: n
         <strong>{title}</strong>
         {page && !held && !error?.load && (
           <button type="button" className="ia-btn" onClick={restart}>
-            <RotateCcw aria-hidden /> Reset
+            <RotateCcw aria-hidden /> <span>Reset</span>
           </button>
         )}
         {ready && (
           <button type="button" className="ia-btn" onClick={toggleFull}>
-            {full === "no" ? <Maximize2 aria-hidden /> : <Minimize2 aria-hidden />} {full === "no" ? "Full screen" : "Exit full screen"}
+            {full === "no" ? <Maximize2 aria-hidden /> : <Minimize2 aria-hidden />} <span>{full === "no" ? "Full screen" : "Exit full screen"}</span>
           </button>
         )}
       </figcaption>

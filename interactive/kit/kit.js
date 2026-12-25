@@ -182,7 +182,7 @@
     let drawn = 0;
     const play = el("button", { type: "button", class: "kit-button", "data-primary": true }, "Play");
     const one = el("button", { type: "button", class: "kit-button" }, "Step");
-    const again = el("button", { type: "button", class: "kit-button" }, "Reset");
+    const again = el("button", { type: "button", class: "kit-button" }, "Restart");
     // step() returns false when there is nothing left to run.
     const advance = (n) => {
       for (let i = 0; i < n; i++) {

@@ -75,7 +75,7 @@ What makes a good page
 The kit
 A script and stylesheet are already in the page. Its global is kit:
 - kit.slider({ key, label, min, max, step, value, unit }), kit.toggle({ key, label, value }), kit.choice({ key, label, options, value }), kit.button({ label, onClick, primary }). Controls go in a row at the end of the page, or in the element given as into (a selector).
-- kit.player({ step, reset, rate }): Play, Step and Reset for a simulation. step() advances it once and returns false when it has finished; reset() starts it over; rate is steps per second. Don't draw inside step().
+- kit.player({ step, reset, rate }): Play, Step and Restart for a simulation. step() advances it once and returns false when it has finished; reset() starts it over; rate is steps per second. Don't draw inside step().
 - kit.draggable(svgElement, { key, label, x, y, min: {x, y}, max: {x, y}, step, constrain }): drag by pointer or arrow keys, in the SVG's units. Its position is <key>X and <key>Y in the state; move the element yourself in onChange. Make its target at least 24 px across.
 - kit.onChange((state) => { … }): called after any change, after steps have run, on a resize and on a change of theme. Do all your drawing here, from the state.
 - kit.state({ infected: 12 }) adds values the page computes to the state and returns all of it. kit.set({ speed: 3 }) moves controls.

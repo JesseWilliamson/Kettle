@@ -169,11 +169,15 @@ describe("the card", () => {
     await page.locator(".ia-frame[data-ready]").waitFor();
     await page.locator("figure").evaluate((e) => e.scrollIntoView({ block: "start" }));
     await page.waitForTimeout(300);
-    await page.frameLocator("iframe").getByRole("button", { name: "Play" }).tap();
+    // The test Chromium (138) puts taps in the wrong place in a frame that has
+    // its own process. Chrome 159 doesn't, so the tap is tested there.
+    const play = page.frameLocator("iframe").getByRole("button", { name: "Play" });
+    await (process.env.BROWSER ? play.tap() : play.click());
     await page.waitForTimeout(1200);
     assert((await (await t.frameOf(page)).evaluate(() => kit.state().steps)) > 0);
     await shot(page, "8-phone");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    assert((await page.locator(".ia-head").boundingBox()).height < 60, "the header stays on one line");
     await page.context().close();
   });
 });

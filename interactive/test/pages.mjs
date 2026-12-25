@@ -64,6 +64,6 @@ export const herdChecks = [
 export const herdInput = {
   html: herd,
   summary: "Dots on a grid stand for people. The learner sets how many are vaccinated and plays an infection spreading between neighbours.",
-  controls: ["Vaccinated (0–100 %)", "Play, Step, Reset"],
+  controls: ["Vaccinated (0–100 %)", "Play, Step, Restart"],
   checks: herdChecks,
 };
