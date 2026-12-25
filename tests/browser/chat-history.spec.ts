@@ -1,7 +1,7 @@
 import { at, expect, test } from "../support/app";
 
 test("chats can be renamed and deleted from the history", async ({ open }) => {
-  const { page, ui, db } = await open({ clock: "flow" });
+  const { page, ui, db } = await open({ clock: "flow", sidebar: "chats" });
   const nav = ui.nav;
   await nav.getByRole("link", { name: "Prime numbers" }).click();
   await at(page, "/c/c_PrimeSeed001");

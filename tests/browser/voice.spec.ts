@@ -197,7 +197,7 @@ test("a dropped connection, leaving the chat and a lost level never lose words",
   await v.mic.click();
   await listening(page);
   await say(page, maybe("plus this"));
-  await ui.nav.getByRole("link", { name: /^Sources/ }).click();
+  await ui.nav.getByRole("link", { name: /^Library/ }).click();
   await ui.nav.getByRole("button", { name: "New chat" }).click();
   await expect(v.box).toHaveValue("the first half of my thought is safe and so is the second plus this");
   await expect.poll(() => running(page)).toBe(0);

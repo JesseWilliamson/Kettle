@@ -29,8 +29,8 @@ export function Start({ session }: { session: Session }) {
         {fresh && chatAvailable && (
           <p className="order-2 mt-[22px] ml-4 text-[13.5px] text-muted-foreground">
             Have notes already?{" "}
-            <ViewLink to={{ view: "sources" }} className="text-brand-ink underline">
-              Import them as sources
+            <ViewLink to={{ view: "library" }} className="text-brand-ink underline">
+              Import them into your library
             </ViewLink>{" "}
             to give replies more to work with.
           </p>

@@ -3,7 +3,7 @@
 // while you look at other views.
 import { unzipSync } from "fflate";
 import { create } from "zustand";
-import { api, failure, importLimit } from "./api";
+import { api, failure, importLimit, type Job, type Source } from "./api";
 import { getApp, setGraph } from "./store";
 
 export const acceptedFiles = ".md,.markdown,.mdown,.mkd,.txt,.text,.zip";
@@ -146,6 +146,21 @@ export function enqueue(files: Readable[], skipped: Skipped[]) {
   });
   void run();
 }
+function received(source: Source, job?: Job | null) {
+  const g = getApp().graph;
+  if (g)
+    setGraph({
+      ...g,
+      sources: [source, ...g.sources.filter((s) => s.id !== source.id)],
+      jobs: job ? [job, ...g.jobs.filter((j) => j.id !== job.id)] : g.jobs,
+    });
+}
+/** Imports a file again from its stored text, to read the parts that failed. */
+export async function readAgain(source: Source) {
+  const text = await api.sourceText(source.id);
+  const again = await api.importSource(source.path, text);
+  received(again.source, again.job);
+}
 async function run() {
   if (queue().running) return;
   set({ running: true });
@@ -159,13 +174,7 @@ async function run() {
         !!getApp().index?.sources.size && [...getApp().index!.sources.values()].some((s) => s.path === next.path);
       const { source, job } = await api.importSource(next.path, next.text!, controller.signal);
       update(next.key, { state: existed ? "updated" : "added", text: undefined, sourceId: source.id });
-      const g = getApp().graph;
-      if (g)
-        setGraph({
-          ...g,
-          sources: [source, ...g.sources.filter((s) => s.id !== source.id)],
-          jobs: job ? [job, ...g.jobs.filter((j) => j.id !== job.id)] : g.jobs,
-        });
+      received(source, job);
     } catch (e) {
       if (controller.signal.aborted) update(next.key, { state: "waiting" });
       else update(next.key, { state: "failed", error: failure(e, "Couldn’t import this file.") });

@@ -2,7 +2,7 @@
 // `expect` from here:
 //
 //   test("does something", async ({ open }) => {
-//     const { page, db } = await open({ at: "/sources" });
+//     const { page, db } = await open({ at: "/library" });
 //     ...
 //   });
 //
@@ -23,9 +23,11 @@ export { expect, graphLink };
 export type OpenOptions = {
   /** The account's data; see account.ts. */
   db?: any;
-  /** Which view to start on: "/", "/c/<id>[/<message>]", "/graph[/<id>]", "/sources", "/settings/<section>". */
+  /** Which view to start on: "/", "/c/<id>[/<message>]", "/graph[/<id>]", "/library", "/note/<id>", "/settings/<section>". */
   at?: string;
   phone?: boolean;
+  /** The sidebar's mode; Home if left out. */
+  sidebar?: "home" | "chats";
   width?: number;
   height?: number;
   /** Fake speech recognition: "ok", "denied", "quiet-level", "no-media" or "none". */
@@ -106,6 +108,11 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       ]);
       if (o.speech) await context.addInitScript(fakeSpeech, o.speech);
       if (o.theme) await context.addInitScript(setTheme, { theme: o.theme, account });
+      if (o.sidebar)
+        await context.addInitScript(
+          ([account, mode]) => localStorage.setItem("slate-user-" + account + ":fillament:sidebar-mode", mode),
+          [account, o.sidebar] as const,
+        );
       await context.grantPermissions(["clipboard-read", "clipboard-write"], {
         origin: site.origin,
       });

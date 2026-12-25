@@ -3,11 +3,11 @@
 // Moving between the app's views, whose addresses are in route-path.ts.
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
-import { href, parse, type Route } from "./route-path";
+import { href, parse, type Route, type Target } from "./route-path";
 
 export * from "./route-path";
 
-export function navigate(route: Route, { replace = false } = {}) {
+export function navigate(route: Target, { replace = false } = {}) {
   const target = href(route);
   if (target === location.pathname) return;
   // Next keeps usePathname() in step with these.

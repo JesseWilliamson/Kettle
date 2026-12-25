@@ -58,7 +58,7 @@ test("an empty graph explains what will appear", async ({ open }) => {
   await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
   await at(page, "/");
   await page.getByText("Your chats will appear here.").waitFor();
-  await page.getByRole("link", { name: "Import them as sources" }).waitFor();
+  await page.getByRole("link", { name: "Import them into your library" }).waitFor();
 });
 
 test("a large graph lays out in a worker and stays interactive", async ({ open }) => {

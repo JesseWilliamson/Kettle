@@ -32,9 +32,9 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   await expect.poll(() => db.graphCalls).toBeGreaterThan(loads);
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
-  await page.getByText("Checking your answers for what you’ve shown you understand. Follow along in Sources.").waitFor();
+  await page.getByText("Checking your answers for what you’ve shown you understand. Follow along in Library.").waitFor();
   const nav = ui.nav;
-  await nav.getByRole("link", { name: /^Sources/ }).click();
+  await nav.getByRole("link", { name: /^Library/ }).click();
   await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();
   await page.getByText("what you show you understand by answering questions in chats").waitFor();
   // A proposition links to the question card, which is found and highlighted.

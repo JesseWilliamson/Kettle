@@ -26,9 +26,18 @@ export function controls(page: Page) {
     legend: page.getByRole("list", { name: "Sources", exact: true }),
     /** The panel of one proposition. */
     details: (name?: string) => page.getByRole("complementary", name ? { name } : {}),
-    /** A row in the list of imported files. */
-    source: (name: string) =>
-      page.getByRole("region", { name: "Imported files" }).getByRole("listitem").filter({ hasText: name }),
+    /** A row in the Library, by its whole name. */
+    row: (name: string) =>
+      page
+        .getByRole("table", { name: "Library" })
+        .getByRole("row")
+        .filter({ has: page.getByRole("link", { name, exact: true }) }),
+    /** Switches the sidebar between its modes. */
+    mode: (name: "Home" | "Chats") => nav.getByRole("tab", { name }).click(),
+    /** A part of the sidebar's Home. */
+    section: (name: "Recents" | "Chats" | "Notes") => nav.getByRole("region", { name }),
+    noteTitle: page.getByRole("textbox", { name: "Title" }),
+    noteText: page.getByRole("textbox", { name: "Note text" }),
     /** The ring at the bottom of the sidebar. */
     usage: page.getByRole("button", { name: /^Usage: / }),
     accountMenu: page.getByRole("button", { name: /, account menu/ }),

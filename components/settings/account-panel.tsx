@@ -28,7 +28,7 @@ export function AccountPanel() {
         Signed in as <strong className="font-semibold">{email}</strong>
       </p>
       <p className="mb-3 text-muted-foreground">
-        Your chats, sources and graph are stored in your Fillament account, so they’re the same on every device you sign
+        Your chats, notes and graph are stored in your Fillament account, so they’re the same on every device you sign
         in on. Use a separate browser profile on a shared computer.
       </p>
       <PanelButton

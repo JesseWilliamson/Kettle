@@ -55,7 +55,7 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   await ui.send.click();
   await ui.replies.getByText("Claude isn't connected in local dev").waitFor();
   await expect(page).toHaveURL(/\/c\/c_\w{12}$/);
-  await ui.nav.getByRole("link", { name: "Hello there" }).waitFor();
+  await ui.nav.getByRole("link", { name: "Hello there" }).first().waitFor();
   await page.reload();
   await ui.sent.getByText("Hello there").waitFor();
   await ui.replies.getByText("Claude isn't connected in local dev").waitFor();

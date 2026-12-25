@@ -25,7 +25,12 @@ const areas = {
     tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
     pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
   },
-  sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
+  library: {
+    files: /^(components\/library|lib\/(imports|library))/,
+    tests: ["library", "sidebar"],
+    pictures: ["library", "sidebar"],
+  },
+  notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar"], pictures: ["notes"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },
