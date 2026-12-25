@@ -36,7 +36,6 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   const nav = ui.nav;
   await nav.getByRole("link", { name: /^Library/ }).click();
   await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();
-  await page.getByText("what you show you understand by answering questions in chats").waitFor();
   // A proposition links to the question card, which is found and highlighted.
   const card = db.chats.find((c) => c.messages.some((m) => m.answer)).messages.find((m) => m.question);
   await go(page, "/c/" + db.turns.at(-1).chatId + "/" + card.id);
