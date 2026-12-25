@@ -44,4 +44,6 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 - `npm run test:visual -- -u` updates the pictures. Only for an intended change to the design.
 - Views not ported yet are listed in `playwright.config.ts`; take one off the lists to port it. `npm run test:old` runs the suite on the old app.
 
+Trials with a real Claude run locally on the user's own plan, never on billed API calls: `PORT=… NEXT_DIST_DIR=… FILLAMENT_DEV_DATA=… npm run dev:claude` (`lib/server/local-claude.ts` says how it differs from the API).
+
 Ports and temporary files are picked per run, so worktrees can test at the same time.
