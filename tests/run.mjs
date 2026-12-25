@@ -21,9 +21,9 @@ const areas = {
     pictures: ["small graph", "200 propositions", "empty graph"],
   },
   questions: {
-    files: /^(components\/(questions|voice)|lib\/(voice|dictation))/,
-    tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
-    pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
+    files: /^(components\/(questions|voice)|lib\/voice)/,
+    tests: ["question-card", "questions-in-chat", "voice"],
+    pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
   },
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },

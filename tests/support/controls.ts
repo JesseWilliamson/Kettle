@@ -41,18 +41,24 @@ export function controls(page: Page) {
 }
 export type Controls = ReturnType<typeof controls>;
 
-/** Recording controls inside the composer or a question card. */
-export const voice = (page: Page, area: Locator = controls(page).composer) => ({
-  box: area.locator("textarea"),
-  mic: area.getByRole("button", { name: "Think aloud" }),
-  words: area.getByRole("group", { name: "Your words so far" }),
-  cancel: area.getByRole("button", { name: "Cancel recording" }),
-  done: area.getByRole("button", { name: "Done recording" }),
-  quiet: area.getByText("Still listening"),
-  /** Hook: `data-source` is "level" on a real microphone level, "words" without one. */
-  wave: area.locator("canvas"),
-  /** Hook: the row of recording controls. */
-  row: area.locator(".voice-row"),
-  /** Hook: words that may still change. */
-  unsettled: area.locator(".voice-interim"),
-});
+/** The microphone switch under the composer and what goes with it. */
+export const voice = (page: Page) => {
+  const row = page.getByRole("group", { name: "Voice", exact: true });
+  return {
+    row,
+    start: row.getByRole("button", { name: "Think aloud" }),
+    stop: row.getByRole("button", { name: "Stop listening" }),
+    /** Hook: the switch in the header of views without a composer. */
+    elsewhere: page.locator("[data-voice-indicator]").getByRole("button", { name: "Stop listening" }),
+    /** The latest words, on one line that opens all of them. */
+    line: page.getByRole("button", { name: /^What you said since your last message/ }),
+    panel: page.getByRole("dialog", { name: "What you said since your last message" }),
+    words: page.getByRole("textbox", { name: "Your words" }),
+    /** Hook: words that may still change. */
+    unsettled: page.locator(".voice-interim"),
+    /** Hook: `data-source` is "level" on a real microphone level, "words" without one. */
+    wave: row.locator("canvas"),
+    /** Every control that is part of voice, wherever it is. */
+    aloud: page.getByRole("button", { name: /^Said aloud/ }),
+  };
+};

@@ -4,6 +4,7 @@
 // but keeps its place until the same account signs in again.
 import { useCallback, useEffect, useState } from "react";
 import { accountFetch, accountId } from "./account";
+import { voice } from "./voice";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("slate-session");
 let signingOut = false;
@@ -11,6 +12,7 @@ let signingOut = false;
 /** Ends the session here and locks the account's other tabs. */
 export async function signOut() {
   signingOut = true;
+  voice.stop({ now: true });
   try {
     const response = await accountFetch("/auth/logout", { method: "POST", redirect: "error" });
     if (!response.ok) throw Error();
@@ -38,6 +40,10 @@ export function useSessionLock() {
       // Offline: keep the page as it is.
     }
   }, []);
+  // Nobody listens in a page that is locked.
+  useEffect(() => {
+    if (locked) voice.stop({ now: true });
+  }, [locked]);
   useEffect(() => {
     const ended = (e: MessageEvent) => {
       if (e.data === accountId && !signingOut) setLocked(true);

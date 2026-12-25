@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { QuestionCard } from "@/components/questions/question-card";
+import { SpokenWords, useWaiting } from "@/components/voice/spoken-words";
+import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
@@ -15,6 +17,9 @@ export function Conversation({ session, messageId }: { session: Session; message
   const pinned = useRef(true);
   const [below, setBelow] = useState(false);
   const [flash, setFlash] = useState<string>();
+  const spoken = useWaiting(session.uid);
+  const over = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const count = view.messages.length;
   const last = view.messages[count - 1];
   // Follow the reply as it streams, unless you scrolled up to read.
@@ -31,7 +36,21 @@ export function Conversation({ session, messageId }: { session: Session; message
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [session, count && last?.role === "user" ? count : 0]);
-  // The composer grows while you speak: stay at the end if you were there.
+  // What voice says lies over the end of the messages, so that nothing moves.
+  // When that is more than a line, leave room to scroll past it.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!over.current || !el) return;
+    const watch = new ResizeObserver(([entry]) => {
+      const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14) + "px";
+      if (!list.current || list.current.style.paddingBottom === room) return;
+      list.current.style.paddingBottom = room;
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    });
+    watch.observe(over.current);
+    return () => watch.disconnect();
+  }, []);
+  // The composer grows as you type: stay at the end if you were there.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -74,6 +93,7 @@ export function Conversation({ session, messageId }: { session: Session; message
         }}
       >
         <div
+          ref={list}
           className="mx-auto flex w-[min(760px,calc(100%-40px))] flex-col gap-5 pt-2 pb-9 max-sm:w-[calc(100%-28px)] max-sm:gap-6"
           role="log"
           aria-label="Conversation"
@@ -89,13 +109,15 @@ export function Conversation({ session, messageId }: { session: Session; message
                 session={session}
                 highlight={flash === m.id}
                 latest={i === count - 1}
-                answering={!!view.messages[i - 1]?.answer}
+                answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
               >
                 {m.question && (
                   <QuestionCard
                     key={m.question.id}
                     question={m.question}
                     answered={next?.answer}
+                    said={next?.spoken}
+                    spoken={spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
                     onSubmit={(answer) => session.answer(answer)}
@@ -106,10 +128,16 @@ export function Conversation({ session, messageId }: { session: Session; message
           })}
         </div>
       </div>
-      <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:bottom-full before:bg-linear-to-b before:from-transparent before:to-background max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
+      <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
+        <div className="absolute inset-x-0 bottom-full bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent before:to-background">
+          <div ref={over} className="flex flex-col gap-1.5 *:last:mb-1.5">
+            <VoiceNotes />
+            <SpokenWords chat={session.uid} />
+          </div>
+        </div>
         {below && (
           <button
-            className="absolute -top-[50px] left-1/2 z-2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+            className="absolute -top-[74px] left-1/2 z-2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
             onClick={scrollDown}
             aria-label="Scroll to latest message"
           >
@@ -121,7 +149,6 @@ export function Conversation({ session, messageId }: { session: Session; message
           view={view}
           placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"}
           autoFocus
-          noteClassName="mb-2"
         />
         <LimitNotice className="text-center" />
       </div>

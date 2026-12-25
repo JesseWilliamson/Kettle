@@ -13,6 +13,7 @@ import {
   type Source,
   type Usage,
 } from "./api";
+import { voice } from "./voice";
 
 export type GraphIndex = {
   nodes: Map<string, Proposition>;
@@ -49,7 +50,10 @@ export const useApp = create<State>()(() => ({
 export const getApp = useApp.getState;
 export const setApp = useApp.setState;
 
-window.addEventListener("fillament:signed-out", () => setApp({ signedOut: true }));
+window.addEventListener("fillament:signed-out", () => {
+  setApp({ signedOut: true });
+  voice.stop({ now: true });
+});
 
 // Chats ---------------------------------------------------------------------
 let chatsRequest: Promise<void> | undefined;
