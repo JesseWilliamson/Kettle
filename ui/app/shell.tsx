@@ -11,10 +11,10 @@ export const Shell = createContext<{ sidebar: SidebarMode; showSidebar: () => vo
 });
 
 /** The bar at the top of each view. Shows the sidebar and New chat buttons when the sidebar is out of sight. */
-export function ViewHeader({ title, children, overlay }: { title?: ReactNode; children?: ReactNode; overlay?: boolean }) {
+export function ViewHeader({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   const { sidebar, showSidebar } = useContext(Shell);
   return (
-    <header className="fa-view-head" data-overlay={overlay || undefined}>
+    <header className="fa-view-head">
       {sidebar !== "open" && (
         <div className="fa-view-nav">
           <button

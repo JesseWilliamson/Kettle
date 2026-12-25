@@ -32,11 +32,6 @@
   --logo: #80a5ff;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.42), 0 2px 6px rgb(0 0 0 / 0.3);
   --shadow-soft: 0 6px 24px rgb(0 0 0 / 0.22);
-  --g-bg: #1c1c1c;
-  --g-label: #dedede;
-  --g-muted: #8f8f8f;
-  --g-edge: #6b6b6b;
-  --g-ring: #ffffff;
   /* Names the reused account and usage panels read. */
   --border: var(--line);
   --sel: var(--accent-soft);
@@ -64,11 +59,6 @@
   --logo: #082dea;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.08);
   --shadow-soft: 0 6px 24px rgb(0 0 0 / 0.07);
-  --g-bg: #ffffff;
-  --g-label: #262626;
-  --g-muted: #7a7a7a;
-  --g-edge: #ababab;
-  --g-ring: #111111;
 }
 
 html,
@@ -206,14 +196,6 @@ textarea:focus-visible {
   flex: none;
   position: relative;
   z-index: 3;
-}
-.fa-view-head[data-overlay] {
-  position: absolute;
-  inset: 0 0 auto;
-  pointer-events: none;
-}
-.fa-view-head[data-overlay] > * {
-  pointer-events: auto;
 }
 .fa-view-nav {
   display: flex;

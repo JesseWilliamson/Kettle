@@ -1,59 +1,63 @@
-// Lays out large graphs off the page: ticks the simulation as fast as it can
-// and posts positions after each slice, so panning and zooming stay smooth
-// while thousands of propositions settle.
-import { simulate, type FromWorker, type LayoutNode, type ToWorker } from "./graphLayout";
+// Runs the graph's physics off the page. It ticks only when the page asks, so
+// the motion keeps the page's pace; see graphLayout.ts.
+import { physics, type Body, type FromWorker, type ToWorker } from "./graphLayout";
 
 const scope = self as unknown as {
   addEventListener(type: "message", fn: (e: MessageEvent<ToWorker>) => void): void;
   postMessage(message: FromWorker, transfer: Transferable[]): void;
 };
-let sim: ReturnType<typeof simulate<LayoutNode>> | undefined;
-let nodes: LayoutNode[] = [];
-let generation = 0;
-let timer = 0;
+const p = physics<Body>();
+let nodes: Body[] = [];
+let run = 0;
+let changes = 0;
 
 scope.addEventListener("message", ({ data }) => {
-  if (data.type === "start") {
-    sim?.stop();
-    generation = data.generation;
-    nodes = data.nodes.map((n) => ({ ...n }));
-    sim = simulate(nodes, data.links, data.options);
-    schedule();
-  } else if (data.type === "pin") {
-    const n = nodes[data.index];
-    if (!n || !sim) return;
-    n.fx = data.x;
-    n.fy = data.y;
-    if (sim.alphaTarget() === 0) sim.alphaTarget(0.15);
-    schedule();
-  } else if (data.type === "unpin") {
-    const n = nodes[data.index];
-    if (n) n.fx = n.fy = null;
-    sim?.alphaTarget(0);
-  } else {
-    sim = undefined;
-    clearTimeout(timer);
-    timer = 0;
+  switch (data.type) {
+    case "start": {
+      const s = data.state;
+      nodes = Array.from(data.junctions, (junction, i) => ({
+        junction: !!junction,
+        x: s[i * 4],
+        y: s[i * 4 + 1],
+        vx: s[i * 4 + 2],
+        vy: s[i * 4 + 3],
+      }));
+      const links = [];
+      for (let i = 0; i < data.links.length; i += 2)
+        links.push({ source: nodes[data.links[i]], target: nodes[data.links[i + 1]] });
+      run = data.run;
+      changes = 0;
+      p.load(nodes, links, data.joints);
+      p.tune(data.forces, data.alpha);
+      if (data.settle) p.settle();
+      return post();
+    }
+    case "tune":
+      changes++;
+      return p.tune(data.forces, data.alpha);
+    case "tick":
+      if (p.active()) p.sim.tick();
+      return post();
+    case "hold":
+      changes++;
+      return p.hold(nodes[data.index], data.x, data.y);
+    case "release":
+      changes++;
+      return p.release(nodes[data.index]);
+    case "fling":
+      changes++;
+      Object.assign(nodes[data.index], { vx: data.vx, vy: data.vy });
   }
 });
 
-const schedule = () => {
-  if (!timer) timer = setTimeout(step, 0) as unknown as number;
-};
-
-function step() {
-  timer = 0;
-  if (!sim) return;
-  // Short slices keep pins from a dragged proposition responsive.
-  const start = performance.now();
-  do sim.tick();
-  while (performance.now() - start < 12 && sim.alpha() > sim.alphaMin());
-  const positions = new Float32Array(nodes.length * 2);
+function post() {
+  const state = new Float64Array(nodes.length * 4);
   for (let i = 0; i < nodes.length; i++) {
-    positions[i * 2] = nodes[i].x!;
-    positions[i * 2 + 1] = nodes[i].y!;
+    const n = nodes[i];
+    state[i * 4] = n.x!;
+    state[i * 4 + 1] = n.y!;
+    state[i * 4 + 2] = n.vx!;
+    state[i * 4 + 3] = n.vy!;
   }
-  const running = sim.alpha() > sim.alphaMin() || sim.alphaTarget() > 0;
-  scope.postMessage({ type: "positions", generation, positions, alpha: sim.alpha(), running }, [positions.buffer]);
-  if (running) schedule();
+  scope.postMessage({ run, state, changes, alpha: p.sim.alpha(), active: p.active() }, [state.buffer]);
 }

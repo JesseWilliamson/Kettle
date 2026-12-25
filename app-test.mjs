@@ -449,6 +449,17 @@ async function noOverflow(page) {
   });
   assert.deepEqual(wide, [], "content wider than the screen");
 }
+/** Waits until the graph stops moving. */
+async function atRest(canvas) {
+  let last;
+  for (let i = 0; i < 160; i++) {
+    const next = await canvas.evaluate((c) => c.toDataURL());
+    if (next === last) return;
+    last = next;
+    await sleep(250);
+  }
+  throw Error("The graph never came to rest");
+}
 /** A point on the canvas inside a drawn proposition. */
 async function nodePoint(canvas) {
   return canvas.evaluate((c) => {
@@ -464,6 +475,8 @@ async function nodePoint(canvas) {
         // Proposition fills are saturated: blue-ish or orange-ish, fully opaque.
         if (data[i + 3] !== 255 || Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) < 60) continue;
         const d = Math.round(3 * ratio);
+        const box = c.getBoundingClientRect();
+        if (document.elementFromPoint(box.x + x / ratio, box.y + y / ratio) !== c) continue;
         if ([at(x - d, y), at(x + d, y), at(x, y - d), at(x, y + d)].every((j) => same(i, j)))
           return { x: x / ratio, y: y / ratio };
       }
@@ -1161,7 +1174,7 @@ await test("the graph draws, searches, opens details and deletes a proposition",
   assert.equal(await canvas.getAttribute("data-nodes"), "6");
   assert.equal(await canvas.getAttribute("data-chains"), "3");
   await page.locator(".fa-graph-stats", { hasText: "6 propositions · 3 chains" }).waitFor();
-  await until(async () => !(await page.locator(".fa-graph-stats").textContent()).includes("Arranging"), 10000);
+  await atRest(canvas);
   await page.locator(".fa-legend", { hasText: "Primes.md" }).waitFor();
   await shot(page, "desktop-graph");
   // Click a proposition on the canvas.
@@ -1261,9 +1274,11 @@ await test("a large graph lays out in a worker and stays interactive", async () 
   await canvas.waitFor();
   assert.equal(await canvas.getAttribute("data-nodes"), "1500");
   await until(async () => page.workers().length > 0, 5000);
-  const settled = () => until(async () => !(await page.locator(".fa-graph-stats").textContent()).includes("Arranging"), 40000);
+  const settled = () => atRest(canvas);
   await settled();
   await shot(page, "desktop-graph-large");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+  await settled();
   // Dragging a proposition pins it in the worker's layout, then lets it go.
   const point = await nodePoint(canvas);
   assert.ok(point, "found a proposition on the canvas");
@@ -1274,7 +1289,7 @@ await test("a large graph lays out in a worker and stays interactive", async () 
   await page.mouse.up();
   assert.equal(await page.evaluate(() => location.hash), "#/graph", "a drag doesn’t open the proposition");
   await settled();
-  // A click still selects, and regrouping lays the graph out again.
+  // A click still selects, and regrouping only changes colours.
   const again = await nodePoint(canvas);
   await canvas.click({ position: again });
   await page.waitForFunction(() => /^#\/graph\/n_/.test(location.hash));
@@ -1417,7 +1432,7 @@ await test("on a phone the sidebar is a drawer and nothing scrolls sideways", as
   await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: graphLink }).click();
   await page.locator("canvas.fa-graph-canvas").waitFor();
   await page.getByRole("dialog", { name: "Menu" }).waitFor({ state: "hidden" });
-  await until(async () => !(await page.locator(".fa-graph-stats").textContent()).includes("Arranging"), 10000);
+  await atRest(page.locator("canvas.fa-graph-canvas"));
   await noOverflow(page);
   await shot(page, "phone-graph");
   await page.evaluate(() => (location.hash = "#/graph/n_InfPrimes001"));
