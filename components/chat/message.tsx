@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { cn } from "cn";
+import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
+import { toast } from "@/components/toaster";
+import { Button } from "@/components/ui/button";
+import { plain } from "@/lib/markdown";
+import { navigate } from "@/lib/route";
+import type { LocalMessage, Session } from "@/lib/sessions";
+import { lookup, requestNodes, useApp } from "@/lib/store";
+import { Markdown } from "./markdown";
+import { shimmer, Steps } from "./steps";
+
+const frame =
+  "group/message scroll-m-20 rounded-xl data-highlight:animate-flash data-highlight:outline-6 data-highlight:outline-transparent";
+/** Shown on hover, and always under the latest reply and on touch screens. */
+const actions =
+  "-mt-0.5 flex min-h-[30px] flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100";
+const smallIcon = "size-[30px] max-sm:size-[30px] [&_svg]:size-[15px]!";
+
+function useCopy() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => setCopied(true),
+      () => toast("Couldn’t copy. Select the text to copy it instead.", { tone: "error" }),
+    );
+  return [copied, copy] as const;
+}
+
+/** Chips for the propositions a message was sent with. */
+function Attached({ ids, known }: { ids: string[]; known?: { id: string; name: string; statement: string }[] }) {
+  useApp((s) => s.cacheVersion);
+  useApp((s) => s.index);
+  useEffect(() => {
+    if (!known) requestNodes(ids);
+  }, [ids.join()]);
+  return (
+    <ul className="flex flex-wrap justify-end gap-1.5 [&_.fa-cite]:text-[13px]" aria-label="Attached propositions">
+      {ids.map((id) => {
+        const node = known?.find((n) => n.id === id) ?? lookup(id);
+        return (
+          <li key={id}>
+            {node === null ? (
+              <span className="fa-cite" data-missing>
+                Deleted proposition
+              </span>
+            ) : (
+              <button
+                className="fa-cite"
+                data-pending={node ? undefined : ""}
+                onClick={() => navigate({ view: "graph", nodeId: id })}
+                title={node?.statement}
+              >
+                {node?.name ?? "Proposition"}
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function Message({
+  message,
+  session,
+  highlight,
+  latest,
+  answering,
+  children,
+}: {
+  message: LocalMessage;
+  session: Session;
+  highlight?: boolean;
+  /** The last message in the chat: only its reply can be retried. */
+  latest?: boolean;
+  /** The message answers a question, so there is no text to edit. */
+  answering?: boolean;
+  /** Extra content under an assistant reply's text, e.g. a question card. */
+  children?: ReactNode;
+}) {
+  const [copied, copy] = useCopy();
+  const streaming = message.state === "streaming";
+  if (message.role === "user")
+    return (
+      <article className={cn(frame, "flex max-w-[min(85%,620px)] flex-col items-end gap-1.5 self-end max-sm:max-w-[90%]")} id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
+        {!!message.attachments?.length && <Attached ids={message.attachments} known={message.attached} />}
+        <div className="rounded-[20px_20px_6px_20px] bg-secondary px-4 py-2.5 text-[15px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">{message.text}</div>
+        <div className={actions}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={smallIcon}
+            aria-label="Copy message"
+            title="Copy"
+            onClick={() => copy(message.text)}
+          >
+            {copied ? <Check /> : <Copy />}
+          </Button>
+        </div>
+      </article>
+    );
+  const thinking = streaming && !message.text && !message.steps?.length && !message.question;
+  return (
+    <article
+      className={cn(frame, "flex min-w-0 flex-col gap-2")}
+      id={"m-" + message.id}
+      aria-busy={streaming}
+      aria-label="Reply"
+      data-highlight={highlight || undefined}
+    >
+      {!!message.steps?.length && <Steps steps={message.steps} live={streaming && !message.text && !message.question} />}
+      {thinking && (
+        <p className="text-[15px] leading-[1.68]" role="status">
+          <span className={shimmer}>Thinking…</span>
+        </p>
+      )}
+      {!!message.text && <Markdown text={message.text} streaming={streaming} />}
+      {message.state === "stopped" && <p className="text-[13px] text-faint">You stopped this reply.</p>}
+      {message.state === "error" && (
+        <div
+          className="flex items-start gap-2.5 rounded-[12px] border border-danger/38 bg-danger/9 px-3.5 py-2.5 text-sm leading-normal"
+          role="alert"
+        >
+          <AlertCircle className="mt-px size-[17px] text-danger" />
+          <p>{message.error || "This reply couldn’t be finished."}</p>
+        </div>
+      )}
+      {children}
+      {!streaming && (
+        <div className={cn(actions, "-ml-[7px] group-last/message:opacity-100", message.state && "opacity-100")}>
+          {latest && !!message.state && (
+            <>
+              <Button variant="chip" size="chip" onClick={() => session.retry(message.id)}>
+                <RotateCcw /> Retry
+              </Button>
+              {!answering && (
+                <Button variant="chip" size="chip" className="mr-1" onClick={() => session.edit(message.id)}>
+                  <Pencil /> Edit message
+                </Button>
+              )}
+            </>
+          )}
+          {!!message.text && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={smallIcon}
+              aria-label="Copy reply"
+              title="Copy"
+              onClick={() => copy(plain(message.text, lookup))}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          )}
+          {message.usd !== undefined && message.usd > 0 && (
+            <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
+              ${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
 import { chromiumPath } from "./browser";
-import { mock, seed } from "./account";
-import { builtPage, type Site } from "./site";
+import { account, mock, seed } from "./account";
+import { builtPage, nextSite, type Site } from "./site";
 import { fakeSpeech, micFlags, speechWav } from "./speech";
 import { controls, graphLink } from "./controls";
 
@@ -76,7 +76,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
   ],
   site: [
     async ({}, use) => {
-      const site = await builtPage();
+      const site = process.env.TEST_APP === "old" ? await builtPage() : nextSite();
       await use(site);
       await site.close();
     },
@@ -101,8 +101,11 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
         locale: "en-AU",
         timezoneId: "Australia/Sydney",
       });
+      await context.addCookies([
+        { name: "__Secure-neon-auth.session_token", value: "test", domain: "127.0.0.1", path: "/", secure: true },
+      ]);
       if (o.speech) await context.addInitScript(fakeSpeech, o.speech);
-      if (o.theme) await context.addInitScript(setTheme, o.theme);
+      if (o.theme) await context.addInitScript(setTheme, { theme: o.theme, account });
       await context.grantPermissions(["clipboard-read", "clipboard-write"], {
         origin: site.origin,
       });
@@ -137,8 +140,8 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
   },
 });
 
-function setTheme(theme: string) {
-  const key = "slate-user-" + "ab".repeat(32) + ":fillament:appearance";
+function setTheme({ theme, account }: { theme: string; account: string }) {
+  const key = "slate-user-" + account + ":fillament:appearance";
   if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme }));
 }
 /** Where the app is, whether it keeps its place in the path or the hash. */
@@ -146,15 +149,12 @@ export const place = (page: Page) =>
   page.evaluate(() => (location.hash.startsWith("#/") ? location.hash.slice(1) : location.pathname));
 export const at = (page: Page, where: string | RegExp) =>
   typeof where === "string" ? expect.poll(() => place(page)).toBe(where) : expect.poll(() => place(page)).toMatch(where);
-/** Opens another view of the app by its address. */
-export async function go(page: Page, where: string) {
-  const inPage = await page.evaluate((to) => {
-    if (!document.querySelector('meta[name="slate-site"]')) return false;
-    location.hash = "#" + to;
-    return true;
+/** Goes to another view by its address, as following a link in the page does. */
+export const go = (page: Page, where: string) =>
+  page.evaluate((to) => {
+    if (document.querySelector('meta[name="slate-site"]')) location.hash = "#" + to;
+    else history.pushState(null, "", to);
   }, where);
-  if (!inPage) await page.goto(new URL(where, page.url()).href);
-}
 /** Nothing is wider than the screen. */
 export async function noOverflow(page: Page) {
   const wide = await page.evaluate(() => {

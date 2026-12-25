@@ -5,8 +5,10 @@
 // A test that needs another route or reply passes `routes` or `reply` to
 // `open` (app.mjs) instead of adding a case here.
 import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 
-export const account = "ab".repeat(32);
+/** The id the server gives the user in next-site.ts. */
+export const account = createHash("sha256").update("kettle:test-user").digest("hex");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The time the mock server gives things; the pictures (visual.spec.ts) fix it. */
 export const server = { now: () => Date.now() };

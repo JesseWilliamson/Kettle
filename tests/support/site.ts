@@ -14,7 +14,14 @@ export type Site = {
   close(): Promise<void>;
 };
 
-/** The current app: one built HTML file, with the metas the server injects. */
+/** The Next app, started once for all workers by global-setup.ts. */
+export const nextSite = (): Site => ({
+  origin: process.env.TEST_ORIGIN!,
+  path: (view) => view,
+  close: async () => {},
+});
+
+/** The app being replaced (TEST_APP=old): one built HTML file, with the metas the server injects. */
 export async function builtPage(): Promise<Site> {
   const html = readFileSync(join(import.meta.dirname, "../../dist/index.html"), "utf8")
     .replace(

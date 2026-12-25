@@ -1,6 +1,25 @@
 import { defineConfig } from "@playwright/test";
 
+// The views still being ported to the Next app. Take a file off this list to
+// port it: its tests say when it is done. TEST_APP=old runs everything on the
+// app being replaced.
+const notPorted = [
+  "graph-look",
+  "graph-motion",
+  "graph-page",
+  "graph-touch-and-keys",
+  "phone",
+  "question-card",
+  "question-voice",
+  "questions-in-chat",
+  "settings",
+  "sources",
+  "voice",
+];
+const skipped = process.env.TEST_APP === "old" ? [] : notPorted.map((name) => name + ".spec.ts");
+
 export default defineConfig({
+  globalSetup: "./tests/support/global-setup.ts",
   testDir: "tests/browser",
   snapshotPathTemplate: "tests/browser/__screenshots__/{testFileName}/{arg}{ext}",
   outputDir: "node_modules/.cache/playwright/" + process.pid,
@@ -11,7 +30,7 @@ export default defineConfig({
   expect: { timeout: 6_000, toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled" } },
   // Pictures define how the app looks; behaviour doesn't depend on them.
   projects: [
-    { name: "behaviour", testIgnore: "visual.spec.ts" },
+    { name: "behaviour", testIgnore: ["visual.spec.ts", ...skipped] },
     { name: "visual", testMatch: "visual.spec.ts" },
   ],
   use: { actionTimeout: 6_000, trace: "retain-on-failure" },
