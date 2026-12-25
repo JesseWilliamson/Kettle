@@ -7,6 +7,7 @@ import { expect, go, stream, test as base, type OpenOptions } from "../support/a
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
 import { openGraph, type GraphOptions } from "../support/graph-view";
+import { trigonometry } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { maybe, ramble, say, speechCall } from "../support/speech";
 
@@ -177,6 +178,16 @@ state("recording an answer", async ({ open, options, shot }) => {
   await page.getByRole("button", { name: "Got it" }).click();
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
   await shot(page, "question-recording");
+});
+
+state("pathway", async ({ open, shot, phone }) => {
+  const { page } = await open(trigonometry());
+  const circle = page.getByRole("group", { name: "Map of Trigonometry" }).getByRole("button", { name: /^The unit circle/ });
+  await circle.waitFor();
+  await shot(page, "pathway");
+  await (phone ? page.getByRole("button", { name: /^Trigonometry pathway/ }) : circle).click();
+  await page.getByRole("button", { name: "Fit the map" }).waitFor();
+  await shot(page, "pathway-panel");
 });
 
 /** 200 propositions over eight sources, in clusters. */

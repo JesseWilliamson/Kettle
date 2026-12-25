@@ -1,5 +1,5 @@
 import { seed } from "../support/account";
-import { at, expect, go, graphLink, needs, place, test } from "../support/app";
+import { at, expect, go, graphLink, place, test } from "../support/app";
 
 test("start state is a blank composer under a question", async ({ open }) => {
   const { page, ui } = await open();

@@ -230,6 +230,11 @@ job and source status. Invoked asynchronously by the API and the chat function.
 A chat has one active job at a time; an answer assessed while it runs is picked
 up by a new job as soon as it ends.
 
+### Learning pathways
+
+A pathway's "shown" follows the same `mayShow` rule as the graph. It is stored in
+the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
+
 ## HTTP API (POST JSON, same origin, signed-in session)
 
 | Route | Body | Response |
