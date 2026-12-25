@@ -13,7 +13,6 @@ const notPorted = [
   "question-voice",
   "questions-in-chat",
   "settings",
-  "sources",
   "voice",
 ];
 // The same for the pictures in visual.spec.ts, by the name of the state.
@@ -25,7 +24,6 @@ const picturesNotPorted = [
   "small graph",
   "200 propositions",
   "empty graph",
-  "sources",
   "settings",
 ];
 const old = process.env.TEST_APP === "old";
