@@ -1,6 +1,8 @@
 import { getAttachment, type Vault } from "../vault";
 import { validateAttachment, attachmentType } from "../attachment.mjs";
-export async function collectMedia(paths: string[]) {
+// Snapshot sync caps attachments at 9 MiB in total. Per-note account sync
+// stores each attachment separately and only limits each one.
+export async function collectMedia(paths: string[], totalLimit = 9 * 1024 * 1024) {
   const media: Vault = {};
   let total = 0;
   for (const path of paths) {
@@ -9,8 +11,14 @@ export async function collectMedia(paths: string[]) {
     try {
       const blob = await (await fetch(url)).blob();
       total += blob.size;
-      if (total > 9 * 1024 * 1024)
-        throw Error("Attachments alone exceed the 12 MiB encoded sync limit.");
+      if (total > totalLimit)
+        throw Error(
+          totalLimit < 10 * 1024 * 1024
+            ? "Attachments alone exceed the 12 MiB encoded sync limit."
+            : "Attachments exceed the " + Math.round(totalLimit / 1048576) + " MiB account sync limit.",
+        );
+      if (totalLimit >= 10 * 1024 * 1024 && blob.size > 12 * 1024 * 1024)
+        throw Error("Each synced attachment must be at most 12 MiB: " + path);
       media[path] = await new Promise<string>((resolve, reject) => {
         const r = new FileReader();
         r.onerror = () => reject(Error("Could not encode " + path));

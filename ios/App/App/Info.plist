@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Kettle Notes</string>
+	<string>Fillament</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,7 +27,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to attach to a note when you choose the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record an audio attachment when you start a recording in Kettle Notes.</string>
+	<string>Record an audio attachment when you start a recording in Fillament.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

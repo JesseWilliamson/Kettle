@@ -399,32 +399,25 @@
   overflow: auto;
 }
 .sc-sources summary {cursor: pointer}
-.sc-edit {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px;
-  display: grid;
-  gap: 8px;
+.sc-edit, .sc-step {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
 }
-.sc-edit ins, .sc-edit del {
-  padding: 5px 8px;
-  white-space: pre-wrap;
-  max-height: 200px;
-  overflow: auto;
-  user-select: text;
-  border-left: 2px solid #d56363;
-  background: color-mix(in srgb,#d56363 11%,transparent);
+.sc-step {
+  color: var(--muted);
 }
-.sc-edit ins {
-  text-decoration: none;
-  border-color: #38a169;
-  background: color-mix(in srgb,#38a169 11%,transparent);
+.sc-edit svg.lucide, .sc-step svg.lucide {
+  height: 14px;
+  width: 14px;
 }
-.sc-edit .sc-gpt-actions button:first-child {
-  background: var(--accent);
-  color: var(--text-on-accent);
-  padding-inline: 12px;
+.sc-edit [role="status"] {
+  color: var(--muted);
 }
+
 .sc-permissions {display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}
 .sc-permissions .sc-access {padding-inline:6px}
 .sc-verified {font-size:13px;line-height:1.55;margin-block:10px;overflow-wrap:anywhere}
@@ -439,3 +432,71 @@
 .sc-verified .sc-cite {background:none;border:0;padding:6px 0;color:var(--text);font-size:13px;cursor:pointer;overflow-wrap:anywhere;text-align:left;white-space:normal}
 .sc-verified .sc-cite:hover {color:var(--accent);text-decoration:underline}
 .sc-verified small {display:block;color:var(--muted)}
+
+.slate-chat a.sc-open-chatgpt {
+  color: var(--bg);
+  background: var(--text);
+  padding-inline: 18px;
+  text-decoration: none;
+  border-radius: 9px;
+}
+.slate-chat a.sc-open-chatgpt:hover {
+  opacity: .88;
+}
+.sc-web {
+  overflow-y: auto;
+  max-height: 68%;
+}
+.sc-web .sc-open-chatgpt {
+  margin-bottom: 12px;
+}
+.sc-web .sc-tools {
+  flex-wrap: wrap;
+}
+.sc-web .sc-tools button {
+  font-size: 12px;
+  gap: 5px;
+  padding-inline: 7px;
+}
+.sc-web .sc-copy-prompt {
+  color: var(--accent);
+  margin-left: auto;
+}
+.sc-web .sc-manual-copy {
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sc-web .sc-manual-copy textarea {
+  color: var(--text);
+  user-select: text;
+}
+
+.sc-web-intro::before {
+  content: "";
+  display: block;
+  width: 58px;
+  height: 58px;
+  background: center / contain no-repeat url("../hosted/slate.svg?inline");
+  margin: 0 auto 20px;
+}
+.sc-web-intro p {
+  max-width: 240px;
+  line-height: 1.65;
+}
+.sc-web small {
+  text-wrap: balance;
+}
+.sc-web .sc-composer {
+  border-radius: 13px;
+}
+.sc-web .sc-tools {
+  justify-content: space-between;
+}
+.sc-web .sc-composer textarea {
+  field-sizing: content;
+}
+.slate-chat .sc-open-chatgpt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}

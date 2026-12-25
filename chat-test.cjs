@@ -32,6 +32,7 @@ const { resolve } = require("node:path");
           json: { message: { content: "Local model test reply" } },
         });
       });
+      await require("./fixtures/chat-vault.cjs")(p);
       await p.goto(
         pathToFileURL(resolve(process.argv[2] || "dist/index.html")).href,
       );
@@ -51,46 +52,30 @@ const { resolve } = require("node:path");
         (await p.locator(".sc-mascot canvas").count()) ? "3D canvas" : "SVG",
       );
       await shot(mobile ? "-MobileChat" : "-Chat");
-      await click("Summarise this note");
-      await click("Send message");
-      await p.getByText("Key passages", { exact: false }).first().waitFor();
-      assert.equal(calls.length, 0);
-      await click("New chat");
-      await click("Chat settings");
-      await p.getByLabel("Ollama model").fill("test-local-model");
-      await click("Done");
-      const ask = async () => {
-        await p.getByLabel("Message Kettle").fill("Hello");
-        await click("Send message");
-        await p
-          .getByText("Local model test reply", { exact: true })
-          .last()
-          .waitFor();
-      };
-      await ask();
-      assert.equal(calls[0].messages.at(-1).content, "Hello");
-      assert.equal(calls[0].messages[0].role, "system");
-      assert.match(calls[0].messages[0].content, /notebook companion/);
-      assert.match(calls[0].messages[0].content, /# Unslop/);
-      assert.match(calls[0].messages[0].content, /33\. Write whole sentences/);
-      assert.doesNotMatch(
-        calls[0].messages[0].content,
-        /disable-model-invocation/,
-      );
-      assert.match(calls[0].messages[0].content, /no tools/);
-      await click("Attach current note");
-      await ask();
+      // Outside synced notes, chat has no model: questions are disabled and
+      // local commands still work.
       await p
-        .getByText("Local model test reply", { exact: true })
-        .nth(1)
+        .getByText("Claude works with your synced notes", { exact: false })
+        .first()
         .waitFor();
-      assert(calls[1].messages.at(-1).content.includes("attention"));
+      await p.getByLabel("Message Fillament").fill("Hello");
+      assert.equal(await p.getByLabel("Send message").isDisabled(), true);
+      await p.getByLabel("Message Fillament").fill("/read");
+      await click("Send message");
+      await p.locator(".sc-answer").last().waitFor();
+      assert.match(await p.locator(".sc-answer").last().innerText(), /attention/);
+      assert.equal(calls.length, 0);
+      for (const name of ["OpenAI", "ChatGPT", "ACP", "On device"])
+        assert.equal(
+          await p.getByRole("button", { name, exact: true }).count(),
+          0,
+        );
       await click("Close chat");
       assert.deepEqual(errors, []);
       await p.close();
     }
     console.log(
-      "PASS offline extraction, opt-in note sharing and simulated Ollama transport",
+      "PASS chat without Claude offers local commands only, with no other AI providers",
     );
   } finally {
     await b.close();

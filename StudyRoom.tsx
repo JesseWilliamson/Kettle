@@ -633,18 +633,20 @@ function Review({
       ) : (
         <>
           <div className="study-line study-actions">
-            <Select
-              aria-label="Review tutor"
-              value={thread}
-              onValueChange={pick}
-            >
-              <option value="local">On device</option>
-              {opts.map((o) => (
-                <option key={o.threadId} value={o.threadId}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
+            {opts.length > 0 && (
+              <Select
+                aria-label="Review tutor"
+                value={thread}
+                onValueChange={pick}
+              >
+                <option value="local">On device</option>
+                {opts.map((o) => (
+                  <option key={o.threadId} value={o.threadId}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
             {busy ? (
               <button
                 onClick={() => {
@@ -679,10 +681,10 @@ function Review({
             {busy
               ? "Checking with your tutor…"
               : thread !== "local"
-                ? "Your selected AI receives the question, reference and any answer you submit. For automatic cards, the reference is the note body."
+                ? "Claude receives the question, reference and any answer you submit. For automatic cards, the reference is the note body."
                 : opts.length
-                  ? "On-device checks compare wording. Select a chat for AI feedback."
-                  : "On-device checks compare wording. Open a chat with a connected model for AI review."}
+                  ? "On-device checks compare wording. Select a Claude chat for AI feedback."
+                  : "On-device checks compare wording. Open AI chat on your synced notes for Claude feedback."}
           </p>
           {error && <p role="alert">{error}</p>}
         </>

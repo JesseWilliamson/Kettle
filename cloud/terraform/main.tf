@@ -47,9 +47,17 @@ resource "aws_cloudformation_stack" "notes" {
     ArtifactBucket = aws_s3_bucket.release.id
     ArtifactKey    = aws_s3_object.code.key
     NeonAuthUrl    = var.neon_auth_url
+    SiteDomain     = local.domain
+    AllowedAccounts = join(",", [
+      for email, id in var.allowed_accounts : "${sha256(email)}:${sha256("kettle:${id}")}"
+    ])
   }
   lifecycle {
     prevent_destroy = true
+    precondition {
+      condition     = var.neon_auth_url == "" || length(var.allowed_accounts) > 0
+      error_message = "Set allowed_accounts in private terraform.tfvars before enabling auth."
+    }
   }
 }
 
@@ -58,4 +66,13 @@ output "site" {
 }
 output "vault_bucket" {
   value = aws_cloudformation_stack.notes.outputs["EncryptedVaults"]
+}
+output "vector_bucket" {
+  value = aws_cloudformation_stack.notes.outputs["VectorBucket"]
+}
+output "notes_key_arn" {
+  value = aws_cloudformation_stack.notes.outputs["NotesKeyArn"]
+}
+output "chat_url" {
+  value = aws_cloudformation_stack.notes.outputs["ChatUrl"]
 }

@@ -1,25 +1,166 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';form-action 'none'"><title>Sign in · Kettle Notes</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="Write Markdown notes, explore links between ideas and study with flashcards in Fillament.">
+<meta name="theme-color" content="#171719">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,ICON_DATA">
+<title>Fillament · Sign in</title>
+<!--FONT_LICENSE-->
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#191919;color:#eee;font:15px/1.5 system-ui}main{width:min(370px,88vw)}header{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:36px}svg{width:34px;height:34px}h1{font-size:28px;letter-spacing:-1px;margin:0}p{color:#aaa;margin:8px 0 24px}label[hidden]{display:none}label{display:block;font-size:13px}input,button{font:inherit;font-size:16px;color:inherit;padding:12px;border-radius:10px;width:100%;margin:6px 0 14px;background:#242424;border:1px solid #444}button{background:#49afff;color:#0a1822;cursor:pointer;font-weight:600;border:0}button:disabled{opacity:.6}#reset{background:none;color:#bbb;font-size:14px;margin:0}small{display:block;color:#999}#status{font-size:14px;color:#fbb788}
+@font-face{font-family:Fillament;src:url(data:font/woff2;base64,FONT_DATA) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--label:#b9b7b6;--line:#38383a;--paper:#f6f4ef;--accent:#ff8965}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.55 Fillament,system-ui,sans-serif;background:#151517;color:var(--paper);-webkit-font-smoothing:antialiased}
+main{min-height:100dvh;display:grid;grid-template-columns:1.07fr 1fr}
+.cover{isolation:isolate;display:flex;flex-direction:column;position:relative;overflow:hidden;padding:clamp(32px,5vh,64px) clamp(36px,5.7vw,108px);border-right:1px solid #ffffff12;background:radial-gradient(ellipse at 45% 80%,#45271f80,transparent 60%),#201e1e}
+.cover::before{content:"";position:absolute;inset:0;z-index:-1;background-image:radial-gradient(#fbc1a52e .7px,transparent .9px);background-size:18px 18px;mask-image:linear-gradient(transparent 18%,black 90%)}
+header{display:flex;align-items:center;gap:11px;font-size:21px;font-weight:620;letter-spacing:-.85px}
+header svg{width:39px;height:39px}
+.intro{width:100%;max-width:630px;margin:auto;align-self:center;padding:40px 0 0}
+.tagline{font:normal clamp(48px,5.5vw,92px)/1.01 Georgia,"Times New Roman",serif;letter-spacing:-.051em;margin:0;text-wrap:balance}
+em{color:#ff9875}
+.caption{color:#c2bdb9;font-size:clamp(15px,1.18vw,18px);line-height:1.65;max-width:39ch;margin:24px 0 0;text-wrap:pretty}
+.book{display:block;width:108%;margin:clamp(30px,6vh,72px) -4% 0;max-height:43vh;overflow:visible}
+.access{display:grid;place-items:center;padding:44px clamp(26px,5vw,80px)}
+.panel{max-width:382px;width:100%}
+h1{font-size:clamp(30px,2.65vw,40px);font-weight:570;letter-spacing:-.055em;margin:0;line-height:1.2}
+.subtitle{margin:9px 0 29px;color:var(--label);font-size:14px}
+button,input{font:inherit;width:100%;color:inherit;border:1px solid #474749;border-radius:10px;height:48px;padding:0 15px;transition:background .18s,border-color .18s,transform .18s}
+button{font-weight:550;cursor:pointer;letter-spacing:-.015em;background:var(--paper);color:#1c1b1b;border:0}
+button:hover{background:#e7e2db}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.6;cursor:progress}
+.social{display:flex;justify-content:center;align-items:center;gap:11px;font-size:15px;font-weight:500;background:#131314;color:#f5f4f3;border:1px solid #414144;margin-bottom:11px}
+.social:hover{border-color:#838387}
+.social svg{width:20px;height:20px;fill:currentColor}
+.social img{width:40px;height:40px;margin:-10px;clip-path:circle(10px)}
+#divider{display:flex;align-items:center;gap:16px;font-size:13px;color:#a6a4a4;margin:24px 0}
+#divider::before,#divider::after{content:"";height:1px;background:var(--line);flex:1}
+label{display:block;font-size:13px;font-weight:500}
+input{display:block;margin:8px 0 15px;font-size:16px;font-weight:400;background:#1a1a1c}
+input::placeholder{color:#88878a;font-size:14px}
+input:focus{border-color:#d3d3d3}
+input[readonly]{color:var(--label)}
+#otp{font-variant-numeric:tabular-nums;letter-spacing:.33em}
+#submit{display:flex;align-items:center;justify-content:center;gap:9px}
+#submit::after{content:"→";font:21px/1 system-ui}
+#reset,#info{background:none;color:var(--label);font-size:13px;padding:0;margin-top:8px}
+#info{width:auto;height:auto;text-decoration:underline;text-underline-offset:3px}
+#reset:hover,#info:hover{color:var(--paper)}
+#help{margin:0 0 16px;color:var(--label);font-size:14px}
+#status{font-size:14px;color:#ffbb9e}
+#status:not(:empty){margin-top:16px}
+footer{margin-top:29px;padding-top:20px;border-top:1px solid var(--line);color:#aaa9aa;font-size:13px}
+footer p{margin:0;text-wrap:pretty}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+dialog{width:min(440px,91vw);border:1px solid var(--line);border-radius:16px;padding:28px;background:#212123;color:inherit}
+dialog::backdrop{background:#090808bb}
+dialog h2{margin:0 0 20px;letter-spacing:-.035em;font-size:22px}
+dialog p{color:#d1cfcf;font-size:14px}
+dialog button{margin-top:10px}
+@media(max-width:820px){
+ main{display:flex;flex-direction:column;max-width:444px;margin:auto;padding:clamp(28px,6vh,64px) 24px;justify-content:center}
+ .cover{background:none;border:none;padding:0;margin-bottom:36px}
+ .cover::before,.intro{display:none}
+ .access{display:block;padding:0}.panel{max-width:none}
+ header{font-size:19px}header svg{width:34px;height:34px}
+ .subtitle{margin-bottom:23px}
+}
+@media(prefers-reduced-motion:reduce){button,input{transition:none}}
 </style>
-<main><header><!--LOGO-->Kettle Notes</header><h1>Sign in or create an account</h1><p id="help">Enter your email to receive a one-time code.</p>
-<form><label>Email address<input id="email" type="email" autocomplete="email" maxlength="254" required></label>
+</head>
+<body>
+<main>
+  <div class="cover">
+    <header><!--LOGO-->Fillament</header>
+    <div class="intro">
+      <p class="tagline">A notebook for<br><em>connected ideas.</em></p>
+      <p class="caption">Write in Markdown, follow links between notes and turn what you learn into flashcards.</p>
+      <!--BOOK-->
+    </div>
+  </div>
+  <section class="access" aria-labelledby="title">
+    <div class="panel">
+      <h1 id="title">Welcome to Fillament</h1>
+      <p class="subtitle">This workspace is private. Enter your approved email address to sign in.</p>
+<label>Email address<input id="email" form="signin" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
+<div id="social">
+<button class="social" type="button" data-provider="google"><img alt="" src="data:image/png;base64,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">Continue with Google</button>
+<button class="social" type="button" data-provider="github"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>Continue with GitHub</button>
+<div id="divider">or use a code</div></div>
+<p id="help" hidden></p>
+<form id="signin">
 <label id="verify" hidden>Verification code<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled></label>
-<button id="submit">Send code</button><button id="reset" type="button" hidden>Change email or request a new code</button></form><div id="status" role="status"></div><small>Use a trusted device. Local notes stay in this browser after you sign out.</small></main>
+<button id="submit">Send code</button><button id="reset" type="button" hidden>Change email or request a new code</button></form><div id="status" role="status"></div>
+<footer>
+  <p>On a shared computer, use a private window. Sign out and close the window when you finish.</p>
+  <button id="info" type="button">Privacy and storage</button>
+</footer>
+</div>
+</section>
+</main>
+<dialog aria-labelledby="privacy-title" id="privacy">
+  <h2 id="privacy-title">Privacy and storage</h2>
+  <p>Fillament uses Neon Auth for sign-in. Your account identifies your notebook. Synced notes are encrypted in the browser before upload to Amazon S3.</p>
+  <p>Signing out can leave notes and recovery copies in this browser. Save or sync your work before closing a private window, as closing it can discard unsynced changes.</p>
+  <p>ChatGPT opens separately. Fillament does not send your notes automatically. Text you copy can stay on the computer’s clipboard.</p>
+  <button id="dismiss" type="button">Close</button>
+</dialog>
 <script>
 const el=id=>document.getElementById(id)
+el('info').onclick=()=>el('privacy').showModal()
+el('dismiss').onclick=()=>el('privacy').close()
+const busy=value=>{
+ el('email').disabled=value
+ document.querySelectorAll('.social,form button').forEach(button=>button.disabled=value)
+}
+const statusMessage=el('status')
+if(new URLSearchParams(location.search).has('error')){
+ statusMessage.textContent='Sign-in didn’t finish. Try again or use an email code.'
+ history.replaceState(null,'',location.pathname)
+}
+window.addEventListener('pageshow',event=>{
+ if(event.persisted){busy(false);statusMessage.textContent=''}
+})
+for(const button of document.querySelectorAll('[data-provider]')){
+ button.onclick=async()=>{
+  if(!el('email').reportValidity())return
+  const email=el('email').value.trim()
+  busy(true)
+  statusMessage.textContent='Opening sign-in…'
+  try{
+   const res=await fetch('/auth/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:button.dataset.provider,email}),redirect:'error'})
+   if(res.status===403){busy(false);statusMessage.textContent='Sign-in is limited to approved accounts.';return}
+   if(!res.ok)throw Error()
+   const {url}=await res.json()
+   location.assign(url)
+  }catch{
+   busy(false)
+   statusMessage.textContent='Could not start sign-in. Try again or use an email code.'
+  }
+ }
+}
 el('reset').onclick=()=>location.reload()
 document.querySelector('form').onsubmit=async e=>{
  e.preventDefault()
  const verify=!el('otp').disabled, email=el('email').value.trim()
- el('submit').disabled=true;el('email').readOnly=true;el('status').textContent=verify?'Checking code…':'Sending code…'
+ busy(true);el('email').readOnly=true;el('status').textContent=verify?'Checking code…':'Sending code…'
  try{
  const res=await fetch(verify?'/auth/verify':'/auth/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,otp:el('otp').value}),redirect:'error'})
- if(!res.ok)throw Error(res.status===429?'Please wait before trying again.':verify?'Check the code or request a new one.':'Could not send a code. Try again later.')
+ if(!res.ok)throw Error(res.status===403?'Sign-in is limited to approved accounts.':res.status===429?'Please wait before trying again.':verify?'Check the code or request a new one.':'Could not send a code. Try again later.')
  if(verify){location.replace('/');return}
+ el('title').textContent='Check your email'
+ document.querySelector('.subtitle').hidden=true
+ el('social').hidden=true;el('help').hidden=false
  el('verify').hidden=el('reset').hidden=el('otp').disabled=false;el('otp').required=true;el('otp').focus()
  el('submit').textContent='Continue';el('help').textContent='Enter the six-digit code sent to your email.';el('status').textContent=''
  }catch(err){el('status').textContent=err.message;if(!verify)el('email').readOnly=false}
- finally{el('submit').disabled=false}
+ finally{busy(false)}
 }
-</script></html>
+</script>
+</body>
+</html>

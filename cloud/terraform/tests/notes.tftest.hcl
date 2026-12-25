@@ -1,9 +1,13 @@
 mock_provider "aws" {}
 variables {
-  account_id = "123456789012"
+  account_id       = "123456789012"
+  allowed_accounts = { "a@b.test" = "one" }
 }
 run "setup" {
   command = plan
+  variables {
+    neon_auth_url = ""
+  }
   assert {
     condition     = aws_cloudformation_stack.notes.parameters["NeonAuthUrl"] == "" && aws_s3_bucket_public_access_block.release.block_public_policy && aws_s3_bucket_public_access_block.release.restrict_public_buckets && aws_s3_object.code.key == "lambda/${filesha256("../lambda.zip")}.zip"
     error_message = "Require staged auth, private releases and a content-addressed package."
@@ -25,4 +29,43 @@ run "reject_secrets" {
     neon_auth_url = "postgres://example:password@example.neon.tech/neondb"
   }
   expect_failures = [var.neon_auth_url]
+}
+run "custom_domain" {
+  command = plan
+  assert {
+    condition = (
+      aws_cloudformation_stack.notes.parameters["SiteDomain"] == "fillament.xyz" &&
+      aws_acm_certificate.site.validation_method == "DNS" &&
+      contains(aws_acm_certificate.site.subject_alternative_names, "www.fillament.xyz") &&
+      length(aws_apigatewayv2_api_mapping.site) == 2 &&
+      alltrue([for host, d in aws_apigatewayv2_domain_name.site :
+        d.domain_name == host && d.domain_name_configuration[0].endpoint_type == "REGIONAL" &&
+        aws_apigatewayv2_api_mapping.site[host].stage == "$default"
+      ])
+    )
+    error_message = "Use regional HTTPS mappings to the existing default stage for both Fillament hosts."
+  }
+}
+
+run "pin_existing_users" {
+  command = plan
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["AllowedAccounts"] == "${sha256("a@b.test")}:${sha256("kettle:one")}"
+    error_message = "Deploy only the paired hashes for the approved identity."
+  }
+}
+run "reject_empty_list" {
+  command = plan
+  variables {
+    neon_auth_url    = "https://example.neon.tech/neondb/auth"
+    allowed_accounts = {}
+  }
+  expect_failures = [aws_cloudformation_stack.notes]
+}
+run "reject_wildcard" {
+  command = plan
+  variables {
+    allowed_accounts = { "*@example.com" = "one" }
+  }
+  expect_failures = [var.allowed_accounts]
 }

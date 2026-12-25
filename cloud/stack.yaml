@@ -1,19 +1,67 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Kettle Notes serverless web app and private encrypted snapshots
+Description: Fillament serverless web app, per-note storage, hybrid search and MCP
 Parameters:
   ArtifactBucket:
     Type: String
   ArtifactKey:
     Type: String
+  AllowedAccounts:
+    Type: String
+    Default: ''
+    Description: Paired email and account hashes. An empty list denies access.
+    MaxLength: 4096
+    AllowedPattern: '^$|[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64}:[a-f0-9]{64})*'
+  SiteDomain:
+    Type: String
+    Default: fillament.xyz
+    AllowedValues: [fillament.xyz]
   NeonAuthUrl:
     Type: String
     Default: ''
     AllowedPattern: '^$|https://[a-zA-Z0-9.-]+\.neon\.tech/[a-zA-Z0-9_-]+/auth'
+  AiMonthlyUsd:
+    Type: Number
+    Default: 20
+    MinValue: 0
+    MaxValue: 1000
+    Description: Estimated Bedrock spend per account per month before AI chat stops.
+  AiModel:
+    Type: String
+    Default: claude-opus-5-6
+    AllowedPattern: '^claude-[a-z0-9-]+$'
+  AnthropicOrganizationId:
+    Type: String
+    Default: b9d17e3e-6027-4a20-a744-ecd9598b1fab
+    AllowedPattern: '^[0-9a-f-]{36}$'
+  AnthropicFederationRuleId:
+    Type: String
+    Default: fdrl_017Kx5ZXew6Vk6g4oXsZN4RE
+    AllowedPattern: '^fdrl_[A-Za-z0-9]+$'
+  AnthropicServiceAccountId:
+    Type: String
+    Default: svac_01TfXm8jEjQYmhZJ8Z5eKDb3
+    AllowedPattern: '^svac_[A-Za-z0-9]+$'
+  AnthropicWorkspaceId:
+    Type: String
+    Default: wrkspc_01VfLNZsMwwd6dMjgWWLpypA
+    AllowedPattern: '^wrkspc_[A-Za-z0-9]+$'
 Resources:
+  ChatSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Signs short-lived AI chat tokens
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  ChatLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
   Api:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: kettle-notes
+      Name: Fillament
       ProtocolType: HTTP
   Stage:
     Type: AWS::ApiGatewayV2::Stage
@@ -23,8 +71,51 @@ Resources:
       StageName: $default
       AutoDeploy: true
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 8
-        ThrottlingRateLimit: 3
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+  # Encrypts notes, attachments and search vectors at rest. Every use is
+  # logged in CloudTrail; disabling the key makes the data unreadable.
+  NotesKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Fillament notes at rest
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdministration
+            Effect: Allow
+            Principal: {AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'}
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: VectorIndexMaintenance
+            Effect: Allow
+            Principal: {Service: indexing.s3vectors.amazonaws.com}
+            Action: kms:Decrypt
+            Resource: '*'
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/*'
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ForAnyValue:StringEquals:
+                kms:EncryptionContextKeys: ['aws:s3vectors:arn', 'aws:s3vectors:resource-id']
+  NotesKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${AWS::StackName}-notes'
+      TargetKeyId: !Ref NotesKey
+  Vectors:
+    Type: AWS::S3Vectors::VectorBucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VectorBucketName: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
+      EncryptionConfiguration:
+        SseType: aws:kms
+        KmsKeyArn: !GetAtt NotesKey.Arn
   Vaults:
     Type: AWS::S3::Bucket
     DeletionPolicy: Retain
@@ -41,11 +132,13 @@ Resources:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt NotesKey.Arn
+            BucketKeyEnabled: true
       CorsConfiguration:
         CorsRules:
           - AllowedMethods: [GET, PUT]
-            AllowedOrigins: [!GetAtt Api.ApiEndpoint]
+            AllowedOrigins: [!GetAtt Api.ApiEndpoint, !Sub 'https://${SiteDomain}']
             AllowedHeaders: [if-match, if-none-match, content-type, x-amz-checksum-sha256]
             MaxAge: 300
       VersioningConfiguration:
@@ -55,7 +148,7 @@ Resources:
           - Id: recovery
             Status: Enabled
             NoncurrentVersionExpiration:
-              NoncurrentDays: 7
+              NoncurrentDays: 30
   SecureVaults:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -93,13 +186,45 @@ Resources:
                 Action: [s3:GetObject, s3:PutObject]
                 Resource: !Sub '${Vaults.Arn}/v1/*'
               - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${Vaults.Arn}/v2/*'
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt NotesKey.Arn
+                Condition:
+                  StringEquals:
+                    kms:ViaService:
+                      - !Sub 's3.${AWS::Region}.amazonaws.com'
+                      - !Sub 's3vectors.${AWS::Region}.amazonaws.com'
+              - Effect: Allow
+                Action:
+                  - s3vectors:GetIndex
+                  - s3vectors:CreateIndex
+                  - s3vectors:PutVectors
+                  - s3vectors:GetVectors
+                  - s3vectors:DeleteVectors
+                  - s3vectors:QueryVectors
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${AWS::StackName}-vectors-${AWS::AccountId}'
+                  - !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${AWS::StackName}-vectors-${AWS::AccountId}/index/*'
+              - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Vaults.Arn
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
-                Resource: !GetAtt Logs.Arn
+                Resource: [!GetAtt Logs.Arn, !GetAtt ChatLogs.Arn]
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ChatSecret
+              # Short-lived identity tokens for Claude API workload identity
+              # federation. The Claude Console rule trusts only this role.
+              - Effect: Allow
+                Action: sts:GetWebIdentityToken
+                Resource: '*'
+
   Web:
     Type: AWS::Lambda::Function
+    DependsOn: Vectors
     Properties:
       FunctionName: !Sub '${AWS::StackName}-web'
       Code:
@@ -110,12 +235,79 @@ Resources:
       Architectures: [arm64]
       Handler: index.handler
       Timeout: 20
-      MemorySize: 512
+      MemorySize: 1024
       Environment:
         Variables:
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
+          SITE_DOMAIN: !Ref SiteDomain
+          ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults
+          VECTOR_BUCKET: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
           NEON_AUTH_URL: !Ref NeonAuthUrl
+          AI_SECRET_ARN: !Ref ChatSecret
+          AI_MONTHLY_USD: !Ref AiMonthlyUsd
+          AI_MODEL: !Ref AiModel
+          ANTHROPIC_ORGANIZATION_ID: !Ref AnthropicOrganizationId
+          ANTHROPIC_FEDERATION_RULE_ID: !Ref AnthropicFederationRuleId
+          ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
+          ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
+          CHAT_URL: !GetAtt ChatUrl.FunctionUrl
+  # API Gateway can't stream and caps requests at 30 s, so chat replies come
+  # from a function URL. Requests carry a token minted by the signed-in API.
+  Chat:
+    Type: AWS::Lambda::Function
+    DependsOn: [Vectors, ChatLogs]
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-chat'
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref ArtifactKey
+      Role: !GetAtt WebRole.Arn
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.chat
+      Timeout: 300
+      MemorySize: 1024
+      Environment:
+        Variables:
+          APP_ORIGIN: !GetAtt Api.ApiEndpoint
+          SITE_DOMAIN: !Ref SiteDomain
+          ALLOWED_ACCOUNTS: !Ref AllowedAccounts
+          VAULT_BUCKET: !Ref Vaults
+          VECTOR_BUCKET: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
+          NEON_AUTH_URL: !Ref NeonAuthUrl
+          AI_SECRET_ARN: !Ref ChatSecret
+          AI_MONTHLY_USD: !Ref AiMonthlyUsd
+          AI_MODEL: !Ref AiModel
+          ANTHROPIC_ORGANIZATION_ID: !Ref AnthropicOrganizationId
+          ANTHROPIC_FEDERATION_RULE_ID: !Ref AnthropicFederationRuleId
+          ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
+          ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
+  ChatUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Chat.Arn
+      AuthType: NONE
+      InvokeMode: RESPONSE_STREAM
+      Cors:
+        AllowOrigins: [!Sub 'https://${SiteDomain}']
+        AllowMethods: [POST]
+        AllowHeaders: [authorization, content-type]
+        MaxAge: 600
+  ChatUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Chat
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+  ChatInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Chat
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
   Handler:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
@@ -138,7 +330,15 @@ Resources:
       RouteKey: $default
       Target: !Sub 'integrations/${Handler}'
 Outputs:
+  ChatUrl:
+    Value: !GetAtt ChatUrl.FunctionUrl
+  ApiId:
+    Value: !Ref Api
   Site:
     Value: !GetAtt Api.ApiEndpoint
   EncryptedVaults:
     Value: !Ref Vaults
+  VectorBucket:
+    Value: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
+  NotesKeyArn:
+    Value: !GetAtt NotesKey.Arn

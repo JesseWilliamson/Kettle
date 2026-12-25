@@ -2,7 +2,7 @@ export const nonblank = (s) => typeof s === "string" && s.trim().length > 0;
 const check = (condition, message) => {
   if (!condition) throw Error(message);
 };
-// Both the Factory import and the Kettlebot export use the same source-path policy.
+// Both the Factory import and the Fillamentbot export use the same source-path policy.
 export function factoryIssue(value) {
   const { title, acceptance, files } = value ?? {};
   check(

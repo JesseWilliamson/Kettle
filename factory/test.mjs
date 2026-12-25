@@ -52,12 +52,12 @@ esac`,
   write(
     "package-linux.sh",
     `set -eu
-mkdir -p Kettle/resources/app/dist
-cp dist/index.html Kettle/resources/app/dist/
-touch Kettle/resources/app/electron.cjs
-printf '#!/bin/sh\\nexit 0\\n' > Kettle/kettle
-chmod +x Kettle/kettle
-tar czf Kettle-fixture-linux-x64.tar.gz Kettle`,
+mkdir -p Fillament/resources/app/dist
+cp dist/index.html Fillament/resources/app/dist/
+touch Fillament/resources/app/electron.cjs
+printf '#!/bin/sh\\nexit 0\\n' > Fillament/fillament
+chmod +x Fillament/fillament
+tar czf Fillament-fixture-linux-x64.tar.gz Fillament`,
   );
   function run(...flags) {
     const out = join(root, ".review");
@@ -110,7 +110,7 @@ test("locked pipeline builds once and hashes identical offline, hosted and Linux
   ]);
   assert.equal(report.stages.filter((s) => s.name === "build").length, 1);
   assert.equal(report.artifacts["client.html"], report.htmlSHA256);
-  assert.equal(report.artifacts["Kettle.html"], report.htmlSHA256);
+  assert.equal(report.artifacts["Fillament.html"], report.htmlSHA256);
   assert.equal(readFileSync(join(root, "dist/index.html"), "utf8"), "prebuilt");
   assert.match(
     readFileSync(join(out, "REVIEW.md"), "utf8"),

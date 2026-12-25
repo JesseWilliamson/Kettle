@@ -66,7 +66,7 @@ function config({ app, shell, safeStorage }, platform = process.platform) {
       );
   }
   return {
-    appName: "Kettle Notes",
+    appName: "Fillament",
     appId: "kettle-notes",
     sendHostId: true,
     redirectPort: 0,
@@ -109,7 +109,7 @@ function install({
     active = "";
   const inflight = new Map();
   const instructions = require("node:fs").readFileSync(
-    path.join(__dirname, "Kettle.md"),
+    path.join(__dirname, "Fillament.md"),
     "utf8",
   );
   const settings = config(electron);

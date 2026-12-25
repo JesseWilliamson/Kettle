@@ -1,4 +1,3 @@
-import {disconnectBot} from "./Computer"
 import {
   useEffect,
   useId,
@@ -398,7 +397,7 @@ export function BotSettings({
                 confirm(
                   "Delete this bot? Its chats will remain readable in history.",
                 ) &&
-                await disconnectBot(bot.id) && bots.remove(bot.id)
+                bots.remove(bot.id)
               )
                 choose("default");
             }}

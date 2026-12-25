@@ -1,5 +1,5 @@
 minishlab/potion-base-8M (MIT) from https://huggingface.co/minishlab/potion-base-8M
-Kettle compresses the pretrained vectors to 96 dimensions using 3-bit quantization.
+Fillament compresses the pretrained vectors to 96 dimensions using 3-bit quantization.
 MIT License
 
 Copyright (c) 2024 Thomas van Dongen

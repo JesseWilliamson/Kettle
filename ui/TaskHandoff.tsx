@@ -13,8 +13,8 @@ export function TaskHandoff() {
       <Button
         variant="ghost"
         size="icon-sm"
-        title="Export task to Kettlebot"
-        aria-label="Export task to Kettlebot"
+        title="Export task to Fillamentbot"
+        aria-label="Export task to Fillamentbot"
         onClick={() => {
           setError("");
           dialog.current?.showModal();
@@ -26,7 +26,7 @@ export function TaskHandoff() {
         <dialog
           ref={dialog}
           className="kettle-handoff"
-          aria-label="Export task to Kettlebot"
+          aria-label="Export task to Fillamentbot"
           onKeyDown={(e) => e.stopPropagation()}
         >
           <form
@@ -43,7 +43,7 @@ export function TaskHandoff() {
                   },
                   crypto.randomUUID(),
                 );
-                saveJson("kettlebot-task-" + task.id + ".json", task);
+                saveJson("fillamentbot-task-" + task.id + ".json", task);
                 form.reset();
                 dialog.current?.close();
               } catch (error) {
@@ -55,7 +55,7 @@ export function TaskHandoff() {
               }
             }}
           >
-            <h2>Send work to Kettlebot</h2>
+            <h2>Send work to Fillamentbot</h2>
             <p>
               Create a Factory task. Only what you type here goes into the JSON
               file. No notes, chat history or attached files are included.

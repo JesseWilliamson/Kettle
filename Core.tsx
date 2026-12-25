@@ -1,11 +1,14 @@
 import { preferences as scopedStorage } from "./account";
+import { webChat } from "./ui/chatMode";
 import { Switch } from "radix-ui";
 import { useState, useLayoutEffect } from "react";
 const modules = [
   [
     "AI chat",
     /AI chat/i,
-    "Ask about an attached note or connect your own local model.",
+    webChat
+      ? "Use ChatGPT with your OpenAI account."
+      : "Ask about an attached note or connect your own local model.",
   ],
   [
     "Audio recorder",

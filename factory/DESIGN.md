@@ -1,16 +1,16 @@
-# Running Kettle from a phone
+# Running Fillament from a phone
 
 The goal is to report a problem, judge the result and release a fix from a phone. Agents should reproduce the problem, research options, write and test code, critique the result and follow up after release. A person should never need to copy a patch between machines.
 
 ## What works today
 
-The private Kettle Factory site holds goals, a review queue, decisions, feedback and history. Its handoff export captures work for another system. The site has no connection to Git, a worker pool or a deployment service. A decision on the site alone cannot change Kettle.
+The private Fillament Factory site holds goals, a review queue, decisions, feedback and history. Its handoff export captures work for another system. The site has no connection to Git, a worker pool or a deployment service. A decision on the site alone cannot change Fillament.
 
 The source includes a verification runner, a single-issue pilot and the reference policy in `factory/control.mjs`. The pilot accepts local worker and reviewer adapters, including ACP. It leaves a patch for review. The policy models approvals, retries, spending and rollback in memory. The next sections describe the integrations needed to run this remotely.
 
 ## Proposed architecture
 
-Keep the private site as the phone interface. Store editable Kettle source, fixtures and dependency locks in a private Git repository. Use a narrowly scoped GitHub App to link each queue item to an issue, publish candidate branches and open pull requests. Use the board ID as the stable identifier. Mirror progress to GitHub and import comments as feedback. Only authenticated board decisions can authorise work.
+Keep the private site as the phone interface. Store editable Fillament source, fixtures and dependency locks in a private Git repository. Use a narrowly scoped GitHub App to link each queue item to an issue, publish candidate branches and open pull requests. Use the board ID as the stable identifier. Mirror progress to GitHub and import comments as feedback. Only authenticated board decisions can authorise work.
 
 A small coordinator receives signed events, validates the actor and records each accepted transition. Commit the event, board revision and outgoing job request in one transaction. Deduplicate retries by event ID. Workers claim expiring leases. Reconcile abandoned jobs against their recorded run IDs before retrying, so a network timeout cannot start two paid runs.
 

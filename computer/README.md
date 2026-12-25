@@ -1,11 +1,11 @@
-# Kettle bot computer · single-owner preview
+# Fillament bot computer · single-owner preview
 For optional remote Python execution, see computer/MODAL.md. The following limits describe local mode.
 
 This preview runs on a computer you control. No account, subscription, AWS or Neon setup is included. Nothing runs until you start the service. Requires Node.js 24. The prebuilt version has no npm installation step.
 
 ## Start privately
 
-From the extracted Kettle-Computer directory on Linux or macOS, run the following once to create a key. Skip this step on subsequent starts. Keep a separate protected backup. Never replace the key while using the same database.
+From the extracted Fillament-Computer directory on Linux or macOS, run the following once to create a key. Skip this step on subsequent starts. Keep a separate protected backup. Never replace the key while using the same database.
 
 ```sh
 umask 077

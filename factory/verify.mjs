@@ -1,4 +1,4 @@
-// Kettle verification worker. No publish credentials, deployment or paid API calls.
+// Fillament verification worker. No publish credentials, deployment or paid API calls.
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -68,7 +68,7 @@ function discover() {
 }
 
 function sourceSnapshot(dest) {
-  // Include only Kettle source directories and code, never personal dotfiles.
+  // Include only Fillament source directories and code, never personal dotfiles.
   const dirs = new Set([
     "accounts",
     "ai",
@@ -418,14 +418,14 @@ async function run() {
     if (o.package) {
       await stage("package-linux", ["bash", "package-linux.sh"]);
       const archives = readdirSync(build).filter((x) =>
-        /^Kettle-.*-linux-x64\.tar\.gz$/.test(x),
+        /^Fillament-.*-linux-x64\.tar\.gz$/.test(x),
       );
       if (archives.length !== 1) throw Error("Expected a single Linux archive");
       const archive = archives[0],
         dir = join(scratch, "extracted");
       mkdirSync(dir);
       await stage("extract", ["tar", "xzf", join(build, archive), "-C", dir]);
-      const app = join(dir, "Kettle/resources/app");
+      const app = join(dir, "Fillament/resources/app");
       if (
         hash(join(app, html)) !== report.htmlSHA256 ||
         hash(artifact) !== report.htmlSHA256
@@ -434,18 +434,18 @@ async function run() {
       await stage(
         "runtime",
         [
-          "./kettle",
+          "./fillament",
           "-e",
           'require("fs").accessSync("resources/app/electron.cjs"); console.log(process.versions.electron)',
         ],
-        join(dir, "Kettle"),
+        join(dir, "Fillament"),
         { ELECTRON_RUN_AS_NODE: "1" },
       );
       publishCandidate(join(build, archive), archive);
-      publishCandidate(artifact, "Kettle.html");
+      publishCandidate(artifact, "Fillament.html");
       publishCandidate(artifact, "client.html");
       if (
-        report.artifacts["Kettle.html"] !== report.htmlSHA256 ||
+        report.artifacts["Fillament.html"] !== report.htmlSHA256 ||
         report.artifacts["client.html"] !== report.htmlSHA256
       )
         throw Error("Client hash mismatch");
@@ -464,7 +464,7 @@ async function run() {
     report.elapsedMs = Date.parse(report.finished) - Date.parse(report.started);
     save();
     const lines = [
-      "# Kettle verification",
+      "# Fillament verification",
       "",
       "**" + report.status + "**",
       "",

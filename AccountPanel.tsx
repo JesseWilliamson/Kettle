@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { accountId, accountFetch } from "./account";
+import { accountId, accountFetch, cloudAccount } from "./account";
+import { forgetOfflineAccess } from "./OfflineAccess";
 import { LogOut } from "lucide-react";
 
 let signingOut = false;
@@ -30,6 +31,7 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
     signingOut = true;
     wait(true);
     try {
+      if (cloudAccount) await forgetOfflineAccess().catch(() => {});
       const result = await accountFetch("/auth/logout", {
         method: "POST",
         redirect: "error",
@@ -51,7 +53,7 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
         Signed in as <strong>{email}</strong>
       </label>
       <p>
-        Sync encrypts your notes before upload. Local copies and recovery
+        {cloudAccount ? "Fillament manages the encryption key for My notes. Signing in on another device unlocks them. Recovery-key vaults stay separate." : "Sync encrypts your notes before upload."} Local copies and recovery
         history stay on this device after you sign out. Use a separate browser
         profile on a shared computer.
       </p>
@@ -68,6 +70,7 @@ export function watchSession() {
   let gate: HTMLDialogElement | undefined;
   const lock = () => {
     if (gate || signingOut) return;
+    if (cloudAccount) void forgetOfflineAccess().catch(() => {});
     window.dispatchEvent(new Event("slate:session-lock"));
     gate = document.createElement("dialog");
     gate.className = "account-lock";
@@ -79,7 +82,7 @@ export function watchSession() {
     login.href = "/auth/login";
     login.target = "_blank";
     login.rel = "noopener noreferrer";
-    login.textContent = "Sign in to Kettle Notes";
+    login.textContent = "Sign in to Fillament";
     const retry = document.createElement("button");
     retry.textContent = "Check session";
     retry.onclick = () => void check();
@@ -106,6 +109,7 @@ export function watchSession() {
         lock();
         return;
       }
+      if (gate) window.dispatchEvent(new Event("slate:session-resume"));
       gate?.close();
       gate?.remove();
       gate = undefined;
@@ -113,6 +117,7 @@ export function watchSession() {
       /* Preserve unsynced work when the network drops. */
     }
   }
+  window.addEventListener("online", () => void check());
   window.addEventListener("pageshow", () => void check());
   window.addEventListener("focus", () => void check());
   window.setInterval(() => void check(), 60000);

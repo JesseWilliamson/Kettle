@@ -1,4 +1,4 @@
-# Kettle issue pilot
+# Fillament issue pilot
 
 Run one issue against a committed Git checkout with Node 24 on Linux. Start by committing a regression test and reproducing the failure. Keep the acceptance test and any test edits under human review. Local uncommitted changes are excluded.
 

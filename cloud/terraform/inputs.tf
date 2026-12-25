@@ -17,6 +17,22 @@ variable "neon_auth_url" {
   }
 }
 
+variable "allowed_accounts" {
+  description = "Approved email to existing Neon user ID. Keep in the ignored terraform.tfvars file."
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+  validation {
+    condition = alltrue([
+      for email, id in var.allowed_accounts :
+      email == lower(trimspace(email)) && length(email) <= 254 &&
+      can(regex("^[a-z0-9._+%-]+@[a-z0-9.-]+[.][a-z]+$", email)) &&
+      can(regex("^[a-zA-Z0-9_-]{1,128}$", id))
+    ])
+    error_message = "Use lowercase email addresses mapped to individual Neon IDs."
+  }
+}
+
 locals {
   archive = "${path.module}/../lambda.zip"
   digest  = filesha256(local.archive)

@@ -1,4 +1,4 @@
-# Kettle Notes · Sentence retrieval results
+# Fillament · Sentence retrieval results
 
 The new build got **73 of 95 answerable questions correct**, compared with 71 previously. Five answers improved and three regressed. The net gain is too small to establish that the new build will reliably outperform the previous one on unseen histories.
 
@@ -17,7 +17,7 @@ The new build got **73 of 95 answerable questions correct**, compared with 71 pr
 
 ## What changed
 
-Kettle now compares sentence embeddings and ranks passages with a trained model. It also uses the model to select attributable user statements when a conversation exceeds the evidence budget. Both models are packaged locally. The web application grew by about 1.7 MB before transport compression. For large vaults Kettle reranks a limited candidate list to bound work. New candidates based solely on sentence similarity require a smaller corpus.
+Fillament now compares sentence embeddings and ranks passages with a trained model. It also uses the model to select attributable user statements when a conversation exceeds the evidence budget. Both models are packaged locally. The web application grew by about 1.7 MB before transport compression. For large vaults Fillament reranks a limited candidate list to bound work. New candidates based solely on sentence similarity require a smaller corpus.
 
 ## How answers were measured
 

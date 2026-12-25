@@ -799,13 +799,13 @@ async function browserKey(handle: any) {
 }
 async function scan(
   reload: boolean,
-  device = false,
+  device: boolean | "account" = false,
   inspectOnly = false,
 ): Promise<Snapshot | undefined> {
   if (switching) throw Error("Vault switch in progress");
-  switching = true;
+  if (!inspectOnly) switching = true;
   try {
-    await queue;
+    if (!inspectOnly) await queue;
     if (reload && !current) throw Error("No vault open");
     const media = new Map<string, number>();
     let result: Snapshot & { token: string }, dir: any;
@@ -824,12 +824,12 @@ async function scan(
       dir = reload
         ? current!.dir
         : device
-          ? await deviceFolder()
+          ? await deviceFolder(device === "account")
           : await (window as any).showDirectoryPicker({ mode: "readwrite" });
       result = {
         ...(await appearance(dir)),
         name: dir.name,
-        key: await browserKey(dir),
+        key: device === "account" ? "account-notes" : await browserKey(dir),
         files: {},
         created: {},
         modified: {},
@@ -895,10 +895,12 @@ async function scan(
     observe();
     return { ...rest, files };
   } finally {
-    switching = false;
+    if (!inspectOnly) switching = false;
   }
 }
-export const inspectVault = () => scan(true, false, true);
+// Queue inspections with writes so typing during a background sync stays writable.
+export const inspectVault = () => enqueue(async () => { await scan(true, false, true); });
+export const loadAccount = () => scan(false, "account");
 export const loadDevice = () => scan(false, true);
 export const load = () => scan(false);
 export const readVault = () => scan(true);
@@ -957,7 +959,7 @@ export function checkFolder(
       }
     }
     if (entries.size)
-      throw Error("Folder changed outside Kettle Notes. Reload the vault.");
+      throw Error("Folder changed outside Fillament. Reload the vault.");
   });
 }
 export function removeEmpty(key: string) {
@@ -991,7 +993,7 @@ async function browserCheck(s: Session, key: string) {
   } catch (e: any) {
     if (e.name !== "NotFoundError") throw e;
   }
-  if (raw !== s.known[key]) throw Error("File changed outside Kettle Notes");
+  if (raw !== s.known[key]) throw Error("File changed outside Fillament");
   return file;
 }
 export function preflight(paths: string[]) {
@@ -1019,7 +1021,7 @@ async function browserWrite(s: Session, key: string, raw: string | null) {
     file = await browserCheck(s, key);
   const d = await parentDir(s.dir, key, raw !== null);
   if (raw === null) {
-    if (!file) throw Error("File changed outside Kettle Notes");
+    if (!file) throw Error("File changed outside Fillament");
     const trash = await s.dir.getDirectoryHandle(".trash", { create: true });
     const backup = await trash.getFileHandle(crypto.randomUUID() + "-" + name, {
       create: true,
@@ -1034,7 +1036,7 @@ async function browserWrite(s: Session, key: string, raw: string | null) {
       await stream.write(raw);
       const latest = await browserText(await target.getFile());
       if (latest !== (s.known[key] ?? ""))
-        throw Error("File changed outside Kettle Notes");
+        throw Error("File changed outside Fillament");
       await stream.close();
     } catch (err) {
       await stream.abort().catch(() => {});
@@ -1094,7 +1096,7 @@ export function saveAttachment(path: string, blob: Blob) {
       try {
         await w.write(bytes);
         if ((await f.getFile()).size)
-          throw Error("Attachment changed outside Kettle Notes");
+          throw Error("Attachment changed outside Fillament");
         await w.close();
       } catch (e) {
         await w.abort().catch(() => {});

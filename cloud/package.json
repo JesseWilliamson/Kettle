@@ -4,15 +4,19 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs v2-test.mjs && node notes-test.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1192.0",
-    "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/client-s3vectors": "^3.1197.0",
+    "@aws-sdk/client-secrets-manager": "^3.1197.0",
+    "@aws-sdk/client-sts": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@neon/auth": "^0.9.0",
     "esbuild": "^0.28.2"
   }

@@ -1,6 +1,6 @@
-# Kettle · Build app preview
+# Fillament · Build app preview
 
-Kettle can now work on an entire small web project in one disposable Modal Linux VM per run. The installed app and browser run inside the VM. The single-owner scheduler, encryption key, GitHub access and Ollama model stay on the private runner. The runner must remain online while you close the client. No live deployment, public URL, paid sandbox or new account is included.
+Fillament can now work on an entire small web project in one disposable Modal Linux VM per run. The installed app and browser run inside the VM. The single-owner scheduler, encryption key, GitHub access and Ollama model stay on the private runner. The runner must remain online while you close the client. No live deployment, public URL, paid sandbox or new account is included.
 
 ## Start
 

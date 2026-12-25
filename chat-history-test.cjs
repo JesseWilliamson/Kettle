@@ -24,19 +24,20 @@ const { pathToFileURL } = require("node:url"),
       const button = (name) =>
         p.getByRole("button", { name, exact: true }).first();
       const click = (name) => button(name).click();
-      const input = p.getByLabel("Message Kettle");
+      const input = p.getByLabel("Message Fillament");
       const history = p.locator(".sc-history");
+      await require("./fixtures/chat-vault.cjs")(p);
       await p.goto(pathToFileURL(resolve("dist/index.html")).href);
       await p.locator(".inline-title").first().waitFor();
       await click("AI chat");
-      await input.fill("Which ideas are connected?");
+      await input.fill("/search ideas connected");
       await click("Send message");
       await p.locator(".sc-response").waitFor();
       await input.fill("Draft about visual hierarchy");
       await click("New chat");
       await p.locator('[data-chat-id^=":AI chat/"] textarea').waitFor();
       assert.equal(await input.inputValue(), "");
-      await input.fill("Prepare the review agenda");
+      await input.fill("/search review agenda");
       await click("Send message");
       await input.fill("Second draft");
       if (!mobile) {
@@ -48,8 +49,8 @@ const { pathToFileURL } = require("node:url"),
       }
       await click("Chat history");
       await history.waitFor();
-      const first = "Which ideas are connected?";
-      const second = "Prepare the review agenda";
+      const first = "/search ideas connected";
+      const second = "/search review agenda";
       await history.getByRole("button", { name: first, exact: true }).waitFor();
       assert.equal(await history.locator(".sc-history-open").count(), 2);
       await p.getByLabel("Search chats").fill("visual hierarchy");
@@ -61,7 +62,7 @@ const { pathToFileURL } = require("node:url"),
       await click("Save title");
       if (process.env.CAPTURE)
         await p.screenshot({
-          path: "Kettle-1.6.5-" + (mobile ? "Mobile" : "History") + ".png",
+          path: "Fillament-1.6.5-" + (mobile ? "Mobile" : "History") + ".png",
         });
       await history
         .getByRole("button", { name: "Design notes", exact: true })

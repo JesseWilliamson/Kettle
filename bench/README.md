@@ -1,6 +1,6 @@
-# Kettle memory evaluation
+# Fillament memory evaluation
 
-Run from the Kettle root with Node 24 after npm ci. The baseline modules in bench/before are snapshots of the preceding build. Use an external data directory to avoid packaging corpora. No account or paid API is needed for retrieval and CPU tests.
+Run from the Fillament root with Node 24 after npm ci. The baseline modules in bench/before are snapshots of the preceding build. Use an external data directory to avoid packaging corpora. No account or paid API is needed for retrieval and CPU tests.
 
 ```sh
 D=$(mktemp -d)

@@ -12,7 +12,7 @@ export async function exportVault(blob: Blob, name: string) {
     return
   }
   const directory = Directory.Cache
-  const folder = 'Kettle-' + crypto.randomUUID()
+  const folder = 'Fillament-' + crypto.randomUUID()
   const path = folder + '/' + name.replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0,55).replace(/\.(zip|json)$/i, '') + (name.endsWith('.json')?'.json':'.zip')
   await Filesystem.mkdir({directory, path:folder})
   try {

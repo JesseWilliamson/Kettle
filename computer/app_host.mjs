@@ -48,7 +48,7 @@ export async function project({ repo, ref, signal, token }, request = fetch) {
     signal,
     redirect: "manual",
     headers: {
-      "User-Agent": "Kettle-Apps",
+      "User-Agent": "Fillament-Apps",
       Accept: "application/vnd.github+json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },

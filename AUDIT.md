@@ -1,8 +1,8 @@
-# Kettle 1.6.6 parity audit
+# Fillament 1.6.6 parity audit
 
 Browser tests cover the floating graph, replay, confirmed link insertion, chat movement and character settings. Model endpoints were simulated. The loopback bridge was tested separately with a stub upstream. Mobile checks used emulation.
 
-The comparison uses the Obsidian 1.15.1 desktop package, the supplied screenshots and the feature inventory in [PARITY.md](PARITY.md). Community plugin compatibility is outside scope. Kettle is independently implemented. These tests cover particular interactions and do not establish visual or behavioural identity.
+The comparison uses the Obsidian 1.15.1 desktop package, the supplied screenshots and the feature inventory in [PARITY.md](PARITY.md). Community plugin compatibility is outside scope. Fillament is independently implemented. These tests cover particular interactions and do not establish visual or behavioural identity.
 
 The 1.3 interface intentionally takes its own visual direction. The compatibility comparison below concerns functionality.
 
@@ -42,8 +42,8 @@ Compare fuzzy command rankings, animation timing, keyboard focus after closing a
 | Workspace | tabs-test.cjs, sidebars-test.cjs, drag-content-test.cjs | Move a pinned tab across both sidebars and multiple splits, reload, then verify order, focus and editor selection. Folders containing media, hidden entries or unsupported files are deliberately refused. Verify system permissions and power failure during multi-file moves. |
 | Split collapse | Closing the last main tab promotes the adjacent tabs or graph while keeping nested groups | fill-tabs-test.cjs |
 | Graph | graph-selection-test.cjs, local-graph-test.cjs | Compare label onset and node motion with a matched reference vault. Exercise two independently linked local graphs. The current design supports one. |
-| Editor | editor-test.cjs, modal-editor-test.cjs | Verify composition input across panes, nested embeds, Vim mappings and Helix multi-selection on physical keyboards. Helix is a Kettle extension. |
+| Editor | editor-test.cjs, modal-editor-test.cjs | Verify composition input across panes, nested embeds, Vim mappings and Helix multi-selection on physical keyboards. Helix is a Fillament extension. |
 | Canvas and Bases | canvas-test.cjs, base-grid-test.cjs, base-advanced-test.cjs | Test real OS clipboard exchange with Obsidian, unfamiliar schemas, embedded media, advanced date formatting and HTML/icon formulas. |
 | Mobile and desktop | mobile-test.cjs, mobile-graph-test.cjs, native-test.cjs | Test installed offline launches and real touch keyboards. Validate the packaged desktop build with normal sandboxing. |
 
-Publishing, URI and CLI workflows remain open in the inventory. Encrypted sync uses Kettle’s protocol. A successful local build alone cannot establish production readiness or service compatibility.
+Publishing, URI and CLI workflows remain open in the inventory. Encrypted sync uses Fillament’s protocol. A successful local build alone cannot establish production readiness or service compatibility.

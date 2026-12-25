@@ -26,6 +26,7 @@ const { pathToFileURL } = require("node:url"),
         json: { message: { content: "Testing the bridge" } },
       });
     });
+    await require("./fixtures/chat-vault.cjs")(p);
     await p.goto(pathToFileURL(resolve("dist/index.html")).href);
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).first().click();
@@ -50,33 +51,12 @@ const { pathToFileURL } = require("node:url"),
     await click("Toggle floating local graph");
     await p.locator(".mini-graph").waitFor();
     await click("Close mini graph");
-    await click("New chat");
-    await click("Chat settings");
-    await click("OpenAI");
-    await p.getByLabel("Pairing token", { exact: true }).fill(token);
-    await click("Done");
-    await p.getByLabel("Message Kettle").fill("Hello");
-    await click("Send message");
-    await p.getByText("Testing the bridge", { exact: true }).waitFor();
-    assert.deepEqual(requests, [
-      {
-        auth: "Bearer " + token,
-        body: {
-          model: "gpt-4.1-mini",
-          messages: [{ role: "user", content: "Hello" }],
-        },
-      },
-    ]);
-    assert.equal(
-      await p.evaluate((t) => JSON.stringify(localStorage).includes(t), token),
-      false,
-    );
     await p
       .locator(".graph canvas[data-tracing=true]")
       .waitFor({ state: "hidden", timeout: 8000 });
     assert.deepEqual(errors, []);
     console.log(
-      "PASS connection traces, mini graph, collapse, zoom, replay, neutral cleanup and paired OpenAI request with stub",
+      "PASS connection traces, mini graph, collapse, zoom, replay, and neutral cleanup",
     );
   } finally {
     await b.close();

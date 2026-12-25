@@ -40,7 +40,7 @@ function setup(t, real = false) {
     cancelSignIn() {},
     disconnect: async () => (session.status = "disconnected"),
     streamResponse: async (opts) => {
-      assert.match(opts.instructions, /Kettle Notes/);
+      assert.match(opts.instructions, /Fillament/);
       return { text: "reply" };
     },
   };
@@ -173,7 +173,7 @@ test(
       assert.match(params.get("ext_agent_host_id"), /^urn:uuid:/);
       assert.equal(params.get("code_challenge_method"), "S256");
       assert.equal(new URL(params.get("redirect_uri")).hostname, "127.0.0.1");
-      assert.equal(params.get("agent_name_hint"), "Kettle Notes");
+      assert.equal(params.get("agent_name_hint"), "Fillament");
     } finally {
       reset();
       await end;

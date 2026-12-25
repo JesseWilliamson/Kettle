@@ -3,7 +3,11 @@ import {encode,pathFor,type Memory} from "./memory.mjs";
 import { StudyRoom, moveStudy } from "./StudyRoom";
 import {exportVault} from "./iosExport";
 import "./ui/system.css";
-import { accountId } from "./account";
+import { accountId, cloudAccount } from "./account";
+import { OfflineAccess } from "./OfflineAccess";
+import { AgentAccess } from "./AgentAccess";
+import { UsageMeters } from "./UsageMeters";
+import { cloudAi } from "./ui/cloudAi";
 import { AccountPanel, watchSession } from "./AccountPanel";
 import { preferences as scopedStorage } from "./account";
 import { middleClose } from "./tabMouse";
@@ -22,16 +26,16 @@ import { EditorView } from "@codemirror/view";
 import { zipSync, strToU8 } from "fflate";
 import { Editor, preview, editorPrefix } from "./Editor";
 import Graph from "./Graph";
-import { harbour } from "./harbour.mjs";
+import { type ImportPlan, checkCapacity } from "./importNotes";
+import { ImportNotes } from "./ImportNotes";
+import "./notes-access.css";
 import { Board, Base } from "./Views";
 import {
-  first,
   folder,
   title,
   resolve,
   links,
   props,
-  sample,
   Vault,
   persist,
   load,
@@ -62,9 +66,11 @@ import {
   readVault,
 } from "./vault";
 
-import { getAttachment, loadDevice, inspectVault } from "./vault";
+import { getAttachment, loadDevice, loadAccount, inspectVault } from "./vault";
 import { collectMedia, unpack } from "./sync/media";
-import { useSync } from "./sync/useSync";
+import { type SyncProps, useSync } from "./sync/useSync";
+import { useAccountSync } from "./sync/useAccountSync";
+import { validPath } from "./sync/engine";
 import Dock, { type DockHandle } from "./Dock";
 import { useSidebars, isTool } from "./Sidebars";
 import "./workspace.css";
@@ -84,21 +90,11 @@ const tabLabel = (k: string) =>
 const canRestore = (k: string) =>
   isBlank(k) || isChat(k) || k === ":graph" || isTool(k);
 type Action = [string, () => void, string?];
-const largeSample = location.hash === "#harbour";
-const sampleKey = largeSample ? "harbour" : "demo";
-const sampleName = largeSample ? "Harbour notebook" : "Field notes";
-const noteStore = largeSample ? "slate:harbour:notes" : "slate:notes";
-const makeSample = largeSample ? harbour : sample;
-function samplePreference(key: string) {
-  return largeSample && ["bookmarks", "id", "layouts"].includes(key)
-    ? key + ":harbour"
-    : key;
-}
+const localKey = "personal";
+const noteStore = "slate:personal:notes";
 const read = (key: string, f: any) => {
   try {
-    const value = JSON.parse(
-      scopedStorage.getItem("slate:" + samplePreference(key))!,
-    );
+    const value = JSON.parse(scopedStorage.getItem("slate:" + key)!);
     if (value == null) return f;
     const strings = (xs: any) =>
       Array.isArray(xs) ? xs.filter((x) => typeof x === "string") : [];
@@ -166,16 +162,13 @@ const read = (key: string, f: any) => {
   }
 };
 function put(key: string, value: any) {
-  scopedStorage.setItem(
-    "slate:" + samplePreference(key),
-    JSON.stringify(value),
-  );
+  scopedStorage.setItem("slate:" + key, JSON.stringify(value));
 }
-function initialNotes() {
+function initialNotes(store = noteStore) {
   let raw: string | null = null;
   try {
-    raw = scopedStorage.getItem(noteStore);
-    if (raw === null) return { raw, notes: makeSample(), invalid: false };
+    raw = scopedStorage.getItem(store);
+    if (raw === null) return { raw, notes: {} as Vault, invalid: false };
     const data = JSON.parse(raw);
     if (
       !data ||
@@ -193,22 +186,23 @@ function initialNotes() {
       throw Error();
     return { raw, notes: data as Vault, invalid: false };
   } catch {
-    return { raw, notes: makeSample(), invalid: true };
+    return { raw, notes: {} as Vault, invalid: true };
   }
 }
 const loaded = initialNotes();
-const demo: Vault = loaded.notes;
-const initial = read("id", largeSample ? "Home.md" : first);
-const session = read("session:" + sampleKey, {});
-const defaultFold = largeSample
-  ? [
-      ...new Set(
-        Object.keys(demo)
-          .filter((k) => k.includes("/"))
-          .map((k) => k.split("/")[0]),
-      ),
-    ]
-  : ["Daily", "Inbox", "Library", "Projects", "Templates"];
+// Keep edits made in the old bundled notebooks available for local export.
+// Never open them by default or upload them as account files.
+const earlier = ["slate:notes", "slate:harbour:notes"].filter((store) => {
+  try {
+    const raw = scopedStorage.getItem(store);
+    return !!raw && raw !== "{}";
+  } catch {
+    return false;
+  }
+});
+const initialVault: Vault = loaded.notes;
+const session = read("session:" + localKey, {});
+const initial = session.id || "";
 const today = () => new Date().toLocaleDateString("sv-SE");
 import { Button } from "./ui/button";
 import { NoteInfo, SlateMark } from "./ui/Workspace";
@@ -307,8 +301,7 @@ function Drop({
 }
 function App() {
   const phone = usePhone();
-  const autoDevice =
-    !largeSample && hosted && !location.search.includes("sample=1");
+  const autoDevice = hosted;
   const [opening, Opening] = useState(autoDevice);
   const promptInstall = useRef<any>(null);
   useEffect(() => {
@@ -320,7 +313,7 @@ function App() {
         promptInstall.current = e;
       };
       window.addEventListener("beforeinstallprompt", install);
-      if (autoDevice) void openVault(false, true).finally(() => Opening(false));
+      if (autoDevice) void openVault(false, cloudAccount ? "account" : true).finally(() => Opening(false));
       return () => window.removeEventListener("beforeinstallprompt", install);
     }
   }, []);
@@ -330,27 +323,29 @@ function App() {
   };
 
   const savedRaw = useRef(loaded.raw),
-    savedVault = useRef<Vault | null>(loaded.raw === null ? null : demo);
-  const [v, V] = useState<Vault>(demo),
+    savedVault = useRef<Vault | null>(loaded.raw === null ? null : initialVault);
+  const [v, V] = useState<Vault>(initialVault),
     [id, ID] = useState<string>(
-      Object.hasOwn(demo, initial) ||
+      Object.hasOwn(initialVault, initial) ||
         (typeof initial === "string" && canRestore(initial))
         ? initial
-        : Object.keys(demo)[0] || "",
+        : Object.keys(initialVault)[0] || "",
     ),
     [disk, Disk] = useState(""),
     [error, Err] = useState(""),
     [busy, Busy] = useState(0);
+  const [storage, Storage] = useState<"folder" | "account" | "device">("device");
+  const personal = storage === "account";
   const [external, External] = useState("");
   useEffect(() => onExternalChange(External), []);
   const [generation, Generation] = useState(0),
     [attachments, Assets] = useState<string[]>([]),
     fileInput = useRef<HTMLInputElement>(null);
-  const [vaultKey, VaultKey] = useState<string>(sampleKey),
+  const [vaultKey, VaultKey] = useState<string>(localKey),
     [source, Source] = useState<ThemeSource>({ themes: [], snippets: [] });
   const [tabs, Tabs] = useState<string[]>(() =>
       [...new Set<string>([...(session.tabs || []), id])].filter(
-        (k) => k in demo || canRestore(k),
+        (k) => k in initialVault || canRestore(k),
       ),
     ),
     [past, Past] = useState<string[]>([]),
@@ -466,12 +461,13 @@ function App() {
     [right, Right] = useState(false),
     [graph, G] = useState(
       !phone &&
+        !!id &&
         !canRestore(id) &&
         !tabs.includes(":graph") &&
-        !JSON.stringify(read("sidebars:" + sampleKey, {})).includes(
+        !JSON.stringify(read("sidebars:" + localKey, {})).includes(
           '":graph"',
         ) &&
-        !("axis" in read("dock:" + sampleKey, {})) &&
+        !("axis" in read("dock:" + localKey, {})) &&
         (!!desktop || innerWidth >= 1080),
     ),
     [side, Side] = useState("Files"),
@@ -482,12 +478,12 @@ function App() {
   const [width, W] = useState(258),
     [split, Split] = useState(36),
     [full, Full] = useState(false),
-    [fold, Fold] = useState<string[]>(session.fold || defaultFold),
+    [fold, Fold] = useState<string[]>(session.fold || []),
     [folders, Folders] = useState<string[]>(session.folders || []);
   const [search, Search] = useState(""),
     [modal, M] = useState(""),
     [q, Q] = useState(""),
-    [stars, Stars] = useState<string[]>(read("bookmarks", [])),
+    [stars, Stars] = useState<string[]>(session.stars || []),
     [pending, Pending] = useState(false);
   const [prefs, Prefs] = useState(
       read("preferences", {
@@ -520,7 +516,7 @@ function App() {
     ),
     s = v[id] || "",
     md = /\.md$/i.test(id),
-    name = disk || sampleName;
+    name = personal ? "My notes" : cloudAccount && storage === "device" ? "On this device" : disk || "My notes";
   const editingPrefs = {
     keybindings: prefs.keybindings,
     lineNumbers: prefs.lineNumbers,
@@ -595,6 +591,10 @@ function App() {
     Importing(true);
     try {
       const path = "Attachments/" + file.name;
+      if (personal) {
+        if (!validPath(path)) throw Error("Rename this attachment before uploading.");
+        await checkCapacity(v, attachments, new Map([[path, file]]));
+      }
       await saveAttachment(path, file);
       attach(path, note);
     } catch (e: any) {
@@ -602,6 +602,77 @@ function App() {
     } finally {
       Importing(false);
     }
+  }
+  const [dropped, Dropped] = useState<File[]>([]);
+  function importDropped(files: File[]) {
+    Dropped(files);
+    dialog("Import files");
+  }
+  useEffect(() => {
+    if (modal !== "Import files" && dropped.length) Dropped([]);
+  }, [modal, dropped]);
+  async function importPlan(plan: ImportPlan) {
+    const paths = Object.keys(plan.notes);
+    if (plan.media.size && !disk) throw Error("Open a device or folder vault to import attachments.");
+    if (external || pending || busy || importing || changed.length || blocking.current || recording.active)
+      throw Error("Finish pending changes and reload external edits before importing.");
+    let failure: unknown;
+    await exclusive(async () => {
+      try {
+        const additions = [...paths, ...plan.media.keys()];
+        const occupied = new Set([...files,...folders].map(k=>k.normalize("NFC").toLowerCase()));
+        if (additions.some(k=>occupied.has(k.normalize("NFC").toLowerCase())))
+          throw Error("The workspace changed. Select the files again.");
+        const next = {...v, ...plan.notes};
+        if (disk) {
+          await inspectVault();
+          if (personal) await checkCapacity(next, attachments, plan.media);
+          await preflight(paths);
+          if (paths.length) {
+            await journalMove(vaultKey, v, next);
+            Pending(true);
+          }
+          const added: string[] = [];
+          const written: Vault = {};
+          try {
+            for (const [path, blob] of plan.media) {
+              await saveAttachment(path, blob);
+              added.push(path);
+            }
+            for (const path of paths) {
+              if (!(await write(path, plan.notes[path])))
+                throw Error("Import interrupted. Check file recovery before retrying.");
+              written[path] = plan.notes[path];
+            }
+          } finally {
+            if (added.length) Assets(a => [...a, ...added]);
+            if (paths.length) V({...v, ...written});
+          }
+          if (paths.length) {
+            await finishMove(vaultKey);
+            Pending(false);
+          }
+        } else {
+          if (loaded.invalid || scopedStorage.getItem(noteStore) !== savedRaw.current)
+            throw Error("Browser storage changed. Reload before importing.");
+          const raw=JSON.stringify(next);
+          scopedStorage.setItem(noteStore,raw);
+          savedRaw.current=raw;
+          savedVault.current=next;
+        }
+        V(next);
+        const now = Date.now();
+        const dates=Object.fromEntries(paths.map(k=>[k,now]));
+        Created(old=>({...old,...dates}));
+        Modified(old=>({...old,...dates}));
+        const dirs = additions.flatMap(k=>k.split("/").slice(0,-1).map((_,i)=>k.split("/").slice(0,i+1).join("/")));
+        Folders(old=>[...new Set([...old,...dirs])]);
+        Fold(old=>old.filter(k=>!dirs.includes(k)));
+        G(false);
+        navigate(additions[0],true);
+      } catch(e) { failure=e; }
+    });
+    if (failure) throw failure;
   }
   const snapTimes = useRef(new Map<string, number>());
   useEffect(() => {
@@ -788,11 +859,11 @@ function App() {
     if (id in v) FocusPath(id);
   }, [id]);
   const themes = useThemes(vaultKey, source, prefs, pref);
-  function flushSample() {
+  function flushLocal() {
     if (loaded.invalid) {
       Conflicts({
         Storage:
-          sampleName +
+          "My notes" +
           " data could not be read. Original storage preserved. Export your edits before leaving.",
       });
       return false;
@@ -802,7 +873,7 @@ function App() {
       if (scopedStorage.getItem(noteStore) !== savedRaw.current) {
         Conflicts({
           Storage:
-            sampleName +
+            "My notes" +
             " changed in another window. Export your changes before reloading.",
         });
         return false;
@@ -821,24 +892,15 @@ function App() {
   }
   useEffect(() => {
     if (disk) return;
-    try {
-      put("id", id);
-      put("bookmarks", stars);
-    } catch {
-      Err("Local preferences could not be saved.");
-    }
-  }, [id, stars, disk]);
-  useEffect(() => {
-    if (disk) return;
     if (keys.length < 500) {
-      flushSample();
+      flushLocal();
       return;
     }
-    const timer = setTimeout(flushSample, 300);
-    window.addEventListener("pagehide", flushSample);
+    const timer = setTimeout(flushLocal, 300);
+    window.addEventListener("pagehide", flushLocal);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("pagehide", flushSample);
+      window.removeEventListener("pagehide", flushLocal);
     };
   }, [v, disk]);
   useEffect(() => {
@@ -1024,6 +1086,7 @@ function App() {
     if (keys.some((k) => k.toLowerCase() === key.toLowerCase()))
       return Err("A file with that name already exists.");
     if (!valid(key)) return;
+    if (personal && !validPath(key)) return Err("Use a shorter name without reserved characters.");
     edit(key, body);
     navigate(key, tab);
     Fold((f) => f.filter((x) => !key.startsWith(x + "/")));
@@ -1239,6 +1302,7 @@ function App() {
       for (const [k, n] of pairs) {
         if (!(k in v)) return Err("Attachment files are read-only.");
         if (!valid(n)) return;
+        if (personal && !validPath(n)) return Err("Choose a shorter path without reserved names.");
         if (k !== n) {
           map.set(k, n);
         }
@@ -1374,30 +1438,10 @@ function App() {
       Fold((f) => f.filter((x) => x !== k && !k.startsWith(x + "/")));
     });
   }
-  function switchSample(large: boolean) {
-    if (changed.length || busy || blocking.current) {
-      Err("Resolve unsaved changes first.");
-      return;
-    }
-    if (!disk && !flushSample()) return;
-    const url = new URL(location.href);
-    url.hash = large ? "harbour" : "";
-    if (hosted) url.searchParams.set("sample", "1");
-    history.replaceState(null, "", url.href);
-    location.reload();
-  }
-  const sampleActions: Action[] = [
-    ...(disk || !largeSample
-      ? [["Open large sample vault", () => switchSample(true)] as Action]
-      : []),
-    ...(disk || largeSample
-      ? [["Return to Field notes", () => switchSample(false)] as Action]
-      : []),
+  const importActions: Action[] = [
+    ["Import files", () => dialog("Import files")],
   ];
-  function vault() {
-    return openVault(false);
-  }
-  async function openVault(refresh: boolean, device = false) {
+  async function openVault(refresh: boolean, device: boolean | "account" = false) {
     if (
       refresh &&
       changed.length &&
@@ -1407,8 +1451,8 @@ function App() {
     )
       return;
     return exclusive(async () => {
-      if (!disk && !flushSample()) return;
-      const d = await (refresh ? readVault() : device ? loadDevice() : load());
+      if (!disk && !flushLocal()) return;
+      const d = await (refresh ? readVault() : device === "account" ? loadAccount() : device ? loadDevice() : load());
       if (!d) return;
       External("");
       positions.current.clear();
@@ -1429,8 +1473,9 @@ function App() {
         "";
       Second("");
       Full(false);
+      if (!refresh) Storage(device === "account" ? "account" : device ? "device" : "folder");
       Disk(d.name || "Vault");
-      VaultKey(d.key);
+      VaultKey(refresh ? vaultKey : d.key);
       Source({ themes: d.themes || [], snippets: d.snippets || [] });
       Created(d.created);
       Modified(d.modified);
@@ -1485,6 +1530,22 @@ function App() {
         {type:"application/zip"}), name+" with attachments.zip");
     } catch (err: any) {
       Err(err.message);
+    }
+  }
+  async function exportEarlier(store: string, number: number) {
+    const previous = initialNotes(store);
+    if (previous.invalid || Object.keys(previous.notes).some(k => !validPath(k))) {
+      M("");
+      return Err("Unable to export this earlier workspace safely. Its original data is unchanged.");
+    }
+    try {
+      const files = Object.entries(previous.notes).map(([k, text]) => [k, strToU8(text)]);
+      const archive = zipSync(Object.fromEntries(files));
+      await exportVault(new Blob([new Uint8Array(archive)], { type: "application/zip" }),
+        "Earlier browser notes " + number + ".zip");
+    } catch (e: any) {
+      M("");
+      Err(e.message || "Export cancelled.");
     }
   }
   async function download() {
@@ -1762,9 +1823,9 @@ function App() {
     ...(virtual(k) ? [] : fileActions(k)),
   ];
   const mergedMedia = useRef<Vault>({});
-  const sync = useSync({
+  const syncOptions: SyncProps = {
     vaultKey,
-    enabled: !!disk,
+    enabled: !!disk && !personal,
     onError: Err,
     runExclusive: async (task) => {
       if (
@@ -1833,7 +1894,7 @@ function App() {
         ...Object.fromEntries(updates.map((k) => [k, now])),
       }));
       const keep = (k: string) => !removed.includes(k);
-      const active = id && keep(id) ? id : Object.keys(notes).sort()[0] || "";
+      const active = id && keep(id) ? id : Object.keys(notes).sort()[0] || Object.keys(files)[0] || "";
       ID(active);
       Tabs((t) => [...new Set([...t.filter(keep), active].filter(Boolean))]);
       Pin((p) => p.filter(keep));
@@ -1857,8 +1918,30 @@ function App() {
       await finishMove(vaultKey);
       Pending(false);
     },
+  };
+  const sync = useSync(syncOptions);
+  const accountSync = useAccountSync({
+    ...syncOptions,
+    // Per-note sync stores attachments separately, so only memory bounds the total.
+    collect: async () => {
+      await inspectVault();
+      const media = await collectMedia(attachments, 256 * 1024 * 1024);
+      mergedMedia.current = media;
+      return { ...v, ...media };
+    },
+    enabled: personal,
+    ready: !(opening || busy || locked || pending || external || changed.length || importing || recording.active || modal === "Import files"),
+    version: useMemo(() => ({v, attachments}), [v, attachments]),
   });
+  const syncLabel = personal ? "Account sync" : "Encrypted sync";
+  // On the account site (fillament.xyz and the desktop app that wraps it) notes
+  // live only in the account: folder and on-device vaults aren't offered.
+  // Offline and self-hosted builds keep folder vaults.
+  const vaultChoices: Action[] =
+    cloudAccount && !personal ? [["My notes", () => openVault(false, "account")]] : [];
+  const folderVault: Action[] = cloudAccount ? [] : [["Open folder as vault", () => openVault(false)]];
   function openSync() {
+    if (personal) return dialog("Account sync");
     M("");
     if (phone) {
       Left(false);
@@ -1891,7 +1974,7 @@ function App() {
   }
   useEffect(() => {
     const writeNow = () => {
-      if (!disk) flushSample();
+      if (!disk) flushLocal();
     };
     window.addEventListener("slate:write", writeNow);
     return () => window.removeEventListener("slate:write", writeNow);
@@ -1975,11 +2058,9 @@ function App() {
     ],
     ["New tab", newTab],
     ["Open tabs", () => dialog("Open tabs")],
-    ...(sync.available ? [["Encrypted sync", openSync] as Action] : []),
+    ...(sync.available ? [[syncLabel, openSync] as Action] : []),
     ...(hosted && !accountId ? [["Install app", installApp] as Action] : []),
-    ...(!desktop
-      ? [["Use device vault", () => openVault(false, true)] as Action]
-      : []),
+    ...vaultChoices,
     ["Core plugins", () => dialog("Core plugins")],
     ["Create new note", () => dialog("New note"), "Ctrl N"],
     ["Reopen closed tab", reopen, "Ctrl Shift T"],
@@ -2077,8 +2158,8 @@ function App() {
     ...(desktop?.openWeb
       ? [["Web viewer", () => dialog("Web viewer", "https://")] as Action]
       : []),
-    ["Open folder as vault", vault],
-    ...sampleActions,
+    ...folderVault,
+    ...importActions,
     ["Agent memory",()=>showMemory({})],
     ["Study flashcards", () => study("local")],
     ["Export notes as ZIP", download],
@@ -2852,11 +2933,9 @@ function App() {
         ...(disk
           ? [["Reload vault from disk", () => openVault(true)] as Action]
           : []),
-        ["Open folder as vault", vault],
-        ...(!desktop
-          ? [["Use device vault", () => openVault(false, true)] as Action]
-          : []),
-        ...(sync.available ? [["Encrypted sync", openSync] as Action] : []),
+        ...folderVault,
+        ...vaultChoices,
+        ...(sync.available ? [[syncLabel, openSync] as Action] : []),
         ...(hosted && !accountId
           ? [["Install app", installApp] as Action]
           : []),
@@ -2864,7 +2943,7 @@ function App() {
         ...(disk
           ? [["Export notes and attachments as ZIP", exportMedia] as Action]
           : []),
-        ...sampleActions,
+        ...importActions,
       ]}
     >
       <strong title={name}>{name}</strong>
@@ -2979,6 +3058,9 @@ function App() {
                   <I.SquarePen />
                   New note
                 </button>
+                <button onClick={() => dialog("Import files")}>
+                  <I.Upload /> Import files
+                </button>
                 {core.enabled("AI chat") && (
                   <button aria-label="AI chat" onClick={openChat}>
                     <I.Sparkles />
@@ -3064,6 +3146,7 @@ function App() {
                 <input
                   hidden
                   type="file"
+                  aria-label="Attach a file to this note"
                   ref={fileInput}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -3086,6 +3169,13 @@ function App() {
                     <div className="bar pages-strip">{rails.strip("left")}</div>
                   )}
                   {rails.body("left", (k) => pane(k, "left"))}
+                  {personal && (
+                    <button className="notes-sync-status" onClick={openSync}
+                      title={accountSync.error || "Account sync"}>
+                      {accountSync.message === "Synced" ? <I.CloudCheck/> : accountSync.message === "Offline" ? <I.CloudOff/> : <I.Cloud/>}
+                      {accountSync.conflicts.length ? "Review conflict copies" : accountSync.message}
+                    </button>
+                  )}
                   <div className="vault row">
                     {phone ? (
                       vaultMenu
@@ -3488,6 +3578,9 @@ function App() {
                       name="More options"
                       items={[
                         ...views.filter(([name]) => core.enabled(name)),
+                        ...importActions,
+                        ...(disk && md ? [["Insert attachment", () => fileInput.current?.click()] as Action] : []),
+                        ...(personal ? [[syncLabel, openSync] as Action] : []),
                         ...(id && !virtual(id)
                           ? fileActions(id).filter(([name]) =>
                               core.enabled(name),
@@ -3505,44 +3598,51 @@ function App() {
                   {virtual(id) && !isBlank(id) ? (
                     pane(id, "main")
                   ) : !id || isBlank(id) ? (
-                    <div className="empty studio-empty">
+                    <div className="empty studio-empty notes-start"
+                      onDragOver={e=>{if(e.dataTransfer.types.includes("Files"))e.preventDefault()}}
+                      onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();importDropped([...e.dataTransfer.files])}}}>
                       <SlateMark />
                       <h2>{!files.length && disk ? name : "New tab"}</h2>
                       {hosted && !files.length && (
                         <p>
-                          Notes stay in this browser until you sync or export
-                          them.
+                          {personal
+                            ? "Notes save here first and sync when you’re online."
+                            : "Notes stay on this device until you sync or export them."}
                         </p>
                       )}
-                      <a onClick={() => dialog("New note")}>
+                      <button onClick={() => dialog("New note")}>
                         <I.FilePlus2 />
                         Create new note
-                      </a>
-                      <a onClick={() => dialog("Open note")}>
+                      </button>
+                      <button onClick={() => dialog("Import files")}>
+                        <I.Upload />
+                        Import files
+                      </button>
+                      {!!files.length && <button onClick={() => dialog("Open note")}>
                         <I.Search />
                         Go to file
-                      </a>
-                      <a onClick={mainGraph}>
+                      </button>}
+                      {!!files.length && <button onClick={mainGraph}>
                         <I.Network />
                         Open graph view
-                      </a>
-                      {(!!desktop || !!(window as any).showDirectoryPicker) && (
-                        <a onClick={vault}>
+                      </button>}
+                      {!cloudAccount && (!!desktop || !!(window as any).showDirectoryPicker) && (
+                        <button onClick={() => openVault(false)}>
                           <I.FolderOpen />
                           Open folder as vault
-                        </a>
+                        </button>
+                      )}
+                      {vaultChoices.map(([label, choose]) =>
+                        <button key={label} onClick={() => choose()}>
+                          {label === "My notes" ? <I.Cloud/> : <I.HardDrive/>}
+                          {label}
+                        </button>
                       )}
                       {sync.available && (
-                        <a onClick={openSync}>
+                        <button onClick={openSync}>
                           <I.Cloud />
-                          Encrypted sync
-                        </a>
-                      )}
-                      {hosted && disk && (
-                        <a onClick={() => location.assign("/?sample=1")}>
-                          <I.Library />
-                          Explore example notes
-                        </a>
+                          {personal ? accountSync.message : syncLabel}
+                        </button>
                       )}
                     </div>
                   ) : attachments.includes(id) ? (
@@ -3566,7 +3666,9 @@ function App() {
                         if (f) {
                           e.preventDefault();
                           e.stopPropagation();
-                          void upload(f, id);
+                          if(e.dataTransfer.files.length>1 || /\.(md|txt|markdown|canvas|base|zip)$/i.test(f.name))
+                            importDropped([...e.dataTransfer.files]);
+                          else void upload(f, id);
                         }
                       }}
                       ref={scroll}
@@ -3682,9 +3784,26 @@ function App() {
           {!locked &&
             core.enabled("AI chat") &&
             book.ready &&
-            [...book.hosts].map(([chatKey, chatHost]) =>
-              createPortal(
-                <Chat
+            [...book.hosts].map(([chatKey, chatHost]) => {
+              const closeChat = () => {
+                    if (tabs.includes(chatKey)) close(chatKey);
+                    else if (rails.has(chatKey)) {
+                      if (
+                        chatKey === ":AI chat" &&
+                        chatHost.closest(".right") &&
+                        !rails
+                          .groups("right")
+                          .some((g) =>
+                            g.tabs.some((t) => isChat(t) && t !== chatKey),
+                          )
+                      )
+                        Right(false);
+                      else rails.remove(chatKey);
+                    } else dock.current?.remove(chatKey);
+              };
+              return createPortal(
+<Chat
+                  cloudSync={cloudAi && personal ? accountSync.syncNow : undefined}
                   openSource={path=>navigate(path,true,true,true)}
                   onMemory={showMemory}
                   onStudy={()=>study(chatKey)}
@@ -3721,22 +3840,7 @@ function App() {
                   }}
                   replay={traceLinks}
                   connect={linkNotes}
-                  close={() => {
-                    if (tabs.includes(chatKey)) close(chatKey);
-                    else if (rails.has(chatKey)) {
-                      if (
-                        chatKey === ":AI chat" &&
-                        chatHost.closest(".right") &&
-                        !rails
-                          .groups("right")
-                          .some((g) =>
-                            g.tabs.some((t) => isChat(t) && t !== chatKey),
-                          )
-                      )
-                        Right(false);
-                      else rails.remove(chatKey);
-                    } else dock.current?.remove(chatKey);
-                  }}
+                  close={closeChat}
                   move={
                     !phone && (
                       <Drop
@@ -3780,8 +3884,8 @@ function App() {
                 />,
                 chatHost,
                 chatKey,
-              ),
-            )}
+              );
+            })}
           {right && (
             <aside className="right" style={{ width: rightWidth }}>
               <div
@@ -3833,7 +3937,7 @@ function App() {
           )}
           {external && !locked && !pending && !changed.length && (
             <div className="error notice">
-              <span>Changed outside Kettle Notes · {external}</span>
+              <span>Changed outside Fillament · {external}</span>
               <button onClick={() => openVault(true)}>Reload vault</button>
               <button
                 aria-label="Dismiss external changes"
@@ -3895,7 +3999,7 @@ function App() {
         <Dialog.Root
           open={!!modal}
           onOpenChange={(b) => {
-            if (!b) M("");
+            if (!b && !(modal==="Import files" && blocking.current)) M("");
           }}
         >
           {modal && (
@@ -3911,7 +4015,28 @@ function App() {
                     <I.X />
                   </Dialog.Close>
                 )}
-                {modal === "Open tabs" ? (
+                {modal === "Account sync" ? (
+                  <section className="notes-import notes-sync">
+                    <strong role="status">{accountSync.message}</strong>
+                    {!!accountSync.last && <p>Last checked {new Date(accountSync.last).toLocaleString()}</p>}
+                    {accountSync.error && <p role="alert">{accountSync.error}</p>}
+                    {!!accountSync.conflicts.length && <>
+                      <p>Both edits were kept. Review these copies before deleting anything.</p>
+                      <ul>{accountSync.conflicts.map(k => <li key={k}>{k}</li>)}</ul>
+                      <button onClick={accountSync.dismiss}>Dismiss</button>
+                    </>}
+                    <p>My notes syncs automatically when online. Notes are stored in your Fillament workspace on AWS, encrypted in transit and at rest, and indexed for search by meaning. Local files remain in this browser after sign-out.</p>
+                    <p>{keys.length} {keys.length === 1 ? "document" : "documents"} · {attachments.length} {attachments.length === 1 ? "attachment" : "attachments"}. Each file can be up to 12 MiB. Only changed files transfer.</p>
+                    <button onClick={accountSync.retry}><I.RefreshCw/> Sync now</button>
+                    <button onClick={exportMedia}><I.Download/> Export notes and attachments</button>
+                    <OfflineAccess />
+                    <AgentAccess />
+                    <p>My notes is the only copy of your notes. To add notes from elsewhere, use Import files.</p>
+                  </section>
+                ) : modal === "Import files" ? (
+                  <ImportNotes files={files} folders={folders} incoming={dropped} name={name}
+                    commit={importPlan} />
+                ) : modal === "Open tabs" ? (
                   <div className="tab-picker">
                     <input
                       placeholder="Find an open tab"
@@ -3949,13 +4074,12 @@ function App() {
                 ) : modal === "Install app" ? (
                   <>
                     <p>
-                      Open Kettle Notes in your browser. In Safari choose Share →
+                      Open Fillament in your browser. In Safari choose Share →
                       Add to Home Screen. In Chrome or Edge use the browser menu
                       and choose Install app or Add to Home screen.
                     </p>
                     <p>
-                      Device notes are local to this browser profile. Use
-                      encrypted sync to connect another installation.
+                      {cloudAccount ? "Sign in to open My notes on another device." : "Device notes are local to this browser profile. Use encrypted sync to connect another installation."}
                     </p>
                   </>
                 ) : modal === "Core plugins" ? (
@@ -4085,8 +4209,7 @@ function App() {
                       ),
                       "Files & links": (
                         <>
-                          <button onClick={vault}>Open folder as vault</button>
-                          {sampleActions.map(([label, go]) => (
+                          {[...folderVault, ...vaultChoices, ...importActions].map(([label, go]) => (
                             <button key={label} onClick={() => go()}>
                               {label}
                             </button>
@@ -4094,6 +4217,12 @@ function App() {
                           <button onClick={download}>
                             Export notes, canvases and bases as ZIP
                           </button>
+                          {!!disk && <button onClick={exportMedia}>Export notes and attachments as ZIP</button>}
+                          {earlier.map((store, i) => (
+                            <button key={store} onClick={() => exportEarlier(store, i + 1)}>
+                              Export earlier browser notes {earlier.length > 1 ? i + 1 : ""} as ZIP
+                            </button>
+                          ))}
                         </>
                       ),
                       "Daily notes": (
@@ -4299,12 +4428,13 @@ function App() {
                           }
                         />
                       ),
+                      "Usage & limits": cloudAccount && <UsageMeters />,
                       Hotkeys: hotkeys.panel,
                       "Core plugins": core.panel,
                       Sync: sync.available && (
                         <button onClick={openSync}>
                           <I.CloudCog />
-                          Encrypted sync
+                          {syncLabel}
                         </button>
                       ),
                       "File recovery": (
@@ -4329,9 +4459,9 @@ function App() {
                 ) : modal === "Help" ? (
                   <>
                     <p>
-                      Open a local folder from the vault menu, or experiment in
-                      Field notes or Harbour notebook. Sample edits save in this
-                      browser profile.
+                      Create a note or import files into your current workspace.
+                      Open a folder to edit files directly on your computer.
+                      Export a ZIP to keep a separate backup.
                     </p>
                     <p>
                       Ctrl P opens commands. Ctrl O finds notes. Ctrl E switches

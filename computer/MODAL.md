@@ -1,6 +1,6 @@
-# Kettle computer · optional Modal microVM
+# Fillament computer · optional Modal microVM
 
-Local mode is the default. Nothing is provisioned by unpacking the archive, building Kettle or running the tests. The preview is for one trusted owner. Run one scheduler process per database.
+Local mode is the default. Nothing is provisioned by unpacking the archive, building Fillament or running the tests. The preview is for one trusted owner. Run one scheduler process per database.
 
 ## Set up the host
 

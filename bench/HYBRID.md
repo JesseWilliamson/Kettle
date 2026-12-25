@@ -1,4 +1,4 @@
-# Kettle Notes · Local search update
+# Fillament · Local search update
 
 ## What changed
 

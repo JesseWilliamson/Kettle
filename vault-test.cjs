@@ -9,16 +9,27 @@ fs.mkdirSync(root);
 fs.mkdirSync(other);
 let chosen = root;
 const handlers = {};
+const profilePaths = { appData: scratch, userData: path.join(scratch, "Fillament") };
+fs.mkdirSync(path.join(scratch, "slate-vault"));
 require.cache[require.resolve("electron")] = {
   exports: {
     BrowserWindow: null,
-    app: { whenReady: () => ({ then() {} }), on() {} },
+    safeStorage: { isEncryptionAvailable: () => false },
+    app: {
+      whenReady: () => ({ then() {} }),
+      on() {},
+      getName: () => "Fillament",
+      getPath: (key) => profilePaths[key],
+      setPath: (key, dir) => { profilePaths[key] = dir; },
+    },
     ipcMain: { handle: (n, f) => (handlers[n] = f) },
     dialog: { showOpenDialog: async () => ({ filePaths: [chosen] }) },
     shell: { trashItem: (k) => fs.renameSync(k, k + ".trashed") },
   },
 };
 require("./electron.cjs");
+assert.equal(profilePaths.userData, path.join(scratch, "slate-vault"));
+assert.equal(profilePaths.sessionData, profilePaths.userData);
 const api = Object.fromEntries(
   Object.entries(handlers).map(([k, f]) => [k, (...args) => f(null, ...args)]),
 );

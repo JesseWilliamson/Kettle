@@ -1,4 +1,4 @@
-# Kettle · remote development preview
+# Fillament · remote development preview
 
 Start with computer/README.md for the private runner, then computer/MODAL.md for host configuration. The default is local. No VM starts by installing the package. A development run requires a configured Modal account and an Ollama model on the runner host. The runner must stay online for unattended work.
 
@@ -7,7 +7,7 @@ Start with computer/README.md for the private runner, then computer/MODAL.md for
 1. Open AI chat → Chat settings → Bot computer → Execution → Remote development. Use a small disposable GitHub repository. For private code use a short-lived fine-grained GitHub token with Contents read access on that repository only. Enter it under Secrets. Never put it in an assignment or source file.
 2. Select a branch or full commit SHA. List relevant existing files one per line, including tests, imports and any necessary package.json. Choose Node.js or Python. For example, select sum.js and sum.test.js, then ask the bot to fix addition for negative inputs without changing the tests.
 3. Choose an installed, offline Ollama model with enough context for these files. Keep the schedule manual initially. Save, run and open Run history. Review the base revision, test output and patch. Download the patch before the history rotates after 12 runs.
-4. Review every change in a clean checkout of the recorded commit. Use git apply --check on the downloaded patch before applying it. Run independent CI in a trusted review workflow. Kettle has no automated push, merge, release or Factory approval in this mode.
+4. Review every change in a clean checkout of the recorded commit. Use git apply --check on the downloaded patch before applying it. Run independent CI in a trusted review workflow. Fillament has no automated push, merge, release or Factory approval in this mode.
 
 ## What happens
 

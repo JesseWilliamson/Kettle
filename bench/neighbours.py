@@ -1,5 +1,5 @@
 """Build a static cosine neighbourhood from Stanford GloVe 6B 50d (PDDL).
-Download glove-wiki-gigaword-50.gz via gensim-data. Run from the Kettle root.
+Download glove-wiki-gigaword-50.gz via gensim-data. Run from the Fillament root.
 """
 import gzip,re,sys,numpy as np,hashlib,json
 assert hashlib.md5(open(sys.argv[1],'rb').read()).hexdigest()=='c289bc5d7f2f02c6dc9f2f9b67641813'

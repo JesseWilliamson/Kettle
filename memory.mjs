@@ -1,7 +1,7 @@
 import { refineMemory } from "./dense.mjs";
 import { plan, rerank } from "./relevance.mjs";
 import { termsOf, root, weight } from "./ranking.mjs";
-// Append-only memory events shared by Kettle and the stdio MCP server.
+// Append-only memory events shared by Fillament and the stdio MCP server.
 export const kinds = ["fact", "decision", "preference", "task", "episode"];
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

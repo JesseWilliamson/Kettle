@@ -38,10 +38,10 @@ const { pathToFileURL } = require("node:url");
       .first()
       .click();
     await page
-      .getByRole("button", { name: "Export task to Kettlebot" })
+      .getByRole("button", { name: "Export task to Fillamentbot" })
       .click();
     const dialog = page.getByRole("dialog", {
-      name: "Export task to Kettlebot",
+      name: "Export task to Fillamentbot",
     });
     await dialog.getByLabel("Task title").fill("Keep search focus visible");
     await dialog
@@ -64,7 +64,7 @@ const { pathToFileURL } = require("node:url");
       "version",
     ]);
 
-    // Use a separate origin/storage boundary for the standalone Kettlebot build.
+    // Use a separate origin/storage boundary for the standalone Fillamentbot build.
     const bot = await browser.newPage({
       viewport: { width: 430, height: 860 },
     });
@@ -113,7 +113,7 @@ const { pathToFileURL } = require("node:url");
       0,
     );
     console.log(
-      "Kettle Notes → standalone Kettlebot → Factory issue verified, including scoped export and durable inbox.",
+      "Fillament → standalone Fillamentbot → Factory issue verified, including scoped export and durable inbox.",
     );
   } finally {
     await browser.close();

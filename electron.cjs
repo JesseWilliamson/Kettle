@@ -5,6 +5,18 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const index = path.join(__dirname, "dist", "index.html");
+// Keep the original Electron profile so the rename preserves local vaults and sessions.
+if (app.getName?.().toLowerCase() === "fillament") {
+  const root = app.getPath("appData");
+  const previous = path.join(root, "slate-vault");
+  if (
+    app.getPath("userData") === path.join(root, app.getName()) &&
+    require("node:fs").existsSync(previous)
+  ) {
+    app.setPath("userData", previous);
+    app.setPath("sessionData", previous);
+  }
+}
 let current, win;
 const resetAgent = require("./ai/desktop-acp.cjs").install({
   ipcMain,
@@ -25,7 +37,7 @@ const resetChatGPT = chatgpt.installed
 app.on("before-quit", resetChatGPT);
 function createWindow() {
   win = new BrowserWindow({
-    title: "Kettle Notes",
+    title: "Fillament",
     icon: path.join(__dirname, "hosted", "filament.png"),
     width: 1460,
     height: 930,
@@ -126,7 +138,7 @@ function valid(key, pattern) {
   )
     throw Error("Invalid vault path");
 }
-const changed = () => Error("File changed outside Kettle Notes");
+const changed = () => Error("File changed outside Fillament");
 function sameFile(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
 }

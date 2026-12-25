@@ -1,6 +1,6 @@
-# Kettle encrypted sync preview
+# Fillament encrypted sync preview
 
-Use the packaged desktop application or the private hosted app. The standalone HTML file has no sync connection. Sync is manual and uses Kettle's own protocol. It does not connect to Obsidian Sync.
+Use the packaged desktop application or the private hosted app. The standalone HTML file has no sync connection. Sync is manual and uses Fillament's own protocol. It does not connect to Obsidian Sync.
 
 ## First connection
 

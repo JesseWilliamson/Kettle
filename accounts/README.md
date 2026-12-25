@@ -1,4 +1,4 @@
-# Kettle account pilot
+# Fillament account pilot
 
 This optional server runs the web client on a separate HTTPS origin. The existing private preview and Linux package still use the original private host. No AWS resources have been created. The Cognito configuration and service files are templates for a pilot and have not been applied to AWS.
 

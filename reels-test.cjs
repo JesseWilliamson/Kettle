@@ -24,7 +24,7 @@ const { resolve } = require("node:path"),
     );
     await p.locator(".page-nav").waitFor();
     if (process.env.CAPTURE)
-      await p.screenshot({ path: "Kettle-1.6.6-Workspace.png" });
+      await p.screenshot({ path: "Fillament-1.6.6-Workspace.png" });
     await click("Switch vault");
     await p.getByRole("menuitem", { name: "Open folder as vault" }).waitFor();
     await p.keyboard.press("Escape");

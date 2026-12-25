@@ -1,4 +1,4 @@
-# Kettle compatibility and release checks
+# Fillament compatibility and release checks
 
 **Release decision · Preview.** Test against a copy of a vault. A Markdown-compatible editor can still change links, metadata or canvas data when it saves. Keep a separate backup of the full folder, including attachments and hidden settings.
 
@@ -6,7 +6,7 @@
 
 The comparison target is [Obsidian Desktop 1.15.1](https://obsidian.md/changelog/), the public release dated 12 November 2026. The [core plugin list](https://obsidian.md/help/plugins) and [reference scenarios](RESEARCH.md) define the comparison. Current help pages can include behaviour added after a specific build. Running Obsidian community plugins is excluded from this comparison. Catalyst previews and platform-specific behaviour need separate testing.
 
-A passing scenario covers exactly the interaction it asserts. A visible menu, an API stub, a similar screenshot or a matching file extension cannot establish feature parity. The tests exercise Kettle against expected behaviour. No automated side-by-side comparison with the Obsidian binary was performed.
+A passing scenario covers exactly the interaction it asserts. A visible menu, an API stub, a similar screenshot or a matching file extension cannot establish feature parity. The tests exercise Fillament against expected behaviour. No automated side-by-side comparison with the Obsidian binary was performed.
 
 ## Verification
 
@@ -32,7 +32,7 @@ Build first with `npm ci` and `npm run build`. Keep a clean browser profile and 
 | `node dock-test.cjs` | Native pointer drags onto four edges, tab groups, graph, Outline and existing splits, pointer and keyboard resizing, reload and nested editing | One synthetic desktop workspace. Check restoration across rename, multiple windows and extreme pane sizes. |
 | `node mobile-test.cjs` | Touch navigation, search, links, reading, graph, settings, creation, desktop resize and persistence | Chromium touch emulation. The tablet case checks navigation, search and reading. |
 | `node editor-mobile-test.cjs` | Formatting toolbar, keyboard dismissal, viewport changes, quick actions, empty hosted vault and sync dialog | Synthetic HTTPS and browser filesystem. Verify real keyboards and text composition. |
-| `node mobile-graph-test.cjs` | Graph gestures, control sheet, animation and resizing | Chromium emulation. The simulation uses Kettle’s own physics. |
+| `node mobile-graph-test.cjs` | Graph gestures, control sheet, animation and resizing | Chromium emulation. The simulation uses Fillament’s own physics. |
 | `node canvas-test.cjs` | Groups, card conversion, subpaths, edge reconnection, embedded Base, exports and pinch | PNG export simplifies text layout and formatting. |
 | `node base-advanced-test.cjs` | Nested formulas, dates, lists, summaries, cycles, filters, links and phone-width views | Formula coverage is a subset. |
 | `node base-grid-test.cjs` | Range selection, shortcuts, clipboard writes, validation, clear and undo | Check spreadsheet interoperability and invalid mixed-type pastes on real devices. |
@@ -78,7 +78,7 @@ A stale-tab regression originally deleted a newly synced note from the server. O
 
 The local engine and Worker test passed simultaneous edits from two simulated devices. Both text versions survived in a primary file and a conflict copy. A retry after losing the upload acknowledgement converged without publishing a duplicate revision. Two synthetic accounts using the same test key received separate stored objects. The test supplies the authenticated identity directly, so verifying that the production host authenticates users and supplies that identity remains a separate gate.
 
-Kettle syncs encrypted snapshots. Preserve the recovery key separately and back up files before joining another device. The service sees account and routing metadata, revision and ciphertext length. The local working files, browser data and file recovery history can contain plaintext. Disconnecting clears the local sync checkpoint and leaves local and remote content intact. Modifications and deletions of existing attachments require manual reconciliation. The model caps the serialized plaintext at 12 MiB, including encoded attachments and metadata, the encrypted payload at 17 MiB, and the combined path and deletion count at 50,000. The client compares up to 4,096 revisions against the trusted checkpoint. Test first-device trust, real sign-in, partial local application, quota exhaustion and local recovery before relying on it.
+Fillament syncs encrypted snapshots. Preserve the recovery key separately and back up files before joining another device. The service sees account and routing metadata, revision and ciphertext length. The local working files, browser data and file recovery history can contain plaintext. Disconnecting clears the local sync checkpoint and leaves local and remote content intact. Modifications and deletions of existing attachments require manual reconciliation. The model caps the serialized plaintext at 12 MiB, including encoded attachments and metadata, the encrypted payload at 17 MiB, and the combined path and deletion count at 50,000. The client compares up to 4,096 revisions against the trusted checkpoint. Test first-device trust, real sign-in, partial local application, quota exhaustion and local recovery before relying on it.
 
 ## Performance sample
 
@@ -114,10 +114,10 @@ The following matrix covers the built-in feature families. **Partial** means a u
 | Workspaces, tabs and split panes | Partial | Compare multi-window, focus history, restoring every pane and settings per folder. |
 | Slides and random note | Partial | Check themed presentations, speaker workflows, random-note exclusions and file types. |
 | Audio recorder, attachment import and PDF/media viewing | Partial | Check actual recording devices, permissions, codec support and edits to attached files. Supported imports have a 50 MB limit. Check PDF selection links and uncommon font encodings separately. |
-| Page preview and slash commands | Partial | Hover previews have content limits. Only Kettle commands are available. |
+| Page preview and slash commands | Partial | Hover previews have content limits. Only Fillament commands are available. |
 | Footnotes, note composer and unique notes | Partial | Exercise multiline definitions, merging, link updates across directories and timestamp formats. |
 | Web viewer | Partial | Desktop opens a separate temporary HTTPS window. Verify live browsing, redirects and desktop navigation controls. No embedded tab or extension support. |
-| Encrypted sync | Partial | Kettle uses its own account and snapshot protocol. No Obsidian Sync interoperability, remote version browser or collaborative sharing has been verified. |
+| Encrypted sync | Partial | Fillament uses its own account and snapshot protocol. No Obsidian Sync interoperability, remote version browser or collaborative sharing has been verified. |
 | Publishing | Open | Public publishing and custom-domain workflows remain unverified. |
 | Appearance and custom styles | Partial | Four bundled themes plus local CSS are supported. Arbitrary Obsidian selectors and theme settings need separate verification. |
 | Automation | Open | URI and CLI workflows require separate verification. |

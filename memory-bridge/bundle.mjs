@@ -33,7 +33,7 @@ for (const root of [...roots].sort()) {
 }
 mkdirSync("portable", { recursive: true });
 writeFileSync(
-  "portable/Kettle-Memory.mjs",
+  "portable/Fillament-Memory.mjs",
   outputFiles[0].text +
     "\n/* Third-party notices\n" +
     notices.replaceAll("*/", "* /") +

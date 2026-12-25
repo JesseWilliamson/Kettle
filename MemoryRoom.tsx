@@ -607,7 +607,7 @@ export function MemoryRoom({ vault, seed, save, close, open }: Props) {
                           new Blob([JSON.stringify(list, null, 2)], {
                             type: "application/json",
                           }),
-                          "Kettle-memories.json",
+                          "Fillament-memories.json",
                         ).catch((e) => err(e.message))
                       }
                     >
@@ -671,13 +671,9 @@ export function MemoryRoom({ vault, seed, save, close, open }: Props) {
                   <button onClick={() => more(count + 40)}>Load more</button>
                 )}
                 <details>
-                  <summary>Connect an agent or use chat memory</summary>
-                  <p>
-                    Open Chat settings and enable memory for relevant context.
-                    External agents use Kettle’s local MCP server with a folder
-                    vault. Reload the vault after external changes. On mobile,
-                    import an agent export here.
-                  </p>
+                  <summary>
+                    Memory privacy
+                  </summary>
                   <p>
                     Retiring stops future recall. History, earlier chats and
                     backups can still contain copies. Treat any exported JSON as

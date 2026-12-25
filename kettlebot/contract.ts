@@ -47,7 +47,7 @@ export function validateTask(value: unknown): Task {
     ) ||
     !exact(t.issue, ["title", "acceptance", "files"])
   ) {
-    throw Error("Not a supported Kettlebot task.");
+    throw Error("Not a supported Fillamentbot task.");
   }
   const issue = factoryIssue(t.issue);
   if (

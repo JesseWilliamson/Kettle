@@ -75,7 +75,7 @@ export async function work(job, request = fetch, dispatch = sandbox) {
     if (token && repo.includes(token)) invalid();
     const headers = {
       Accept: "application/vnd.github+json",
-      "User-Agent": "Kettle-Notes",
+      "User-Agent": "Fillament",
     };
     if (token) headers.Authorization = "Bearer " + token;
     const data = await json(

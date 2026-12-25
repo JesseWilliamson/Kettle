@@ -1,9 +1,9 @@
-# Kettle Notes memory benchmark
+# Fillament memory benchmark
 18 December 2026
 
 ## Final answers
 
-On 70 answerable LongMemEval-S questions, a generative reader answered **55 correctly with the revised pipeline and 8 with the previous pipeline**. Across the paired questions, 47 improved and none regressed. Both readers correctly abstained on all 30 additional unanswerable questions. This is a development evaluation using fixed evidence packets, with no model tool retries. It does not certify the accuracy of every Kettle chat provider.
+On 70 answerable LongMemEval-S questions, a generative reader answered **55 correctly with the revised pipeline and 8 with the previous pipeline**. Across the paired questions, 47 improved and none regressed. Both readers correctly abstained on all 30 additional unanswerable questions. This is a development evaluation using fixed evidence packets, with no model tool retries. It does not certify the accuracy of every Fillament chat provider.
 
 | Question type | Original correct | Revised correct |
 |---|---:|---:|
@@ -26,7 +26,7 @@ The quantised DistilBERT SQuAD reader went from **19 to 76 to 86 exact answers o
 
 ## Retrieval and speed
 
-The same Kettle search and recall functions used in the application scored public histories with labels stripped. Session filenames contain only chronological indices. Only the scorer sees answer-session IDs. Success requires all labelled evidence within the result budget.
+The same Fillament search and recall functions used in the application scored public histories with labels stripped. Session filenames contain only chronological indices. Only the scorer sees answer-session IDs. Success requires all labelled evidence within the result budget.
 
 | Retrieval test | Original | Revised | Paired gains / losses |
 |---|---:|---:|---:|
@@ -43,6 +43,6 @@ The implementation weights rare terms after filtering, prioritises clustered mat
 
 ## External reference points
 
-[GBrain](https://github.com/garrytan/gbrain-evals/blob/main/docs/benchmarks/2026-12-05-readme-refresh-v060806-longmemeval.md) reports 446/470 on strict top-five retrieval with embeddings and a reranker. Kettle trails by 38 questions, or 8.1 percentage points. This compares published results with a local run, not a controlled head-to-head. [Memgraph](https://memgraph.com/blog/ai-memory-coding-agents-demo) reports 87.4% final answers on LongMemEval-S with an official judge. Neither Kettle answer test uses that judge or reader. No relative claim about final accuracy follows from these scores.
+[GBrain](https://github.com/garrytan/gbrain-evals/blob/main/docs/benchmarks/2026-12-05-readme-refresh-v060806-longmemeval.md) reports 446/470 on strict top-five retrieval with embeddings and a reranker. Fillament trails by 38 questions, or 8.1 percentage points. This compares published results with a local run, not a controlled head-to-head. [Memgraph](https://memgraph.com/blog/ai-memory-coding-agents-demo) reports 87.4% final answers on LongMemEval-S with an official judge. Neither Fillament answer test uses that judge or reader. No relative claim about final accuracy follows from these scores.
 
 Reproduction scripts, question IDs, ranks, per-item scores and baseline modules are in the source archive under bench. The datasets and model weights are fetched separately. See [LongMemEval](https://github.com/xiaowu0162/LongMemEval), [LoCoMo](https://github.com/snap-research/locomo) and [the CPU reader](https://huggingface.co/Xenova/distilbert-base-cased-distilled-squad).

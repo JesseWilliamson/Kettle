@@ -1,6 +1,6 @@
 {
   "appId": "com.jessewilliamson.kettlenotes",
-  "appName": "Kettle Notes",
+  "appName": "Fillament",
   "webDir": "dist",
   "backgroundColor": "#1e1e1e",
   "ios": {"contentInset":"never","scrollEnabled":false,"allowsLinkPreview":false},

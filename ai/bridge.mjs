@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 const filamentPrompt = readFileSync(
-  new URL("./Kettle.md", import.meta.url),
+  new URL("./Fillament.md", import.meta.url),
   "utf8",
 );
 import { createServer } from "node:http";
@@ -150,7 +150,7 @@ export function bridge({ key, request = globalThis.fetch } = {}) {
             max_output_tokens: 1200,
             instructions:
               filamentPrompt +
-              "\nYou have no tools for direct file access. Use only supplied text and Kettle's enabled lookups. Edits are proposals for review.",
+              "\nYou have no tools for direct file access. Use only supplied text and Fillament's enabled lookups. Edits are proposals for review.",
           }),
         });
         if (!response.ok || response.redirected) {
@@ -202,7 +202,7 @@ if (
     });
     server.listen(11435, "127.0.0.1", () =>
       console.log(
-        "Kettle bridge listening at http://127.0.0.1:11435/chat\nSession pairing token: " +
+        "Fillament bridge listening at http://127.0.0.1:11435/chat\nSession pairing token: " +
           token +
           "\nKeep this token private. Press Ctrl+C to stop.",
       ),

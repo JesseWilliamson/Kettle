@@ -68,7 +68,7 @@ export async function snapshot(
   if (token) check(![repo, ref, paths].some((value) => value.includes(token)));
   const headers = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "Kettle-Notes",
+    "User-Agent": "Fillament",
   };
   if (token) headers.Authorization = "Bearer " + token;
   const timeout = AbortSignal.timeout(45000);

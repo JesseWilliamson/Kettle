@@ -1,13 +1,11 @@
 import type { Vault } from "../vault";
-import { Button } from "./button";
 
-export type Proposal = {
+export type NoteEdit = {
   path: string;
   original: string;
   find: string;
   replacement: string;
-  status?:
-    "Applied" | "Dismissed" | "Couldn’t apply. Check for unsaved changes.";
+  status?: "Edited" | "Couldn’t edit. The note changed or has unsaved changes.";
 };
 
 // Explicit commands work offline, even when the current bot has no model.
@@ -25,7 +23,7 @@ export function editCommand(question: string, paths: string[]) {
   });
 }
 
-export function proposals(
+export function parseEdits(
   answer: string,
   vault: Vault,
   excerpts: Map<string, string[]>,
@@ -42,9 +40,9 @@ export function proposals(
   }
   if (edits === undefined) return;
   if (!Array.isArray(edits) || !edits.length)
-    throw Error("No edits to review. Try a more specific change.");
+    throw Error("No edits to make. Try a more specific change.");
   const seen = new Set<string>();
-  return edits.map((item): Proposal => {
+  return edits.map((item): NoteEdit => {
     const path = item?.path;
     const passages = excerpts.get(path);
     if (!passages || seen.has(path) || !Object.hasOwn(vault, path))
@@ -69,7 +67,7 @@ export function proposals(
       !item.find ||
       typeof item.replace !== "string"
     )
-      throw Error("The proposed edit is incomplete. Try again.");
+      throw Error("The edit is incomplete. Try again.");
     const find = normalize(item.find),
       replacement = normalize(item.replace);
     if (
@@ -84,55 +82,20 @@ export function proposals(
   });
 }
 
-export function EditReview({
-  item,
-  stale,
-  apply,
-  finish,
-}: {
-  item: Proposal;
-  stale: boolean;
-  apply: (path: string, before: string, after: string) => boolean;
-  finish: (status: Proposal["status"]) => void;
-}) {
-  const { path, original, find, replacement, status } = item;
-  function accept() {
-    const next = find
-      ? original.replace(find, () => replacement)
-      : original + replacement;
-    finish(
-      apply(path, original, next)
-        ? "Applied"
-        : "Couldn’t apply. Check for unsaved changes.",
-    );
-  }
-  return (
-    <div className="sc-edit">
-      <strong>{path}</strong>
-      {status ? (
-        <span role="status">{status}</span>
-      ) : stale ? (
-        <span role="alert">
-          The note or access changed. Ask again for a fresh edit.
-        </span>
-      ) : (
-        <>
-          {find && <del>{find}</del>}
-          {replacement && <ins>{replacement}</ins>}
-          <div className="sc-gpt-actions">
-            <Button variant="outline" size="sm" onClick={accept}>
-              Apply edit
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => finish("Dismissed")}
-            >
-              Dismiss
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
-  );
+// Applies an edit straight to the note. Fails, rather than overwriting, when
+// the note changed after the bot read it.
+export function applyNoteEdit(
+  item: NoteEdit,
+  apply: (path: string, before: string, after: string) => boolean,
+): NoteEdit {
+  const { path, original, find, replacement } = item;
+  const next = find
+    ? original.replace(find, () => replacement)
+    : original + replacement;
+  return {
+    ...item,
+    status: apply(path, original, next)
+      ? "Edited"
+      : "Couldn’t edit. The note changed or has unsaved changes.",
+  };
 }

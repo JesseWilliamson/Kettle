@@ -1,6 +1,6 @@
-# Kettle Notes for iPhone and iPad
+# Fillament for iPhone and iPad
 
-This is an unsigned iOS 17+ Capacitor preview. The React editor, local vault and graph are bundled inside the app. No Kettle server is needed to open your notes. A browser vault, a desktop vault and the iOS vault are separate. Test with copies and keep a backup outside the app. Deleting the app can delete its notes.
+This is an unsigned iOS 17+ Capacitor preview. The React editor, local vault and graph are bundled inside the app. No Fillament server is needed to open your notes. A browser vault, a desktop vault and the iOS vault are separate. Test with copies and keep a backup outside the app. Deleting the app can delete its notes.
 
 ## Run in Xcode
 

@@ -21,6 +21,7 @@ import {
   StickyNote,
   Copy,
   History,
+  Gauge,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -46,7 +47,7 @@ const sections = [
     Files,
     [
       "Open folder as vault",
-      "Sample vault",
+      "Import files",
       "Export notes, canvases and bases as ZIP",
     ],
   ],
@@ -64,6 +65,11 @@ const sections = [
     ],
   ],
   ["Account", UserRound, ["Sign out", "Signed in as"]],
+  [
+    "Usage & limits",
+    Gauge,
+    ["AI budget", "AI requests", "Agent tool calls", "Storage", "Files", "Agents"],
+  ],
   ["Hotkeys", Keyboard, ["Keyboard shortcuts"]],
   ["Core plugins", Puzzle, ["Enable or disable plugins"]],
   ["AI companion", Palette, ["Character colour", "Character", "Motion speed"]],
@@ -83,7 +89,7 @@ const sections = [
     FileSearch,
     ["Show existing files only", "Show attachments"],
   ],
-  ["Sync", Cloud, ["Encrypted sync"]],
+  ["Sync", Cloud, ["Encrypted sync", "Account sync", "Offline launch"]],
   ["Templates", Copy, ["Template folder"]],
   [
     "Unique note creator",
@@ -101,6 +107,7 @@ export function Settings({ pages }: { pages: Record<Page, ReactNode> }) {
     body = useRef<HTMLElement>(null),
     search = useRef<HTMLInputElement>(null);
   const text = query.trim().toLowerCase();
+  const workspace = 5 + (pages.Account ? 1 : 0) + (pages["Usage & limits"] ? 1 : 0);
   useLayoutEffect(() => {
     const modal = nav.current?.closest<HTMLElement>(".dialog");
     const focus = (e: KeyboardEvent) => {
@@ -244,9 +251,9 @@ export function Settings({ pages }: { pages: Record<Page, ReactNode> }) {
           ) : (
             <>
               <h3>Workspace</h3>
-              {links.slice(0, pages.Account ? 6 : 5)}
+              {links.slice(0, workspace)}
               <h3>Tools</h3>
-              {links.slice(pages.Account ? 6 : 5)}
+              {links.slice(workspace)}
             </>
           )}
         </div>

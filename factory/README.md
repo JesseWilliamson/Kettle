@@ -1,4 +1,4 @@
-# Kettle verification
+# Fillament verification
 
 Run in a trusted Linux checkout with Node 24, npm, Git and a working browser runtime. There is no service to operate. This runner installs and executes the checkout's code. Use disposable machines, synthetic notes and no production credentials. Isolated directories protect against accidental interference, not malicious code. Dependencies are shared within the run. The process environment is filtered, but this is not an OS sandbox.
 

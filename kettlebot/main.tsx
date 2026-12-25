@@ -82,12 +82,12 @@ function App() {
         </div>
         <div>
           <p className="eyebrow">LOCAL WORKSPACE</p>
-          <h1>Kettlebot</h1>
+          <h1>Fillamentbot</h1>
         </div>
         <span className="pill">Preview</span>
       </header>
       <p className="lead">
-        Review tasks from Kettle Notes before handing them to Factory.
+        Review tasks from Fillament before handing them to Factory.
       </p>
       <label className="upload">
         Import task JSON
@@ -127,8 +127,8 @@ function App() {
             ))
           ) : (
             <p>
-              In Kettle Notes, open AI chat and choose{" "}
-              <strong>Export task to Kettlebot</strong>. Import that file here.
+              In Fillament, open AI chat and choose{" "}
+              <strong>Export task to Fillamentbot</strong>. Import that file here.
             </p>
           )}
         </nav>

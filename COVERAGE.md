@@ -1,4 +1,4 @@
-# Kettle feature checklist
+# Fillament feature checklist
 
 **Preview.** This is a source review of the 1.6.6 work in progress. A checked box means an implementation exists. See [PARITY.md](PARITY.md) and [AUDIT.md](AUDIT.md) for test scope and earlier results. Keep a backup and use a copy of your vault.
 
@@ -10,7 +10,7 @@
 - [x] Large sample vault. Open the app with `#harbour` appended to its URL for 972 linked sample files.
 - [x] Canvas supports groups, card types, edge editing and export. Bases supports table, cards, list and Kanban views, property edits, filters, formulas and summaries.
 - [ ] Check pinned tabs across nested splits and reloads, multi-window focus, editor composition, advanced modal commands, complex YAML and Markdown round trips, unfamiliar Canvas fields, native clipboard behaviour and the remaining Bases functions.
-- [ ] Compare commands, menus, focus, timing and core workflows with a matched Obsidian vault. Publishing, URI and CLI workflows remain open. Kettle is an independent implementation with a deliberate visual redesign. Obsidian plugin compatibility is excluded by request.
+- [ ] Compare commands, menus, focus, timing and core workflows with a matched Obsidian vault. Publishing, URI and CLI workflows remain open. Fillament is an independent implementation with a deliberate visual redesign. Obsidian plugin compatibility is excluded by request.
 
 ## Graph and optional AI
 

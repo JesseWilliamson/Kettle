@@ -2,19 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+const sum = (value) => createHash("sha256").update(value).digest("hex");
+const sessionCookie = "__Secure-neon-auth.session_token=fake";
 Object.assign(process.env, {
+  ALLOWED_ACCOUNTS: sum("a@b.test") + ":" + sum("kettle:one"),
   VAULT_BUCKET: "kettle-test-only",
   AWS_REGION: "ap-southeast-2",
   NEON_AUTH_URL: "https://auth.example.invalid/neondb/auth",
   APP_ORIGIN: "https://test.invalid",
+  SITE_DOMAIN: "fillament.xyz",
   AWS_ACCESS_KEY_ID: "test",
   AWS_SECRET_ACCESS_KEY: "test",
   AWS_EC2_METADATA_DISABLED: "true",
 });
 process.chdir("bundle");
-const { handler, vault } = await import("./bundle/index.cjs");
+const { handler, vault, accountKey } = await import("./bundle/index.cjs");
 const origin = process.env.APP_ORIGIN;
-function call(path, body, headers = {}, cookies = []) {
+function call(path, body, headers = {}, cookies = [sessionCookie]) {
   return handler({
     rawPath: path,
     requestContext: { http: { method: body ? "POST" : "GET" } },
@@ -25,10 +29,28 @@ function call(path, body, headers = {}, cookies = []) {
 }
 const html = (r) => gunzipSync(Buffer.from(r.body, "base64")).toString();
 let who = null;
+const socialInit = "https://auth.example.invalid/neondb/auth/sign-in/social/init?token=fake";
+let socialUrl = socialInit;
+const challenge = "__Secure-neon-auth.session_challenge=fake";
 const calls = [];
 global.fetch = async (url, init) => {
   calls.push([String(url), init]);
   assert.equal(new URL(url).hostname, "auth.example.invalid");
+  if (url.endsWith("/sign-in/social"))
+    return Response.json({ url: socialUrl }, {
+      headers: { "set-cookie": challenge + "; Path=/; Max-Age=600; Secure; SameSite=None" },
+    });
+  const verifier = new URL(url).searchParams.get("neon_auth_session_verifier");
+  if (verifier) {
+    if (verifier === "expired") return Response.json({}, {status: 401});
+    return Response.json({ user: {
+      id: verifier === "different-id" ? "two" : "one",
+      email: verifier === "wrong-email" ? "notlisted@b.test" : "a@b.test",
+      emailVerified: verifier !== "unverified",
+    } }, {
+      headers: { "set-cookie": "__Secure-neon-auth.session_token=abc; Path=/; Secure" },
+    });
+  }
   if (String(url).includes("get-session")) return Response.json(who);
   if (String(url).includes("sign-in/email-otp"))
     return Response.json(
@@ -42,9 +64,87 @@ global.fetch = async (url, init) => {
     );
   return Response.json({ success: true });
 };
+test("Fillament and the original API use separate, fixed origins", async () => {
+  const request = (domainName, origin, post = true) => handler({
+    rawPath: post ? "/auth/social" : "/auth/login",
+    requestContext: { domainName, http: { method: post ? "POST" : "GET" } },
+    headers: { origin, "x-forwarded-host": "bad.invalid" },
+    body: post ? JSON.stringify({ provider: "google", email: "a@b.test" }) : undefined,
+  });
+  const site = "https://fillament.xyz";
+  assert.match(html(await request("fillament.xyz", undefined, false)), /Welcome to Fillament/);
+  for (const value of [site, origin]) {
+    const domain = new URL(value).hostname;
+    assert.equal((await request(domain, value)).statusCode, 200);
+    assert.equal(JSON.parse(calls.at(-1)[1].body).callbackURL, value + "/auth/callback");
+    assert.equal((await request(domain, value === site ? origin : site)).statusCode, 403);
+    assert.equal((await request(domain, undefined)).statusCode, 403);
+  }
+  assert.equal((await request("bad.invalid", origin)).statusCode, 403);
+  assert.equal((await request("www.fillament.xyz", undefined, false)).headers.location, site + "/auth/login");
+  assert.equal((await request("www.fillament.xyz", site)).statusCode, 405);
+});
+test("Unlisted emails and anonymous requests never contact Neon", async () => {
+  const before = calls.length;
+  const loginPage = html(await call("/", undefined, {}, []));
+  assert.match(loginPage, /workspace is private/);
+  assert.doesNotMatch(loginPage, /create an account|a@b[.]test|ALLOWED_ACCOUNTS/i);
+  for (const email of ["unknown@b.test", "a+extra@b.test", "a@b.test.example"]) {
+    for (const path of ["/auth/code", "/auth/verify", "/auth/social"]) {
+      const result = await call(path, { email, otp: "123456", provider: "google" });
+      assert.equal(result.statusCode, 403);
+      assert.equal(result.cookies, undefined);
+    }
+  }
+  assert.equal((await call("/auth/social", {provider:"google"})).statusCode, 403);
+  for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents"]) {
+    assert.equal((await call(path, path === "/v1/session" ? undefined : {}, {}, [])).statusCode, 401);
+  }
+  for (const email of ["unknown@b.test", "a@b.test"]) {
+    const hook = await call("/auth/registration", {user: {email}, allowed: true}, {origin:undefined});
+    assert.equal(hook.statusCode, 200);
+    assert.equal(JSON.parse(hook.body).allowed, false);
+  }
+  assert.equal(calls.length, before);
+  assert.equal((await call("/auth/code", {email:" A@B.TEST "})).statusCode, 200);
+  assert.equal(JSON.parse(calls.at(-1)[1].body).email, "a@b.test");
+});
+test("Revoked or mismatched identities cannot reuse a session, verify a code or get signed storage", async () => {
+  const previous = who;
+  try {
+    for (const user of [
+      {id:"two", email:"a@b.test", emailVerified:true},
+      {id:"one", email:"different@b.test", emailVerified:true},
+      {id:"one", email:"a@b.test", emailVerified:false},
+      {id:"one", emailVerified:true},
+    ]) {
+      const dates = { createdAt: new Date(), updatedAt: new Date() };
+      who = {
+        user: { ...user, ...dates },
+        session: { id:"s", userId:user.id, expiresAt:new Date(Date.now()+3600000), ...dates },
+      };
+      const headers = {"x-slate-account":sum("kettle:"+user.id)};
+      const loginPage = await call("/");
+      assert.match(html(loginPage), /workspace is private/);
+      assert.equal(loginPage.headers["x-kettle-account"], undefined);
+      for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents"]) {
+        const result = await call(path, path === "/v1/session" ? undefined : {}, headers);
+        assert.equal(result.statusCode, user.emailVerified ? 403 : 401);
+        assert.equal(result.body, "{}");
+        assert.equal(result.cookies, undefined);
+      }
+      const verify = await call("/auth/verify", {email:"a@b.test",otp:"123456"});
+      assert.equal(verify.statusCode, 403);
+      assert.equal(verify.cookies, undefined);
+    }
+  } finally { who = previous; }
+});
 test("Login and identity boundary", async () => {
   assert.match(html(await call("/")), /Send code/);
   assert.equal((await call("/v1/session")).statusCode, 401);
+  assert.equal((await call("/v1/notes-key", {})).statusCode, 401);
+  assert.equal((await call("/v1/notes-key", {}, {origin:"https://bad.invalid"})).statusCode, 403);
+  assert.equal((await call("/v1/notes-key")).statusCode, 405);
   assert.equal(
     (
       await call(
@@ -75,10 +175,15 @@ test("Login and identity boundary", async () => {
   const user = JSON.parse((await call("/v1/session")).body);
   const app = await call("/");
   assert(app.body.length < 6 * 1024 * 1024);
+  assert.equal(app.headers["x-kettle-account"],user.account);
+  assert.equal(user.account, createHash("sha256").update("kettle:one").digest("hex"));
+  assert.match(html(app), /worker-src 'self' blob:/);
+  assert.doesNotMatch(html(app),/Harbour notebook|Open large sample vault|Field notes/);
+  assert.match((await call("/notes-sw.js")).headers["content-type"],/javascript/);
   assert(html(app).includes('slate-account" content="' + user.account + '"'));
   assert(
     html(app).includes(
-      "connect-src 'self' https://kettle-test-only.s3.ap-southeast-2.amazonaws.com",
+      "connect-src 'self' https://kettle-test-only.s3.ap-southeast-2.amazonaws.com blob:;",
     ),
   );
   assert.equal(
@@ -87,6 +192,7 @@ test("Login and identity boundary", async () => {
     200,
   );
   who.user.id = "two";
+  assert.equal((await call("/v1/notes-key", {}, { "x-slate-account": user.account })).statusCode, 403);
   assert.equal(
     (await call("/v1/vault", {}, { "x-slate-account": user.account }))
       .statusCode,
@@ -94,6 +200,57 @@ test("Login and identity boundary", async () => {
   );
   who.user.emailVerified = false;
   assert.equal((await call("/v1/session")).statusCode, 401);
+});
+test("Social sign-in uses fixed callbacks, a trusted Neon URL and HttpOnly cookies", async () => {
+  const page = html(await call("/auth/login"));
+  for (const provider of ["google", "github"]) {
+    assert.ok(page.includes('data-provider="' + provider + '"'));
+    const res = await call("/auth/social", { provider, email: "a@b.test", callbackURL: "https://evil.invalid" });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), {url: socialInit});
+    const req = calls.at(-1)[1];
+    assert.deepEqual(JSON.parse(req.body), {
+      provider,
+      callbackURL: origin + "/auth/callback",
+      errorCallbackURL: origin + "/auth/callback",
+      disableRedirect: true,
+    });
+    assert.ok(res.cookies[0].startsWith(challenge));
+    assert.match(res.cookies[0], /HttpOnly; Secure; SameSite=Lax/);
+  }
+  assert.equal((await call("/auth/social", {provider:"other"})).statusCode, 400);
+  assert.equal((await call("/auth/social", {provider:"google"}, {origin:"https://evil.invalid"})).statusCode, 403);
+  assert.equal((await call("/auth/social")).statusCode, 405);
+  try {
+    socialUrl = "https://evil.invalid/neondb/auth/sign-in/social/init?token=fake";
+    assert.equal((await call("/auth/social", {provider:"github",email:"a@b.test"})).statusCode, 503);
+  } finally { socialUrl = socialInit; }
+});
+
+test("OAuth callback binds the challenge and redirects without leaking the verifier", async () => {
+  const back = (query, cookies = [challenge]) => handler({
+    rawPath: "/auth/callback", rawQueryString: query, cookies, headers: {},
+    requestContext: {http:{method:"GET"}},
+  });
+  const key = "neon_auth_session_verifier=";
+  for (const r of [
+    await back(key + "ok", []), await back("error=access_denied"),
+    await back(key + "ok&" + key + "no"), await back(key + "expired"),
+    await back(key + "unverified"), await back(key + "different-id"),
+    await back(key + "wrong-email"),
+  ]) {
+    assert.equal(r.statusCode, 303);
+    assert.equal(r.headers.location, "/auth/login?error=oauth");
+    assert.deepEqual(r.cookies, []);
+  }
+  const res = await back(key + "ok&next=https://evil.invalid", [challenge, "__Secure-neon-auth.session_token=prior"]);
+  assert.equal(res.statusCode, 303);
+  assert.equal(res.headers.location, "/");
+  assert.equal(res.body, "");
+  assert.match(res.cookies[0], /session_token=abc;.*HttpOnly; Secure; SameSite=Lax/);
+  const exchange = calls.find(([url]) => url.includes(key + "ok"));
+  assert.equal(new Headers(exchange[1].headers).get("cookie"), challenge);
+  assert.equal(new URL(exchange[0]).searchParams.get("disableCookieCache"), "true");
 });
 test("Signed transfers enforce proof, size, conditional writes and stale revisions", async () => {
   const token = "B".repeat(43),
@@ -183,6 +340,7 @@ test("Mobile login opens account-scoped editor and Study", async () => {
       const req = route.request(),
         url = new URL(req.url());
       if (url.origin !== origin) return route.abort();
+      if (url.pathname === "/v1/notes-key") return route.fulfill({status:503,json:{}});
       if (url.pathname === "/auth/verify") connected = true;
       const dates = { createdAt: new Date(), updatedAt: new Date() };
       who = connected
@@ -205,7 +363,7 @@ test("Mobile login opens account-scoped editor and Study", async () => {
         rawPath: url.pathname,
         requestContext: { http: { method: req.method() } },
         headers: req.headers(),
-        cookies: [],
+        cookies: connected ? [sessionCookie] : [],
         body: req.postData(),
       });
       const headers = { ...response.headers };
@@ -217,11 +375,25 @@ test("Mobile login opens account-scoped editor and Study", async () => {
       });
     });
     await p.goto(origin);
-    await p.screenshot({ path: "/tmp/kettle-signin.png" });
+
+    await p.getByLabel("Email address").fill("unlisted@example.test");
+    await p.getByText("Continue with Google").click();
+    await p.getByRole("status").filter({hasText:"approved accounts"}).waitFor();
     await p.getByLabel("Email address").fill("a@b.test");
     await p.getByText("Send code").click();
     await p.getByLabel("Verification code").fill("123456");
     await p.getByText("Continue", { exact: true }).click();
+    await p.locator(".phone-nav").getByRole("button", { name: "AI chat" }).click();
+    const chat = p.getByRole("region", { name: "AI chat", exact: true });
+    // Claude is the only AI provider. Without a chat endpoint it explains
+    // what it needs; no other provider or key field is offered.
+    await chat.getByText("Claude works with your synced notes", { exact: false }).first().waitFor();
+    assert.doesNotMatch(
+      await chat.innerText(),
+      /ChatGPT|OpenAI|API key|Ollama|pairing token|port 1143|bridge|ACP|Built-in/i,
+    );
+    assert.equal(await chat.locator('[aria-label="Chat provider"], input').count(), 0);
+    await chat.getByRole("button", { name: "Close chat" }).click();
     await p.locator(".phone-nav").getByRole("button", { name: "More" }).click();
     await p.getByRole("button", { name: "Study flashcards" }).click();
     await p.locator(".study-room").waitFor();
@@ -344,4 +516,32 @@ test("Unconfigured deployments never expose a vault or accept credentials", asyn
   } finally {
     process.env.NEON_AUTH_URL = saved;
   }
+});
+
+test("First sign-ins converge on one private key per account", async () => {
+  const keys = new Map();
+  const client = {
+    async send({input}) {
+      assert.match(input.Key, /^v1\/account-keys\/[a-f0-9]{64}$/);
+      if(input.Body) {
+        assert.equal(input.IfNoneMatch, "*");
+        assert.equal(input.ServerSideEncryption, "AES256");
+        if(keys.has(input.Key)) throw {$metadata: {httpStatusCode:412}};
+        keys.set(input.Key, input.Body);
+        return {};
+      }
+      if(!keys.has(input.Key)) throw {name:"NoSuchKey"};
+      return {Body:{transformToString:async()=>keys.get(input.Key)}};
+    }
+  };
+  const id="a".repeat(64), other="b".repeat(64);
+  const [one,two] = await Promise.all([accountKey(id,client),accountKey(id,client)]);
+  assert.equal(one,two);
+  assert.equal(one,await accountKey(id,client));
+  assert.notEqual(one,await accountKey(other,client));
+  assert.equal(keys.size,2);
+  await assert.rejects(accountKey("../",client));
+  keys.set("v1/account-keys/"+id,"damaged");
+  await assert.rejects(accountKey(id,client));
+  assert.equal(keys.get("v1/account-keys/"+id),"damaged");
 });

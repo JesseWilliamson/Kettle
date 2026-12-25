@@ -13,13 +13,14 @@ export const preferences = {
     localStorage.setItem(scoped(key), value),
   removeItem: (key: string) => localStorage.removeItem(scoped(key)),
 };
-export async function deviceFolder() {
+export const cloudAccount = !!accountId && !!document.querySelector('meta[name="kettle-s3"]');
+export async function deviceFolder(personal = false) {
   let root = await navigator.storage.getDirectory();
   if (accountId)
     root = await root.getDirectoryHandle("account-" + accountId, {
       create: true,
     });
-  return root.getDirectoryHandle("My notes", { create: true });
+  return root.getDirectoryHandle(personal ? "Account notes" : "My notes", { create: true });
 }
 export const accountFetch: typeof fetch = (url, init) => {
   const headers = new Headers(init?.headers);

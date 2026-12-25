@@ -37,15 +37,13 @@ const files = {
       });
     });
     await p.addInitScript((v) => {
-      if (!localStorage.getItem("slate:notes")) {
-        localStorage.setItem("slate:notes", JSON.stringify(v));
-        localStorage.setItem("slate:id", JSON.stringify("Hub.md"));
+      if (!localStorage.getItem("slate:personal:notes")) {
+        localStorage.setItem("slate:personal:notes", JSON.stringify(v));
+        localStorage.setItem(
+          "slate:session:personal",
+          JSON.stringify({ id: "Hub.md" }),
+        );
       }
-      // A connected local agent can independently read a vault and must not
-      // be available to profiles promising restricted context.
-      window.slate = {
-        acp: { status: async () => ({ name: "Local test agent" }) },
-      };
       window.traces = [];
       window.addEventListener("slate:trace", (e) =>
         window.traces.push(e.detail),
@@ -91,7 +89,6 @@ const files = {
     );
     await click("AI chat", p);
     await click("Chat settings");
-    await btn("ACP").waitFor();
     await click("New bot");
     await chat
       .getByRole("textbox", { name: "Bot name", exact: true })
@@ -117,33 +114,6 @@ const files = {
     ]);
     assert.equal(requests.length, 0);
     await click("Chat settings");
-    assert.equal(await btn("ACP").count(), 0);
-    await chat.getByLabel("Ollama model").fill("fixture");
-    await click("Done");
-    await click("Attach current note");
-    await ask("What can you see?");
-    assert.equal(
-      JSON.parse(requests.at(-1).at(-1).content).attachedNote,
-      files["Hub.md"],
-    );
-    // Any rule change must start a fresh model context, even when the attached
-    // note itself stays allowed. Removing the rule must not revive older turns.
-    await click("Chat settings");
-    await rule("Exclude folder", "Privateer");
-    await click("Chat settings");
-    if (await btn("Attach current note").isVisible())
-      await click("Attach current note");
-    await ask("New scope");
-    assert.equal(requests.at(-1).length, 1);
-    await click("Chat settings");
-    await click("Remove Privateer");
-    await click("Chat settings");
-    if (await btn("Attach current note").isVisible())
-      await click("Attach current note");
-    await ask("Fresh again");
-    assert.equal(requests.at(-1).length, 1);
-    // Excluding the active attachment withdraws it from the next inference.
-    await click("Chat settings");
     await rule("Exclude tag", "editable");
     await click("Chat settings");
     await chat
@@ -152,10 +122,6 @@ const files = {
       .waitFor();
     assert.equal(await btn("Detach note").count(), 0);
     assert.equal(await btn("Replay path").count(), 0);
-    await ask("Plain question");
-    assert.deepEqual(requests.at(-1), [
-      { role: "user", content: "Plain question" },
-    ]);
     if (!(await file("Private/Finance").isVisible()))
       await file("Private").click();
     if (!(await file("Private/Finance/Budget.md").isVisible()))
@@ -179,7 +145,7 @@ const files = {
     await excluded("Inline.md");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS bot creation, folder and nested tag exclusions, filtered traversal, context isolation, reload and switching",
+      "PASS bot creation, folder and nested tag exclusions, filtered traversal, reload and switching",
     );
   } finally {
     await browser.close();

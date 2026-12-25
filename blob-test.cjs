@@ -49,7 +49,7 @@ const { resolve } = require("node:path");
     await click("AI chat");
     const chat = p.locator(".right .slate-chat");
     await chat.waitFor();
-    const message = p.getByLabel("Message Kettle");
+    const message = p.getByLabel("Message Fillament");
     await message.fill("Keep this draft");
     await p.locator('.right [data-side-key=":Backlinks"]').click();
     await p.locator('.right [data-side-key=":AI chat"]').click();

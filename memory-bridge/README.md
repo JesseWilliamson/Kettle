@@ -1,18 +1,18 @@
-# Kettle memory bridge
+# Fillament memory bridge
 
-Connect a local agent to a Kettle folder vault. The bridge runs over standard input and output, with no HTTP listener, cloud login, embedding service or database. By default it reads only UUID-named Markdown records in the vault’s `Agent memory/` directory. Linked note paths contribute to ranking. Grant read-only note tools explicitly with `--notes`.
+Connect a local agent to a Fillament folder vault. The bridge runs over standard input and output, with no HTTP listener, cloud login, embedding service or database. By default it reads only UUID-named Markdown records in the vault’s `Agent memory/` directory. Linked note paths contribute to ranking. Grant read-only note tools explicitly with `--notes`.
 
 ## Connect an MCP client
 
-The portable `Kettle-Memory.mjs` needs Node 24 or newer. No npm install is required. Substitute its absolute path for `bridge.mjs` in any command. For a source checkout, run `npm ci --ignore-scripts` in the Kettle root and again in this directory, then run `npm test` here. Keep `../memory.mjs` and `../knowledge.mjs` alongside this directory. Run `node bundle.mjs` to rebuild the portable script. Configure a local stdio server using your own canonical, absolute paths. This example gives one coding assistant its own recall scope.
+The portable `Fillament-Memory.mjs` needs Node 24 or newer. No npm install is required. Substitute its absolute path for `bridge.mjs` in any command. For a source checkout, run `npm ci --ignore-scripts` in the Fillament root and again in this directory, then run `npm test` here. Keep `../memory.mjs` and `../knowledge.mjs` alongside this directory. Run `node bundle.mjs` to rebuild the portable script. Configure a local stdio server using your own canonical, absolute paths. This example gives one coding assistant its own recall scope.
 
 ```json
 {
   "mcpServers": {
-    "kettle": {
+    "fillament": {
       "command": "node",
       "args": [
-        "/home/example/Kettle/memory-bridge/bridge.mjs",
+        "/home/example/Fillament/memory-bridge/bridge.mjs",
         "--vault",
         "/home/example/Notes",
         "--agent",
@@ -23,7 +23,7 @@ The portable `Kettle-Memory.mjs` needs Node 24 or newer. No npm install is requi
 }
 ```
 
-Choose a stable, distinct lowercase agent name of up to 64 letters, digits, underscores or hyphens, starting with a letter or digit. The directory must already exist. Use the same folder in Kettle Notes and reload the vault after external changes. No account credentials belong in these arguments.
+Choose a stable, distinct lowercase agent name of up to 64 letters, digits, underscores or hyphens, starting with a letter or digit. The directory must already exist. Use the same folder in Fillament and reload the vault after external changes. No account credentials belong in these arguments.
 
 The default reader sees only its own active memories. Append `--shared` to the configured arguments if the agent should read records from _all_ authors in that vault. Both modes can correct or retire only records by their configured author. An author label is a filter, not authentication. An agent with shell access or the ability to change its own launch arguments can bypass that filter. Use separate vaults or OS permissions where confidentiality matters.
 
@@ -63,7 +63,7 @@ Suggested instructions for connected agents
 
 ## Command line
 
-Run these examples from this directory. Set VAULT to your actual Kettle folder.
+Run these examples from this directory. Set VAULT to your actual Fillament folder.
 
 ```sh
 VAULT=/home/example/Notes
@@ -81,12 +81,12 @@ The ingest command accepts a JSON array, a single object, an object containing `
 To bring a browser export into an agent’s own recall scope, review the file and run the command below. The import command accepts a JSON array of up to 100 active memories. It copies the content, kind, links, tags, source and expiry. The bridge drops imported author, ID, creation time and replacement targets. It creates fresh records attributed to the selected agent. Never import an untrusted file without checking its contents.
 
 ```sh
-node bridge.mjs --vault "$VAULT" --agent coding import < Kettle-memories.json
+node bridge.mjs --vault "$VAULT" --agent coding import < Fillament-memories.json
 ```
 
 ## Storage and recovery
 
-Each memory is a plaintext Markdown file on the computer. Browser-only vaults do not automatically connect to a local MCP server. Kettle bot exclusions apply in Kettle chat. They do not configure external agents. Everyone with vault access can inspect the memory directory, including retired text.
+Each memory is a plaintext Markdown file on the computer. Browser-only vaults do not automatically connect to a local MCP server. Fillament bot exclusions apply in Fillament chat. They do not configure external agents. Everyone with vault access can inspect the memory directory, including retired text.
 
 Writes validate the whole batch before publishing individual records. An interrupted batch may be partially published. Check active records before retrying. Storage requires a local filesystem supporting hard links. The bridge refuses symlinks and multiply linked records, reads up to 64 MiB of memory files and serialises writes using an exclusive lock. After a crash, confirm all bridge processes have stopped before removing a stale `Agent memory/.kettle-memory.lock`. Back up the vault first.
 
@@ -96,9 +96,9 @@ Tap AI in the bottom bar. Read note and Explore links run locally. Try `/graph A
 
 Use `/remember Meet at Berth 17` to review and save a record or `/recall harbour` to search locally. Memory → Import accepts JSON arrays and JSON Lines. Review exports before sharing them.
 
-For model-assisted retrieval, enable Vault access in the chat and choose Recall agent memories in Chat settings separately. Each enabled feature can send relevant text to the selected provider. Local commands are excluded from follow-up model history. Chat history can still contain old answers. The chain reports Kettle tool activity, not actions taken privately inside an external agent.
+For model-assisted retrieval, enable Vault access in the chat and choose Recall agent memories in Chat settings separately. Each enabled feature can send relevant text to the selected provider. Local commands are excluded from follow-up model history. Chat history can still contain old answers. The chain reports Fillament tool activity, not actions taken privately inside an external agent.
 
 ## Ranked search
-Search uses local GloVe cosine neighbours and curated equivalents, unique note aliases and a second ranking pass. No embedding service or extra install is needed. Search for "timeline harbour" to sort by detected dates, "latest harbour" to prefer newer relevant notes or "harbour before 2026-12-01" for a date cutoff. Relative week boundaries use Monday and UTC. If no date is detected, verify the event in the text. Dates in memory search refer to record creation. To reconstruct a past state, pass asOf to the recall tool. In Kettle chat, /recall harbour as of 2026-12-01 reads historical records locally through the end of that UTC day. Automatic model context continues to use active records only.
+Search uses local GloVe cosine neighbours and curated equivalents, unique note aliases and a second ranking pass. No embedding service or extra install is needed. Search for "timeline harbour" to sort by detected dates, "latest harbour" to prefer newer relevant notes or "harbour before 2026-12-01" for a date cutoff. Relative week boundaries use Monday and UTC. If no date is detected, verify the event in the text. Dates in memory search refer to record creation. To reconstruct a past state, pass asOf to the recall tool. In Fillament chat, /recall harbour as of 2026-12-01 reads historical records locally through the end of that UTC day. Automatic model context continues to use active records only.
 
 Semantic associations are hints. Check original passages before making factual claims. Duplicate aliases are not merged. Supply the full Markdown path to disambiguate.

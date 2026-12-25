@@ -28,6 +28,7 @@ export type SyncOptions = {
   signal?: AbortSignal;
   fetcher?: typeof fetch;
   create?: boolean;
+  initialize?: boolean;
 };
 export type SyncResult = {
   files: Files;
@@ -66,7 +67,7 @@ function revision(x: unknown): x is number {
   );
 }
 const lower = (s: string) => s.normalize("NFC").toLowerCase();
-function validPath(k: string) {
+export function validPath(k: string) {
   if (
     !k ||
     k.length > 1024 ||
@@ -186,6 +187,11 @@ async function loadCheckpoint(
   checkFiles(data.base, true);
   return data.base;
 }
+// The legacy per-file hash baseline, used once to migrate to per-note sync.
+export async function legacyBase(secret: string, state: SyncState) {
+  const keys = await deriveKeys(secret);
+  return loadCheckpoint(state, keys, normalizeEndpoint(state.endpoint));
+}
 function verifyLineage(remote: Snapshot, hash: string, pin?: Pin) {
   if (!pin) return;
   const delta = remote.revision - pin.revision;
@@ -199,7 +205,7 @@ function verifyLineage(remote: Snapshot, hash: string, pin?: Pin) {
   )
     throw Error(rollback);
 }
-function conflictName(
+export function conflictName(
   key: string,
   hash: string,
   occupied: Map<string, string>,
@@ -444,7 +450,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     let hash = "";
     if (response === null) {
       if (pin) throw Error(rollback);
-      if (!options.create)
+      if (!options.create && !options.initialize)
         throw Error(
           "No vault was found for this recovery key. Check the server and key before joining.",
         );

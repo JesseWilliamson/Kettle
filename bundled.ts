@@ -10,4 +10,4 @@ export const bundled: Theme[] = [
   { name: "Folio", css: folio },
   { name: "Mulberry", css: mulberry },
   { name: "Alpine", css: alpine },
-].map((theme) => ({ ...theme, author: "Kettle", version: "1.0.0" }));
+].map((theme) => ({ ...theme, author: "Fillament", version: "1.0.0" }));

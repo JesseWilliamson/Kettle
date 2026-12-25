@@ -118,7 +118,7 @@ export async function tutor(args: Request): Promise<Result> {
   const session = id && sessions.get(id);
   if (!id || !session)
     throw Error(
-      "Choose an AI chat with ChatGPT, OpenAI or an Ollama model configured. Keep that chat open while reviewing.",
+      "Open AI chat on your synced notes to review with Claude. Keep that chat open while reviewing.",
     );
   const denied = Error(
     "This bot cannot use this card. Check its excluded folders and tags or review locally.",
@@ -160,7 +160,7 @@ export async function tutor(args: Request): Promise<Result> {
       throw Error("Tutor timed out. Try again or review locally.");
     if (error instanceof TypeError)
       throw Error(
-        "Could not reach the model. Check the connection in AI chat.",
+        "Couldn’t reach Claude. Check your connection.",
       );
     throw error;
   } finally {

@@ -434,7 +434,7 @@ export function serve(runtime, html, pin, port) {
         res.setHeader("Content-Type", "application/gzip");
         res.setHeader(
           "Content-Disposition",
-          'attachment; filename="kettle-workspace.tar.gz"',
+          'attachment; filename="fillament-workspace.tar.gz"',
         );
         return res.end(reply);
       }

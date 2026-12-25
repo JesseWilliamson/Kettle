@@ -62,7 +62,7 @@ const git = (cwd, ...args) =>
       "-c",
       "core.hooksPath=/dev/null",
       "-c",
-      "user.name=Kettle Pilot",
+      "user.name=Fillament Pilot",
       "-c",
       "user.email=pilot@localhost",
       ...args,
