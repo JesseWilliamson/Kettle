@@ -1,8 +1,10 @@
 // Where a page shares the app's process, some of what it can do still freezes
-// the tab (INTERACTIVE.md, "What is still possible"). Reloading would open the
+// the tab (cloud/INTERACTIVE.md, "What is still possible"). Reloading would open the
 // chat, and with it the page, and freeze again. So the pages that are running
 // are noted while the tab is alive: a note that outlives its tab names the
 // pages that didn't let it close, and those wait for a click.
+import { preferences } from "@/lib/account";
+
 const NOTES = "fillament:interactive-running";
 const TAB = "fillament:interactive-tab";
 const BEAT = 2000;
@@ -15,7 +17,7 @@ let tab = "";
 
 const read = (): Notes => {
   try {
-    return JSON.parse(localStorage.getItem(NOTES) || "{}");
+    return JSON.parse(preferences.getItem(NOTES) || "{}");
   } catch {
     return {};
   }
@@ -26,7 +28,7 @@ function note() {
     const keys = document.visibilityState === "visible" ? [...running.keys()] : [];
     if (keys.length) notes[tab] = { at: Date.now(), keys };
     else delete notes[tab];
-    localStorage.setItem(NOTES, JSON.stringify(notes));
+    preferences.setItem(NOTES, JSON.stringify(notes));
   } catch {
     // Without storage there is no protection, but pages still work.
   }
@@ -42,7 +44,7 @@ function start() {
         keys.forEach((k) => suspects.add(k));
         delete notes[owner];
       }
-    localStorage.setItem(NOTES, JSON.stringify(notes));
+    preferences.setItem(NOTES, JSON.stringify(notes));
   } catch {
     tab ||= "none";
   }

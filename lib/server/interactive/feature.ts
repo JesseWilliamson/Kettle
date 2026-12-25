@@ -47,7 +47,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
         onStage: tell,
         ...(old ? { base: old } : {}),
       });
-      if (!built.ok) {
+      if (built.ok === false) {
         console.error("interactive", id, built.reason, built.usd.toFixed(3));
         throw new Invalid(NOT_MADE);
       }

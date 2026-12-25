@@ -6,8 +6,11 @@
 // plan it is signed in with; see local-claude.ts. Use this for trials. Otherwise
 // Claude is real when the Anthropic SDK finds credentials (ANTHROPIC_API_KEY or
 // `ant auth login`), otherwise, or with FAKE_AI=1, a stand-in explains how to
-// connect it. Extraction runs in this process instead of a worker Lambda.
+// connect it. Interactive pages open from a second port on 127.0.0.1, another
+// site to a browser than localhost: INTERACTIVE_PORT, or the one after PORT.
+// Extraction runs in this process instead of a worker Lambda.
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { deserialize, serialize } from "node:v8";
@@ -15,6 +18,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
+import { demo } from "./interactive/demo";
+import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
 import { useClients } from "./services";
 import { worker } from "./worker";
@@ -60,7 +65,7 @@ function standIn(): Clients["ai"] {
     "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
   // A message containing "quiz" gets a sample question, so the question card
   // can be tried without Claude; an answer gets the text the model would see.
-  const demo = {
+  const quiz = {
     message: "A sample question (Claude isn't connected in local dev).",
     question: "Which of these numbers is prime?",
     options: ["$4$", "$7$", "$9$"],
@@ -70,7 +75,10 @@ function standIn(): Clients["ai"] {
   };
   const usage = { input_tokens: 0, output_tokens: 0 };
   const say = (text: string) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
-  function respond(messages: any[]) {
+  function respond(params: { messages: any[] }) {
+    const { messages } = params;
+    const page = demo(params);
+    if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const last = messages.at(-1)?.content;
     const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
@@ -80,13 +88,13 @@ function standIn(): Clients["ai"] {
       return {
         stop_reason: "tool_use",
         usage,
-        content: [{ type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: demo }],
+        content: [{ type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: quiz }],
       };
     return say(reply);
   }
   const stream = (params: { messages: any[] }) => {
     const listeners: ((text: string) => void)[] = [];
-    const message: any = respond(params.messages);
+    const message: any = respond(params);
     return {
       on(event: string, listener: (text: string) => void) {
         if (event === "text") listeners.push(listener);
@@ -100,6 +108,28 @@ function standIn(): Clients["ai"] {
   };
   return { beta: { messages: { stream } } } as unknown as Clients["ai"];
 }
+
+/** Serves the page interactive pages open in. Without its port there are none. */
+async function interactivePages(app: string) {
+  const port = Number(process.env.INTERACTIVE_PORT || Number(process.env.PORT || 3000) + 1);
+  const server = createServer((request, response) => {
+    if (request.url !== LOADER_PATH) return response.writeHead(404).end();
+    response.writeHead(200, loaderHeaders(app)).end(LOADER_HTML);
+  });
+  try {
+    await new Promise<void>((ready, fail) => server.once("error", fail).listen(port, "127.0.0.1", ready));
+    server.unref();
+    process.env.INTERACTIVE_URL = `http://127.0.0.1:${port}${LOADER_PATH}`;
+  } catch (e: any) {
+    delete process.env.INTERACTIVE_URL;
+    console.log(`Interactive pages: off, port ${port} can't be used (${e.code}). Set INTERACTIVE_PORT to another.`);
+  }
+}
+/** The verifier's browser is the one the tests use, unpacked when first needed. */
+const verifyPage: Clients["verify"] = async (html, checks, signal) => {
+  const [{ verify }, { default: chromium }] = await Promise.all([import("./interactive/verify/verify"), import("@sparticuz/chromium")]);
+  return verify(html, checks, { executablePath: await chromium.executablePath(), signal });
+};
 
 export async function startDev() {
   if (held.fillamentDev) return;
@@ -117,6 +147,8 @@ export async function startDev() {
     APP_ORIGIN: origin,
     CHAT_URL: origin + "/chat",
   });
+
+  await interactivePages(origin);
 
   const folder = resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
   const file = join(folder, "state.bin");
@@ -157,7 +189,7 @@ export async function startDev() {
       .then(() => worker({ account, job, ...extra }))
       .catch((e) => console.error("worker", e));
   };
-  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue });
+  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue, verify: verifyPage });
   await connect();
   if (!isConnected())
     console.log(

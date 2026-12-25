@@ -1,13 +1,31 @@
+// @ts-nocheck: these pass wrong input on purpose.
 // The builder loop and the chat feature on scripted replies. The verifier is
 // scripted too, except where it says otherwise.
-import test, { describe } from "node:test";
+import { describe, test } from "vitest";
 import assert from "node:assert/strict";
-import { createBuilder } from "../build.ts";
-import { cost, ratesFor } from "../../cloud/usage.mjs";
-import { ACCOUNT, parts } from "./app.mjs";
-import { herd, herdInput } from "./pages.mjs";
-import { role, say, scripted, use } from "./scripted.mjs";
+import { createBuilder } from "./build";
+import { createAi, SYSTEM } from "../ai";
+import { createChats } from "../chats";
+import { fakeS3 } from "../fakes";
+import { cost, createUsage, limitsFromEnv, ratesFor } from "../usage";
+import { createInteractives } from "./feature";
+import { s3Files } from "./s3";
+import { createStore } from "./store";
+import { herd, herdInput } from "./demo";
+import { role, say, scripted, use } from "./scripted";
 
+const ACCOUNT = "a".repeat(64);
+/** The chat's own loop, on storage in memory. */
+function parts({ client, check, turnUsd = 1 }) {
+  const s3 = fakeS3();
+  const chats = createChats({ s3, bucket: "test" });
+  const usage = createUsage({ s3, bucket: "test", limits: limitsFromEnv({}) });
+  const store = createStore(s3Files({ s3, bucket: "test" }));
+  const build = createBuilder({ client, model: "claude-opus-5-6", verify: check, usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output } });
+  const interactives = createInteractives({ store, build, chats, beatMs: 1000 });
+  const ai = createAi({ client, model: "claude-opus-5-6", chats, graph: { read: async () => ({ nodes: {} }) }, features: [interactives.feature], usage, system: SYSTEM, turnUsd });
+  return { s3, chats, usage, store, interactives, ai };
+}
 const request = { title: "Herd immunity", goal: "g", brief: "b", facts: ["one", "two"] };
 const png = Buffer.from("png");
 const good = { ok: true, problems: [], checks: [], controls: {}, ms: 1, shots: [{ width: 360, theme: "dark", at: "start", png }] };
@@ -155,9 +173,9 @@ describe("in a chat", () => {
     assert.deepEqual(one.events.filter((e) => e.type === "interactive").map((e) => e.state), ["building", "checking", "ready"]);
     assert(!JSON.stringify(one.chat).includes("<!doctype"), "no page code in the chat");
 
-    const page = await app.interactives.routes["/v2/interactives/get"].run(ACCOUNT, { id, version: 1 });
+    const page = await app.interactives.get(ACCOUNT, { id, version: 1 });
     assert.deepEqual(Object.keys(page).sort(), ["html", "id", "kind", "title", "version"]);
-    await assert.rejects(app.interactives.routes["/v2/interactives/get"].run("b".repeat(64), { id, version: 1 }), /no longer exists/);
+    await assert.rejects(app.interactives.get("b".repeat(64), { id, version: 1 }), /no longer exists/);
   });
   test("changing a page keeps the old version for the old message", async () => {
     let id;
@@ -200,6 +218,16 @@ describe("in a chat", () => {
     const chat = await app.chats.create(ACCOUNT, "x");
     await app.interactives.feature.tools[0].run({ ...request, base: "" }, { account: ACCOUNT, chatId: chat.id, emit() {}, reply: {}, spend: (usd) => spent.push(usd), roomUsd: () => 0.4 });
     assert.equal(spent.length, 2);
+  });
+  test("a page's cost counts towards the turn's limit, and it can't spend more than is left of it", async () => {
+    // The teacher's first call leaves nearly nothing.
+    const app = parts({ client: teacher([() => [ask()], (p) => [say(result(p).content)]]), check: async () => good, turnUsd: 0.05 });
+    const { chat, events } = await turn(app, { text: "teach me" });
+    assert.match(chat.messages[1].text, /couldn't be made/);
+    const enough = parts({ client: teacher([() => [ask()], place]), check: async () => good });
+    const done = (await turn(enough, { text: "teach me" })).events.at(-1);
+    assert(Math.abs(done.usd - 4 * 0.024) < 1e-9);
+    assert.equal(events.filter((e) => e.type === "interactive").at(-1).state, "failed");
   });
   test("how a page was left reaches the teacher as data, only for pages of this chat", async () => {
     const app = parts({ client: teacher([() => [ask()], place]), check: async () => good });

@@ -1,31 +1,34 @@
 // The verifier: what it catches, and what a page can do to it.
-import test, { after, before, describe } from "node:test";
+import { afterAll, beforeAll, describe, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createServer } from "node:net";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sealPage } from "../page.ts";
-import { verify } from "../verify/verify.ts";
-import { executablePath } from "./browser.mjs";
-import { herd, herdChecks, page } from "./pages.mjs";
+import { sealPage } from "../page";
+import type { Check, Report } from "../types";
+import { verify, type VerifyOptions } from "./verify";
+import { chromiumPath } from "@/tests/support/browser";
+import { page } from "@/tests/support/interactive-pages";
+import { herd, herdChecks } from "../demo";
 
+vi.setConfig({ testTimeout: 60_000 });
 // A folder of our own to see what is left behind.
 const tmp = mkdtempSync(join(tmpdir(), "verify-test-"));
 let heard = 0;
 const server = createServer((s) => (heard++, s.destroy()));
-before(async () => {
+beforeAll(async () => {
   process.env.TMPDIR = tmp;
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 });
-after(() => {
+afterAll(() => {
   server.close();
   rmSync(tmp, { recursive: true, force: true });
 });
-const run = (html, checks = [], options = {}) => verify(sealPage(html), checks, { executablePath, ...options });
-const kinds = (r) => [...new Set(r.problems.map((p) => p.kind))];
-const all = (r) => r.problems.map((p) => p.message).join("\n");
+const run = (html: string, checks: Check[] = [], options: Partial<VerifyOptions> = {}) => verify(sealPage(html), checks, { executablePath: chromiumPath(), ...options });
+const kinds = (r: Report) => [...new Set(r.problems.map((p) => p.kind))];
+const all = (r: Report) => r.problems.map((p) => p.message).join("\n");
 
 describe("catches", () => {
   test("nothing in a good page", async () => {
@@ -56,7 +59,7 @@ describe("catches", () => {
   });
   test("a fact that doesn't hold, a missing control and a missing value", async () => {
     const html = page("kit.slider({key:'n',max:10});kit.onChange(s=>kit.state({twice:s.n*2}));kit.ready()");
-    const check = { fact: 0, set: { n: 4 }, read: "twice", op: "==", value: 8 };
+    const check: Check = { fact: 0, set: { n: 4 }, read: "twice", op: "==", value: 8 };
     assert.equal((await run(html, [check])).ok, true);
     const r = await run(html, [{ ...check, value: 9 }, { ...check, set: { m: 1 } }, { ...check, read: "thrice" }]);
     assert.match(all(r), /twice is 8 but should be == 9[^]*sets m, but the controls are n[^]*reads thrice, but the state has twice, n/);
@@ -78,7 +81,7 @@ describe("holds", () => {
     assert.match(all(r), /memory/);
   });
   test("a page reaches no network, whatever it tries", async () => {
-    const at = "127.0.0.1:" + server.address().port;
+    const at = "127.0.0.1:" + (server.address() as AddressInfo).port;
     await run(page(`kit.ready();const u="http://${at}/";window["fet"+"ch"](u).catch(()=>{});new Image().src=u;setTimeout(()=>{location.href=u},300)`));
     assert.equal(heard, 0);
   });
@@ -88,8 +91,8 @@ describe("holds", () => {
     const look = setInterval(() => {
       for (const pid of readdirSync("/proc").filter((n) => /^\d+$/.test(n)))
         try {
-          const args = execFileSync("cat", [`/proc/${pid}/cmdline`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-          if (args.includes("NOTFOUND")) environment += execFileSync("cat", [`/proc/${pid}/environ`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+          const args = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+          if (args.includes("NOTFOUND")) environment += readFileSync(`/proc/${pid}/environ`, "utf8");
         } catch {}
     }, 700);
     const r = await run(page(`kit.ready();setTimeout(()=>{const f=kit.el("a",{href:"file:///etc/passwd"});document.body.append(f);f.click();location.href="file:///etc/passwd"},200)`));

@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "../../lib/server/interactive/loader";
 import { account } from "./account";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -49,6 +50,11 @@ export async function startNext() {
   const auth = neonAuth();
   const port = await freePort();
   const origin = "http://127.0.0.1:" + port;
+  // Interactive pages open on another site than the app's.
+  const pages = http.createServer((req, res) => {
+    if (req.url === LOADER_PATH) res.writeHead(200, loaderHeaders(origin)).end(LOADER_HTML);
+    else res.writeHead(404).end();
+  });
   const child = spawn(process.execPath, [server], {
     stdio: ["ignore", "ignore", "inherit"],
     env: {
@@ -58,6 +64,7 @@ export async function startNext() {
       HOSTNAME: "127.0.0.1",
       APP_ORIGIN: origin,
       CHAT_URL: origin + "/chat",
+      INTERACTIVE_URL: "http://localhost:" + (await listen(pages)) + LOADER_PATH,
       NEON_AUTH_URL: "http://127.0.0.1:" + (await listen(auth)) + "/neondb/auth",
       ALLOWED_ACCOUNTS: sha256(user.email) + ":" + account,
       AWS_REGION: "ap-southeast-2",
@@ -70,6 +77,7 @@ export async function startNext() {
     close: () => {
       child.kill();
       auth.close();
+      pages.close();
     },
   };
 }

@@ -58,7 +58,7 @@ export function checkCheck(value: unknown, facts: number, where = "A check"): Ch
   if (tolerance !== undefined && !(typeof tolerance === "number" && tolerance >= 0 && Number.isFinite(tolerance))) throw new Invalid(`${where}: tolerance must be a positive number.`);
   // A check of a control it just set would always pass.
   if (read in values) throw new Invalid(`${where} reads ${read}, which it sets itself. Read a value the page computes.`);
-  return { fact: fact as number, set: values, ...(waitMs ? { waitMs } : {}), read, op: op as Check["op"], value: target, ...(tolerance ? { tolerance } : {}) };
+  return { fact: fact as number, set: values, ...(waitMs ? { waitMs: waitMs as number } : {}), read, op: op as Check["op"], value: target, ...(tolerance ? { tolerance: tolerance as number } : {}) };
 }
 function covered(checks: Check[], facts: number) {
   for (let i = 0; i < facts; i++) if (!checks.some((c) => c.fact === i)) throw new Invalid(`Fact ${i} has no check.`);

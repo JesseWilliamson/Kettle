@@ -1,18 +1,25 @@
+// @ts-nocheck: these pass wrong input on purpose.
 // Limits, guarding, sealing, checking input, storage and splitting. No browser.
-import test, { describe } from "node:test";
+import { describe, test } from "vitest";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
-import { applyFix, checkDraft, checkFeedback, checkRequest, checkState, checkUsed } from "../check.ts";
-import { split, withEvent, withoutTokens } from "../client/split.ts";
-import { cleanState, dress } from "../dress.ts";
-import { guard } from "../guard.ts";
-import { Invalid } from "../invalid.ts";
-import { KIT_CSS, KIT_JS, PRELUDE } from "../kit/kit.generated.ts";
-import { HEAD, checkPage, sealPage } from "../page.ts";
-import { createStore, newInteractiveId } from "../store.ts";
-import { compare } from "../verify/verify.ts";
-import { herd, herdInput, page } from "./pages.mjs";
+import { applyFix, checkDraft, checkFeedback, checkRequest, checkState, checkUsed } from "./check";
+import { split, withEvent, withoutTokens } from "@/lib/interactive/split";
+import { cleanState, dress } from "@/lib/interactive/dress";
+import { guard } from "./guard";
+import { Invalid } from "../errors";
+import { KIT_CSS, KIT_JS, PRELUDE } from "./kit/kit.generated";
+import { HEAD, checkPage, sealPage } from "./page";
+import { createStore, newInteractiveId } from "./store";
+import { compare } from "./verify/verify";
+import { page } from "@/tests/support/interactive-pages";
+import { herd, herdInput } from "./demo";
+
+test("the packed kit is up to date", () => {
+  execFileSync(process.execPath, [new URL("./kit/build.mjs", import.meta.url).pathname, "--check"]);
+});
 
 describe("guard", () => {
   // Guarded code does what it did before, and stops when the guard says so.

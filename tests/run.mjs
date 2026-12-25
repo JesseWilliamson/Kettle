@@ -26,6 +26,11 @@ const areas = {
     pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
   },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
+  interactive: {
+    files: /^(components\/interactive|lib\/(interactive|server\/interactive|schema\/interactive))/,
+    tests: ["interactive", "interactive-sandbox", "dev-server"],
+    pictures: [],
+  },
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
