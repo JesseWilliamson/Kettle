@@ -348,7 +348,7 @@ textarea:focus-visible {
   font-size: 13.5px;
   text-decoration: none;
 }
-.fa-chat-item > a > span {
+.fa-chat-item > a > span:first-child {
   flex: 1;
   min-width: 0;
   white-space: nowrap;
@@ -367,7 +367,7 @@ textarea:focus-visible {
 .fa-chat-item[data-active] > a {
   background: var(--raised-2);
 }
-.fa-chat-item[data-active] > a > span {
+.fa-chat-item[data-active] > a > span:first-child {
   opacity: 1;
 }
 .fa-chat-more {
