@@ -91,7 +91,7 @@ export function openPage(frame: HTMLIFrameElement, page: { html: string; loaderU
     if (stage !== "ready") since = performance.now();
   }
 
-  const stopWatching = keepFocus(frame);
+  const stopWatching = keepFocus(frame, () => post({ k: "enter" }), () => fail("The page kept taking the focus."));
   addEventListener("message", hear);
   frame.addEventListener("load", loaded);
   frame.src = page.loaderUrl;
@@ -104,28 +104,73 @@ export function openPage(frame: HTMLIFrameElement, page: { html: string; loaderU
   };
 }
 
-/** A page can take the focus while the person types elsewhere, and with it
-    what they type. Give it back when that happens. */
-function keepFocus(frame: HTMLIFrameElement) {
-  let typed: { at: number; in: HTMLElement } | null = null;
+/** A page can take the focus while the person types in the app, and with it
+    what they type. Nothing inside an inert frame can have the focus, so the
+    frame is inert while one of the app's text fields has it, until they reach
+    for the page. Where that fails (Chromium 138, Firefox), the focus is given
+    back, a letter late, and a page that goes on taking it is dropped. The page
+    itself is shown no key until they press on it or we say they tabbed in. */
+function keepFocus(frame: HTMLIFrameElement, enter: () => void, drop: () => void) {
+  const TEXT = "input,textarea,[contenteditable]";
+  const touch = matchMedia("(pointer: coarse)").matches;
+  let field: HTMLElement | null = null; // while the frame is held
+  let timer = 0;
+  let taken = 0;
+  const free = () => {
+    clearTimeout(timer);
+    field = null;
+    frame.inert = false;
+  };
+  const hold = (target: Element) => {
+    clearTimeout(timer);
+    field = target as HTMLElement;
+    frame.inert = true;
+    // A finger gives no warning before it taps, and an inert frame would miss
+    // the tap, so there it is held only while keys are coming.
+    if (touch) timer = window.setTimeout(free, 1000);
+  };
+  const focused = (e: FocusEvent) => {
+    const target = e.target as HTMLElement;
+    if (target === frame) return; // blur() decides
+    if (!target.matches?.(TEXT)) free();
+    else if (!touch) hold(target);
+  };
   const key = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    typed = e.key !== "Tab" && target.matches?.("input,textarea,[contenteditable]") ? { at: performance.now(), in: target } : null;
-  };
-  const pressed = () => (typed = null);
-  const blur = () => {
-    const back = typed && performance.now() - typed.at < 1500 ? typed.in : null;
-    if (back) setTimeout(() => document.activeElement === frame && back.focus({ preventScroll: true }));
+    if (e.key !== "Tab" && target.matches?.(TEXT)) hold(target);
+    else free();
   };
   // Moving the pointer onto the page means they may be about to click it.
-  frame.addEventListener("pointerenter", pressed);
+  const pointer = (e: PointerEvent) => {
+    const box = frame.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
+    free();
+  };
+  let inside = false;
+  const giveBack = () => {
+    const now = document.activeElement === frame;
+    if (now && !inside && !field) enter();
+    inside = now;
+    if (!field || !now) return;
+    field.focus({ preventScroll: true });
+    if (++taken >= 3) drop();
+  };
+  const blur = () => setTimeout(giveBack);
+  // Firefox doesn't always tell the window that a frame took the focus.
+  const look = setInterval(giveBack, 100);
+  if (!touch && document.activeElement?.matches(TEXT)) hold(document.activeElement);
+  addEventListener("focusin", focused);
   addEventListener("keydown", key, true);
-  addEventListener("pointerdown", pressed, true);
+  addEventListener("pointermove", pointer, true);
+  addEventListener("pointerdown", pointer, true);
   addEventListener("blur", blur);
   return () => {
-    frame.removeEventListener("pointerenter", pressed);
+    free();
+    clearInterval(look);
+    removeEventListener("focusin", focused);
     removeEventListener("keydown", key, true);
-    removeEventListener("pointerdown", pressed, true);
+    removeEventListener("pointermove", pointer, true);
+    removeEventListener("pointerdown", pointer, true);
     removeEventListener("blur", blur);
   };
 }

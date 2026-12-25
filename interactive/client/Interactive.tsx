@@ -42,7 +42,7 @@ function Making({ entry }: { entry: Entry }) {
   if (entry.state === "failed")
     return (
       <p className="ia-gone" role="status">
-        This idea works better without an interactive page.
+        The interactive page couldn’t be made.
       </p>
     );
   return (

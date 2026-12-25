@@ -122,9 +122,45 @@
     function (...given) {
       if (!active || active()) return apply(native, this, given);
     };
-  for (const [proto, methods] of [[HTMLElement.prototype, ["focus", "showPopover", "togglePopover"]], [SVGElement.prototype, ["focus"]], [window.HTMLDialogElement?.prototype, ["show", "showModal"]]])
+  for (const [proto, methods] of [[HTMLElement.prototype, ["focus", "showPopover", "togglePopover"]], [SVGElement.prototype, ["focus"]], [window.HTMLDialogElement?.prototype, ["show", "showModal"]], [HTMLInputElement.prototype, ["select", "reportValidity"]], [HTMLTextAreaElement.prototype, ["select", "reportValidity"]], [HTMLSelectElement.prototype, ["reportValidity"]], [HTMLFormElement.prototype, ["reportValidity"]]])
     for (const method of methods) patch(proto, method, asked);
   lock(window, "focus", () => {});
+  // Should the focus end up here all the same, what they type stays unseen: no
+  // key reaches the page until they have pressed on it or the app says that
+  // they tabbed into it.
+  // These listeners are the first there are, so the page's come after them.
+  const listen = window.addEventListener.bind(window);
+  const halt = Event.prototype.stopImmediatePropagation;
+  const cancel = Event.prototype.preventDefault;
+  const keyOf = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, "key").get;
+  const targetOf = Object.getOwnPropertyDescriptor(Event.prototype, "target").get;
+  const leave = HTMLElement.prototype.blur;
+  let entered = false;
+  for (const type of ["pointerdown", "mousedown", "touchstart"]) listen(type, (e) => e.isTrusted && (entered = true), true);
+  listen("blur", (e) => e.isTrusted && apply(targetOf, e, []) === window && (entered = false), true);
+  const sourceOf = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "source").get;
+  const dataOf = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get;
+  const app = parent;
+  listen("message", (e) => e.isTrusted && apply(sourceOf, e, []) === app && apply(dataOf, e, []) === '{"k":"enter"}' && (entered = true), true);
+  for (const type of ["keydown", "keypress", "keyup", "beforeinput", "input", "compositionstart", "compositionupdate", "compositionend", "paste"]) {
+    const keys = type === "keydown" || type === "keypress" || type === "keyup";
+    listen(
+      type,
+      (e) => {
+        if (!e.isTrusted) return;
+        if (keys && apply(keyOf, e, []) === "Tab") entered = true;
+        if (entered) return;
+        apply(halt, e, []);
+        apply(cancel, e, []);
+        try {
+          apply(leave, apply(targetOf, e, []), []);
+        } catch {
+          // It wasn't an element.
+        }
+      },
+      true,
+    );
+  }
   // Newer ways to parse markup, whatever they are called.
   const known = { __proto__: null, innerHTML: 1, outerHTML: 1, insertAdjacentHTML: 1, getHTML: 1, createHTMLDocument: 1 };
   for (const target of [Element.prototype, ShadowRoot.prototype, doc, Document])

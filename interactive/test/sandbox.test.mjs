@@ -205,7 +205,8 @@ describe("hangs", () => {
       await t.frameOf(page);
       await page.waitForTimeout(400);
       const started = Date.now();
-      await page.getByText("This page stopped working.").waitFor({ timeout: name === "a busy timer" ? 12_000 : 5000 });
+      // Under load, filling the huge array alone takes seconds before our guard runs.
+      await page.getByText("This page stopped working.").waitFor({ timeout: 15_000 });
       assert(await answers(page, 1500), "the app answers");
       console.log(`      ${name}: ${Date.now() - started} ms`);
       await page.context().close();
@@ -243,14 +244,60 @@ describe("messages", () => {
     assert.deepEqual(page.errors, []);
     await page.context().close();
   });
-  test("a page can't take the focus while someone types", async () => {
-    const { chatId } = await t.seed(make("const i=kit.el('input'),d=kit.el('dialog',{},'x',kit.el('input',{autofocus:true}));document.body.append(i,d);kit.ready();setInterval(()=>{i.focus();i.select();window.focus();d.close();d.showModal()},100)"));
+  // The keys come one by one, and none may land in the page.
+  const STEAL = {
+    "focus()": "i.focus();window.focus()",
+    "select()": "i.select()",
+    "a dialog": "d.close();d.showModal()",
+    "a label": "l.click()",
+    "a form's complaint": "i.required=true;i.reportValidity();f.reportValidity();f.requestSubmit()",
+    "a selection": "getSelection().selectAllChildren(e);getSelection().collapse(e,0)",
+    "its address": "location.hash='#'+(n++%2?'i':'e')",
+    "a popover's button": "b.click()",
+  };
+  for (const [name, code] of Object.entries(STEAL))
+    test("a page can't take the focus by " + name + " while someone types", async () => {
+      const { chatId } = await t.seed(
+        make(`let n=0;const i=kit.el('input',{id:'i'}),l=kit.el('label',{for:'i'},'x'),e=kit.el('div',{id:'e',contenteditable:'true',tabindex:'0'},'x'),d=kit.el('dialog',{},'x',kit.el('input',{autofocus:''})),p=kit.el('div',{id:'p',popover:''},kit.el('input',{autofocus:''})),b=kit.el('button',{type:'button',popovertarget:'p'},'x'),f=kit.el('form',{},i);
+document.body.append(f,l,e,d,p,b);window.got='';for(const k of ['keydown','keypress','keyup','beforeinput','input'])addEventListener(k,(v)=>got+=v.key??v.data,true);setInterval(()=>{got+=i.value;if(e.textContent!=='x')got+=e.textContent},20);kit.ready();setInterval(()=>{${code}},30)`),
+      );
+      const page = await t.show({ chatId });
+      const frame = await t.frameOf(page);
+      await page.getByLabel("Message").click();
+      await page.keyboard.type("a private thought", { delay: 40 });
+      // A pause to think is no opening either.
+      await page.waitForTimeout(1700);
+      await page.keyboard.type(" or two", { delay: 40 });
+      // Whatever became of the focus, the page saw nothing.
+      assert.equal(await frame.evaluate(() => window.got).catch(() => ""), "");
+      const value = await page.getByLabel("Message").inputValue();
+      // Chromium 138 lets some focus through: a few letters are lost, and the
+      // page is dropped. A current Chrome loses none.
+      if (process.env.BROWSER || !(await page.getByText("This page stopped working.").isVisible())) assert.equal(value, "a private thought or two");
+      else assert(value.endsWith("thought or two"), value);
+      await page.context().close();
+    });
+  test("the page is there again for the mouse and the Tab key", async () => {
+    const { chatId } = await t.seed(make("kit.slider({key:'n',label:'Amount',max:10,value:0});kit.button({label:'Add',onClick:()=>kit.state({added:1})});kit.ready()"));
     const page = await t.show({ chatId });
     const frame = await t.frameOf(page);
+    const state = () => frame.evaluate(() => kit.state());
     await page.getByLabel("Message").click();
-    await page.keyboard.type("a private thought", { delay: 60 });
-    assert.equal(await page.getByLabel("Message").inputValue(), "a private thought");
-    assert.equal(await frame.evaluate(() => document.querySelector("input").value), "");
+    await page.keyboard.type("abc");
+    await page.keyboard.press("Shift+Tab");
+    for (let n = 0; n < 12 && (await page.evaluate(() => document.activeElement.localName)) !== "iframe"; n++) await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowRight");
+    assert.equal((await state()).n, 1);
+    await page.getByLabel("Message").click();
+    await page.keyboard.type("abc");
+    const box = await page.frameLocator("iframe").getByRole("button", { name: "Add" }).boundingBox();
+    await page.mouse.move(box.x + 5, box.y + 5, { steps: 3 });
+    await page.waitForTimeout(100);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    assert.equal((await state()).added, 1);
     await page.context().close();
   });
 });

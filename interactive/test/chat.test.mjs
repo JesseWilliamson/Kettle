@@ -5,15 +5,17 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNT } from "./app.mjs";
-import { openApp } from "./open.mjs";
+import { openApp, tabTo } from "./open.mjs";
 import { page as make } from "./pages.mjs";
 import { clientFor } from "./script.mjs";
+import { role } from "./scripted.mjs";
 
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const shot = (page, name) => shots && page.screenshot({ path: join(shots, name + ".png") });
 let t;
-before(async () => (t = await openApp({ client: clientFor({ delay: 45, wait: 700 }) })));
+const client = clientFor({ delay: 45, wait: 700 });
+before(async () => (t = await openApp({ client })));
 after(() => t?.close());
 const send = async (page, text) => {
   await page.getByLabel("Message").fill(text);
@@ -56,8 +58,7 @@ describe("a page in a chat", () => {
     await page.locator(".ia-frame[data-ready]").waitFor();
     let frame = await t.frameOf(page);
     // By keyboard, as anyone could.
-    const slider = page.frameLocator("iframe").getByRole("slider", { name: "Vaccinated" });
-    await slider.focus();
+    await tabTo(page, frame, "input[type=range]");
     await page.keyboard.press("End");
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
     await page.waitForTimeout(400);
@@ -73,9 +74,10 @@ describe("a page in a chat", () => {
     await shot(page, "4-used");
     await send(page, "what happened?");
     await settled(page);
-    const chat = await t.app.chats.get(ACCOUNT, new URL(page.url()).searchParams.get("chat"));
-    const { context } = await t.app.interactives.feature.begin({ chat, input: { interactives: [{ ...chat.messages[1].interactives[0], state: { vaccinated: 80 } }] } });
-    assert.match(context, /"vaccinated":80/);
+    // What the browser sent reaches the teacher with that message.
+    const heard = JSON.stringify(client.calls.filter((c) => role(c) === "teacher").at(-1).messages.at(-1));
+    assert.match(heard, /interactive_state/);
+    assert.match(heard, /vaccinated[\\"]+:80/);
 
     await page.getByRole("button", { name: "Reset" }).first().click();
     await page.waitForTimeout(800);
@@ -189,10 +191,16 @@ describe("the kit", () => {
   };
   test("every control works by keyboard and has a name", async () => {
     const { page, frame, inside } = await open("kit.slider({key:'n',label:'Amount',min:-5,max:5,step:.5,value:0,unit:'kg'});kit.toggle({key:'on',label:'Friction'});kit.choice({key:'c',label:'Shape',options:['Round',{value:'sq',label:'Square'}]});kit.player({step(){},reset(){},rate:60});kit.ready()");
-    await inside.getByRole("slider", { name: "Amount" }).press("ArrowLeft");
-    await inside.getByRole("switch", { name: "Friction" }).press("Space");
-    await inside.getByRole("radio", { name: "Round" }).press("ArrowRight");
-    await inside.getByRole("button", { name: "Step" }).press("Enter");
+    assert(await inside.getByRole("slider", { name: "Amount" }).isVisible());
+    await tabTo(page, frame, "input[type=range]");
+    await page.keyboard.press("ArrowLeft");
+    await tabTo(page, frame, "[role=switch]");
+    await page.keyboard.press("Space");
+    await inside.getByRole("switch", { name: "Friction" }).waitFor();
+    await tabTo(page, frame, "[type=radio],[role=radio]");
+    await page.keyboard.press("ArrowRight");
+    for (let n = 0; n < 5 && (await frame.evaluate(() => document.activeElement.textContent)) !== "Step"; n++) await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     assert.deepEqual(await frame.evaluate(() => kit.state()), { n: -0.5, on: true, c: "sq", playing: false, steps: 1 });
     assert.equal(await inside.getByRole("slider").getAttribute("aria-valuetext"), "−0.5 kg");
     await page.locator("figure").scrollIntoViewIfNeeded();

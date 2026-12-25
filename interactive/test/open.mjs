@@ -53,3 +53,11 @@ export async function openApp({ args = [], client = clientFor(), ...options } = 
 }
 /** Whether the app answers within the time given. */
 export const answers = (page, ms) => Promise.race([page.evaluate(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
+/** Presses Tab until the element in the page's frame has the focus. */
+export async function tabTo(page, frame, selector) {
+  for (let n = 0; n < 40; n++) {
+    await page.keyboard.press("Tab");
+    if (await frame.evaluate((s) => document.hasFocus() && !!document.activeElement?.matches(s), selector)) return page.waitForTimeout(100); // as quick as a person
+  }
+  throw Error("Tab never reached " + selector);
+}
