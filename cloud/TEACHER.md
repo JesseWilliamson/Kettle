@@ -97,6 +97,9 @@ refused.
   question and its answer across turns.
 - `publicQuestion(question)`, `publicMessage(message)` (strips `hidden`), `LIMITS`.
 
+On a learning pathway the question tools also take `piece` and `shown`, and a
+broad topic starts with one question and then a map: see [PATHWAYS.md](PATHWAYS.md).
+
 ## Data shapes
 
 ```ts

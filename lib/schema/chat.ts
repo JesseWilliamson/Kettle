@@ -2,6 +2,7 @@
 // streamed reply, and the requests. The server's private fields (a question's
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
+import { Pathway, type PathwaySummary } from "./pathway";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
 export const ChatId = id("c");
@@ -64,6 +65,10 @@ export const ChatMessage = z.object({
   answer: Answer.optional(),
   /** User messages: what they said aloud since their last one, as heard. */
   spoken: z.string().optional(),
+  /** Replies: the pathway piece the question is about. */
+  piece: z.string().optional(),
+  /** Replies: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
+  map: z.string().optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -75,9 +80,10 @@ export const Chat = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   messages: z.array(ChatMessage),
+  pathway: Pathway.optional(),
 });
 export type Chat = z.infer<typeof Chat>;
-export type ChatSummary = Omit<Chat, "messages"> & { messages: number };
+export type ChatSummary = Omit<Chat, "messages" | "pathway"> & { messages: number; pathway?: PathwaySummary };
 
 /**
  * One line of a streamed reply (NDJSON), in this order: chat (its id, new or
@@ -91,6 +97,8 @@ export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("tool"), name: z.string(), label: z.string().optional(), detail: z.string().optional() }),
   z.object({ type: z.literal("question"), question: Question }),
+  /** The chat's pathway as it is now. `map` as on a message, when its shape changed. */
+  z.object({ type: z.literal("pathway"), pathway: Pathway, map: z.string().optional() }),
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
 ]);
@@ -98,7 +106,8 @@ export type ChatEvent = z.infer<typeof ChatEvent>;
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
 export type ChatTurn = { chatId?: string; spoken?: string } & (
-  | { text: string; attachments?: string[] }
+  /** `jump`: the pathway piece the person chose on the map. */
+  | { text: string; attachments?: string[]; jump?: string }
   | { answer: Answer }
 );
 

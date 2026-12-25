@@ -2,6 +2,7 @@
 // there unless it is listed here. A field added to a message is sent, so a
 // private one has to be taken out here.
 import type { Chat, ChatMessage } from "@/lib/schema/chat";
+import { publicPathway } from "./pathways";
 import { publicMessage } from "./teacher";
 import type { StoredChat, StoredMessage } from "./chats";
 
@@ -10,10 +11,11 @@ function shown(message: StoredMessage): ChatMessage {
   const { context: _context, ...rest } = publicMessage(message) as StoredMessage;
   return rest;
 }
-export const publicChat = ({ id, title, createdAt, updatedAt, messages }: StoredChat): Chat => ({
+export const publicChat = ({ id, title, createdAt, updatedAt, messages, pathway }: StoredChat): Chat => ({
   id,
   title,
   createdAt,
   updatedAt,
   messages: messages.map(shown),
+  ...(pathway ? { pathway: publicPathway(pathway) } : {}),
 });

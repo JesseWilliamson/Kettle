@@ -392,6 +392,8 @@ test("AI chat answers from the graph, keeps history on the server and never extr
     "get_proposition",
     "list_sources",
     "read_source",
+    "start_pathway",
+    "update_pathway",
     "ask_multiple_choice",
     "ask_open",
   ]);

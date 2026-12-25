@@ -183,7 +183,7 @@ export function partialMessage(json: string): string {
 // it was sent with. Uses the id of the original call; a stored question
 // without a usable one gets an id derived from the question id, which is valid
 // because no thinking is replayed with it.
-export function toolUseFor(question: Question, hidden: Hidden = {}, text = ""): Anthropic.Beta.BetaToolUseBlockParam {
+export function toolUseFor(question: Question, hidden: Hidden = {}, text = "", piece?: string): Anthropic.Beta.BetaToolUseBlockParam {
   const id = TOOL_USE_ID.test(hidden.toolUseId ?? "")
     ? hidden.toolUseId!
     : "toolu_" + question.id.replace(/[^A-Za-z0-9_-]/g, "");
@@ -191,7 +191,7 @@ export function toolUseFor(question: Question, hidden: Hidden = {}, text = ""): 
     type: "tool_use",
     id,
     name: question.kind === "choice" ? MULTIPLE_CHOICE : OPEN,
-    input: { message: messageOf({ message: text }), ...callInput(question, hidden) },
+    input: { message: messageOf({ message: text }), ...callInput(question, hidden), ...(piece && { piece }) },
   };
 }
 
@@ -399,7 +399,7 @@ export function replay(messages: StoredMessage[]): { role: "user" | "assistant";
     if (message.role === "assistant") {
       if (!message.question) return { role: "assistant", content: nonEmpty(message.text) };
       if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message.text, message.question) };
-      return { role: "assistant", content: [toolUseFor(message.question, hiddenOf(message), message.text)] };
+      return { role: "assistant", content: [toolUseFor(message.question, hiddenOf(message), message.text, message.piece)] };
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
