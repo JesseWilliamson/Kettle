@@ -24,7 +24,7 @@ export function Start({ session }: { session: Session }) {
             Learn by answering questions. What you show you understand goes in your graph.
           </p>
         </div>
-        <Composer session={session} view={view} placeholder="Ask anything" autoFocus />
+        <Composer session={session} view={view} placeholder="Ask anything" autoFocus noteClassName="order-1 mt-2" />
         <UsageLine className="order-2 ml-4 text-left" />
         {fresh && chatAvailable && (
           <p className="order-2 mt-[22px] ml-4 text-[13.5px] text-muted-foreground">

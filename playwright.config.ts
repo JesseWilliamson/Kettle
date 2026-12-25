@@ -9,19 +9,11 @@ const notPorted = [
   "graph-page",
   "graph-touch-and-keys",
   "phone",
-  "question-card",
-  "question-voice",
-  "questions-in-chat",
   "settings",
   "sources",
-  "voice",
 ];
 // The same for the pictures in visual.spec.ts, by the name of the state.
 const picturesNotPorted = [
-  "questions",
-  "answered questions",
-  "recording a message",
-  "recording an answer",
   "small graph",
   "200 propositions",
   "empty graph",

@@ -138,6 +138,7 @@
   --ease-app: var(--ease);
   --animate-pop: pop 120ms var(--ease);
   --animate-flash: flash 2.4s ease-out;
+  --animate-settle: settle 420ms ease-out;
   --animate-shimmer: shimmer 2s linear infinite;
   --animate-breathe: breathe 1.4s ease-in-out infinite;
   --animate-spinner: spin 0.75s linear infinite;
@@ -151,6 +152,12 @@
   @keyframes flash {
     from {
       background: color-mix(in srgb, var(--brand) 22%, transparent);
+    }
+  }
+  /* Words just recognised take the text's colour. */
+  @keyframes settle {
+    from {
+      color: var(--muted-foreground);
     }
   }
   @keyframes shimmer {
@@ -201,6 +208,11 @@
   }
   svg {
     flex: none;
+  }
+  /* Next's own route announcer. Views change without its router, so it would
+     only ever be an empty alert. */
+  next-route-announcer {
+    display: none;
   }
   :focus-visible {
     outline: 2px solid var(--brand);
