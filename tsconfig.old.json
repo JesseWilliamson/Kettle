@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowJs": false, "incremental": false, "tsBuildInfoFile": null, "plugins": [] },
+  "include": ["*.tsx", "account.ts", "ui/app/**/*.ts", "ui/app/**/*.tsx"]
+}

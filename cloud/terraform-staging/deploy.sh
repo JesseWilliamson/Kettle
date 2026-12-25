@@ -32,8 +32,7 @@ aws sts get-caller-identity --query Account --output text >/dev/null || {
   exit 1
 }
 
-(cd "$root" && npm run build)
-(cd "$root/cloud" && node build.mjs && npm test)
+(cd "$root" && npm test && npm run package)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

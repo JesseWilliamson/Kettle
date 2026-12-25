@@ -1,0 +1,53 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import { beforeAll, expect, test, vi } from "vitest";
+import { proxy } from "../../proxy";
+
+const root = join(import.meta.dirname, "../..");
+const origin = "https://notes.test";
+const ask = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+  proxy(new NextRequest(origin + path, { ...init, headers: { host: "notes.test", ...init.headers } }));
+const policy = (path: string) => ask(path).headers.get("content-security-policy") ?? "";
+
+beforeAll(() => {
+  vi.stubEnv("APP_ORIGIN", origin);
+  vi.stubEnv("NEON_AUTH_URL", "https://auth.test");
+});
+
+test("whatever could be answered with a page carries the page's policy", () => {
+  for (const path of ["/", "/graph", "/c/x.js", "/anything.html", "/graph/a.png", "/icon.svg/x.html", "/images/x.html", "/notes-sw.js.html", "/_next/x.js", "/_next/image", "/v2/nothing.json", "/v2/nothing", "/auth/x.html", "/s3/x.css"]) {
+    expect(policy(path), path).toContain("default-src 'none'");
+    expect(policy(path), path).toContain("frame-ancestors 'none'");
+    expect(policy(path), path).toMatch(/'nonce-[^']+'/);
+    expect(ask(path).headers.get("x-frame-options"), path).toBe("DENY");
+  }
+  expect(policy("/")).not.toBe(policy("/"));
+});
+
+test("static files are the ones that exist, and can't be framed either", () => {
+  const names = readdirSync(join(root, "public"), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => join(f.parentPath, f.name).slice(join(root, "public").length));
+  for (const path of [...names, "/icon.svg", "/_next/static/chunks/a.js"]) {
+    expect(policy(path), path).not.toContain("default-src");
+    expect(policy(path), path).toContain("frame-ancestors 'none'");
+    expect(ask(path).headers.has("cache-control"), path).toBe(false);
+  }
+});
+
+test("a file-like address is no way around the password, the host or the origin", () => {
+  vi.stubEnv("SITE_PASSWORD_HASH", "0".repeat(64));
+  for (const path of ["/x.js", "/icon.svg", "/_next/static/a.js"]) expect(ask(path).status, path).toBe(401);
+  vi.stubEnv("SITE_PASSWORD_HASH", "");
+  expect(ask("/x.js", { headers: { host: "evil.test" } }).status).toBe(403);
+  expect(ask("/x.js", { method: "POST" }).status).toBe(403);
+  expect(ask("/x.js", { headers: { origin: "https://evil.test" } }).status).toBe(403);
+});
+
+test("without sign-in configured, a file-like address is closed like any other", () => {
+  vi.stubEnv("NEON_AUTH_URL", "");
+  expect(ask("/x.js").status).toBe(503);
+  expect(ask("/v2/x.js").headers.get("content-type")).toContain("json");
+  vi.stubEnv("NEON_AUTH_URL", "https://auth.test");
+});

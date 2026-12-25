@@ -1,0 +1,157 @@
+/* What a question's Markdown becomes (question-markdown.ts), and the slider,
+   whose track and thumb only have CSS names. */
+.question-md p {
+  margin: 0 0 0.6em;
+}
+.question-md > :last-child {
+  margin-bottom: 0;
+}
+.question-md :is(ul, ol) {
+  margin: 0.35em 0 0.6em;
+  padding-left: 1.4em;
+}
+.question-md ul {
+  list-style: disc;
+}
+.question-md ol {
+  list-style: decimal;
+}
+.question-md li + li {
+  margin-top: 0.2em;
+}
+.question-md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.4em 0;
+  font-size: 1.05em;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.question-md strong {
+  font-weight: 650;
+}
+.question-md code {
+  padding: 0.1em 0.36em;
+  border-radius: 5px;
+  background: var(--secondary);
+  color: var(--foreground);
+  font: 0.86em/1.5 var(--mono);
+}
+.question-md pre {
+  margin: 0.45em 0 0.7em;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--background) 55%, var(--raised));
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 400;
+  overflow-x: auto;
+}
+.question-md pre code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  white-space: pre;
+}
+.question-md a {
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--brand-line);
+  text-underline-offset: 2px;
+}
+.question-md a:hover {
+  text-decoration-color: currentColor;
+}
+.question-md blockquote {
+  margin: 0.45em 0;
+  padding-left: 0.9em;
+  border-left: 3px solid var(--input);
+  color: var(--muted-foreground);
+}
+.question-md table {
+  display: block;
+  max-width: 100%;
+  margin: 0.45em 0 0.7em;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.93em;
+  font-weight: 400;
+}
+.question-md :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+.question-md .katex {
+  font-size: 1.06em;
+  font-weight: 400;
+}
+.question-md .katex-display {
+  max-width: 100%;
+  margin: 0.55em 0;
+  padding: 3px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.confidence {
+  --fill: calc(10px + (100% - 20px) * var(--value));
+  -webkit-appearance: none;
+  appearance: none;
+}
+.confidence::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--brand) 0 var(--fill), var(--input) var(--fill));
+}
+.confidence::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--input);
+}
+.confidence::-moz-range-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--brand);
+}
+.confidence::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.22),
+    0 1px 4px rgb(0 0 0 / 0.4);
+  transition: box-shadow 120ms;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.confidence::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.22),
+    0 1px 4px rgb(0 0 0 / 0.4);
+}
+.confidence:hover::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.22),
+    0 0 0 6px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+.confidence:focus-visible {
+  outline: none;
+}
+.confidence:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--raised),
+    0 0 0 4px var(--brand);
+}
+.confidence:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--raised),
+    0 0 0 4px var(--brand);
+}

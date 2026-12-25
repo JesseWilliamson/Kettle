@@ -1,0 +1,127 @@
+"use client";
+
+// The signed-in app in the browser: the sidebar and the current view.
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
+import { RotateCw } from "lucide-react";
+import { ChatView } from "@/components/chat/chat-view";
+import { Toaster } from "@/components/toaster";
+import { Button } from "@/components/ui/button";
+import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { preferences } from "@/lib/account";
+import { applyAppearance } from "@/lib/appearance";
+import { followOldLink, useRoute, type Route } from "@/lib/route";
+import { sessionFor, startChat } from "@/lib/sessions";
+import { loadChats, loadGraph, loadUsage, useApp } from "@/lib/store";
+import { AppSidebar } from "./app-sidebar";
+import { SessionLock } from "./session-lock";
+
+const GraphView = dynamic(() => import("@/components/graph/graph-view"));
+const SourcesView = dynamic(() => import("@/components/sources/sources-view"));
+const SettingsView = dynamic(() => import("@/components/settings/settings-view"));
+
+const sidebarKey = "fillament:sidebar";
+
+followOldLink();
+applyAppearance();
+
+export default function App() {
+  const [hidden, setHidden] = useState(() => preferences.getItem(sidebarKey) === "hidden");
+  useEffect(() => {
+    void loadChats();
+    void loadGraph();
+    void loadUsage();
+  }, []);
+  return (
+    <SidebarProvider
+      open={!hidden}
+      onOpenChange={(open) => {
+        setHidden(!open);
+        preferences.setItem(sidebarKey, open ? "shown" : "hidden");
+      }}
+    >
+      <a
+        className="fixed top-2 left-2 z-200 -translate-y-[160%] rounded-lg bg-foreground px-3.5 py-2 font-semibold text-background focus:translate-y-0"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <Shortcuts />
+      <AppSidebar />
+      <main
+        id="main"
+        tabIndex={-1}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none [&>section]:min-h-0 [&>section]:flex-1"
+      >
+        <SignedOutBanner />
+        <CurrentView />
+      </main>
+      <Toaster />
+      <SessionLock />
+    </SidebarProvider>
+  );
+}
+
+function CurrentView() {
+  const route = useRoute();
+  usePageTitle(route);
+  switch (route.view) {
+    case "chat":
+      // A new chat keeps its view, and its focus, when it gets an id.
+      return <ChatView key={sessionFor(route.chatId).uid} chatId={route.chatId} messageId={route.messageId} />;
+    case "graph":
+      return <GraphView nodeId={route.nodeId} />;
+    case "sources":
+      return <SourcesView sourceId={route.sourceId} />;
+    case "settings":
+      return <SettingsView section={route.section} />;
+  }
+}
+
+const titles = { graph: "Graph", sources: "Sources", settings: "Settings" };
+function usePageTitle(route: Route) {
+  const chatId = route.view === "chat" ? route.chatId : undefined;
+  const chat = useApp((s) => s.chats?.find((c) => c.id === chatId)?.title);
+  const name = route.view !== "chat" ? titles[route.view] : chatId ? chat || "Chat" : "New chat";
+  useEffect(() => {
+    document.title = name + " · Fillament";
+  }, [name]);
+}
+
+function Shortcuts() {
+  const { toggle, closeDrawer } = useSidebar();
+  const route = useRoute();
+  useEffect(closeDrawer, [route]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "o" && key !== "s") return;
+      e.preventDefault();
+      if (key === "o") startChat();
+      else toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return null;
+}
+
+function SignedOutBanner() {
+  if (!useApp((s) => s.signedOut)) return null;
+  return (
+    <div
+      className="flex flex-none flex-wrap items-center justify-center gap-x-3.5 gap-y-2 border-b border-warn/40 bg-[color-mix(in_srgb,var(--warn)_14%,var(--background))] px-3.5 py-2 text-[13.5px]"
+      role="alert"
+    >
+      <span>Your session ended. Reload the page to sign in again.</span>
+      <Button variant="outline" size="sm" onClick={() => location.reload()}>
+        <RotateCw /> Reload
+      </Button>
+    </div>
+  );
+}

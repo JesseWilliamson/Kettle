@@ -1,0 +1,47 @@
+"use client";
+
+import { Gauge, Palette, PlugZap, UserRound } from "lucide-react";
+import { Page } from "@/components/page";
+import { ViewLink } from "@/components/view-link";
+import type { Section } from "@/lib/route";
+import { AccountPanel } from "./account-panel";
+import { AgentAccess } from "./agent-access";
+import { Appearance } from "./appearance";
+import { UsageMeters } from "./usage-meters";
+
+const sections = [
+  { id: "account", label: "Account", Icon: UserRound, Panel: AccountPanel },
+  { id: "usage", label: "Usage & limits", Icon: Gauge, Panel: UsageMeters },
+  { id: "agents", label: "Agent access", Icon: PlugZap, Panel: AgentAccess },
+  { id: "appearance", label: "Appearance", Icon: Palette, Panel: Appearance },
+] satisfies { id: Section; [key: string]: unknown }[];
+
+export default function SettingsView({ section }: { section: Section }) {
+  const { id: current, label, Panel } = sections.find((s) => s.id === section) ?? sections[0];
+  return (
+    <Page title="Settings" className="mb-[18px]">
+      <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-9 max-desk:grid-cols-1 max-desk:gap-[18px]">
+        <nav
+          className="sticky top-0 flex flex-col gap-0.5 max-desk:static max-desk:-mx-5 max-desk:scrollbar-none max-desk:flex-row max-desk:overflow-x-auto max-desk:px-5 max-desk:pb-0.5 max-sm:-mx-4 max-sm:px-4"
+          aria-label="Settings sections"
+        >
+          {sections.map(({ id, label, Icon }) => (
+            <ViewLink
+              key={id}
+              to={{ view: "settings", section: id }}
+              aria-current={id === current ? "page" : undefined}
+              className="flex h-9 flex-none items-center gap-2.5 rounded-md px-3 text-[13.5px] font-[550] whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground"
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              <span>{label}</span>
+            </ViewLink>
+          ))}
+        </nav>
+        <div key={current} className="min-w-0 animate-in duration-160 fade-in">
+          <h2 className="mt-1 mb-3.5 text-lg font-[650] tracking-[-0.01em]">{label}</h2>
+          <Panel />
+        </div>
+      </div>
+    </Page>
+  );
+}

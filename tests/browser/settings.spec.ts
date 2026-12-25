@@ -1,0 +1,91 @@
+import type { Page } from "@playwright/test";
+import { expect, go, test } from "../support/app";
+
+const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+test("settings show account, usage, agents and appearance", async ({ open }) => {
+  const { page, ui } = await open({ at: "/settings" });
+  const sections = page.getByRole("navigation", { name: "Settings sections" });
+  await page.getByRole("heading", { level: 2, name: "Account" }).waitFor();
+  await page.getByText("ada@example.com").waitFor();
+  await page.getByRole("button", { name: "Sign out" }).waitFor();
+  await sections.getByRole("link", { name: "Usage & limits" }).click();
+  await page.getByRole("heading", { level: 2, name: "Usage & limits" }).waitFor();
+  await page.locator("meter").first().waitFor();
+  await page.getByText("It includes reading your files and answers for your graph.").waitFor();
+  await sections.getByRole("link", { name: "Agent access" }).click();
+  await page.getByText(/connect over MCP/).waitFor();
+  await page.getByRole("button", { name: "Create token" }).waitFor();
+  await sections.getByRole("link", { name: "Appearance" }).click();
+  await page.getByRole("radio", { name: "Mint" }).check();
+  const brand = page.getByRole("radio", { name: "Mint" });
+  await expect(brand).toBeChecked();
+  await page.getByRole("radio", { name: "Light" }).check();
+  await expect.poll(() => background(page)).toBe("rgb(255, 255, 255)");
+  await page.reload();
+  await expect.poll(() => background(page), "the theme is remembered").toBe("rgb(255, 255, 255)");
+  await go(page, "/");
+  await go(page, "/graph");
+  await ui.graph.waitFor();
+  await go(page, "/settings/appearance");
+  await page.getByRole("radio", { name: "Dark" }).check();
+  await expect.poll(() => background(page)).not.toBe("rgb(255, 255, 255)");
+});
+
+test("an agent's token is shown once and can be revoked", async ({ open }) => {
+  const asked: any[] = [];
+  const { page } = await open({
+    at: "/settings/agents",
+    routes: {
+      "/v2/agents": (_db: any, input: any) => {
+        asked.push(input);
+        if (input.action === "create")
+          return [201, { agent: { id: "ag_1", name: input.name, scope: input.scope, created: "2026-12-26T00:00:00Z" }, token: "fa_secret" }];
+        return [200, input.action === "revoke" ? { revoked: true } : { agents: [] }];
+      },
+    },
+  });
+  const create = page.getByRole("button", { name: "Create token" });
+  await expect(create).toBeDisabled();
+  await page.getByLabel("Agent name").fill("Codex");
+  await page.getByLabel("Access").selectOption("write");
+  await create.click();
+  await page.getByText("Copy the token for Codex now. It is not shown again.").waitFor();
+  await page.getByText(/claude mcp add --transport http fillament .*Bearer fa_secret/).waitFor();
+  await page.getByRole("button", { name: "Copy Token" }).click();
+  await expect(page.getByRole("button", { name: "Copy Token" })).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("fa_secret");
+  await page.getByText(/^Read and write · added/).waitFor();
+  await page.getByRole("button", { name: "Revoke Codex" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Revoke Codex?" });
+  await dialog.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("fa_secret")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Revoke Codex" })).toHaveCount(0);
+  expect(asked.at(-1)).toEqual({ action: "revoke", id: "ag_1" });
+});
+
+test("signing out leaves for the sign-in page, and a failure is explained", async ({ open }) => {
+  let down = true;
+  const { page } = await open({ at: "/settings/account", allowErrors: [/503/] });
+  await page.route("**/auth/logout", (route) =>
+    down
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: { location: new URL(page.url()).origin + "/auth/login" } }),
+  );
+  await page.route("**/auth/login", (route) => route.fulfill({ contentType: "text/html", body: "The sign-in page" }));
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  await signOut.click();
+  await page.getByText("Could not sign out. Check your connection and reload.").waitFor();
+  down = false;
+  await signOut.click();
+  await page.getByText("The sign-in page").waitFor();
+});
+
+test("the arrow keys move between themes", async ({ open }) => {
+  const { page } = await open({ at: "/settings/appearance" });
+  await page.getByRole("radio", { name: "Dark" }).focus();
+  await page.keyboard.down("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
+  await page.keyboard.up("ArrowRight");
+  await expect.poll(() => background(page)).toBe("rgb(255, 255, 255)");
+});
