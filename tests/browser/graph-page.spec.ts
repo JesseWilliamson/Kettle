@@ -133,3 +133,32 @@ test("a large graph lays out in a worker and stays interactive", async ({ open }
   await settled();
   expect(page.workers().length, "one layout worker for the view").toBe(1);
 });
+
+test("one engine draws the graph through navigation, themes and new data", async ({ open }) => {
+  const db = seed();
+  db.jobs = [{ id: "job_1", kind: "chat", target: "c_1", state: "running", createdAt: "", updatedAt: "" }];
+  const { page, ui } = await open({
+    db: Object.assign(db, { still: true }),
+    at: "/graph/n_InfPrimes001",
+    clock: "flow",
+    init: () => {
+      // The engine asks for its canvas's context once, when it starts.
+      const original = HTMLCanvasElement.prototype.getContext as any;
+      (window as any).engines = 0;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: any[]) {
+        if ("nodes" in this.dataset) (window as any).engines++;
+        return original.apply(this, args);
+      } as any;
+    },
+  });
+  await ui.details("Infinitely many primes").waitFor();
+  await go(page, "/graph/n_TwinPrimes01");
+  await ui.details("Twin primes").waitFor();
+  await page.keyboard.press("Escape");
+  await at(page, "/graph");
+  await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
+  db.nodes.push({ ...db.nodes[0], id: "n_Arrival00001", name: "Arrival" });
+  await page.clock.fastForward(3000);
+  await expect(ui.graph).toHaveAttribute("data-nodes", "7");
+  expect(await page.evaluate(() => (window as any).engines)).toBe(1);
+});

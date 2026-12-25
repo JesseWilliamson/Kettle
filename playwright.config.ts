@@ -4,19 +4,12 @@ import { defineConfig } from "@playwright/test";
 // port it: its tests say when it is done. TEST_APP=old runs everything on the
 // app being replaced.
 const notPorted = [
-  "graph-look",
-  "graph-motion",
-  "graph-page",
-  "graph-touch-and-keys",
   "phone",
   "settings",
   "sources",
 ];
 // The same for the pictures in visual.spec.ts, by the name of the state.
 const picturesNotPorted = [
-  "small graph",
-  "200 propositions",
-  "empty graph",
   "sources",
   "settings",
 ];

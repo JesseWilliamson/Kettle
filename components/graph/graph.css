@@ -1,0 +1,73 @@
+/* The graph's own quiet surface, a step off the page's. The canvas reads the
+   last four, and the accent, from its computed style (lib/graph-engine.ts). */
+.graph-theme {
+  --graph-bg: #191919;
+  --graph-side: #202020;
+  --graph-pop: #252525;
+  --graph-edge: #393939;
+  --graph-hair: #303030;
+  --graph-hover: #ffffff0d;
+  --graph-sel: #ffffff15;
+  --graph-ink: #e7e7e5;
+  --graph-muted: #bcbcb9;
+  --graph-dim: #999;
+  --graph-accent: var(--brand);
+  --graph-shadow: 0 8px 40px #0003, 0 1px 4px #0002;
+  --graph-text: #bfc7c9;
+  --graph-line: #444;
+  --graph-node: #b3b3b3;
+  --graph-junction: #999;
+}
+:root[data-theme="light"] .graph-theme {
+  --graph-bg: #fff;
+  --graph-side: #f8f8f7;
+  --graph-pop: #fff;
+  --graph-edge: #dededc;
+  --graph-hair: #eaeae8;
+  --graph-hover: #0001;
+  --graph-sel: #00000013;
+  --graph-ink: #37352f;
+  --graph-muted: #5f5e59;
+  --graph-dim: #777670;
+  --graph-text: #41494d;
+  --graph-line: #dad9d6;
+  --graph-node: #5f5e59;
+  --graph-junction: #777670;
+}
+.graph-theme[data-deep-accent] {
+  --graph-accent: #1976bd;
+}
+.graph-dots {
+  background-color: color-mix(in srgb, var(--graph-side) 55%, var(--graph-bg));
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--graph-ink) 11%, transparent) 0.72px,
+    transparent 0.9px
+  );
+  background-size: 19px 19px;
+}
+.graph-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.graph-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+@keyframes graph-panel {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes graph-panel-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes graph-sheet {
+  from {
+    opacity: 0.3;
+    transform: translateY(28px);
+  }
+}

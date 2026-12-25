@@ -120,6 +120,7 @@ test("it moves as recorded, in every frame", async ({ open }, info) => {
 });
 
 test("a large graph moves the same in a worker as on the page", async ({ open }) => {
+  test.slow(); // two pages, hundreds of frames each
   // Joint chains among 1,050 propositions, enough for the worker.
   let s = 5;
   const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
