@@ -19,6 +19,7 @@
     "build:old": "tsc -p tsconfig.old.json && vite build",
     "start": "electron .",
     "dev": "vite",
+    "dev:claude": "LOCAL_CLAUDE=1 npm run dev:account",
     "dev:account": "next dev --hostname 127.0.0.1 --port ${PORT:-8787}",
     "dev:old": "node --import ./cloud/resolve-ts.mjs cloud/dev.mjs",
     "deploy:staging": "bash cloud/terraform-staging/deploy.sh",
