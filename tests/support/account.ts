@@ -1,11 +1,11 @@
+import { createHash } from "node:crypto";
+
 // The mock account behind the browser tests: chats, a small graph about primes,
 // one source, every route in cloud/GRAPH.md and the chat stream.
 //
 // `seed()` makes an account's data (`db`); tests read and change it directly.
 // A test that needs another route or reply passes `routes` or `reply` to
 // `open` (app.mjs) instead of adding a case here.
-import { createHash } from "node:crypto";
-import { createHash } from "node:crypto";
 
 /** The id the server gives the user in next-site.ts. */
 export const account = createHash("sha256").update("kettle:test-user").digest("hex");

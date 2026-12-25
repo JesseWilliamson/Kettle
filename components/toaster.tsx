@@ -11,6 +11,10 @@ export type ToastOptions = {
   ms?: number;
 };
 
+// Sonner moves the focus back to where it was once a toast's button loses it,
+// which would close a menu opened right after. Buttons marked
+// data-dismissible="false" are left alone.
+
 /** Shows a short message at the bottom of the page. Returns an id for dismiss(). */
 export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) =>
   sonner.custom(
@@ -25,6 +29,7 @@ export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) 
         <span className="py-1.5">{message}</span>
         {action && (
           <button
+            data-dismissible="false"
             className="ml-1.5 h-[30px] rounded-md bg-current/14 px-2.5 font-[650] hover:bg-current/22"
             onClick={action.run}
           >
@@ -32,6 +37,7 @@ export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) 
           </button>
         )}
         <button
+          data-dismissible="false"
           className="grid size-[30px] place-items-center rounded-md opacity-70 hover:bg-current/14 hover:opacity-100"
           aria-label="Dismiss notification"
           onClick={() => sonner.dismiss(id)}
