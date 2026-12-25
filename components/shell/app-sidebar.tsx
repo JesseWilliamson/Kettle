@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Spinner } from "@/components/spinner";
+import { PathwayProgress } from "@/components/pathway/pathway-progress";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,7 +38,6 @@ import {
 import { ViewLink } from "@/components/view-link";
 import type { ChatSummary } from "@/lib/api";
 import { mod } from "@/lib/keys";
-import { progressText } from "@/lib/pathway";
 import { navigate, useRoute } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { deleteChat, loadChats, renameChat, useApp, working } from "@/lib/store";
@@ -256,11 +256,7 @@ function ChatItem({ chat, active, busy }: { chat: ChatSummary; active: boolean; 
           onClick={closeDrawer}
         >
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{name}</span>
-          {chat.pathway && !busy && (
-            <span className="flex-none text-xs text-muted-foreground tabular-nums" title={progressText(chat.pathway)}>
-              {chat.pathway.shown} of {chat.pathway.total}
-            </span>
-          )}
+          {!busy && <PathwayProgress pathway={chat.pathway} />}
           {busy && <Spinner label="Replying" className="size-3 text-brand" />}
         </ViewLink>
       </SidebarMenuButton>

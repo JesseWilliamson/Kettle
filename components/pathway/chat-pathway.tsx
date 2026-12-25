@@ -108,18 +108,25 @@ function KeepsEnd({ children }: { children: ReactNode }) {
   useEffect(() => {
     const scroller = frame.current?.closest<HTMLElement>("[data-scroller]");
     if (!scroller) return;
+    const box = frame.current!;
     let gap = 0;
-    const measure = () => void (gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight);
+    let height = 0;
+    const measure = () => {
+      gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      height = box.offsetHeight;
+    };
+    // Scrolling that a change of height caused comes before the observer.
+    const scrolled = () => void (box.offsetHeight === height && measure());
     measure();
     const watch = new ResizeObserver(() => {
       if (gap < 80) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
       measure();
     });
-    watch.observe(frame.current!);
-    scroller.addEventListener("scroll", measure);
+    watch.observe(box);
+    scroller.addEventListener("scroll", scrolled);
     return () => {
       watch.disconnect();
-      scroller.removeEventListener("scroll", measure);
+      scroller.removeEventListener("scroll", scrolled);
     };
   }, []);
   return (
