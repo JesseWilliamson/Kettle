@@ -86,6 +86,11 @@
 @theme inline {
   --font-sans: var(--font);
   --font-mono: var(--mono);
+  /* Tailwind's named sizes, with the app's line height instead of their own. */
+  --text-xs--line-height: 1.45;
+  --text-sm--line-height: 1.45;
+  --text-base--line-height: 1.45;
+  --text-lg--line-height: 1.45;
   /* From here up the sidebar has its own column; below it is a drawer. */
   --breakpoint-desk: 900px;
   --color-background: var(--background);

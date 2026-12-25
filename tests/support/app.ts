@@ -132,7 +132,15 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
         await context.close();
       });
       await page.goto(site.origin + site.path(at));
-      await page.getByRole("main").waitFor();
+      const main = page.getByRole("main");
+      // React shows a page that loads in parts on the next frame, so a paused
+      // clock has to be moved for it.
+      if (clock === "paused")
+        await expect(async () => {
+          await page.clock.runFor(20);
+          expect(await main.isVisible()).toBe(true);
+        }).toPass({ intervals: [20], timeout: 6_000 });
+      await main.waitFor();
       return { page, db, ui: controls(page) };
     });
     for (const end of ending) await end();

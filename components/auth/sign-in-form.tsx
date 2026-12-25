@@ -21,9 +21,9 @@ const post = (path: string, body: object) =>
     redirect: "error",
   });
 
-const focus = "focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#ff8965]";
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#ff8965]";
 const wide = cn(
-  "h-12 w-full rounded-[10px] px-[15px] text-[15px] font-[550] tracking-[-.015em] transition-[background-color,border-color,transform] duration-[180ms] active:not-disabled:translate-y-px disabled:pointer-events-auto disabled:cursor-progress disabled:opacity-60",
+  "flex h-12 w-full rounded-[10px] px-[15px] text-[15px] font-[550] tracking-[-.015em] transition-[background-color,border-color,transform] duration-[180ms] active:not-disabled:translate-y-px disabled:pointer-events-auto disabled:cursor-progress disabled:opacity-60",
   focus,
 );
 const primary = "bg-[#f6f4ef] text-[#1c1b1b] hover:bg-[#e7e2db]";
@@ -31,7 +31,7 @@ const social =
   "mb-[11px] gap-[11px] border border-[#414144] bg-[#131314] font-medium text-[#f5f4f3] hover:border-[#838387] hover:bg-[#e7e2db] hover:text-[#f5f4f3]";
 const quiet = "bg-transparent font-[550] text-[#b9b7b6] hover:bg-transparent hover:text-[#f6f4ef]";
 const field = cn(
-  "mt-2 mb-[15px] block h-12 rounded-[10px] border-[#474749] bg-[#1a1a1c] px-[15px] py-px text-base font-normal shadow-none transition-[background-color,border-color] duration-[180ms] placeholder:text-sm placeholder:text-[#88878a] read-only:text-[#b9b7b6] focus:border-[#d3d3d3] focus-visible:border-[#d3d3d3] md:text-base dark:bg-[#1a1a1c]",
+  "mt-2 mb-[15px] block h-12 rounded-[10px] border-[#474749] bg-[#1a1a1c] px-[15px] py-px text-base/[1.55] font-normal transition-[background-color,border-color] duration-[180ms] placeholder:text-sm placeholder:text-[#88878a] read-only:text-[#b9b7b6] focus:border-[#d3d3d3]",
   focus,
 );
 
@@ -214,7 +214,7 @@ const Privacy = () => (
         className={cn(
           quiet,
           focus,
-          "mt-2 h-auto p-0 text-[13px] leading-[1.55] tracking-[-.015em] underline underline-offset-3",
+          "mt-2 h-auto border-0 p-0 text-[13px] leading-[1.55] tracking-[-.015em] underline underline-offset-3",
         )}
       >
         Privacy and storage
