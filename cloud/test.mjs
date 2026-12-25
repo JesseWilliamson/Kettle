@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 const sum = (value) => createHash("sha256").update(value).digest("hex");
 const sessionCookie = "__Secure-neon-auth.session_token=fake";
 Object.assign(process.env, {
@@ -15,6 +16,7 @@ Object.assign(process.env, {
   AWS_SECRET_ACCESS_KEY: "test",
   AWS_EC2_METADATA_DISABLED: "true",
 });
+mkdirSync(import.meta.dirname + "/bundle", { recursive: true });
 process.chdir(import.meta.dirname + "/bundle");
 // tests/server/lambda.ts runs these tests on the Next app, whose pages the
 // browser tests cover instead.
