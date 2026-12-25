@@ -265,15 +265,14 @@ function GraphCanvas({
           ["Graph settings", () => setPanel(true)],
         ];
   };
-  const icon = compact ? "size-[19px]" : "size-[17px]";
+  const icon = compact ? "size-[19px]" : "size-6 w-[17px]";
   const barTool = "size-11 touch-manipulation rounded-none p-0";
   const zoomButton = cn(
     barTool,
-    "not-first:border-t not-first:border-(--graph-hair) [@media(max-height:520px)]:border-t-0",
+    "not-first:border-(--graph-hair) [@media(height>520px)]:not-first:border-t",
   );
   const cornerButton = compact ? barTool : "size-[30px] rounded-[7px] p-1 not-aria-pressed:text-(--graph-dim)";
   const cornerIcon = compact ? "size-[19px]" : "size-4";
-  const playerIcon = compact ? "size-[19px]" : "size-6 w-[17px]";
   // Beyond the palette, sources share the plain colour.
   const legend = o.sources && sources.length > 1 ? sources.slice(0, palette.length) : [];
   const groupButton = (
@@ -453,7 +452,7 @@ function GraphCanvas({
           )}
         </div>
       )}
-      {legend.length > 0 && !phone && !player && !(nodeId && overlayPanel) && (
+      {legend.length > 0 && !phone && !(nodeId && overlayPanel) && (
         <ul
           className="absolute right-3 bottom-3 grid max-w-[calc(50%-130px)] gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
           aria-label="Sources"
@@ -476,7 +475,7 @@ function GraphCanvas({
             aria-label={playing ? "Pause animation" : "Resume animation"}
             onClick={animate}
           >
-            {playing ? <Pause className={playerIcon} /> : <Play className={playerIcon} />}
+            {playing ? <Pause className={icon} /> : <Play className={icon} />}
           </GraphButton>
           <input
             className="m-0.5 min-w-0 flex-1 accent-(--graph-accent)"
@@ -502,7 +501,7 @@ function GraphCanvas({
               setProgress(1);
             }}
           >
-            <Square className={playerIcon} />
+            <Square className={icon} />
           </GraphButton>
         </div>
       )}
@@ -552,7 +551,7 @@ const LegendRow = ({ color, name }: { color?: string; name: string }) => (
 
 function GraphMark() {
   return (
-    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" className="inline align-baseline">
       <path
         className="fill-none stroke-current stroke-2 opacity-60"
         d="M14 46 L30 30 M14 18 L30 30 M30 30 L50 22 M30 30 L46 48"

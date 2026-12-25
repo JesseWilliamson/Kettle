@@ -35,8 +35,8 @@ export function GraphSettings({
     compact ? "min-h-11 gap-3 text-[15px]" : "min-h-[30px] gap-[5px] text-[12.5px]",
   );
   const field = cn(
-    "my-[5px] block border-(--graph-hair) bg-(--graph-bg) outline-none focus:border-(--graph-accent) focus:shadow-[0_0_0_1px_var(--graph-accent)]",
-    compact ? "h-11 rounded-lg px-2.5 py-[9px] text-base" : "h-auto rounded-[5px] px-2 py-1.5 text-[13px]",
+    "my-[5px] block border-(--graph-hair) placeholder:text-[#757575] bg-(--graph-bg) outline-none focus:border-(--graph-accent) focus:shadow-[0_0_0_1px_var(--graph-accent)]",
+    compact ? "h-11 rounded-md px-2.5 py-[9px] text-base" : "h-auto rounded-[5px] px-2 py-1.5 text-[13px]",
   );
   const ring = "focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-(--graph-accent)";
   const action = cn(
