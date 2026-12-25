@@ -40,7 +40,7 @@
     if (!ready || timer) return;
     timer = setTimeout(() => {
       timer = 0;
-      const text = JSON.stringify({ k: "state", state: state(), controls: values() });
+      const text = JSON.stringify({ k: "state", state: state() });
       if (text !== sent) send(JSON.parse((sent = text)));
     }, 250);
   }

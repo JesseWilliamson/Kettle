@@ -1,0 +1,35 @@
+@import "@fontsource-variable/inter";
+/* The colours of app/globals.css. */
+:root {
+  --brand: #339cff;
+  --background: #1c1c1c;
+  --foreground: #e6e6e6;
+  --raised: #262626;
+  --secondary: #2e2e2e;
+  --muted-foreground: #a8a8a8;
+  --accent: #2c2c2c;
+  --border: #313131;
+  --input: #3d3d3d;
+  --brand-ink: color-mix(in oklab, var(--brand) 88%, white);
+  --brand-soft: color-mix(in srgb, var(--brand) 15%, transparent);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --background: #fff;
+  --foreground: #1d1d1f;
+  --raised: #fff;
+  --secondary: #f0f0ef;
+  --muted-foreground: #5d5d62;
+  --accent: #f0f0ee;
+  --border: #e7e7e4;
+  --input: #d6d6d2;
+  --brand-ink: color-mix(in oklab, var(--brand) 62%, black);
+  --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--foreground); font: 15px/1.65 "Inter Variable", system-ui, sans-serif; }
+main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 24px 0 120px; }
+.user { width: fit-content; max-width: 85%; margin: 20px 0 20px auto; padding: 10px 16px; border-radius: 20px 20px 6px; background: var(--secondary); }
+form { position: fixed; inset: auto 0 0; display: flex; gap: 8px; width: min(760px, calc(100% - 32px)); margin: auto; padding: 14px 0; background: var(--background); }
+form textarea { flex: 1; height: 44px; padding: 10px 14px; border: 1px solid var(--input); border-radius: 14px; background: var(--raised); color: inherit; font: inherit; resize: none; }

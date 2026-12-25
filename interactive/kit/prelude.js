@@ -115,6 +115,16 @@
   };
   for (const name of ["write", "writeln", "open", "execCommand"]) patch(doc, name, no("document." + name));
   if (window.CustomElementRegistry) patch(CustomElementRegistry.prototype, "define", no("customElements"));
+  // Taking the focus takes what the person is typing in the app. A page may
+  // only move it just after they have used the page itself.
+  const active = navigator.userActivation && Object.getOwnPropertyDescriptor(UserActivation.prototype, "isActive").get.bind(navigator.userActivation);
+  const asked = (native) =>
+    function (...given) {
+      if (!active || active()) return apply(native, this, given);
+    };
+  for (const [proto, methods] of [[HTMLElement.prototype, ["focus", "showPopover", "togglePopover"]], [SVGElement.prototype, ["focus"]], [window.HTMLDialogElement?.prototype, ["show", "showModal"]]])
+    for (const method of methods) patch(proto, method, asked);
+  lock(window, "focus", () => {});
   // Newer ways to parse markup, whatever they are called.
   const known = { __proto__: null, innerHTML: 1, outerHTML: 1, insertAdjacentHTML: 1, getHTML: 1, createHTMLDocument: 1 };
   for (const target of [Element.prototype, ShadowRoot.prototype, doc, Document])
