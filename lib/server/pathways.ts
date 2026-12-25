@@ -1,11 +1,29 @@
-// The rules of a learning pathway (PATHWAYS.md, beside this file): a broad topic as a small
+// The rules of a learning pathway (cloud/PATHWAYS.md): a broad topic as a small
 // directed graph of pieces with prerequisites. Everything Claude or the user
 // changes is checked here, and here is decided what may count as shown.
 //
 // Pure functions: each takes a pathway and returns a new one, so it can run
 // again inside a compare-and-swap retry. They throw Invalid.
-import { Invalid } from "./invalid.ts";
-import type { Evidence, Mark, Pathway, PathwaySummary, StoredPathway, StoredPiece } from "./types.ts";
+import type { Mark, Pathway, PathwaySummary, Piece } from "@/lib/schema/pathway";
+import { Invalid } from "./errors";
+
+/** As stored, with bookkeeping that never leaves the server. */
+export type StoredPiece = Piece & {
+  /** The message whose question showed it. */
+  from?: string;
+  /** A reopened piece: the question that no longer counts. */
+  spent?: string;
+};
+export type StoredPathway = { topic: string; pieces: StoredPiece[]; current: string | null };
+/** One answered question in the chat. Lists of them are oldest first. */
+export type Evidence = {
+  /** Id of the message that asked. */
+  question: string;
+  /** The piece it was about, if any. */
+  piece?: string;
+  /** Whether the answer could show understanding at all, by the graph's rule. */
+  counts: boolean;
+};
 
 export const LIMITS = Object.freeze({
   minPieces: 3,
@@ -153,11 +171,7 @@ function counts(pathway: StoredPathway) {
   const kept = pathway.pieces.filter((p) => p.state === "shown" || p.mark !== "skipped");
   return { shown: kept.filter((p) => p.state === "shown").length, total: kept.length };
 }
-// For the chat list: where the pathway stands, in one line.
-export function pathwaySummary(pathway: StoredPathway): PathwaySummary {
-  const at = active(pathway) ?? pathway.pieces.find((p) => p.id === suggest(pathway));
-  return { topic: pathway.topic, ...counts(pathway), ...(at ? { at: at.title } : {}) };
-}
+export const pathwaySummary = (pathway: StoredPathway): PathwaySummary => ({ topic: pathway.topic, ...counts(pathway) });
 // A pathway as the app sees it.
 export function publicPathway(pathway: StoredPathway): Pathway {
   return {

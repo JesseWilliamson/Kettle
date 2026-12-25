@@ -2,6 +2,7 @@
 
 import { RotateCw, SquarePen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { ChatPathway } from "@/components/pathway/chat-pathway";
 import { ViewHeader } from "@/components/shell/view-header";
 import { Button } from "@/components/ui/button";
 import { sessionFor, startChat, useSession } from "@/lib/sessions";
@@ -17,8 +18,7 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
       <ViewHeader title={view.chatId && <ChatTitle id={view.chatId} title={view.title || "New chat"} />}>
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
-      {/* A line about the chat, such as its progress, goes here. A panel beside
-          the messages goes in a row with what follows. */}
+      <ChatPathway session={session}>
       {view.status === "loading" ? (
         <div
           className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"
@@ -56,6 +56,7 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
       ) : (
         <Start session={session} />
       )}
+      </ChatPathway>
     </section>
   );
 }

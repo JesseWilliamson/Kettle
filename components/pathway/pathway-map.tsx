@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
-import { draw, loadMermaid, shapeOf, type Drawing, type Mermaid } from "./diagram";
-import { PieceList } from "./PieceList";
-import { statusGlyph } from "./StatusIcon";
-import { describe, isDone, statusOf } from "./status";
-import type { Pathway } from "./types";
+import { Button } from "@/components/ui/button";
+import { describe, isDone, statusOf } from "@/lib/pathway";
+import { draw, shapeOf, type Drawing } from "@/lib/pathway-map";
+import type { Pathway } from "@/lib/schema/pathway";
+import { PieceList } from "./piece-list";
+import { statusGlyph } from "./status-icon";
+import "./pathway.css";
 
 const svgNs = "http://www.w3.org/2000/svg";
 function el(name: string, attributes: Record<string, string | number>, parent: Element) {
@@ -44,15 +46,12 @@ const ZOOM_ROOM = 44;
  */
 export function PathwayMap({
   pathway,
-  load = loadMermaid,
   narrow,
   still,
   selected,
   onSelect,
 }: {
   pathway: Pathway;
-  /** For tests. Must be the same function on every render. */
-  load?: () => Promise<Mermaid>;
   narrow: boolean;
   still?: boolean;
   selected?: string | null;
@@ -73,25 +72,23 @@ export function PathwayMap({
   // Draw again only when pieces, titles or prerequisites change.
   useEffect(() => {
     let live = true;
-    load()
-      .then((mermaid) => draw(mermaid, latest.current.pathway, narrow))
-      .then(
-        (next) => {
-          if (!live) return;
-          next.nodes.forEach(badge);
-          moved.current = false;
-          setFailed(false);
-          setDrawing(next);
-        },
-        (e) => {
-          console.warn("The map couldn’t be drawn:", e);
-          if (live) setFailed(true);
-        },
-      );
+    draw(latest.current.pathway, narrow).then(
+      (next) => {
+        if (!live) return;
+        next.nodes.forEach(badge);
+        moved.current = false;
+        setFailed(false);
+        setDrawing(next);
+      },
+      (e) => {
+        console.warn("The map couldn’t be drawn:", e);
+        if (live) setFailed(true);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [shape, narrow, load]);
+  }, [shape, narrow]);
 
   useLayoutEffect(() => {
     if (!drawing || !layer.current) return;
@@ -265,7 +262,7 @@ export function PathwayMap({
 
   if (failed || !drawing)
     return (
-      <div className="pw-map-list" data-loading={!failed || undefined}>
+      <div className="h-full overflow-y-auto" aria-busy={!failed}>
         <PieceList pathway={pathway} selected={selected} onSelect={onSelect} />
       </div>
     );
@@ -292,15 +289,16 @@ export function PathwayMap({
         style={{ width: drawing.width, height: drawing.height, transform: view && `translate(${view.x}px, ${view.y}px) scale(${view.k})`, visibility: view ? undefined : "hidden" }}
       />
       {!still && (
-        <div className="pw-zoom" role="group" aria-label="Zoom">
-          <button className="fa-icon-btn" aria-label="Zoom in" title="Zoom in" onClick={() => glide(() => zoom(1.3))}>
+        <div className="absolute right-2 bottom-2 flex rounded-lg border bg-raised" role="group" aria-label="Zoom">
+          <Button variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => glide(() => zoom(1.3))}>
             <Plus />
-          </button>
-          <button className="fa-icon-btn" aria-label="Zoom out" title="Zoom out" onClick={() => glide(() => zoom(1 / 1.3))}>
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => glide(() => zoom(1 / 1.3))}>
             <Minus />
-          </button>
-          <button
-            className="fa-icon-btn"
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label="Fit the map"
             title="Fit the map"
             onClick={() =>
@@ -311,7 +309,7 @@ export function PathwayMap({
             }
           >
             <Maximize2 />
-          </button>
+          </Button>
         </div>
       )}
     </div>

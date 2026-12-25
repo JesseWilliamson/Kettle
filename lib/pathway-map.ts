@@ -1,26 +1,46 @@
-// Draws a pathway with Mermaid, which only lays the pieces out: the look and
-// the states are ours (pathway.css).
-import { mermaidSource } from "../../../pathways/mermaid";
-import type { Pathway } from "./types";
+// Draws a pathway with Mermaid, which only lays the pieces out. Its source is
+// written here from the pathway's data; Claude never writes Mermaid. The look
+// and the states are ours (components/pathway/pathway.css) and put on the
+// drawing itself, so progress never redraws the map.
+import type { MermaidConfig } from "mermaid";
+import type { Pathway } from "./schema/pathway";
 
-export type Mermaid = {
-  initialize(config: object): void;
-  render(id: string, source: string): Promise<{ svg: string }>;
-};
+/**
+ * Text that Mermaid can only read as text. Anything but letters, digits and
+ * spaces becomes a character code, so no title can end its label, start
+ * Markdown or HTML, or add a statement.
+ */
+export const escapeLabel = (text: string) =>
+  text
+    .replace(/\p{Cs}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[^\p{L}\p{M}\p{N} ]/gu, (c) => "#" + c.codePointAt(0) + ";");
+
+/**
+ * Pieces are named p0, p1, … by position, so an id such as "end" or "click"
+ * can't be read as syntax.
+ */
+export function mermaidSource(pathway: Pick<Pathway, "pieces">) {
+  const at = new Map(pathway.pieces.map((p, i) => [p.id, "p" + i]));
+  const lines = ["flowchart TD"];
+  pathway.pieces.forEach((p, i) => lines.push(`  p${i}["${escapeLabel(p.title)}"]`));
+  for (const p of pathway.pieces)
+    for (const need of p.needs) if (at.has(need)) lines.push(`  ${at.get(need)} --> ${at.get(p.id)}`);
+  return lines.join("\n");
+}
 
 /** Label width before wrapping. Phones get narrower pieces, so the map needs less shrinking. */
 const wrap = { wide: 150, narrow: 104 };
-const config = (narrow: boolean) => ({
+const config = (narrow: boolean): MermaidConfig => ({
   startOnLoad: false,
   securityLevel: "strict",
   suppressErrorRendering: true,
   theme: "base",
   look: "classic",
-  htmlLabels: true,
   fontFamily: "Inter Variable, Inter, system-ui, sans-serif",
   themeVariables: { fontSize: "14px", fontFamily: "Inter Variable, Inter, system-ui, sans-serif" },
   flowchart: {
-    htmlLabels: true,
     curve: "basis",
     nodeSpacing: narrow ? 18 : 28,
     rankSpacing: narrow ? 34 : 40,
@@ -31,16 +51,16 @@ const config = (narrow: boolean) => ({
 });
 
 export type Drawing = { svg: SVGSVGElement; width: number; height: number; nodes: SVGGElement[]; edges: { from: number; group: SVGGElement }[] };
-/** Mermaid is large, so it is fetched only when a map is first drawn. */
-export const loadMermaid = (): Promise<Mermaid> => import("mermaid").then((m) => m.default);
 
 let drawings = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Lays a pathway out and returns a fresh SVG for our own styles (pathway.css). */
-export function draw(mermaid: Mermaid, pathway: Pick<Pathway, "pieces">, narrow: boolean): Promise<Drawing> {
+/** Lays a pathway out and returns a fresh SVG for our own styles. */
+export function draw(pathway: Pick<Pathway, "pieces">, narrow: boolean): Promise<Drawing> {
   // One at a time: Mermaid's configuration is global.
   const run = queue.then(async () => {
+    // Mermaid is large, so it is fetched only when a map is first drawn.
+    const { default: mermaid } = await import("mermaid");
     // Pieces are sized by their text, so measure it in the font it is shown in.
     await document.fonts?.ready;
     mermaid.initialize(config(narrow));

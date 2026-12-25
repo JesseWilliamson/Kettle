@@ -1,33 +1,48 @@
 // Learning pathways: checking, evidence, changes and storage. No AWS, network
 // or Claude.
-//
-//   node --test pathways/pathways.test.mjs
-import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fakeS3 } from "../cloud/fakes.mjs";
-import { createChats } from "../cloud/chats.mjs";
-import { answeredExchanges, teacherTools } from "../cloud/teacher.mjs";
-import { Invalid } from "./invalid.ts";
-import { mermaidSource } from "./mermaid.ts";
-import { LIMITS, askedAbout, changePathway, checkGraph, createPathway, markPiece, missingNeeds, pathwaySummary, pathwayText, publicPathway, suggest } from "./model.ts";
-import { createPathways } from "./store.ts";
-import { PATHWAY_PROMPT, withPathway } from "./tools.ts";
+import { test } from "vitest";
+import { ChatEvent } from "@/lib/schema/chat";
+import { mermaidSource } from "@/lib/pathway-map";
+import type { ToolContext } from "./ai";
+import { createChats, type StoredChat } from "./chats";
+import { Invalid } from "./errors";
+import { fakeS3 } from "./fakes";
+import { createPathways } from "./pathway-feature";
+import { PATHWAY_PROMPT, withPathway } from "./pathway-tools";
+import {
+  LIMITS,
+  askedAbout,
+  changePathway,
+  checkGraph,
+  createPathway,
+  markPiece,
+  missingNeeds,
+  pathwaySummary,
+  pathwayText,
+  publicPathway,
+  suggest,
+  type Evidence,
+  type StoredPathway,
+} from "./pathways";
+import { publicChat } from "./public";
+import { replay, teacherTools } from "./teacher";
 
-const piece = (id, needs = [], more = {}) => ({ id, title: "Title " + id, goal: "Do " + id, needs, propositions: [], known: "", ...more });
-const plain = (id, needs = []) => (({ known: _known, ...p }) => p)(piece(id, needs));
-const trig = (first = "ratios") => ({
+const piece = (id: string, needs: string[] = [], more = {}) => ({ id, title: "Title " + id, goal: "Do " + id, needs, propositions: [], known: "", ...more });
+const plain = (id: string, needs: string[] = []) => (({ known: _known, ...p }: any) => p)(piece(id, needs));
+const trig = (first = "ratios"): any => ({
   topic: "Trigonometry",
   pieces: [piece("ratios"), piece("angles"), piece("circle", ["ratios", "angles"]), piece("waves", ["circle"])],
   first,
 });
-const at = (pathway, id) => pathway.pieces.find((p) => p.id === id);
-const order = (pathway) => pathway.pieces.map((p) => p.id);
+const at = (pathway: StoredPathway | undefined, id: string) => pathway!.pieces.find((p) => p.id === id)!;
+const order = (pathway: StoredPathway) => pathway.pieces.map((p) => p.id);
 
 // An answered question about a piece, or about none.
 let n = 0;
-const answer = (id, counts = true) => [{ question: "m_" + ++n, counts, ...(id ? { piece: id } : {}) }];
-const claim = (id) => ({ shown: [{ piece: id, because: "You did it." }] });
+const answer = (id: string | null, counts = true): Evidence[] => [{ question: "m_" + ++n, counts, ...(id ? { piece: id } : {}) }];
+const claim = (id: string) => ({ shown: [{ piece: id, because: "You did it." }] });
 
 test("a pathway is checked, ordered by prerequisites and begins at its first piece", () => {
   const scrambled = trig();
@@ -48,7 +63,7 @@ test("a pathway is checked, ordered by prerequisites and begins at its first pie
 });
 
 test("pathways that break the rules are refused with something Claude can act on", () => {
-  const refuse = (change, message) => {
+  const refuse = (change: (input: any) => void, message: RegExp) => {
     const input = trig();
     change(input);
     assert.throws(() => createPathway(input), (e) => e instanceof Invalid && message.test(e.message), String(message));
@@ -71,7 +86,7 @@ test("pathways that break the rules are refused with something Claude can act on
 
 test("a piece starts as shown only with evidence", () => {
   const id = "n_abcdefghijk1";
-  const input = (propositions) => {
+  const input = (propositions: string[]) => {
     const p = trig("angles");
     Object.assign(p.pieces[0], { propositions, known: "You explained it before." });
     return p;
@@ -94,7 +109,7 @@ test("a piece starts as shown only with evidence", () => {
 
 test("shown needs an answer about that piece that could show it", () => {
   const start = createPathway(trig());
-  const update = (answers) => changePathway(start, claim("ratios"), { answers }).pathway;
+  const update = (answers: Evidence[]) => changePathway(start, claim("ratios"), { answers }).pathway;
   assert.throws(() => update([]), /hasn't answered a question about it yet/);
   assert.throws(() => update(answer("angles")), /hasn't answered/);
   assert.throws(() => update(answer("ratios", false)), /wrong, unsure/);
@@ -175,7 +190,7 @@ test("the user's word is kept apart from what they have shown", () => {
   assert.deepEqual([view.shown, view.total, view.next], [0, 3, "circle"]);
   assert.equal(at(markPiece(known, "ratios", null), "ratios").mark, undefined);
   assert.throws(() => markPiece(start, "nope", "known"), /no longer on the map/);
-  assert.throws(() => markPiece(start, "ratios", "shown"), Invalid);
+  assert.throws(() => markPiece(start, "ratios", "shown" as "known"), Invalid);
   // Showing it replaces their word; going back to it takes the mark off.
   assert.equal(at(changePathway(known, claim("ratios"), { answers: answer("ratios") }).pathway, "ratios").mark, undefined);
   assert.equal(at(changePathway(skipped, { current: "angles" }).pathway, "angles").mark, undefined);
@@ -194,7 +209,7 @@ test("what comes next is ready, and begun pieces come first", () => {
   assert.equal(suggest(all), null);
   assert.match(pathwayText(all), /Every piece is shown, known or skipped/);
   assert.deepEqual(pathwaySummary(all), { topic: "Trigonometry", shown: 0, total: 4 });
-  assert.deepEqual(pathwaySummary(start), { topic: "Trigonometry", shown: 0, total: 4, at: "Title ratios" });
+  assert.deepEqual(pathwaySummary(start), { topic: "Trigonometry", shown: 0, total: 4 });
 });
 
 test("Claude sees the whole pathway compactly; the app never sees bookkeeping", () => {
@@ -214,60 +229,76 @@ test("Claude sees the whole pathway compactly; the app never sees bookkeeping", 
 // Storage -------------------------------------------------------------------
 
 const account = createHash("sha256").update("kettle:pathways").digest("hex");
-// As the app will join them: an answered question with the piece it was about.
-const evidence = (messages) =>
-  answeredExchanges(messages).map((x) => ({ question: x.asked.id, piece: x.asked.piece, counts: x.answer?.choice === x.asked.hidden.correct }));
 async function setup() {
   const s3 = fakeS3();
-  const chats = createChats({ s3, bucket: "kettle-test-only" });
+  const chats = createChats({ s3: s3 as any, bucket: "kettle-test-only" });
   const nodes = {
     n_FromAChat001: { provenance: [{ source: "chat:c_000000000000" }] },
     n_FromADoc0001: { provenance: [{ source: "src:src_0000000000000000" }] },
   };
-  const pathways = createPathways({ chats, graph: { read: async () => ({ nodes }) }, evidence });
-  const chat = await chats.create(account, "Trigonometry");
-  const events = [];
-  const ctx = { account, chatId: chat.id, reply: {}, emit: (e) => events.push(e) };
-  const [start, update] = pathways.tools;
-  return { s3, chats, pathways, chat, events, ctx, start, update };
+  const { feature, mark } = createPathways({ chats, graph: { read: async () => ({ nodes }) } });
+  const { id } = await chats.create(account, "Trigonometry");
+  const events: any[] = [];
+  // What the app gets has to be an event it knows.
+  const emit = (event: ChatEvent) => void events.push(ChatEvent.parse(event));
+  const ctx: ToolContext = { account, chatId: id, agent: { id: "a", scope: "read" }, reply: {}, input: {}, emit };
+  const [start, update] = feature.tools!;
+  const current = async () => (await chats.get(account, id)) as StoredChat;
+  return {
+    s3,
+    chats,
+    id,
+    events,
+    ctx,
+    current,
+    mark: (piece: string, value: "known" | "skipped" | null) => mark(account, id, piece, value),
+    start: async (input: any) => start.run(input, ctx) as Promise<string>,
+    update: async (input: any) => update.run(input, ctx),
+    asked: async (input: any) => (await feature.asked!(ctx, input))?.piece,
+    begin: async (jump?: string) => (await feature.begin!({ account, chat: await current(), input: { jump }, emit }))?.context,
+  };
 }
 
 test("the tools store the pathway in its chat, tell the app and tell Claude", async () => {
-  const { chats, chat, events, ctx, start, update } = await setup();
-  await assert.rejects(update.run({ current: "ratios" }, ctx), /no pathway yet/);
-  const output = await start.run(trig(), ctx);
-  assert.match(output, /ratios: Title ratios \[working on it, current\]/);
-  assert.equal((await chats.get(account, chat.id)).pathway.topic, "Trigonometry");
+  const { chats, id, current, events, ctx, start, update } = await setup();
+  await assert.rejects(update({ current: "ratios" }), /no pathway yet/);
+  assert.match(await start(trig()), /ratios: Title ratios \[working on it, current\]/);
+  assert.equal((await current()).pathway!.topic, "Trigonometry");
   assert.deepEqual([events[0].type, events[0].pathway.current, events[0].map], ["pathway", "ratios", "Mapped out Trigonometry"]);
   assert.equal(ctx.reply.map, "Mapped out Trigonometry");
-  await assert.rejects(start.run(trig(), ctx), /already has the pathway "Trigonometry"/);
-  await start.run({ ...trig(), topic: "Triangles", replace: true }, ctx);
-  await update.run({ remove: ["waves"] }, ctx);
+  await assert.rejects(start(trig()), /already has the pathway "Trigonometry"/);
+  await start({ ...trig(), topic: "Triangles", replace: true });
+  await update({ remove: ["waves"] });
   assert.equal(events.at(-1).map, "Removed Title waves");
   // Moving on doesn't draw a new map.
-  await update.run({ current: "angles" }, ctx);
+  await update({ current: "angles" });
   assert.equal(events.at(-1).map, undefined);
+  // The list has its progress; the app gets it without bookkeeping.
+  assert.deepEqual((await chats.list(account))[0].pathway, { topic: "Triangles", shown: 0, total: 3 });
+  assert.deepEqual(publicChat(await current()).pathway, events.at(-1).pathway);
+  await chats.rename(account, id, "Sides and angles");
+  assert.equal((await current()).pathway!.topic, "Triangles");
 });
 
 test("known pieces are checked against where a proposition came from", async () => {
-  const { ctx, start } = await setup();
+  const { start } = await setup();
   const input = trig("angles");
   Object.assign(input.pieces[0], { known: "You showed it.", propositions: ["n_FromADoc0001"] });
-  await assert.rejects(start.run(input, ctx), /only from a document/);
+  await assert.rejects(start(input), /only from a document/);
   input.pieces[0].propositions = ["n_FromAChat001"];
-  await start.run(input, ctx);
+  await start(input);
 });
 
 test("concurrent marks and tool calls both hold", async () => {
-  const { chats, chat, ctx, start, update, pathways } = await setup();
-  await start.run(trig(), ctx);
+  const { chats, id, current, start, update, mark } = await setup();
+  await start(trig());
   await Promise.all([
-    pathways.mark(account, chat.id, "waves", "skipped"),
-    pathways.mark(account, chat.id, "angles", "known"),
-    update.run({ add: [plain("extra")] }, ctx),
-    chats.append(account, chat.id, { role: "user", text: "hello" }),
+    mark("waves", "skipped"),
+    mark("angles", "known"),
+    update({ add: [plain("extra")] }),
+    chats.append(account, id, { role: "user", text: "hello" }),
   ]);
-  const saved = await chats.get(account, chat.id);
+  const saved = await current();
   assert.equal(at(saved.pathway, "waves").mark, "skipped");
   assert.equal(at(saved.pathway, "angles").mark, "known");
   assert.ok(at(saved.pathway, "extra"));
@@ -275,70 +306,73 @@ test("concurrent marks and tool calls both hold", async () => {
 });
 
 test("deleting the chat deletes its pathway, and nothing brings it back", async () => {
-  const { s3, chats, chat, ctx, start, update, pathways } = await setup();
-  await start.run(trig(), ctx);
-  await chats.remove(account, chat.id);
-  assert.ok(![...s3.objects.values()].some((o) => o.body.toString().includes("Title ratios")));
-  await assert.rejects(update.run({ current: "angles" }, ctx), /no longer exists/);
-  await assert.rejects(pathways.mark(account, chat.id, "angles", "known"), /no longer exists/);
-  assert.ok(![...s3.objects.values()].some((o) => o.body.toString().includes("Title ratios")));
+  const { s3, chats, id, start, update, mark } = await setup();
+  await start(trig());
+  await chats.remove(account, id);
+  const kept = () => [...s3.objects.values()].some((o: any) => o.body.toString().includes("ratios"));
+  assert.ok(!kept());
+  await assert.rejects(update({ current: "angles" }), /no longer exists/);
+  await assert.rejects(mark("angles", "known"), /no longer exists/);
+  assert.ok(!kept());
 });
 
 test("jumping moves the pathway and tells Claude what is missing", async () => {
-  const { chats, chat, ctx, start, pathways } = await setup();
-  assert.equal(await pathways.arrive(account, await chats.get(account, chat.id), "waves", ctx.emit), "", "no pathway, no context");
-  await start.run(trig(), ctx);
-  const current = () => chats.get(account, chat.id);
-  assert.doesNotMatch(await pathways.arrive(account, await current(), undefined, ctx.emit), /They chose/);
-  const text = await pathways.arrive(account, await current(), "waves", ctx.emit);
-  assert.match(text, /They chose waves on the map[^]*Not shown yet, though it builds on them: circle\./);
-  assert.equal((await current()).pathway.current, "waves");
-  assert.doesNotMatch(await pathways.arrive(account, await current(), "gone", ctx.emit), /They chose/);
+  const { current, events, start, begin } = await setup();
+  assert.equal(await begin("waves"), undefined, "no pathway, no context");
+  await start(trig());
+  assert.doesNotMatch((await begin())!, /They chose/);
+  assert.match((await begin("waves"))!, /They chose waves on the map[^]*Not shown yet, though it builds on them: circle\./);
+  assert.equal((await current()).pathway!.current, "waves");
+  assert.equal(events.at(-1).pathway.current, "waves");
+  assert.doesNotMatch((await begin("gone"))!, /They chose/);
 });
 
 test("a question records its piece, and is ignored where there is no pathway", async () => {
-  const { chats, chat, ctx, start, pathways } = await setup();
-  assert.equal(await pathways.asked(ctx, chat, { piece: "ratios" }), null);
-  assert.equal((await chats.get(account, chat.id)).pathway, undefined);
-  await start.run(trig(), ctx);
-  assert.equal(await pathways.asked(ctx, chat, { piece: "angles" }), "angles");
-  assert.equal(await pathways.asked(ctx, chat, { piece: "nope" }), null);
-  assert.equal(await pathways.asked(ctx, chat, {}), null);
+  const { current, start, asked } = await setup();
+  assert.equal(await asked({ piece: "ratios" }), undefined);
+  assert.equal((await current()).pathway, undefined);
+  await start(trig());
+  assert.equal(await asked({ piece: "angles" }), "angles");
+  assert.equal(await asked({ piece: "nope" }), undefined);
+  assert.equal(await asked({}), undefined);
 });
 
 test("an answered question in the chat is what lets a piece be shown", async () => {
-  const { chats, chat, ctx, events, start, update, pathways } = await setup();
-  await start.run(trig(), ctx);
+  const { chats, id, current, events, start, update, asked } = await setup();
+  await start(trig());
   const shown = { shown: [{ piece: "ratios", because: "You found the side." }] };
-  const ask = async (choice) => {
-    const piece = await pathways.asked(ctx, chat, { piece: "ratios" });
-    const question = { id: "q_" + ++n, kind: "choice", question: "?", options: ["a", "b"], confidence: true };
-    await chats.append(account, chat.id, { role: "assistant", text: "", question, hidden: { correct: 1 }, piece });
-    await chats.append(account, chat.id, { role: "user", text: "", answer: { questionId: question.id, choice } });
+  const ask = async (choice: number) => {
+    const piece = await asked({ piece: "ratios" });
+    const question = { id: "q_" + ++n, kind: "choice" as const, question: "?", options: ["a", "b"], confidence: true };
+    await chats.append(account, id, { role: "assistant", text: "", question, hidden: { correct: 1 }, piece });
+    await chats.append(account, id, { role: "user", text: "", answer: { questionId: question.id, choice } });
   };
-  await assert.rejects(update.run(shown, ctx), /hasn't answered/);
+  await assert.rejects(update(shown), /hasn't answered/);
   await ask(0);
-  await assert.rejects(update.run(shown, ctx), /wrong, unsure/);
+  await assert.rejects(update(shown), /wrong, unsure/);
   await ask(1);
-  await pathways.asked(ctx, chat, { piece: "angles", ...shown });
+  await asked({ piece: "angles", ...shown });
   assert.deepEqual([events.at(-1).pathway.shown, events.at(-1).pathway.current], [1, "angles"]);
+  // Claude sees which piece its earlier questions were about.
+  const [asking] = replay((await current()).messages)[0].content as any[];
+  assert.equal(asking.input.piece, "ratios");
 });
 
 test("the Mermaid source keeps every title inside its label", () => {
   const titles = ['Side "ratios"] --> evil', "1. First", "`md` **b**", "<img src=x onerror=alert(1)>", "a;b%%c#35;", "click p0 href", "正弦 et cosinus é"];
   const source = mermaidSource({ pieces: titles.map((title, i) => ({ ...plain("x" + i, i ? ["x0"] : []), title })) });
-  const lines = source.split("\n");
-  assert.equal(lines[0], "flowchart TD");
-  assert.equal(lines.length, 1 + titles.length + titles.length - 1);
-  for (const line of lines.slice(1, 1 + titles.length)) assert.match(line, /^  p\d+\["(?:[\p{L}\p{M}\p{N} ]|#\d+;)*"\]$/u);
-  for (const line of lines.slice(1 + titles.length)) assert.match(line, /^  p0 --> p\d+$/);
-  assert.ok(lines.at(titles.length).includes("正弦 et cosinus é"));
+  const [first, ...lines] = source.split("\n");
+  assert.equal(first, "flowchart TD");
+  assert.equal(lines.length, titles.length * 2 - 1);
+  for (const line of lines.slice(0, titles.length)) assert.match(line, /^  p\d+\["(?:[\p{L}\p{M}\p{N} ]|#\d+;)*"\]$/u);
+  for (const line of lines.slice(titles.length)) assert.match(line, /^  p0 --> p\d+$/);
+  assert.ok(lines[titles.length - 1].includes("正弦 et cosinus é"));
   // An id Mermaid would read as syntax never reaches it.
-  assert.ok(!mermaidSource({ pieces: [plain("end")] }).includes("end[") );
+  assert.ok(!mermaidSource({ pieces: [{ ...plain("end"), title: "Stop" }] }).includes("end"));
 });
 
-test("tool schemas are strict and the question tools gain only optional fields", () => {
-  const strict = (schema, path) => {
+test("tool schemas are strict and the question tools gain only optional fields", async () => {
+  const strict = (schema: any, path: string) => {
     if (schema.type === "object") {
       assert.equal(schema.additionalProperties, false, path);
       for (const name of schema.required) assert.ok(schema.properties[name], path + "." + name);
@@ -346,17 +380,17 @@ test("tool schemas are strict and the question tools gain only optional fields",
     }
     if (schema.type === "array") strict(schema.items, path + "[]");
   };
-  const { tools } = createPathways({});
-  for (const tool of tools) {
+  const { feature } = createPathways({ chats: {} as any, graph: {} as any });
+  for (const tool of feature.tools!) {
     assert.equal(tool.strict, true);
     strict(tool.inputSchema, tool.name);
+    assert.ok(PATHWAY_PROMPT.includes(tool.name));
   }
-  for (const tool of teacherTools) {
+  for (const tool of teacherTools as any[]) {
     const more = withPathway(tool);
     strict(more.input_schema, tool.name);
     assert.deepEqual(more.input_schema.required, tool.input_schema.required);
     assert.equal(Object.keys(more.input_schema.properties)[0], "message", "message still streams first");
     assert.ok(!tool.input_schema.properties.piece, "the original is untouched");
   }
-  for (const name of ["start_pathway", "update_pathway"]) assert.ok(PATHWAY_PROMPT.includes(name));
 });

@@ -1,33 +1,38 @@
-// Reads and changes the pathway stored in a chat. A pathway lives inside its
-// chat's document, so the chat's compare-and-swap covers it and deleting the
-// chat deletes it. Knows nothing of routes, S3 or the model API: a route
-// handler calls mark(), the chat turn calls arrive() and asked(), and the tool
-// loop runs tools.
-import { Invalid } from "./invalid.ts";
-import { askedAbout, changePathway, createPathway, goTo, jumpText, markPiece, pathwayText, publicPathway, type InGraph } from "./model.ts";
-import { START, START_TOOL, UPDATE, UPDATE_TOOL } from "./tools.ts";
-import type { Evidence, Mark, Pathway, StoredPathway } from "./types.ts";
+// Learning pathways as a feature of the chat (cloud/PATHWAYS.md). A pathway
+// lives inside its chat's document, so the chat's compare-and-swap covers it and
+// deleting the chat deletes it.
+import type { ChatEvent } from "@/lib/schema/chat";
+import type { Mark, Pathway } from "@/lib/schema/pathway";
+import type { ChatFeature, ToolContext } from "./ai";
+import type { createChats, StoredChat, StoredMessage } from "./chats";
+import { Invalid } from "./errors";
+import { mayShow } from "./extract";
+import {
+  askedAbout,
+  changePathway,
+  createPathway,
+  goTo,
+  jumpText,
+  markPiece,
+  pathwayText,
+  publicPathway,
+  type Evidence,
+  type InGraph,
+  type StoredPathway,
+} from "./pathways";
+import { PATHWAY_PROMPT, START, START_TOOL, UPDATE, UPDATE_TOOL, withPathway } from "./pathway-tools";
+import { answeredExchanges } from "./teacher";
 
-type Chat<M> = { id: string; messages: M[]; pathway?: StoredPathway };
-export type PathwayEvent = { type: "pathway"; pathway: Pathway; map?: string };
-export type TurnContext = {
-  account: string;
-  chatId: string;
-  emit: (event: PathwayEvent) => void;
-  /** Fields to store on the reply; `map` is set where the map changed shape. */
-  reply: { map?: string };
-};
-export type Dependencies<M> = {
-  chats: {
-    /** Compare-and-swap: change runs again on every retry. Null when the chat is gone. */
-    update(account: string, id: string, change: (chat: Chat<M>) => Chat<M>): Promise<Chat<M> | null>;
-  };
+const evidence = (messages: StoredMessage[]): Evidence[] =>
+  answeredExchanges(messages).map((x) => ({ question: x.asked.id, piece: x.asked.piece, counts: mayShow(x) }));
+
+export function createPathways({
+  chats,
+  graph,
+}: {
+  chats: Pick<ReturnType<typeof createChats>, "update">;
   graph: { read(account: string): Promise<{ nodes: Record<string, { provenance: { source: string }[] }> }> };
-  /** The chat's answered questions, judged by the rule the graph uses. */
-  evidence: (messages: M[]) => Evidence[];
-};
-
-export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
+}) {
   async function save(account: string, chatId: string, change: (pathway: StoredPathway | undefined, answers: Evidence[]) => StoredPathway | undefined) {
     const chat = await chats.update(account, chatId, (chat) => ({ ...chat, pathway: change(chat.pathway, evidence(chat.messages)) }));
     if (!chat) throw new Invalid("This chat no longer exists. Start a new chat.");
@@ -41,7 +46,7 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
     return { known: new Set(known), fromChats: new Set(known.filter((id) => nodes[id].provenance.some((p) => p.source.startsWith("chat:")))) };
   }
   // Tells the app, and leaves a line in the reply where the map changed shape.
-  function tell(ctx: TurnContext, pathway: StoredPathway, map?: string) {
+  function tell(ctx: ToolContext, pathway: StoredPathway, map?: string) {
     if (map) ctx.reply.map = map;
     ctx.emit({ type: "pathway", pathway: publicPathway(pathway), ...(map ? { map } : {}) });
   }
@@ -60,10 +65,14 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
    * jumped to, if any. A piece that has gone since is ignored: their message
    * still names it. Empty for a chat without a pathway.
    */
-  async function arrive(account: string, chat: Chat<M>, jump: unknown, emit: TurnContext["emit"]): Promise<string> {
+  async function arrive(account: string, chat: StoredChat, jump: unknown, emit: (event: ChatEvent) => void): Promise<string> {
     if (!chat.pathway) return "";
     const has = (pathway?: StoredPathway) => typeof jump === "string" && !!pathway?.pieces.some((p) => p.id === jump);
-    if (!has(chat.pathway)) return pathwayText(chat.pathway);
+    if (!has(chat.pathway)) {
+      // Another tab, or a reply that was stopped, may have changed it since.
+      emit({ type: "pathway", pathway: publicPathway(chat.pathway) });
+      return pathwayText(chat.pathway);
+    }
     const pathway = await save(account, chat.id, (current) => (current && has(current) ? goTo(current, jump as string) : current));
     emit({ type: "pathway", pathway: publicPathway(pathway) });
     return pathwayText(pathway) + (has(pathway) ? "\n" + jumpText(pathway, jump as string) : "");
@@ -72,11 +81,11 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
    * A question was asked: moves to its piece and settles what it says is
    * shown. Resolves to the piece, to store with the question.
    */
-  async function asked(ctx: TurnContext, chat: Chat<M>, input: { piece?: unknown; shown?: unknown }): Promise<string | null> {
+  async function asked(ctx: ToolContext, input: Record<string, unknown>): Promise<string | null> {
     if (!input.piece && !input.shown) return null;
     let piece: string | null = null;
     let changed = false;
-    const pathway = await save(ctx.account, chat.id, (current, answers) => {
+    const pathway = await save(ctx.account, ctx.chatId, (current, answers) => {
       piece = null;
       changed = false;
       if (!current) return current;
@@ -92,7 +101,7 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
   const tools = [
     {
       ...START_TOOL,
-      async run(input: Record<string, any>, ctx: TurnContext) {
+      async run(input: Record<string, unknown>, ctx: ToolContext) {
         const about = await inGraph(ctx.account, input);
         const pathway = await save(ctx.account, ctx.chatId, (current, answers) => {
           if (current && !input.replace)
@@ -102,13 +111,13 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
           return createPathway(input, { ...about, answers });
         });
         tell(ctx, pathway, "Mapped out " + pathway.topic);
-        return "The user now sees this map above your reply.\n\n" + pathwayText(pathway);
+        return "The user now sees this map in the chat.\n\n" + pathwayText(pathway);
       },
-      label: (input: Record<string, any>) => ({ label: "Mapped out the topic", detail: input.topic }),
+      label: (input: Record<string, unknown>) => ({ label: "Mapped out the topic", detail: input.topic as string }),
     },
     {
       ...UPDATE_TOOL,
-      async run(input: Record<string, any>, ctx: TurnContext) {
+      async run(input: Record<string, unknown>, ctx: ToolContext) {
         const about = await inGraph(ctx.account, input);
         let note = "";
         const pathway = await save(ctx.account, ctx.chatId, (current, answers) => {
@@ -123,5 +132,21 @@ export function createPathways<M>({ chats, graph, evidence }: Dependencies<M>) {
       label: () => ({ label: "Updated the pathway" }),
     },
   ];
-  return { tools, mark, arrive, asked };
+  const feature: ChatFeature = {
+    prompt: PATHWAY_PROMPT,
+    tools,
+    questionTool: withPathway,
+    check({ jump }) {
+      if (jump != null && typeof jump !== "string") throw new Invalid("jump must be a piece's id.");
+    },
+    async begin({ account, chat, input, emit }) {
+      const context = await arrive(account, chat, input.jump, emit);
+      return context ? { context } : undefined;
+    },
+    async asked(ctx, input) {
+      const piece = await asked(ctx, input);
+      return piece ? { piece } : undefined;
+    },
+  };
+  return { feature, mark };
 }

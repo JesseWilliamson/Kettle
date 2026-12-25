@@ -1,5 +1,5 @@
 // What the map and its lists say about a piece. No DOM and no React.
-import type { Pathway, Piece } from "./types";
+import type { Pathway, Piece } from "./schema/pathway";
 
 export type Status = "new" | "working" | "current" | "shown" | "known" | "skipped";
 

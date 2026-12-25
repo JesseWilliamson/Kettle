@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
+import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionCard } from "@/components/questions/question-card";
 import { useSession, type Session } from "@/lib/sessions";
 import { Composer } from "./composer";
@@ -91,6 +92,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                 latest={i === count - 1}
                 answering={!!view.messages[i - 1]?.answer}
               >
+                {m.map && <MessageMap message={m} session={session} />}
                 {m.question && (
                   <QuestionCard
                     key={m.question.id}

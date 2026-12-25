@@ -126,7 +126,7 @@ export const UPDATE_TOOL = {
  * The question tools (ask_multiple_choice, ask_open) with two optional fields
  * that tie a question to the pathway. Add them to every request of every chat.
  */
-export function withPathway<T extends { input_schema: { properties: object } }>(tool: T): T {
+export function withPathway(tool: any): any {
   const copy = structuredClone(tool);
   copy.input_schema.properties = {
     ...copy.input_schema.properties,
