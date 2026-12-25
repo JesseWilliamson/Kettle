@@ -1,0 +1,224 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is([data-theme="dark"] *));
+
+/* The palette, under shadcn's names. `data-theme` on <html> picks the theme and
+   lib/appearance.ts sets --brand to the accent colour the person chose. */
+:root {
+  --radius: 10px;
+  --brand: #339cff;
+  --font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #1c1c1c;
+  --foreground: #e6e6e6;
+  --card: #212121;
+  --card-foreground: var(--foreground);
+  --popover: #282828;
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: #2e2e2e;
+  --secondary-foreground: var(--foreground);
+  --muted: #2e2e2e;
+  --muted-foreground: #a8a8a8;
+  /* Hovered rows and buttons. */
+  --accent: #2c2c2c;
+  --accent-foreground: var(--foreground);
+  --destructive: #d23c3c;
+  --border: #313131;
+  --input: #3d3d3d;
+  --ring: var(--brand);
+  --sidebar: #212121;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--foreground);
+  --sidebar-primary-foreground: var(--background);
+  --sidebar-accent: #2c2c2c;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  /* Fillament's own. */
+  --raised: #262626;
+  --faint: #8c8c8c;
+  --brand-ink: color-mix(in oklab, var(--brand) 88%, white);
+  --brand-soft: color-mix(in srgb, var(--brand) 15%, transparent);
+  --brand-line: color-mix(in srgb, var(--brand) 38%, transparent);
+  --danger: #ff7b72;
+  --warn: #e8b64c;
+  --ok: #67d08f;
+  --logo: #80a5ff;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.42), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-soft: 0 6px 24px rgb(0 0 0 / 0.22);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --secondary: #f0f0ef;
+  --muted: #f0f0ef;
+  --muted-foreground: #5d5d62;
+  --accent: #f0f0ee;
+  --destructive: #c62828;
+  --border: #e7e7e4;
+  --input: #d6d6d2;
+  --sidebar: #f7f7f6;
+  --sidebar-accent: #f0f0ee;
+  --raised: #ffffff;
+  --faint: #74747a;
+  --brand-ink: color-mix(in oklab, var(--brand) 62%, black);
+  --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
+  --brand-line: color-mix(in srgb, var(--brand) 40%, transparent);
+  --danger: #c62828;
+  --warn: #946200;
+  --ok: #1d7a3e;
+  --logo: #082dea;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.08);
+  --shadow-soft: 0 6px 24px rgb(0 0 0 / 0.07);
+}
+
+@theme inline {
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+  /* From here up the sidebar has its own column; below it is a drawer. */
+  --breakpoint-desk: 900px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-raised: var(--raised);
+  --color-faint: var(--faint);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --shadow-pop: var(--shadow-pop);
+  --shadow-soft: var(--shadow-soft);
+  --ease-app: var(--ease);
+  --animate-pop: pop 120ms var(--ease);
+  --animate-flash: flash 2.4s ease-out;
+  --animate-shimmer: shimmer 2s linear infinite;
+  --animate-breathe: breathe 1.4s ease-in-out infinite;
+  --animate-spinner: spin 0.75s linear infinite;
+  --animate-pulse: pulse 1.4s ease-in-out infinite;
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+  @keyframes flash {
+    from {
+      background: color-mix(in srgb, var(--brand) 22%, transparent);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.25;
+    }
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 14px/1.45 var(--font);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 35%, transparent);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  svg {
+    flex: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    outline-offset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Spinners still show that something is happening, just slower. */
+  .animate-spinner {
+    animation-duration: 1.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

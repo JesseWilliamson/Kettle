@@ -22,3 +22,7 @@ __pycache__/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Next.js
+.next/
+next-env.d.ts
