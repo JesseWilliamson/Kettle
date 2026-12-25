@@ -16,7 +16,7 @@ npm ci --ignore-scripts
 npm run dev:account        # http://localhost:8787, with local data
 ```
 
-Local chat uses canned replies until Claude is connected: run `ant auth login` or set `ANTHROPIC_API_KEY`, then restart. Without it, a message containing "quiz" shows a sample question.
+Local chat uses canned replies until Claude is connected: run `ant auth login` and send a message again, or set `ANTHROPIC_API_KEY` and restart. Without either, a message containing "quiz" shows a sample question.
 
 ## Test
 

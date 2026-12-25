@@ -1,7 +1,7 @@
 // Local dev server for the account site: the real server code over in-memory
 // S3 and S3 Vectors, saved to .dev-data/ between runs. No AWS, no sign-in.
 //
-//   cd cloud && npm run dev        then open http://localhost:8787
+//   npm run dev:account        then open http://localhost:8787
 //
 // The web app rebuilds on save (vite build --watch); reload the page to see it.
 // Server code reloads automatically (node --watch). Claude is real when the
@@ -75,20 +75,22 @@ setInterval(() => {
   renameSync(temp, stateFile);
 }, 1000).unref();
 
-// Claude: the SDK's own credential lookup, or a stand-in.
-async function claude() {
-  if (process.env.FAKE_AI !== "1") {
-    try {
-      const { default: Anthropic } = await import("@anthropic-ai/sdk");
-      const client = new Anthropic();
-      await client.models.list({ limit: 1 });
-      console.log("Claude: connected with your local Anthropic credentials (API usage is billed).");
-      return client;
-    } catch {}
-  }
-  console.log("Claude: not connected. Run `ant auth login` or set ANTHROPIC_API_KEY, then restart.");
+// Claude: the SDK's own credential lookup, or a stand-in. Until it connects,
+// each chat turn and job looks again, so signing in needs no restart.
+let connected = null;
+async function connect() {
+  if (connected || process.env.FAKE_AI === "1") return;
+  try {
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    const client = new Anthropic();
+    await client.models.list({ limit: 1 }, { maxRetries: 0, timeout: 5000 });
+    connected = client;
+    console.log("Claude: connected with your local Anthropic credentials (API usage is billed).");
+  } catch {}
+}
+function standIn() {
   const reply =
-    "Claude isn't connected in local dev. Sign in with `ant auth login` or set ANTHROPIC_API_KEY, then restart `npm run dev`.";
+    "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
   // A message containing "quiz" gets a sample question, so the question card
   // can be tried without Claude; an answer gets the text the model would see.
   const demo = {
@@ -154,11 +156,20 @@ process.chdir(here);
 let jobs = Promise.resolve();
 const enqueue = async (account, job, extra = {}) => {
   jobs = jobs
+    .then(connect)
     .then(() => worker({ account, job, ...extra }))
     .catch((e) => console.error("worker", e))
     .finally(() => (dirty = true));
 };
-useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai: await claude(), enqueue });
+await connect();
+if (!connected) console.log("Claude: not connected. Run `ant auth login`, or set ANTHROPIC_API_KEY and restart.");
+const offline = standIn();
+const ai = {
+  get beta() {
+    return (connected || offline).beta;
+  },
+};
+useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai, enqueue });
 
 const page = () =>
   readFileSync(new URL("../dist/index.html", import.meta.url), "utf8")
@@ -197,6 +208,7 @@ const server = createServer(async (req, res) => {
       return res.end(r.body);
     }
     if (path === "/chat") {
+      await connect();
       await chatStream(
         { requestContext: { http: { method: req.method } }, headers: req.headers, body: (await body()).toString() },
         null,
