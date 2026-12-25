@@ -8,6 +8,7 @@ import { voice } from "../support/controls";
 import { graph } from "../support/graph";
 import { openGraph, type GraphOptions } from "../support/graph-view";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
+import { block, thinkpad } from "../support/thinkpad";
 import { maybe, ramble, say, speechCall } from "../support/speech";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
@@ -149,6 +150,40 @@ state("answered questions", async ({ open, options, shot }) => {
   await shot((await asked(heavier, { answer: openAnswer })).page, "answered-open");
   await shot((await asked(pendulum, { answer: unknownAnswer })).page, "answered-unknown");
   await shot((await asked(pendulum, { typed: "Just show me" })).page, "question-replied");
+});
+
+state("thinkpad", async ({ open, options, shot, phone }) => {
+  const { page, form, submit } = await ask(open as any, block, options);
+  const pad = thinkpad(page, { touch: phone });
+  await form.getByText("A drawing would help here.").waitFor();
+  await form.getByRole("button", { name: "Thinkpad" }).click();
+  // A paused clock has to be moved for the editor to load and to settle.
+  const settle = async (ready: () => Promise<void>) =>
+    expect(async () => {
+      await page.clock.runFor(500);
+      await ready();
+    }).toPass({ timeout: 20_000 });
+  await settle(() => expect(pad.canvas).toBeVisible({ timeout: 100 }));
+  await shot(page, "thinkpad-empty");
+  await pad.block();
+  await settle(() => expect(pad.going).toHaveCount(1, { timeout: 100 }));
+  await page.clock.runFor(4000);
+  await pad.stroke([[0.6, 0.5], [0.9, 0.5], [0.85, 0.46]]);
+  await pad.stroke([[0.35, 0.5], [0.1, 0.5], [0.15, 0.46]]);
+  await settle(() => expect(pad.going).toHaveCount(2, { timeout: 100 }));
+  await page.mouse.move(1, 1);
+  await shot(page, "thinkpad");
+  await pad.going.last().click();
+  await pad.viewer.waitFor();
+  await shot(page, "thinkpad-viewer");
+  await page.keyboard.press("Escape");
+  await pad.surface.getByRole("button", { name: "Done" }).click();
+  await pad.draft.waitFor();
+  await shot(page, "thinkpad-draft");
+  await submit.click();
+  await settle(() => expect(pad.sent).toBeVisible({ timeout: 100 }));
+  await page.mouse.move(1, 1);
+  await shot(page, "thinkpad-sent");
 });
 
 state("recording a message", async ({ open, shot }) => {

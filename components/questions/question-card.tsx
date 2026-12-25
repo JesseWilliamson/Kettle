@@ -117,7 +117,8 @@ export function QuestionCard({
 
   const open = question.kind === "open";
   // Words still being recognised count: they're sent with the answer.
-  const { draft: drawn } = usePad(padKey);
+  const { draft, marked } = usePad(padKey);
+  const drawn = !!draft || !!marked;
   const valid = open ? !!(text.trim() || words || drawn) : choice !== null;
   const unknown = choice === "unknown";
 

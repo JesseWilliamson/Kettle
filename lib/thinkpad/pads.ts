@@ -16,6 +16,8 @@ export type PadState = {
   /** False while the draft is being read from the browser's storage. */
   ready: boolean;
   draft?: PadDraft;
+  /** There is something on the open canvas, perhaps not in the draft yet. */
+  marked?: boolean;
 };
 /** The mounted editor, for whoever needs its latest state or wants to change it. */
 export type LivePad = {
@@ -87,8 +89,14 @@ export function usePad(key: string): PadState {
   );
 }
 export function setDraft(key: string, draft?: PadDraft) {
-  pads.set(key, { ready: true, draft });
+  pads.set(key, { ready: true, draft, marked: live?.key === key && pads.get(key)?.marked });
   store(key, draft);
+  changed();
+}
+export function setMarked(key: string, marked: boolean) {
+  const pad = pads.get(key) ?? none;
+  if (!!pad.marked === marked) return;
+  pads.set(key, { ...pad, marked });
   changed();
 }
 /** Replaces a draft, on the canvas too when it is open. */
@@ -161,6 +169,7 @@ export function closePad() {
   });
 }
 export function setLive(pad?: LivePad) {
+  if (live && live.key !== pad?.key) setMarked(live.key, false);
   live = pad;
 }
 

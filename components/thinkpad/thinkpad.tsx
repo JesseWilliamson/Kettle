@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { ChevronDown, PenLine, RotateCw, Trash2, X } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
-import { toast } from "@/components/toaster";
+import { dismiss, toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { resolvedTheme, useAppearance } from "@/lib/appearance";
 import { closePad, discardDraft, openPad, shotsToSend, useOpenPad, usePad, useSteps } from "@/lib/thinkpad/pads";
@@ -87,7 +87,12 @@ export function ThinkpadButton({
 }
 
 async function discard(padKey: string) {
-  toast("Drawing discarded.", { action: { label: "Undo", run: await discardDraft(padKey) } });
+  const undo = await discardDraft(padKey);
+  const run = () => {
+    dismiss(id);
+    undo();
+  };
+  const id = toast("Drawing discarded.", { action: { label: "Undo", run } });
 }
 
 /** The draft where it will be sent from: its pictures, Edit and Remove. */

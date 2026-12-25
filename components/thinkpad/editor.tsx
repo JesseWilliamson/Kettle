@@ -8,7 +8,7 @@ import { CaptureUpdateAction, Excalidraw } from "@excalidraw/excalidraw";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import "@excalidraw/excalidraw/index.css";
-import { setDraft, setLive, type PadDraft } from "@/lib/thinkpad/pads";
+import { setDraft, setLive, setMarked, type PadDraft } from "@/lib/thinkpad/pads";
 import { render } from "@/lib/thinkpad/render";
 import { Moments, type Mark } from "@/lib/thinkpad/snapshots";
 import "./editor.css";
@@ -186,6 +186,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onEmpty: (empty:
         dirty ||= seen !== "" || elements.length !== (draft?.saved.scene.length ?? 0);
         seen = now;
         onEmpty(!elements.some((e) => !e.isDeleted));
+        setMarked(key(), elements.some((e) => !e.isDeleted && !(e.type === "text" && !e.text.trim())));
         clearTimeout(settling);
         settling = 0;
       }

@@ -25,6 +25,11 @@ const areas = {
     tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
     pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
   },
+  thinkpad: {
+    files: /^(components\/thinkpad|lib\/thinkpad|lib\/server\/draw|public\/excalidraw)/,
+    tests: ["thinkpad"],
+    pictures: ["thinkpad"],
+  },
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },

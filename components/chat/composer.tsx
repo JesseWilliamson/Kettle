@@ -53,8 +53,8 @@ export function Composer({
   const refocus = useVoiceBox(dictation, form, box, disabled);
   // Words still being recognised count: they're sent with the message.
   const pad = chatPad(view.chatId);
-  const { draft: drawn } = usePad(pad);
-  const canSend = !!(view.draft.trim() || dictation.words || drawn) && !view.busy && !disabled;
+  const { draft, marked } = usePad(pad);
+  const canSend = !!(view.draft.trim() || dictation.words || draft || marked) && !view.busy && !disabled;
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
