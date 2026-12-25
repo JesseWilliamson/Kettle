@@ -2,10 +2,12 @@
 
 import { ViewLink } from "@/components/view-link";
 import { chatAvailable } from "@/lib/account";
+import { SpokenWords } from "@/components/voice/spoken-words";
+import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
 import { Composer } from "./composer";
-import { UsageLine } from "./usage-line";
+import { LimitNotice } from "./limit-notice";
 
 /** A new chat: a question, set on the same left edge as the composer. The
     composer's top stays put: words, notes and hints only push things below. */
@@ -24,10 +26,15 @@ export function Start({ session }: { session: Session }) {
             Learn by answering questions. What you show you understand goes in your graph.
           </p>
         </div>
-        <Composer session={session} view={view} placeholder="Ask anything" autoFocus noteClassName="order-1 mt-2" />
-        <UsageLine className="order-2 ml-4 text-left" />
+        <Composer session={session} view={view} placeholder="Ask anything" autoFocus />
+        {/* Room for the words, so what follows stays where it is. */}
+        <div className="flex min-h-7 flex-col gap-1.5 pt-1.5">
+          <SpokenWords chat={session.uid} />
+          <VoiceNotes />
+        </div>
+        <LimitNotice className="ml-4" />
         {fresh && chatAvailable && (
-          <p className="order-2 mt-[22px] ml-4 text-[13.5px] text-muted-foreground">
+          <p className="mt-[14px] ml-4 text-[13.5px] text-muted-foreground">
             Have notes already?{" "}
             <ViewLink to={{ view: "sources" }} className="text-brand-ink underline">
               Import them as sources

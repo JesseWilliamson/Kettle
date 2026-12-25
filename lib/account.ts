@@ -6,6 +6,8 @@ const meta = (name: string) =>
     : document.querySelector<HTMLMetaElement>(`meta[name="fillament-${name}"]`)?.content || "";
 
 export const accountId = meta("account");
+/** What to call the person. */
+export const accountName = meta("name");
 /** Whether this deployment can chat. */
 export const chatAvailable = meta("chat") === "1";
 
