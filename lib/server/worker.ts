@@ -1,4 +1,4 @@
-import { explainExtraction } from "../../cloud/extract.mjs";
+import { explainExtraction } from "./extract";
 import type { Job } from "@/lib/schema/graph";
 import { services } from "./services";
 

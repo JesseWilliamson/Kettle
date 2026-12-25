@@ -1,5 +1,5 @@
 // The MCP endpoint for other AI agents. They authenticate with a token made in
-// Settings; the tools themselves are in cloud/mcp.mjs.
+// Settings; the tools themselves are in graph-tools.ts.
 import { isMember } from "./auth";
 import { services } from "./services";
 import { securityHeaders } from "./site";

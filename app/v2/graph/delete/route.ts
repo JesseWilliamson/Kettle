@@ -1,7 +1,7 @@
 import { Invalid } from "@/lib/server/errors";
 import { message, signedIn } from "@/lib/server/http";
 import { services } from "@/lib/server/services";
-import { isNodeId, isSourceId } from "../../../../cloud/graph.mjs";
+import { isNodeId, isSourceId } from "@/lib/server/graph";
 
 const deleted = (found: unknown, what: string) => (found ? { ok: true } : message(404, "No such " + what + "."));
 

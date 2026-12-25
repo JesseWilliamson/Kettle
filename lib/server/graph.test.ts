@@ -3,11 +3,13 @@
 import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fakeS3, fakeVectors } from "./fakes.mjs";
-import { createGraph, graphRoutes, mergeInto, newId } from "./graph.mjs";
-import { Invalid } from "./store.mjs";
+import { fakeS3, fakeVectors } from "./fakes";
+import * as graphModule from "./graph";
+import { Invalid } from "./errors";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
+// Much of the input here is partial or malformed on purpose, so it isn't typed.
+const { createGraph, mergeInto, newId } = graphModule as Record<string, any>;
+const sha = (value: any) => createHash("sha256").update(value).digest("hex");
 const account = sha("graph:one");
 const bucket = "kettle-test-only";
 const vectorBucket = "kettle-test-vectors";
@@ -17,9 +19,9 @@ const empty = () => ({ version: 1, nodes: {}, chains: {}, sources: {} });
 // Deterministic ids for the pure merge: n_000000000001, arg_000000000002, …
 function counter() {
   let n = 0;
-  return (prefix) => prefix + String(++n).padStart(12, "0");
+  return (prefix: any) => prefix + String(++n).padStart(12, "0");
 }
-const sourceFor = (path, status = "done") => ({
+const sourceFor = (path: any, status = "done") => ({
   id: "src_" + sha(path).slice(0, 16),
   name: path.split("/").pop().replace(/\.[^.]+$/, ""),
   path,
@@ -27,14 +29,14 @@ const sourceFor = (path, status = "done") => ({
   importedAt: at,
   status,
 });
-function setup(clients = {}) {
+function setup(clients: any = {}) {
   const s3 = clients.s3 ?? fakeS3();
   const vectors = clients.vectors ?? fakeVectors();
   const graph = createGraph({ s3, bucket, vectors, vectorBucket, now: () => new Date(at) });
   return { s3, vectors, graph };
 }
 const offline = { send: async () => Promise.reject(Object.assign(Error("offline"), { name: "ServiceUnavailable" })) };
-const byStatement = (graph, statement) => Object.values(graph.nodes).find((n) => n.statement === statement);
+const byStatement = (graph: any, statement: any) => Object.values<any>(graph.nodes).find((n) => n.statement === statement);
 
 test("Merging creates propositions and chains with fresh ids, provenance and clean aliases", () => {
   const graph = empty();
@@ -72,7 +74,7 @@ test("Merging creates propositions and chains with fresh ids, provenance and cle
     provenance: [{ source: "chat:c_one", messageId: "m_1" }],
   });
   assert.deepEqual(out.graph.nodes.n_000000000002.provenance, [{ source: "chat:c_one" }]);
-  assert.deepEqual(Object.values(out.graph.chains), [
+  assert.deepEqual(Object.values<any>(out.graph.chains), [
     {
       id: "arg_000000000003",
       premises: ["n_000000000002"],
@@ -196,7 +198,7 @@ test("Identical statements join one node even without the auditor's verdict", ()
     { now: at, id },
   );
   assert.deepEqual(first.stats, { propositions: 1, chains: 0, linked: 1 });
-  const node = Object.values(first.graph.nodes)[0];
+  const node = Object.values<any>(first.graph.nodes)[0];
   assert.deepEqual(node.aliases, ["c is roughly 3e8 m/s"]);
 
   const second = mergeInto(
@@ -269,12 +271,12 @@ test("Malformed findings from the model are dropped or trimmed, never trusted", 
     { now: at, id },
   );
   assert.deepEqual(out.stats, { propositions: 4, chains: 1, linked: 0 });
-  const nodes = Object.values(out.graph.nodes).filter((n) => n.id !== existing);
+  const nodes = Object.values<any>(out.graph.nodes).filter((n) => n.id !== existing);
   const long = nodes.find((n) => n.statement.startsWith("SSS"));
   assert.equal(long.name.length, 80);
   assert.equal(long.statement.length, 1000);
   assert.equal(long.aliases.length, 20);
-  assert.ok(long.aliases.every((a) => a.length === 300));
+  assert.ok(long.aliases.every((a: any) => a.length === 300));
   assert.deepEqual(long.provenance, [{ source: "chat:c_messy" }], "a non-string messageId is ignored");
   const numeric = nodes.find((n) => n.name === "Numeric id");
   assert.equal(numeric.statement, "Numbers work as ids. Two lines.");
@@ -283,7 +285,7 @@ test("Malformed findings from the model are dropped or trimmed, never trusted", 
   assert.ok(emoji.statement.length <= 1000);
   assert.ok(!/[\ud800-\udbff]$/.test(emoji.statement), "no half surrogate pair at the cut");
   assert.ok(!nodes.some((n) => /Shadowed|Missing its id|No name/.test(n.statement)));
-  const [chain] = Object.values(out.graph.chains);
+  const [chain] = Object.values<any>(out.graph.chains);
   const odd = nodes.find((n) => n.name === "Odd id").id;
   assert.deepEqual(chain.premises, [long.id, odd].sort());
   assert.equal(chain.conclusion, numeric.id);
@@ -320,9 +322,9 @@ test("Chains are deduplicated and only the smallest arguments for a conclusion a
     { now: at, id },
   );
   const { pa: a, pb: b, pc: c, pd: d } = first.ids;
-  const shape = (graph) =>
-    Object.values(graph.chains)
-      .map((x) => x.premises.join("+") + ">" + x.conclusion + " " + x.provenance.map((p) => p.source).join(","))
+  const shape = (graph: any) =>
+    Object.values<any>(graph.chains)
+      .map((x) => x.premises.join("+") + ">" + x.conclusion + " " + x.provenance.map((p: any) => p.source).join(","))
       .sort();
   assert.equal(first.stats.chains, 3);
   assert.deepEqual(shape(first.graph), [
@@ -368,7 +370,7 @@ test("Chains are deduplicated and only the smallest arguments for a conclusion a
     { now: at, id },
   );
   assert.equal(capped.stats.chains, 1);
-  const [kept] = Object.values(capped.graph.chains);
+  const [kept] = Object.values<any>(capped.graph.chains);
   assert.equal(kept.conclusion, capped.ids.w21);
   assert.equal(kept.premises.length, 20);
 });
@@ -393,16 +395,16 @@ test("The graph is one versioned document, read back as records, snapshots and n
   const { nodes, chains, sources, etag } = await graph.read(account);
   assert.equal(etag, s3.objects.get(graphKey).etag);
   assert.deepEqual(sources, {});
-  const conclusion = Object.values(nodes).find((n) => n.name === "Conclusion");
-  const premise = Object.values(nodes).find((n) => n.name === "Premise one");
-  const [chain] = Object.values(chains);
+  const conclusion = Object.values<any>(nodes).find((n) => n.name === "Conclusion");
+  const premise = Object.values<any>(nodes).find((n) => n.name === "Premise one");
+  const [chain] = Object.values<any>(chains);
   assert.deepEqual(await graph.node(account, conclusion.id), { node: conclusion, supports: [], supportedBy: [chain] });
   assert.deepEqual(await graph.node(account, premise.id), { node: premise, supports: [chain], supportedBy: [] });
   assert.equal(await graph.node(account, "n_000000000000"), null);
   assert.equal(await graph.node(account, "not an id"), null);
 
   const snapshot = await graph.snapshot(account);
-  assert.deepEqual(snapshot.nodes, Object.values(nodes));
+  assert.deepEqual(snapshot.nodes, Object.values<any>(nodes));
   assert.deepEqual(snapshot.chains, [chain]);
 
   // Every proposition is indexed for search under name and statement.
@@ -427,11 +429,11 @@ test("A merge that loses a write race re-applies itself to the newer graph", asy
     origin: { source: "chat:c_base" },
     propositions: [{ id: "p1", name: "Target", statement: "The auditor links to this." }],
   });
-  const target = Object.values((await other.read(account)).nodes)[0].id;
+  const target = Object.values<any>((await other.read(account)).nodes)[0].id;
 
-  let race = null;
+  let race: any = null;
   const racing = {
-    async send(cmd) {
+    async send(cmd: any) {
       if (race && cmd.constructor.name === "PutObjectCommand" && cmd.input.Key === graphKey) {
         const run = race;
         race = null;
@@ -476,7 +478,7 @@ test("A merge that loses a write race re-applies itself to the newer graph", asy
 test("Writes give up with a clear error when the graph never stops changing", async () => {
   const s3 = fakeS3();
   const contended = {
-    async send(cmd) {
+    async send(cmd: any) {
       if (cmd.constructor.name === "PutObjectCommand")
         throw Object.assign(Error("PreconditionFailed"), { $metadata: { httpStatusCode: 412 } });
       return s3.send(cmd);
@@ -539,7 +541,7 @@ test("Deleting a source removes what only it supports and keeps what other place
   assert.deepEqual(after.nodes[c].provenance, [{ source: "src:" + two.id }]);
   const d = byStatement(after, "Only the second source states this.").id;
   assert.deepEqual(
-    Object.values(after.chains).map((x) => [x.premises, x.conclusion, x.provenance]),
+    Object.values<any>(after.chains).map((x) => [x.premises, x.conclusion, x.provenance]),
     [
       [[a], c, [{ source: "src:" + two.id }]],
       [[d], a, [{ source: "src:" + two.id }]],
@@ -567,12 +569,12 @@ test("Deleting a proposition removes every chain that uses it", async () => {
     ],
   });
   const before = await graph.read(account);
-  const id = (x) => byStatement(before, "Node " + x + ".").id;
+  const id = (x: any) => byStatement(before, "Node " + x + ".").id;
   assert.deepEqual(await graph.deleteNode(account, id("c")), { nodes: 1, chains: 2 });
   const after = await graph.read(account);
   assert.deepEqual(Object.keys(after.nodes).sort(), [id("a"), id("b"), id("d")].sort());
   assert.deepEqual(
-    Object.values(after.chains).map((x) => [x.premises, x.conclusion]),
+    Object.values<any>(after.chains).map((x) => [x.premises, x.conclusion]),
     [[[id("b")], id("d")]],
   );
   assert.ok(!vectors.indexes.get(graph.indexName(account)).vectors.has(id("c")));
@@ -583,7 +585,7 @@ test("Deleting a proposition removes every chain that uses it", async () => {
 test("Inconsistent documents heal on deletion; damaged or newer ones are never overwritten", async () => {
   const { s3, graph } = setup();
   const one = "src_0000000000000001";
-  const node = (id, source) => ({
+  const node = (id: any, source: any) => ({
     id,
     name: id,
     statement: "Statement " + id + ".",
@@ -642,11 +644,11 @@ const library = [
 
 test("Search fuses vector and text matches without duplicates", async () => {
   const real = fakeVectors();
-  let scripted = null;
+  let scripted: any = null;
   const vectors = {
     indexes: real.indexes,
-    async send(cmd) {
-      if (scripted && cmd.constructor.name === "QueryVectorsCommand") return { vectors: scripted.map((key) => ({ key })) };
+    async send(cmd: any) {
+      if (scripted && cmd.constructor.name === "QueryVectorsCommand") return { vectors: scripted.map((key: any) => ({ key })) };
       return real.send(cmd);
     },
   };
@@ -668,8 +670,8 @@ test("Search fuses vector and text matches without duplicates", async () => {
   const found = await graph.find(account, "prime numbers");
   assert.deepEqual(found[0], primes);
   assert.equal(found[1].id, definition.id);
-  assert.equal(new Set(found.map((n) => n.id)).size, found.length);
-  assert.ok(found.some((n) => n.id === water.id));
+  assert.equal(new Set(found.map((n: any) => n.id)).size, found.length);
+  assert.ok(found.some((n: any) => n.id === water.id));
   assert.equal((await graph.find(account, "prime numbers", 1)).length, 1);
   assert.deepEqual(await graph.find(account, "   "), []);
   assert.deepEqual(await graph.find(account, 42), []);
@@ -691,7 +693,7 @@ test("Without vectors the graph keeps working on text search alone", async () =>
   assert.ok(warn.mock.calls.length > 0);
   warn.mockRestore();
   const all = await graph.read(account);
-  const name = (n) => n.name;
+  const name = (n: any) => n.name;
   assert.equal((await graph.find(account, "infinitely many primes"))[0].name, "Infinite primes");
   assert.deepEqual((await graph.find(account, "boil")).map(name), ["Boiling water"]);
   assert.deepEqual((await graph.find(account, "boiling point")).map(name), ["Boiling water"], "aliases match");
@@ -737,7 +739,7 @@ test("Jobs keep the newest hundred, newest first", async () => {
   assert.equal(list.length, 100);
   assert.equal(list[0].target, "c_103");
   assert.equal(list[99].target, "c_4");
-  assert.ok(!list.some((j) => j.id === first.id));
+  assert.ok(!list.some((j: any) => j.id === first.id));
   assert.deepEqual(JSON.parse(s3.objects.get("v2/" + account + "/graph/jobs.json").body.toString()).jobs, list);
   assert.equal(await graph.jobs.update(account, first.id, { state: "done" }), null);
   assert.deepEqual((await graph.snapshot(account)).jobs, list);
@@ -770,69 +772,4 @@ test("Sources are validated records with their text stored beside the graph", as
   await assert.rejects(graph.putSourceText(account, "src_../../x", "x"), Invalid);
   await assert.rejects(graph.putSourceText(account, source.id, 5), Invalid);
   await assert.rejects(graph.sourceText(account, "nope"), Invalid);
-});
-
-test("Graph routes validate requests and answer only their own paths", async () => {
-  const { graph } = setup();
-  const route = graphRoutes({ graph });
-  const source = sourceFor("Notes/Light.md");
-  await graph.upsertSource(account, source);
-  await graph.merge(account, {
-    origin: { source: "src:" + source.id },
-    propositions: [
-      { id: "p1", name: "Light", statement: "Light travels at about 300,000 km/s in a vacuum." },
-      { id: "p2", name: "Sunlight", statement: "Sunlight takes about eight minutes to reach Earth." },
-    ],
-    chains: [{ premises: ["p1"], conclusion: "p2" }],
-  });
-  const { nodes } = await graph.read(account);
-  const light = byStatement({ nodes }, "Light travels at about 300,000 km/s in a vacuum.");
-
-  for (const path of ["/v2/graph/import", "/v2/graph/extract", "/v2/chats", "/v2/graph/constructor", "toString", "__proto__"])
-    assert.equal(await route(path, account, {}), null, path);
-  for (const body of [null, [], "x", 5])
-    assert.deepEqual(await route("/v2/graph", account, body), {
-      statusCode: 400,
-      json: { error: "The request body must be a JSON object." },
-    });
-
-  const all = await route("/v2/graph", account, {});
-  assert.equal(all.statusCode, 200);
-  assert.deepEqual(Object.keys(all.json), ["nodes", "chains", "sources", "jobs"]);
-  assert.equal(all.json.nodes.length, 2);
-
-  assert.equal((await route("/v2/graph/node", account, {})).statusCode, 400);
-  assert.equal((await route("/v2/graph/node", account, { id: "n_short" })).statusCode, 400);
-  assert.deepEqual(await route("/v2/graph/node", account, { id: "n_000000000000" }), {
-    statusCode: 404,
-    json: { error: "No such proposition." },
-  });
-  const one = await route("/v2/graph/node", account, { id: light.id });
-  assert.equal(one.statusCode, 200);
-  assert.deepEqual(one.json.node, light);
-  assert.equal(one.json.supports.length, 1);
-  assert.deepEqual(one.json.supportedBy, []);
-
-  const searches = [
-    {},
-    { query: "" },
-    { query: "  " },
-    { query: 5 },
-    { query: "x".repeat(1001) },
-    ...[0, 1.5, "3", 101, null].map((limit) => ({ query: "x", limit })),
-  ];
-  for (const body of searches)
-    assert.equal((await route("/v2/graph/search", account, body)).statusCode, 400, JSON.stringify(body).slice(0, 40));
-  const search = await route("/v2/graph/search", account, { query: "light vacuum", limit: 1 });
-  assert.equal(search.statusCode, 200);
-  assert.deepEqual(search.json.nodes.map((n) => n.id), [light.id]);
-
-  for (const body of [{}, { nodeId: light.id, sourceId: source.id }, { nodeId: "x" }, { sourceId: "src_x" }, { nodeId: null }])
-    assert.equal((await route("/v2/graph/delete", account, body)).statusCode, 400, JSON.stringify(body));
-  assert.equal((await route("/v2/graph/delete", account, { nodeId: "n_000000000000" })).statusCode, 404);
-  assert.equal((await route("/v2/graph/delete", account, { sourceId: "src_0000000000000000" })).statusCode, 404);
-  assert.deepEqual(await route("/v2/graph/delete", account, { nodeId: light.id }), { statusCode: 200, json: { ok: true } });
-  assert.deepEqual((await graph.read(account)).chains, {});
-  assert.deepEqual(await route("/v2/graph/delete", account, { sourceId: source.id }), { statusCode: 200, json: { ok: true } });
-  assert.deepEqual(await graph.snapshot(account), { nodes: [], chains: [], sources: [], jobs: [] });
 });

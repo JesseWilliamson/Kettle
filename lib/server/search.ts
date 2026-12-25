@@ -11,9 +11,11 @@ import {
   PutVectorsCommand,
   DeleteVectorsCommand,
   QueryVectorsCommand,
+  type PutInputVector,
 } from "@aws-sdk/client-s3vectors";
-import { embed } from "../dense.mjs";
-import { isNote } from "./store.mjs";
+import { embed } from "../../dense.mjs";
+import type { Clients, Storage } from "./clients";
+import { isNote, type createStore } from "./store";
 
 export const MODEL = "potion-base-8M-96d-3bit";
 const DIMENSION = 96;
@@ -21,14 +23,18 @@ const CHUNK = 1200;
 const MAX_CHUNKS = 200;
 const BATCH = 100;
 
-const missing = (e) =>
-  e?.name === "NotFoundException" || e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
-const pathId = (path) => createHash("sha256").update(path).digest("hex").slice(0, 40);
+type Indexed = Record<string, { h: string; n: number }>;
+/** What is indexed; `stale` is what another model indexed, still to be removed. */
+type State = { model: string; files: Indexed; stale?: Indexed };
 
-export function chunks(text) {
+const missing = (e: any) =>
+  e?.name === "NotFoundException" || e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
+const pathId = (path: string) => createHash("sha256").update(path).digest("hex").slice(0, 40);
+
+export function chunks(text: string) {
   const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
   const blocks = body.split(/\n(?=#{1,6} )|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
-  const out = [];
+  const out: string[] = [];
   let current = "";
   const flush = () => {
     if (current) out.push(current);
@@ -48,23 +54,37 @@ export function chunks(text) {
   flush();
   return out.slice(0, MAX_CHUNKS);
 }
-const title = (path) => path.split("/").pop().replace(/\.md$/i, "");
-function vector(text) {
+const title = (path: string) => path.split("/").pop()!.replace(/\.md$/i, "");
+function vector(text: string): number[] | null {
   const v = embed(text);
   return v.some((x) => x !== 0) ? Array.from(v) : null;
 }
 
-export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = Date.now }) {
-  const ensured = new Set();
-  const indexName = (account) => "n-" + account.slice(0, 60);
-  const stateKey = (account) => "v2/" + account + "/index.json";
+export function createSearch({
+  s3,
+  vectors,
+  bucket,
+  vectorBucket,
+  store,
+  now = Date.now,
+}: {
+  s3: Storage;
+  vectors: Clients["vectors"];
+  bucket: string;
+  vectorBucket?: string;
+  store: Pick<ReturnType<typeof createStore>, "loadManifest" | "readBlob">;
+  now?: () => number;
+}) {
+  const ensured = new Set<string>();
+  const indexName = (account: string) => "n-" + account.slice(0, 60);
+  const stateKey = (account: string) => "v2/" + account + "/index.json";
 
-  async function ensureIndex(account) {
+  async function ensureIndex(account: string) {
     const indexName_ = indexName(account);
     if (ensured.has(indexName_)) return indexName_;
     try {
       await vectors.send(new GetIndexCommand({ vectorBucketName: vectorBucket, indexName: indexName_ }));
-    } catch (e) {
+    } catch (e: any) {
       if (!missing(e)) throw e;
       try {
         await vectors.send(
@@ -80,25 +100,25 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
             },
           }),
         );
-      } catch (e) {
+      } catch (e: any) {
         if (e?.name !== "ConflictException") throw e;
       }
     }
     ensured.add(indexName_);
     return indexName_;
   }
-  async function loadState(account) {
+  async function loadState(account: string): Promise<{ state: State; etag?: string }> {
     try {
       const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: stateKey(account) }));
-      const state = JSON.parse(await r.Body.transformToString());
+      const state = JSON.parse(await r.Body!.transformToString());
       if (state.model !== MODEL) return { state: { model: MODEL, files: {}, stale: state.files }, etag: r.ETag };
       return { state, etag: r.ETag };
-    } catch (e) {
+    } catch (e: any) {
       if (missing(e)) return { state: { model: MODEL, files: {} }, etag: undefined };
       throw e;
     }
   }
-  async function saveState(account, state, etag) {
+  async function saveState(account: string, state: State, etag?: string) {
     try {
       await s3.send(
         new PutObjectCommand({
@@ -110,14 +130,14 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
         }),
       );
       return true;
-    } catch (e) {
+    } catch (e: any) {
       // Another invocation indexed concurrently. Its state wins; work repeats safely.
       if ([409, 412].includes(e?.$metadata?.httpStatusCode)) return false;
       throw e;
     }
   }
-  const keysFor = (path, from, to) => Array.from({ length: Math.max(0, to - from) }, (_, i) => pathId(path) + ":" + (from + i));
-  async function remove(index, keys) {
+  const keysFor = (path: string, from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => pathId(path) + ":" + (from + i));
+  async function remove(index: string, keys: string[]) {
     for (let i = 0; i < keys.length; i += 500)
       await vectors.send(
         new DeleteVectorsCommand({ vectorBucketName: vectorBucket, indexName: index, keys: keys.slice(i, i + 500) }),
@@ -126,7 +146,7 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
 
   // Brings the vector index up to date with the manifest within a time budget.
   // Remaining work is reported so callers can continue later.
-  async function catchUp(account, budget = 8000) {
+  async function catchUp(account: string, budget = 8000) {
     const start = now();
     const { manifest } = await store.loadManifest(account);
     const { state, etag } = await loadState(account);
@@ -140,7 +160,7 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
     for (const [path, old] of stale) {
       if (now() - start > budget) break;
       await remove(index, keysFor(path, 0, old.n));
-      delete state.stale[path];
+      delete state.stale![path];
     }
     if (state.stale && !Object.keys(state.stale).length) delete state.stale;
     for (const path of removals) {
@@ -152,7 +172,7 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
       if (now() - start > budget) break;
       const text = await store.readBlob(account, h);
       const parts = chunks(text);
-      const items = [];
+      const items: PutInputVector[] = [];
       parts.forEach((part, i) => {
         const data = vector(title(path) + "\n" + part);
         if (data)
@@ -179,9 +199,9 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
     return { pending: left };
   }
 
-  async function search(account, query, limit = 10) {
-    if (typeof query !== "string" || !query.trim()) return [];
-    query = query.trim().slice(0, 1000);
+  async function search(account: string, input: unknown, limit = 10) {
+    if (typeof input !== "string" || !input.trim()) return [];
+    const query = input.trim().slice(0, 1000);
     limit = Math.max(1, Math.min(20, Math.floor(limit) || 10));
     await catchUp(account, 2500);
     const { manifest } = await store.loadManifest(account);
@@ -199,13 +219,14 @@ export function createSearch({ s3, vectors, bucket, vectorBucket, store, now = D
         returnScores: true,
       }),
     );
-    const results = new Map();
+    const results = new Map<string, { path: string; snippet: string; rank: number }>();
     let rank = 0;
     for (const v of r.vectors || []) {
-      const path = v.metadata?.path;
+      const metadata = v.metadata as { path?: string; text?: string } | undefined;
+      const path = metadata?.path;
       rank++;
       if (!path || !manifest.files[path] || results.has(path)) continue;
-      results.set(path, { path, snippet: String(v.metadata.text || "").slice(0, 500), rank });
+      results.set(path, { path, snippet: String(metadata.text || "").slice(0, 500), rank });
     }
     // Title matches catch short notes whose body says little.
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);

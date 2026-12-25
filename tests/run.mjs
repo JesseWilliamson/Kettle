@@ -28,7 +28,7 @@ const areas = {
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
-  dev: { files: /^(lib\/server\/dev|instrumentation|cloud\/fakes)/, tests: ["dev-server"], pictures: [] },
+  dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };
 // Anything else the page is made of can affect every area.
 const shared = /^(components|hooks|lib\/(?!server)|app\/(\(app\)|[^/]+$)|proxy|next\.config|public|tests\/support)/;

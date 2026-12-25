@@ -7,7 +7,17 @@
 // from the stored chat. Nothing in `hidden` (the correct option, Claude's
 // private note, the tool call id) may leave the server: publicMessage() strips it.
 import { randomInt } from "node:crypto";
-import { Invalid } from "./store.mjs";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Answer, ChatMessage, Question } from "@/lib/schema/chat";
+import type { StoredMessage } from "./chats";
+import { Invalid } from "./errors";
+
+type Block = Anthropic.Beta.BetaContentBlockParam;
+type ToolResult = Anthropic.Beta.BetaToolResultBlockParam & { content: string };
+/** The part of a question that never leaves the server. */
+export type Hidden = { correct?: number; explanation?: string; toolUseId?: string };
+const hiddenOf = (message: StoredMessage) => message.hidden as Hidden | undefined;
+const optionsOf = (question: Question) => (question.kind === "choice" ? question.options : []);
 
 export const LIMITS = Object.freeze({
   question: 4000,
@@ -33,10 +43,10 @@ const NOT_SHOWN =
   " The question was not shown to the user. Fix this and call the tool again, without mentioning it to the user.";
 
 const newQuestionId = () => "q_" + Array.from({ length: 12 }, () => BASE62[randomInt(62)]).join("");
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, any> => value !== null && typeof value === "object" && !Array.isArray(value);
 // Keeps line breaks and tabs, drops other control characters and replaces
 // unpaired surrogates with U+FFFD.
-function cleanText(value) {
+function cleanText(value: unknown) {
   if (typeof value !== "string") return "";
   return value
     .toWellFormed()
@@ -45,39 +55,39 @@ function cleanText(value) {
     .replace(/(?![\n\t])\p{Cc}/gu, "")
     .trim();
 }
-const oneLine = (value) => cleanText(value).replace(/\s+/g, " ");
-const optionKey = (option) =>
+const oneLine = (value: unknown) => cleanText(value).replace(/\s+/g, " ");
+const optionKey = (option: string) =>
   option
     .normalize("NFKC")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .replace(/[.。]+$/u, "")
     .trim();
-function optionalText(value, field) {
+function optionalText(value: unknown, field: string) {
   if (value === undefined || value === null) return "";
   if (typeof value !== "string") throw new Invalid(field + " must be text.");
   return value;
 }
-const tooLong = (what, length, max) => new Invalid(`${what} has ${length} characters; keep it to ${max}.`);
+const tooLong = (what: string, length: number, max: number) => new Invalid(`${what} has ${length} characters; keep it to ${max}.`);
 
 // The app letters the options itself. Labels are stripped only when every
 // option carries the label of its own position (A, B, C… or 1, 2, 3…), so an
 // option that merely starts with an initial ("A. Einstein") is left alone.
-function stripLabels(options) {
+function stripLabels(options: string[]) {
   const found = options.map((option) => LABEL.exec(option));
-  if (!found.every(Boolean)) return options;
+  if (!found.every((match) => match !== null)) return options;
   const labels = found.map((match) => match[1].toUpperCase());
   const lettered = labels.every((label, i) => label === LETTERS[i]);
   const numbered = labels.every((label, i) => label === String(i + 1));
   return lettered || numbered ? options.map((option, i) => option.slice(found[i][0].length)) : options;
 }
 
-export const isTeacherTool = (name) => name === MULTIPLE_CHOICE || name === OPEN;
+export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name === OPEN;
 
 // Validates a teacher tool call. Returns the public Question and the server-only
 // hidden part; throws Invalid with a message meant for Claude, sent back as an
 // is_error tool_result so it can fix the question and ask again.
-export function questionFromTool(name, input) {
+export function questionFromTool(name: string, input: unknown): { question: Question; hidden: Hidden } {
   if (!isTeacherTool(name)) throw new Invalid(name + " is not a question tool.");
   if (!isObject(input)) throw new Invalid("The question must be an object with the tool's fields.");
   const text = cleanText(input.question);
@@ -105,11 +115,11 @@ export function questionFromTool(name, input) {
   const count = input.options.length;
   if (count < LIMITS.minOptions || count > LIMITS.maxOptions)
     throw new Invalid(`Give 2 to 6 options; this question has ${count}.`);
-  input.options.forEach((option, i) => {
+  input.options.forEach((option: unknown, i: number) => {
     if (typeof option !== "string") throw new Invalid(`Option ${i + 1} must be text.`);
   });
   const options = stripLabels(input.options.map(cleanText));
-  const seen = new Map();
+  const seen = new Map<string, number>();
   options.forEach((option, i) => {
     if (!option) throw new Invalid(`Option ${i + 1} is empty.`);
     if (option.length > LIMITS.option) throw tooLong(`Option ${i + 1}`, option.length, LIMITS.option);
@@ -120,7 +130,7 @@ export function questionFromTool(name, input) {
     const key = optionKey(option);
     if (seen.has(key))
       throw new Invalid(
-        `Options ${seen.get(key) + 1} and ${i + 1} say the same thing. Every option must be different.`,
+        `Options ${seen.get(key)! + 1} and ${i + 1} say the same thing. Every option must be different.`,
       );
     seen.set(key, i);
   });
@@ -139,7 +149,7 @@ export function questionFromTool(name, input) {
 
 // The tool input as the model is shown it again in later turns: the validated
 // question (labels stripped, defaults filled in) plus the hidden fields.
-function callInput(question, hidden = {}) {
+function callInput(question: Question, hidden: Hidden = {}) {
   const explanation = hidden.explanation ? { explanation: hidden.explanation } : {};
   if (question.kind === "choice")
     return {
@@ -161,10 +171,10 @@ function callInput(question, hidden = {}) {
 // `message`, not as text before the call: the API returns text longer than a
 // sentence or two before a tool call as an empty progress-update block, so an
 // explanation or an assessment written there would be lost.
-const messageOf = (input) => (typeof input?.message === "string" ? input.message.toWellFormed().trim() : "");
+const messageOf = (input: any): string => (typeof input?.message === "string" ? input.message.toWellFormed().trim() : "");
 // The part of `message` that has arrived in a question call's unfinished
 // input JSON, so it can be shown as it streams. It is the schema's first field.
-export function partialMessage(json) {
+export function partialMessage(json: string): string {
   const found = /^\s*\{\s*"message"\s*:\s*"((?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)/.exec(json);
   return found ? JSON.parse('"' + found[1] + '"') : "";
 }
@@ -173,9 +183,9 @@ export function partialMessage(json) {
 // it was sent with. Uses the id of the original call; a stored question
 // without a usable one gets an id derived from the question id, which is valid
 // because no thinking is replayed with it.
-export function toolUseFor(question, hidden = {}, text = "") {
+export function toolUseFor(question: Question, hidden: Hidden = {}, text = ""): Anthropic.Beta.BetaToolUseBlockParam {
   const id = TOOL_USE_ID.test(hidden.toolUseId ?? "")
-    ? hidden.toolUseId
+    ? hidden.toolUseId!
     : "toolu_" + question.id.replace(/[^A-Za-z0-9_-]/g, "");
   return {
     type: "tool_use",
@@ -199,12 +209,21 @@ export function toolUseFor(question, hidden = {}, text = "") {
 //   keep looping; Claude asks again on its own.
 // With owed, the user has just answered a question, on its card or perhaps by
 // typing, and has had no response yet, so a question without a message is refused.
-export function teacherRound(message, { owed = false } = {}) {
+type Round = {
+  question?: Question;
+  hidden?: Hidden;
+  message?: string;
+  results?: ToolResult[];
+};
+export function teacherRound(
+  message: Pick<Anthropic.Beta.BetaMessage, "stop_reason" | "content"> | null | undefined,
+  { owed = false }: { owed?: boolean } = {},
+): Round | null {
   if (message?.stop_reason !== "tool_use" || !Array.isArray(message.content)) return null;
   const calls = message.content.filter((block) => block?.type === "tool_use");
   const asks = calls.filter((block) => isTeacherTool(block.name));
   if (!asks.length) return null;
-  const reject = (text) => ({
+  const reject = (text: string): Round => ({
     results: asks.map((call) => ({
       type: "tool_result",
       tool_use_id: call.id,
@@ -225,7 +244,7 @@ export function teacherRound(message, { owed = false } = {}) {
     if (owed && !said)
       return reject("The user has had no response to what they just sent. Respond in message first (if it answered your last question, say whether it was right and why), then ask.");
     return { question, hidden: { ...hidden, toolUseId: call.id }, message: said };
-  } catch (e) {
+  } catch (e: any) {
     if (!(e instanceof Invalid)) throw e;
     return reject(e.message);
   }
@@ -233,20 +252,20 @@ export function teacherRound(message, { owed = false } = {}) {
 
 // The open question a new request responds to: the chat's last
 // message, when it is an assistant message that asked one.
-export function pendingQuestion(messages) {
+export function pendingQuestion(messages: StoredMessage[]) {
   const last = Array.isArray(messages) ? messages.at(-1) : undefined;
   return last?.role === "assistant" && last.question
-    ? { message: last, question: last.question, hidden: last.hidden || {} }
+    ? { message: last, question: last.question, hidden: hiddenOf(last) ?? {} }
     : null;
 }
 
 // Validates the user's Answer to `question` and returns it normalised: control
 // characters removed, confidence rounded and dropped where it has no meaning.
 // Throws Invalid with a message for the user.
-export function checkAnswer(question, answer) {
+export function checkAnswer(question: Question, answer: unknown): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
-  const out = { questionId: question.id };
+  const out: Answer = { questionId: question.id };
   if (question.kind === "choice") {
     const { choice } = answer;
     if (choice !== "unknown" && !(Number.isInteger(choice) && choice >= 0 && choice < question.options.length))
@@ -283,23 +302,23 @@ export function checkAnswer(question, answer) {
 
 // The readable text stored on the user message that carries an answer, e.g.
 // "B · 70 % confident". The model never sees it: it gets answerText().
-export function answerSummary(question, answer) {
+export function answerSummary(question: Question, answer: Answer) {
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
   if (question.kind !== "choice") return [answer.text, ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
-  return [LETTERS[answer.choice], ...confident].join(" · ");
+  return [LETTERS[answer.choice as number], ...confident].join(" · ");
 }
 
 // The user's words go inside tags they cannot close: < > & are escaped.
-const escapeQuoted = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-export const quote = (tag, text) => `<${tag}>\n${escapeQuoted(text)}\n</${tag}>`;
-const option = (question, i) => `${LETTERS[i]}, "${oneLine(question.options[i] ?? "")}"`;
-function confidenceLine(confidence) {
+const escapeQuoted = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const quote = (tag: string, text: string) => `<${tag}>\n${escapeQuoted(text)}\n</${tag}>`;
+const option = (question: Question, i: number) => `${LETTERS[i]}, "${oneLine(optionsOf(question)[i] ?? "")}"`;
+function confidenceLine(confidence?: number) {
   if (confidence === undefined) return "Confidence: not given.";
   if (confidence === 50) return "Confidence: 50 % (where the slider starts, so they may not have moved it).";
   return `Confidence: ${confidence} %.`;
 }
-const typedText = (question) =>
+const typedText = (question: Question) =>
   `The user wrote the message that follows in the chat instead of using the card for question ${question.id}. ` +
   "It may be their answer or something else; the app can't tell which. " +
   "If it answers the question, assess it as you would any answer and tell them first whether they were right (there is no confidence rating or separate thinking). " +
@@ -311,27 +330,28 @@ const typedText = (question) =>
 // follow, quoted as data that cannot change those facts. With answer null or
 // undefined: the user typed an ordinary message instead, which may or may not
 // be an answer; that message follows the tool_result as their own text.
-export function answerText(question, hidden, answer) {
+export function answerText(question: Question, hidden: Hidden | undefined, answer?: Answer | null) {
   if (!answer) return typedText(question);
-  const lines = [];
+  const lines: string[] = [];
   if (question.kind === "choice") {
     lines.push(`The user answered your multiple-choice question ${question.id}.`);
-    const right = Number.isInteger(hidden?.correct) && hidden.correct < question.options.length ? hidden.correct : null;
+    const correct = hidden?.correct;
+    const right = Number.isInteger(correct) && correct! < question.options.length ? correct! : null;
     const correctOption =
       right === null
         ? "Which option is correct was not recorded."
         : `The correct option is ${option(question, right)}.`;
     if (answer.choice === "unknown") lines.push(`They chose "I don't know". ${correctOption}`);
-    else if (answer.choice === right) lines.push(`They chose ${option(question, answer.choice)}, the correct option.`);
-    else if (right === null) lines.push(`They chose ${option(question, answer.choice)}. ${correctOption}`);
-    else lines.push(`They chose ${option(question, answer.choice)}, which is not the correct option. ${correctOption}`);
+    else if (answer.choice === right) lines.push(`They chose ${option(question, answer.choice as number)}, the correct option.`);
+    else if (right === null) lines.push(`They chose ${option(question, answer.choice as number)}. ${correctOption}`);
+    else lines.push(`They chose ${option(question, answer.choice as number)}, which is not the correct option. ${correctOption}`);
     if (question.confidence && answer.choice !== "unknown") lines.push(confidenceLine(answer.confidence));
   } else {
     lines.push(`The user answered your open question ${question.id}. Their answer is quoted below.`);
     if (question.confidence) lines.push(confidenceLine(answer.confidence));
   }
   if (!answer.thinking) lines.push("They did not write down their thinking.");
-  const quoted = [];
+  const quoted: string[] = [];
   if (question.kind !== "choice") quoted.push(quote("user_answer", answer.text ?? ""));
   if (answer.thinking) quoted.push(quote("user_thinking", answer.thinking));
   if (!quoted.length) return lines.join("\n");
@@ -346,7 +366,7 @@ export function answerText(question, hidden, answer) {
 // The tool_result block that answers a stored question: its answer, or the
 // typed-reply note when answer is null. It must open the user message that
 // follows the question's tool_use; any text goes after it.
-export function toolResultFor(question, hidden, answer) {
+export function toolResultFor(question: Question, hidden: Hidden | undefined, answer?: Answer | null): ToolResult {
   return {
     type: "tool_result",
     tool_use_id: toolUseFor(question, hidden).id,
@@ -354,7 +374,7 @@ export function toolResultFor(question, hidden, answer) {
   };
 }
 
-const nonEmpty = (text) => (typeof text === "string" && text.trim() ? text : "(empty message)");
+const nonEmpty = (text: unknown) => (typeof text === "string" && text.trim() ? text : "(empty message)");
 
 // Turns stored ChatMessages into API messages. Plain messages become their
 // text. A message that asked a question becomes the question's tool_use, with
@@ -365,21 +385,21 @@ const nonEmpty = (text) => (typeof text === "string" && text.trim() ? text : "(e
 // A question that another reply overtook (the user stopped a reply and sent
 // more, and both replies were saved) was never answered; the API rejects a
 // tool_use without a result, so it becomes plain text.
-const askedText = ({ text, question }) =>
-  [text, question.question, ...(question.options ?? []).map((_, i) => LETTERS[i] + ". " + oneLine(question.options[i]))]
+const askedText = (text: string, question: Question) =>
+  [text, question.question, ...optionsOf(question).map((option, i) => LETTERS[i] + ". " + oneLine(option))]
     .filter((line) => typeof line === "string" && line.trim())
     .join("\n\n");
-export function replay(messages) {
+export function replay(messages: StoredMessage[]): { role: "user" | "assistant"; content: string | Block[] }[] {
   return messages.map((message, i) => {
     const asked = messages[i - 1];
     if (message.role === "assistant") {
       if (!message.question) return { role: "assistant", content: nonEmpty(message.text) };
-      if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message) };
-      return { role: "assistant", content: [toolUseFor(message.question, message.hidden, message.text)] };
+      if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message.text, message.question) };
+      return { role: "assistant", content: [toolUseFor(message.question, hiddenOf(message), message.text)] };
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
-    const content = [toolResultFor(asked.question, asked.hidden, answer)];
+    const content: Block[] = [toolResultFor(asked.question, hiddenOf(asked), answer)];
     if (!answer && typeof message.text === "string" && message.text.trim())
       content.push({ type: "text", text: message.text });
     return { role: "user", content };
@@ -392,8 +412,15 @@ export function replay(messages) {
 // assesses it. reply is null while there is none, e.g. because it failed.
 // When the user typed a message instead of using the card, answer is null and
 // typed is that message, which may not be an answer at all.
-export function answeredExchanges(messages) {
-  const out = [];
+export type Exchange = {
+  asked: StoredMessage & { question: Question };
+  answer: Answer | null;
+  typed?: string;
+  before: StoredMessage | null;
+  reply: StoredMessage | null;
+};
+export function answeredExchanges(messages: StoredMessage[]) {
+  const out: Exchange[] = [];
   messages.forEach((message, i) => {
     const asked = messages[i - 1];
     if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
@@ -401,7 +428,7 @@ export function answeredExchanges(messages) {
     if (!answer && !message.text?.trim()) return;
     const before = messages[i - 2];
     out.push({
-      asked,
+      asked: asked as Exchange["asked"],
       answer,
       ...(answer ? {} : { typed: message.text }),
       before: before?.role === "user" && !before.answer ? before : null,
@@ -414,28 +441,29 @@ export function answeredExchanges(messages) {
 // Adds a text block (per-request context such as the date) to a user
 // message's content: after its tool_result blocks, which must come first,
 // and before the user's own text.
-export function withContext(content, text) {
-  const blocks = typeof content === "string" ? [{ type: "text", text: content }] : [...content];
+export function withContext(content: string | Block[], text: string): Block[] {
+  const blocks: Block[] = typeof content === "string" ? [{ type: "text", text: content }] : [...content];
   const at = blocks.findIndex((block) => block.type !== "tool_result");
   blocks.splice(at === -1 ? blocks.length : at, 0, { type: "text", text });
   return blocks;
 }
 
 // Only the public Question fields, whatever else a stored question carries.
-export function publicQuestion(question) {
-  const base = { id: question.id, kind: question.kind, question: question.question };
+export function publicQuestion(question: Question): Question {
   if (question.kind === "choice")
-    return { ...base, options: [...question.options], confidence: Boolean(question.confidence) };
+    return { id: question.id, kind: question.kind, question: question.question, options: [...question.options], confidence: Boolean(question.confidence) };
   return {
-    ...base,
+    id: question.id,
+    kind: question.kind,
+    question: question.question,
     ...(question.placeholder && { placeholder: question.placeholder }),
     confidence: Boolean(question.confidence),
   };
 }
 
 // A ChatMessage as it may leave the server: without `hidden`.
-export function publicMessage(message) {
-  const { hidden, ...rest } = message;
+export function publicMessage(message: StoredMessage): ChatMessage & { context?: string } {
+  const { hidden: _hidden, ...rest } = message;
   if (rest.question) rest.question = publicQuestion(rest.question);
   return rest;
 }
@@ -508,7 +536,7 @@ const QUESTION_FIELD = {
   description:
     "The question in Markdown, math as $…$ or $$…$$. Self-contained, at most 4,000 characters, with no hint of the answer.",
 };
-const deepFreeze = (value) => {
+const deepFreeze = <T extends object>(value: T): T => {
   for (const inner of Object.values(value)) if (inner && typeof inner === "object") deepFreeze(inner);
   return Object.freeze(value);
 };

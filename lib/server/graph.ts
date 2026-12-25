@@ -11,9 +11,29 @@ import {
   PutVectorsCommand,
   DeleteVectorsCommand,
   QueryVectorsCommand,
+  type PutInputVector,
 } from "@aws-sdk/client-s3vectors";
-import { embed } from "../dense.mjs";
-import { Invalid } from "./store.mjs";
+import { embed } from "../../dense.mjs";
+import type { Chain, Job, Proposition, Provenance, Source } from "@/lib/schema/graph";
+import type { Clients, Storage } from "./clients";
+import { Invalid } from "./errors";
+
+export type GraphDoc = {
+  version: 1;
+  nodes: Record<string, Proposition>;
+  chains: Record<string, Chain>;
+  sources: Record<string, Source>;
+};
+type JobsDoc = { jobs: Job[] };
+/** What an extraction found. Everything in the lists is checked before it is used. */
+export type Findings = {
+  propositions?: unknown;
+  chains?: unknown;
+  /** Local ids of proposals that restate an existing proposition. */
+  links?: unknown;
+  origin: { source: string };
+};
+export type Stats = NonNullable<Source["stats"]>;
 
 const LIMITS = {
   name: 80,
@@ -38,37 +58,37 @@ const ORIGIN = /^(chat|src):[A-Za-z0-9_-]{1,100}$/;
 const TARGET = /^[A-Za-z0-9_-]{1,100}$/;
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-export const newId = (prefix) => prefix + Array.from({ length: 12 }, () => BASE62[randomInt(62)]).join("");
-export const isNodeId = (id) => typeof id === "string" && NODE_ID.test(id);
-export const isSourceId = (id) => typeof id === "string" && SOURCE_ID.test(id);
+export const newId = (prefix: string) => prefix + Array.from({ length: 12 }, () => BASE62[randomInt(62)]).join("");
+export const isNodeId = (id: unknown): id is string => typeof id === "string" && NODE_ID.test(id);
+export const isSourceId = (id: unknown): id is string => typeof id === "string" && SOURCE_ID.test(id);
 
-const missing = (e) =>
+const missing = (e: any) =>
   e?.name === "NotFoundException" || e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const items = (value, max) => (Array.isArray(value) ? value.slice(0, max) : []);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const items = (value: unknown, max: number): any[] => (Array.isArray(value) ? value.slice(0, max) : []);
 
 // One line of text without control characters, cut to max UTF-16 units
 // without splitting a surrogate pair.
-function clean(value, max) {
+function clean(value: unknown, max: number) {
   if (typeof value !== "string") return "";
   let text = value.replace(/[\p{Cc}\s]+/gu, " ").trim();
   if (text.length > max) text = text.slice(0, max).replace(/[\ud800-\udbff]$/, "").trim();
   return text;
 }
 // Statements are the identity anchor: equal up to case, spacing and a final full stop.
-const identity = (text) => text.normalize("NFKC").toLowerCase().replace(/[\s.。]+$/u, "");
-function localId(value) {
+const identity = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\s.。]+$/u, "");
+function localId(value: any): string | null {
   if (typeof value === "number" && Number.isFinite(value)) value = String(value);
   if (typeof value !== "string") return null;
   value = value.trim();
   return value && value.length <= 100 ? value : null;
 }
-const messageId = (value) =>
+const messageId = (value: unknown) =>
   typeof value === "string" && value.trim() && value.length <= 100 ? value.trim() : undefined;
 
-const place = (source, message) => (message ? { source, messageId: message } : { source });
-const placeKey = (p) => p.source + "\n" + (p.messageId ?? "");
-function union(provenance, more) {
+const place = (source: string, message?: string): Provenance => (message ? { source, messageId: message } : { source });
+const placeKey = (p: Provenance) => p.source + "\n" + (p.messageId ?? "");
+function union(provenance: Provenance[], more: Provenance[]) {
   const seen = new Set(provenance.map(placeKey));
   const out = [...provenance];
   for (const p of more)
@@ -80,7 +100,7 @@ function union(provenance, more) {
 }
 // Appends phrasings to aliases, skipping repeats (ignoring case) and the
 // statement itself, keeping at most 20.
-function absorb(aliases, statement, phrasings) {
+function absorb(aliases: string[], statement: string, phrasings: string[]) {
   const seen = new Set([statement, ...aliases].map(identity));
   const out = [...aliases];
   for (const text of phrasings) {
@@ -94,33 +114,33 @@ function absorb(aliases, statement, phrasings) {
   return out;
 }
 
-function proposition(raw) {
+function proposition(raw: any) {
   if (!raw || typeof raw !== "object") return null;
   const local = localId(raw.id);
   const name = clean(raw.name, LIMITS.name);
   const statement = clean(raw.statement, LIMITS.statement);
   if (!local || !name || !statement) return null;
-  const aliases = Array.isArray(raw.aliases) ? raw.aliases.map((a) => clean(a, LIMITS.alias)) : [];
+  const aliases = Array.isArray(raw.aliases) ? raw.aliases.map((a: unknown) => clean(a, LIMITS.alias)) : [];
   return { local, name, statement, aliases: absorb([], statement, aliases), messageId: messageId(raw.messageId) };
 }
 // Maps a proposed chain onto node ids, or null when it cannot stand.
-function resolve(raw, ids) {
+function resolve(raw: any, ids: Map<string | null, string>) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.premises)) return null;
   const conclusion = ids.get(localId(raw.conclusion));
-  const premises = raw.premises.map((p) => ids.get(localId(p)));
+  const premises = raw.premises.map((p: unknown) => ids.get(localId(p))) as (string | undefined)[];
   if (!conclusion || premises.some((p) => !p)) return null;
-  const unique = [...new Set(premises)].sort();
+  const unique = [...new Set(premises as string[])].sort();
   if (!unique.length || unique.length > LIMITS.premises || unique.includes(conclusion)) return null;
   return { premises: unique, conclusion, messageId: messageId(raw.messageId) };
 }
-const chainKey = (c) => c.premises.join(" ") + " > " + c.conclusion;
+const chainKey = (c: Pick<Chain, "premises" | "conclusion">) => c.premises.join(" ") + " > " + c.conclusion;
 
 // Within one conclusion's chains, a chain whose premises strictly contain
 // another's adds nothing. Its provenance moves to the smaller chains, so
 // deleting one source never removes an argument another source still made.
-function simplify(chains, group) {
+function simplify(chains: GraphDoc["chains"], group: Chain[]) {
   const sets = new Map(group.map((c) => [c.id, new Set(c.premises)]));
-  const within = (a, b) => a.premises.length < b.premises.length && a.premises.every((p) => sets.get(b.id).has(p));
+  const within = (a: Chain, b: Chain) => a.premises.length < b.premises.length && a.premises.every((p) => sets.get(b.id)!.has(p));
   const kept = group.filter((c) => !group.some((d) => within(d, c)));
   for (const c of group) {
     if (kept.includes(c)) continue;
@@ -137,7 +157,11 @@ function simplify(chains, group) {
 //            chains: [{ premises: [id], conclusion: id }],
 //            links: [{ id, linkTo: "n_…" }], origin: { source } }
 //   returns { graph, stats: { propositions, chains, linked }, ids: { localId: nodeId } }
-export function mergeInto(graph, input, { now = new Date().toISOString(), id = newId } = {}) {
+export function mergeInto(
+  graph: GraphDoc,
+  input: Findings,
+  { now = new Date().toISOString(), id = newId }: { now?: string; id?: (prefix: string) => string } = {},
+) {
   if (!input || typeof input !== "object") throw new Invalid("Findings must be an object");
   const source = input.origin?.source;
   if (typeof source !== "string" || !ORIGIN.test(source))
@@ -146,12 +170,12 @@ export function mergeInto(graph, input, { now = new Date().toISOString(), id = n
   const chains = { ...graph.chains };
   const stats = { propositions: 0, chains: 0, linked: 0 };
 
-  const proposed = new Map();
+  const proposed = new Map<string | null, NonNullable<ReturnType<typeof proposition>>>();
   for (const raw of items(input.propositions, LIMITS.propositions)) {
     const p = proposition(raw);
     if (p && !proposed.has(p.local)) proposed.set(p.local, p);
   }
-  const ids = new Map();
+  const ids = new Map<string | null, string>();
   for (const link of items(input.links, LIMITS.links)) {
     const local = localId(link?.id);
     if (proposed.has(local) && !ids.has(local) && isNodeId(link.linkTo) && Object.hasOwn(nodes, link.linkTo))
@@ -159,13 +183,13 @@ export function mergeInto(graph, input, { now = new Date().toISOString(), id = n
   }
   // A proposal worded exactly like an existing node, or like a proposal the
   // auditor linked, joins that node without a verdict of its own.
-  const anchors = new Map();
-  const anchor = (statement, id) => {
+  const anchors = new Map<string, string>();
+  const anchor = (statement: string, id: string) => {
     const key = identity(statement);
     if (!anchors.has(key)) anchors.set(key, id);
   };
   for (const node of Object.values(nodes)) anchor(node.statement, node.id);
-  for (const [local, p] of proposed) if (ids.has(local)) anchor(p.statement, ids.get(local));
+  for (const [local, p] of proposed) if (ids.has(local)) anchor(p.statement, ids.get(local)!);
   for (const [local, p] of proposed) {
     const target = ids.get(local) ?? anchors.get(identity(p.statement));
     const at = place(source, p.messageId);
@@ -195,7 +219,7 @@ export function mergeInto(graph, input, { now = new Date().toISOString(), id = n
   }
 
   const known = new Map(Object.values(chains).map((c) => [chainKey(c), c.id]));
-  const created = [];
+  const created: Chain[] = [];
   for (const raw of items(input.chains, LIMITS.chains)) {
     const c = resolve(raw, ids);
     if (!c) continue;
@@ -211,19 +235,19 @@ export function mergeInto(graph, input, { now = new Date().toISOString(), id = n
     created.push(chain);
   }
   const touched = new Set(created.map((c) => c.conclusion));
-  const groups = new Map([...touched].map((conclusion) => [conclusion, []]));
+  const groups = new Map([...touched].map((conclusion) => [conclusion, [] as Chain[]]));
   for (const c of Object.values(chains)) groups.get(c.conclusion)?.push(c);
   for (const group of groups.values()) simplify(chains, group);
   stats.chains = created.filter((c) => Object.hasOwn(chains, c.id)).length;
 
-  return { graph: { ...graph, nodes, chains }, stats, ids: Object.fromEntries(ids) };
+  return { graph: { ...graph, nodes, chains }, stats, ids: Object.fromEntries(ids) as Record<string, string> };
 }
 
-function removeNode(graph, id) {
+function removeNode(graph: GraphDoc, id: string) {
   if (!Object.hasOwn(graph.nodes, id)) return { graph, removed: null };
   const nodes = { ...graph.nodes };
   delete nodes[id];
-  const chains = {};
+  const chains: GraphDoc["chains"] = {};
   let count = 0;
   for (const [key, chain] of Object.entries(graph.chains))
     if (chain.conclusion === id || chain.premises.includes(id)) count++;
@@ -232,13 +256,13 @@ function removeNode(graph, id) {
 }
 // Strips one source's provenance. Nodes and chains it alone supported go, and
 // so do chains that lose an endpoint.
-function removeSource(graph, sourceId) {
+function removeSource(graph: GraphDoc, sourceId: string) {
   const tag = "src:" + sourceId;
   let found = Object.hasOwn(graph.sources, sourceId);
   const sources = { ...graph.sources };
   delete sources[sourceId];
-  const nodes = {};
-  const dropped = [];
+  const nodes: GraphDoc["nodes"] = {};
+  const dropped: string[] = [];
   for (const [id, node] of Object.entries(graph.nodes)) {
     const provenance = node.provenance.filter((p) => p.source !== tag);
     if (provenance.length === node.provenance.length) {
@@ -250,7 +274,7 @@ function removeSource(graph, sourceId) {
     else dropped.push(id);
   }
   const gone = new Set(dropped);
-  const chains = {};
+  const chains: GraphDoc["chains"] = {};
   let removed = 0;
   for (const [id, chain] of Object.entries(graph.chains)) {
     const provenance = chain.provenance.filter((p) => p.source !== tag);
@@ -270,8 +294,8 @@ const STOP = new Set(
   ).split(" "),
 );
 // Words for lexical matching: lowercased, stop words dropped, plurals folded.
-function words(text) {
-  const out = [];
+function words(text: string) {
+  const out: string[] = [];
   for (let w of text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []) {
     if (STOP.has(w)) continue;
     if (w.length > 4 && w.endsWith("ies")) w = w.slice(0, -3) + "y";
@@ -283,11 +307,11 @@ function words(text) {
 // Lexical relevance over names, statements and aliases. Rarer shared words
 // weigh more, a name match more than a body match, a shared prefix half.
 // Nodes with the query's words in sequence in one field are flagged as phrase matches.
-function rank(nodes, query) {
+function rank(nodes: Proposition[], query: string) {
   const sequence = words(query);
   const terms = [...new Set(sequence)];
   if (!terms.length) return [];
-  const spaced = (list) => " " + list.join(" ") + " ";
+  const spaced = (list: string[]) => " " + list.join(" ") + " ";
   const docs = nodes.map((node) => {
     const fields = [node.name, node.statement, ...node.aliases].map(words);
     const name = new Set(fields[0]);
@@ -299,34 +323,34 @@ function rank(nodes, query) {
   );
   const total = [...weight.values()].reduce((a, b) => a + b, 0);
   const phrase = spaced(sequence);
-  const scored = [];
+  const scored: { node: Proposition; score: number; phrase: boolean }[] = [];
   for (const d of docs) {
     let score = 0;
     for (const t of terms) {
-      if (d.name.has(t)) score += 1.5 * weight.get(t);
-      else if (d.body.has(t)) score += weight.get(t);
+      if (d.name.has(t)) score += 1.5 * weight.get(t)!;
+      else if (d.body.has(t)) score += weight.get(t)!;
       else if (t.length >= 4 && d.all.some((w) => w.length >= 4 && (w.startsWith(t) || t.startsWith(w))))
-        score += 0.5 * weight.get(t);
+        score += 0.5 * weight.get(t)!;
     }
     if (score)
       scored.push({ node: d.node, score: score / total, phrase: d.fields.some((f) => spaced(f).includes(phrase)) });
   }
   return scored.sort((a, b) => b.score - a.score);
 }
-function vector(text) {
+function vector(text: string): number[] | null {
   const v = embed(text);
   return v.some((x) => x !== 0) ? Array.from(v) : null;
 }
 
-const emptyGraph = () => ({ version: 1, nodes: {}, chains: {}, sources: {} });
-function graphShape(doc) {
+const emptyGraph = (): GraphDoc => ({ version: 1, nodes: {}, chains: {}, sources: {} });
+function graphShape(doc: any): GraphDoc {
   if (doc === undefined) return emptyGraph();
   if (doc?.version !== 1) throw Error("Unsupported graph document");
   return { version: 1, nodes: doc.nodes ?? {}, chains: doc.chains ?? {}, sources: doc.sources ?? {} };
 }
-const jobsShape = (doc) => ({ jobs: Array.isArray(doc?.jobs) ? doc.jobs : [] });
+const jobsShape = (doc: any): JobsDoc => ({ jobs: Array.isArray(doc?.jobs) ? doc.jobs : [] });
 
-function checkSource(source) {
+function checkSource(source: any): Source {
   if (!source || typeof source !== "object" || Array.isArray(source)) throw new Invalid("A source must be an object");
   const { id, name, path, chars, importedAt, status, error, stats } = source;
   if (!isSourceId(id)) throw new Invalid("Invalid source id");
@@ -343,34 +367,46 @@ function checkSource(source) {
     throw new Invalid("A source's stats count propositions, chains and linked");
   return JSON.parse(JSON.stringify(source));
 }
-function checkJobState(state) {
+function checkJobState(state: any): Job["state"] {
   if (!JOB_STATES.includes(state)) throw new Invalid("A job's state is one of " + JOB_STATES.join(", "));
   return state;
 }
 
-export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new Date() }) {
+export function createGraph({
+  s3,
+  bucket,
+  vectors,
+  vectorBucket,
+  now = () => new Date(),
+}: {
+  s3: Storage;
+  bucket: string;
+  vectors?: Clients["vectors"];
+  vectorBucket?: string;
+  now?: () => Date | number;
+}) {
   const iso = () => new Date(now()).toISOString();
-  const root = (account) => {
+  const root = (account: string) => {
     if (!/^[a-f0-9]{64}$/.test(account)) throw Error("Invalid account");
     return "v2/" + account + "/";
   };
-  const graphKey = (account) => root(account) + "graph/graph.json";
-  const jobsKey = (account) => root(account) + "graph/jobs.json";
-  const sourceKey = (account, id) => {
+  const graphKey = (account: string) => root(account) + "graph/graph.json";
+  const jobsKey = (account: string) => root(account) + "graph/jobs.json";
+  const sourceKey = (account: string, id: unknown) => {
     if (!isSourceId(id)) throw new Invalid("Invalid source id");
     return root(account) + "sources/" + id + ".md";
   };
 
-  async function load(key, shape) {
+  async function load<Doc>(key: string, shape: (doc: unknown) => Doc): Promise<{ doc: Doc; raw: string; etag?: string }> {
     let r;
     try {
       r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-    } catch (e) {
+    } catch (e: any) {
       if (!missing(e)) throw e;
       const doc = shape(undefined);
       return { doc, raw: JSON.stringify(doc), etag: undefined };
     }
-    const raw = await r.Body.transformToString();
+    const raw = await r.Body!.transformToString();
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -382,7 +418,11 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
   // Read, change, write only if the document is still the version read; on a
   // lost race, start over from the newer version. apply returns
   // [next document, result]. Unchanged documents are not written.
-  async function cas(key, shape, apply) {
+  async function cas<Doc, Result>(
+    key: string,
+    shape: (doc: unknown) => Doc,
+    apply: (doc: Doc) => [next: Doc, result: Result],
+  ): Promise<Result> {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       if (attempt) await sleep(Math.random() * 25 * attempt);
       const { doc, raw, etag } = await load(key, shape);
@@ -400,7 +440,7 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
           }),
         );
         return result;
-      } catch (e) {
+      } catch (e: any) {
         if (![409, 412].includes(e?.$metadata?.httpStatusCode)) throw e;
       }
     }
@@ -410,18 +450,18 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
   // The vector index only improves search. The graph document stays the truth,
   // so vector failures are logged and otherwise ignored.
   const indexing = Boolean(vectors && vectorBucket);
-  const ensured = new Set();
-  const indexName = (account) => "p-" + account.slice(0, 60);
-  const warn = (e) => console.warn("graph vectors", e?.name, e?.message);
-  async function ensureIndex(account) {
+  const ensured = new Set<string>();
+  const indexName = (account: string) => "p-" + account.slice(0, 60);
+  const warn = (e: any) => console.warn("graph vectors", e?.name, e?.message);
+  async function ensureIndex(account: string) {
     const name = indexName(account);
     if (ensured.has(name)) return name;
     try {
-      await vectors.send(new GetIndexCommand({ vectorBucketName: vectorBucket, indexName: name }));
-    } catch (e) {
+      await vectors!.send(new GetIndexCommand({ vectorBucketName: vectorBucket, indexName: name }));
+    } catch (e: any) {
       if (!missing(e)) throw e;
       try {
-        await vectors.send(
+        await vectors!.send(
           new CreateIndexCommand({
             vectorBucketName: vectorBucket,
             indexName: name,
@@ -434,56 +474,56 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
             },
           }),
         );
-      } catch (e) {
+      } catch (e: any) {
         if (e?.name !== "ConflictException") throw e;
       }
     }
     ensured.add(name);
     return name;
   }
-  async function indexNodes(account, nodes) {
+  async function indexNodes(account: string, nodes: Proposition[]) {
     if (!indexing || !nodes.length) return;
     try {
       const name = await ensureIndex(account);
-      const entries = [];
+      const entries: PutInputVector[] = [];
       for (const node of nodes) {
         const text = node.name + "\n" + node.statement;
         const data = vector(text);
         if (data) entries.push({ key: node.id, data: { float32: data }, metadata: { text } });
       }
       for (let i = 0; i < entries.length; i += BATCH)
-        await vectors.send(
+        await vectors!.send(
           new PutVectorsCommand({
             vectorBucketName: vectorBucket,
             indexName: name,
             vectors: entries.slice(i, i + BATCH),
           }),
         );
-    } catch (e) {
+    } catch (e: any) {
       warn(e);
     }
   }
-  async function unindex(account, keys) {
+  async function unindex(account: string, keys: string[]) {
     if (!indexing || !keys.length) return;
     try {
       for (let i = 0; i < keys.length; i += 500)
-        await vectors.send(
+        await vectors!.send(
           new DeleteVectorsCommand({
             vectorBucketName: vectorBucket,
             indexName: indexName(account),
             keys: keys.slice(i, i + 500),
           }),
         );
-    } catch (e) {
+    } catch (e: any) {
       if (!missing(e)) warn(e);
     }
   }
-  async function nearest(account, query, topK) {
+  async function nearest(account: string, query: string, topK: number) {
     if (!indexing) return [];
     try {
       const name = await ensureIndex(account);
       const queryVector = vector(query);
-      const r = await vectors.send(
+      const r = await vectors!.send(
         new QueryVectorsCommand({
           vectorBucketName: vectorBucket,
           indexName: name,
@@ -495,22 +535,22 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
           returnScores: true,
         }),
       );
-      return (r.vectors || []).map((v) => v.key);
-    } catch (e) {
+      return (r.vectors || []).map((v) => v.key!);
+    } catch (e: any) {
       warn(e);
       return [];
     }
   }
 
-  async function read(account) {
+  async function read(account: string) {
     const { doc, etag } = await load(graphKey(account), graphShape);
     return { nodes: doc.nodes, chains: doc.chains, sources: doc.sources, etag };
   }
-  async function snapshot(account) {
+  async function snapshot(account: string) {
     const [{ nodes, chains, sources }, jobs] = await Promise.all([read(account), listJobs(account)]);
     return { nodes: Object.values(nodes), chains: Object.values(chains), sources: Object.values(sources), jobs };
   }
-  async function getNode(account, id) {
+  async function getNode(account: string, id: unknown) {
     if (!isNodeId(id)) return null;
     const { nodes, chains } = await read(account);
     if (!Object.hasOwn(nodes, id)) return null;
@@ -521,9 +561,9 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
       supportedBy: all.filter((c) => c.conclusion === id),
     };
   }
-  async function find(account, query, limit = 20) {
-    if (typeof query !== "string" || !query.trim()) return [];
-    query = query.trim().slice(0, LIMITS.query);
+  async function find(account: string, input: unknown, limit = 20) {
+    if (typeof input !== "string" || !input.trim()) return [];
+    const query = input.trim().slice(0, LIMITS.query);
     limit = Math.max(1, Math.min(100, Math.floor(limit) || 20));
     const { nodes } = await read(account);
     const all = Object.values(nodes);
@@ -538,7 +578,7 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
       .slice(0, limit)
       .map(([id]) => nodes[id]);
   }
-  async function merge(account, input) {
+  async function merge(account: string, input: Findings) {
     const out = await cas(graphKey(account), graphShape, (doc) => {
       const result = mergeInto(doc, input, { now: iso(), id: newId });
       return [result.graph, result];
@@ -547,23 +587,23 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
     return out.stats;
   }
   // Inserts or replaces the whole record, so pass a complete Source.
-  async function upsertSource(account, source) {
+  async function upsertSource(account: string, source: Source) {
     const record = checkSource(source);
     return cas(graphKey(account), graphShape, (doc) => [
       { ...doc, sources: { ...doc.sources, [record.id]: record } },
       record,
     ]);
   }
-  async function sourceText(account, id) {
+  async function sourceText(account: string, id: string) {
     try {
       const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: sourceKey(account, id) }));
-      return await r.Body.transformToString();
-    } catch (e) {
+      return await r.Body!.transformToString();
+    } catch (e: any) {
       if (missing(e)) return null;
       throw e;
     }
   }
-  async function putSourceText(account, id, text) {
+  async function putSourceText(account: string, id: string, text: string) {
     if (typeof text !== "string") throw new Invalid("Source text must be a string");
     await s3.send(
       new PutObjectCommand({
@@ -575,7 +615,7 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
     );
   }
   // Both deletions resolve to the counts removed, or null when nothing matched.
-  async function deleteNode(account, id) {
+  async function deleteNode(account: string, id: unknown) {
     if (!isNodeId(id)) return null;
     const removed = await cas(graphKey(account), graphShape, (doc) => {
       const out = removeNode(doc, id);
@@ -584,7 +624,7 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
     if (removed) await unindex(account, [id]);
     return removed;
   }
-  async function deleteSource(account, id) {
+  async function deleteSource(account: string, id: string) {
     const key = sourceKey(account, id);
     const out = await cas(graphKey(account), graphShape, (doc) => {
       const result = removeSource(doc, id);
@@ -595,11 +635,11 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
     return out.found ? { nodes: out.dropped.length, chains: out.chains } : null;
   }
 
-  async function listJobs(account) {
+  async function listJobs(account: string) {
     return (await load(jobsKey(account), jobsShape)).doc.jobs;
   }
   const jobs = {
-    async add(account, job) {
+    async add(account: string, job: Pick<Job, "kind" | "target"> & Partial<Pick<Job, "state" | "error">>) {
       if (!job || typeof job !== "object") throw new Invalid("A job must be an object");
       if (!["source", "chat"].includes(job.kind)) throw new Invalid("A job's kind is source or chat");
       if (typeof job.target !== "string" || !TARGET.test(job.target))
@@ -608,17 +648,17 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
       const id = newId("job_");
       return cas(jobsKey(account), jobsShape, (doc) => {
         const at = iso();
-        const entry = { id, kind: job.kind, target: job.target, state, createdAt: at, updatedAt: at };
+        const entry: Job = { id, kind: job.kind, target: job.target, state, createdAt: at, updatedAt: at };
         if (typeof job.error === "string" && job.error) entry.error = job.error.slice(0, 2000);
         return [{ jobs: [entry, ...doc.jobs].slice(0, LIMITS.jobs) }, entry];
       });
     },
     // Sets state and error (error: null clears it). Resolves to the updated
     // job, or null when it is unknown or no longer kept.
-    async update(account, id, patch) {
+    async update(account: string, id: string, patch: { state?: Job["state"]; error?: string | null }) {
       if (!patch || typeof patch !== "object") throw new Invalid("A job update must be an object");
       if (patch.state !== undefined) checkJobState(patch.state);
-      return cas(jobsKey(account), jobsShape, (doc) => {
+      return cas<JobsDoc, Job | null>(jobsKey(account), jobsShape, (doc) => {
         const i = doc.jobs.findIndex((j) => j.id === id);
         if (i < 0) return [doc, null];
         const job = { ...doc.jobs[i], updatedAt: iso() };
@@ -646,47 +686,5 @@ export function createGraph({ s3, bucket, vectors, vectorBucket, now = () => new
     deleteSource,
     jobs,
     indexName,
-  };
-}
-
-// HTTP routes for reading and pruning the graph. Resolves to
-// { statusCode, json } for the paths below and null for any other path.
-export function graphRoutes({ graph }) {
-  const reply = (statusCode, json) => ({ statusCode, json });
-  const bad = (error) => reply(400, { error });
-  const deleted = (found, what) => (found ? reply(200, { ok: true }) : reply(404, { error: "No such " + what + "." }));
-  const routes = {
-    "/v2/graph": async (account) => reply(200, await graph.snapshot(account)),
-    "/v2/graph/node": async (account, { id }) => {
-      if (!isNodeId(id)) return bad("id must be a proposition id (n_ and 12 letters or digits).");
-      const found = await graph.node(account, id);
-      return found ? reply(200, found) : reply(404, { error: "No such proposition." });
-    },
-    "/v2/graph/search": async (account, { query, limit }) => {
-      if (typeof query !== "string" || !query.trim()) return bad("query must be a non-empty string.");
-      if (query.length > LIMITS.query) return bad("query must be at most " + LIMITS.query + " characters.");
-      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= 100))
-        return bad("limit must be a whole number from 1 to 100.");
-      return reply(200, { nodes: await graph.find(account, query, limit ?? 20) });
-    },
-    "/v2/graph/delete": async (account, { nodeId, sourceId }) => {
-      if ((nodeId === undefined) === (sourceId === undefined)) return bad("Send either nodeId or sourceId.");
-      if (nodeId !== undefined) {
-        if (!isNodeId(nodeId)) return bad("nodeId must be a proposition id (n_ and 12 letters or digits).");
-        return deleted(await graph.deleteNode(account, nodeId), "proposition");
-      }
-      if (!isSourceId(sourceId)) return bad("sourceId must be a source id (src_ and 16 hex digits).");
-      return deleted(await graph.deleteSource(account, sourceId), "source");
-    },
-  };
-  return async (path, account, body) => {
-    if (!Object.hasOwn(routes, path)) return null;
-    if (!body || typeof body !== "object" || Array.isArray(body)) return bad("The request body must be a JSON object.");
-    try {
-      return await routes[path](account, body);
-    } catch (e) {
-      if (e instanceof Invalid) return bad(e.message);
-      throw e;
-    }
   };
 }

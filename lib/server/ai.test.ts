@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fakeS3 } from "../../cloud/fakes.mjs";
+import { fakeS3 } from "./fakes";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { publicChat } from "./public";

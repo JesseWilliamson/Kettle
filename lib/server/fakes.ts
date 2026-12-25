@@ -2,21 +2,24 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
-export const hashOf = (text) => createHash("sha256").update(text, "utf8").digest("base64url");
+type Command = { constructor: { name: string }; input: any };
+type Stored = { body: Buffer; etag: string; checksum: string; metadata: Record<string, string> };
+type Index = { config: any; vectors: Map<string, any> };
+export const hashOf = (text: string) => createHash("sha256").update(text, "utf8").digest("base64url");
 const precondition = () => Object.assign(Error("PreconditionFailed"), { $metadata: { httpStatusCode: 412 } });
 const notFound = () => Object.assign(Error("NoSuchKey"), { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } });
 
 export function fakeS3() {
-  const objects = new Map();
+  const objects = new Map<string, Stored>();
   const tag = () => '"' + randomBytes(6).toString("hex") + '"';
   return {
     objects,
     // Simulates a direct browser upload through a signed URL.
-    upload(key, text) {
+    upload(key: string, text: string) {
       const body = Buffer.from(text, "utf8");
       objects.set(key, { body, etag: tag(), checksum: createHash("sha256").update(body).digest("base64"), metadata: {} });
     },
-    async send(cmd) {
+    async send(cmd: Command): Promise<any> {
       const name = cmd.constructor.name;
       const i = cmd.input;
       const stored = objects.get(i.Key);
@@ -40,7 +43,7 @@ export function fakeS3() {
         const checksum = createHash("sha256").update(body).digest("base64");
         if (i.ChecksumSHA256 && i.ChecksumSHA256 !== checksum) throw Error("BadDigest");
         objects.set(i.Key, { body, etag: tag(), checksum, metadata: i.Metadata || {} });
-        return { ETag: objects.get(i.Key).etag };
+        return { ETag: objects.get(i.Key)!.etag };
       }
       if (name === "DeleteObjectCommand") {
         objects.delete(i.Key);
@@ -55,11 +58,11 @@ export function fakeS3() {
   };
 }
 export function fakeVectors() {
-  const indexes = new Map();
-  const cosine = (a, b) => a.reduce((s, x, k) => s + x * b[k], 0);
+  const indexes = new Map<string, Index>();
+  const cosine = (a: number[], b: number[]) => a.reduce((s, x, k) => s + x * b[k], 0);
   return {
     indexes,
-    async send(cmd) {
+    async send(cmd: Command): Promise<any> {
       const name = cmd.constructor.name;
       const i = cmd.input;
       assert.equal(i.vectorBucketName, "kettle-test-vectors");
@@ -91,7 +94,7 @@ export function fakeVectors() {
         const words = i.queryTexts[0].text.toLowerCase().split(/\s+/);
         const scored = [...index.vectors.values()].map((v) => {
           const text = v.metadata.text.toLowerCase();
-          const lexical = words.filter((w) => text.includes(w)).length;
+          const lexical = words.filter((w: string) => text.includes(w)).length;
           const semantic = i.queryVector ? cosine(i.queryVector.float32, v.data.float32) : 0;
           return { v, score: lexical + semantic };
         });
@@ -105,7 +108,7 @@ export function fakeVectors() {
   };
 }
 // Signed URLs point at a storage origin served by storageRequest below.
-export const fakeSign = (base) => async (_client, cmd, options) => {
+export const fakeSign = (base: string) => async (_client: unknown, cmd: Command, options?: { signableHeaders?: Set<string> }) => {
   const method = cmd.constructor.name.startsWith("Put") ? "PUT" : "GET";
   const query = new URLSearchParams({
     m: method,
@@ -116,7 +119,13 @@ export const fakeSign = (base) => async (_client, cmd, options) => {
   return base + "/" + cmd.input.Key + "?" + query;
 };
 // Emulates S3 for a signed URL: conditions, signed length and checksum.
-export function storageRequest(s3, method, url, headers, body) {
+export function storageRequest(
+  s3: { objects: Map<string, Stored> },
+  method: string | undefined,
+  url: URL,
+  headers: Record<string, string | string[] | undefined>,
+  body: Buffer,
+): { status: number; body?: Buffer } {
   const key = decodeURIComponent(url.pathname.slice(1));
   const q = url.searchParams;
   if (q.get("m") !== method) return { status: 403 };
@@ -126,7 +135,7 @@ export function storageRequest(s3, method, url, headers, body) {
     if (headers["if-match"] && headers["if-match"] !== stored.etag) return { status: 412 };
     return { status: 200, body: stored.body };
   }
-  if (q.get("X-Amz-SignedHeaders").includes("if-none-match") && headers["if-none-match"] !== "*")
+  if (q.get("X-Amz-SignedHeaders")!.includes("if-none-match") && headers["if-none-match"] !== "*")
     return { status: 403 };
   if (headers["if-none-match"] === "*" && stored) return { status: 412 };
   if (q.has("length") && Number(q.get("length")) !== body.length) return { status: 403 };
