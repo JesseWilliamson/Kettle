@@ -362,11 +362,19 @@ const nonEmpty = (text) => (typeof text === "string" && text.trim() ? text : "(e
 // when they typed instead of using the card, the user's text. Call it after appending the
 // new user message, so the history never ends on an unanswered tool_use.
 // Deterministic, so the replayed history stays byte-identical across requests.
+// A question that another reply overtook (the user stopped a reply and sent
+// more, and both replies were saved) was never answered; the API rejects a
+// tool_use without a result, so it becomes plain text.
+const askedText = ({ text, question }) =>
+  [text, question.question, ...(question.options ?? []).map((_, i) => LETTERS[i] + ". " + oneLine(question.options[i]))]
+    .filter((line) => typeof line === "string" && line.trim())
+    .join("\n\n");
 export function replay(messages) {
   return messages.map((message, i) => {
     const asked = messages[i - 1];
     if (message.role === "assistant") {
       if (!message.question) return { role: "assistant", content: nonEmpty(message.text) };
+      if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message) };
       return { role: "assistant", content: [toolUseFor(message.question, message.hidden, message.text)] };
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };

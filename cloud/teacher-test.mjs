@@ -942,3 +942,28 @@ test("the teaching prompt states the doctrine and names the tools", () => {
   assert.ok(TEACHER_PROMPT.length < 12000, "keep the prompt section compact");
   assert.equal(TEACHER_PROMPT, TEACHER_PROMPT.trim());
 });
+
+test("a question overtaken by another reply replays as text, so the chat stays valid", () => {
+  const ask = (id, text) => ({
+    id: "m_" + id,
+    role: "assistant",
+    text,
+    question: { id: "q_" + id, kind: "choice", question: "Which is prime?", options: ["4", "7"], confidence: true },
+    hidden: { correct: 1, explanation: "7 has no other divisors.", toolUseId: "toolu_" + id },
+  });
+  // The user answered, stopped the reply and wrote more; both replies were saved.
+  const turns = replay([
+    { role: "user", text: "primes" },
+    ask("one", "First."),
+    { role: "user", text: "B", answer: { questionId: "q_one", choice: 1 } },
+    { role: "user", text: "because it has no divisors" },
+    ask("two", "Yes."),
+    ask("three", "Right."),
+    { role: "user", text: "A", answer: { questionId: "q_three", choice: 0 } },
+  ]);
+  assert.equal(turns[4].content, "Yes.\n\nWhich is prime?\n\nA. 4\n\nB. 7");
+  assert.doesNotMatch(turns[4].content, /no other divisors/);
+  const calls = turns.flatMap((t, i) => (Array.isArray(t.content) ? t.content : []).filter((b) => b.type === "tool_use").map((b) => [i, b.id]));
+  assert.deepEqual(calls.map(([, id]) => id), ["toolu_one", "toolu_three"]);
+  for (const [i, id] of calls) assert.equal(turns[i + 1].content[0].tool_use_id, id);
+});
