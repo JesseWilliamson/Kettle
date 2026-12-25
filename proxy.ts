@@ -1,0 +1,96 @@
+// Runs before every request (Next's middleware). It decides whether a request
+// may reach the app at all: the right host, the staging password, and changes
+// only from our own pages. Who is signed in is checked where it matters, by
+// signedIn() in routes and by the page itself.
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { chatOrigin, originFor, securityHeaders } from "@/lib/server/site";
+
+const refuse = (status: number, body: object = {}, headers = {}) =>
+  NextResponse.json(body, { status, headers: { ...securityHeaders, ...headers } });
+
+// Only the password's SHA-256 is configured, so it must be long and random.
+// Any username works. Production leaves this unset.
+function passwordOk(authorization: string | null) {
+  const expected = process.env.SITE_PASSWORD_HASH;
+  if (!expected) return true;
+  const given = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(authorization || "")?.[1] || "";
+  const pair = Buffer.from(given, "base64").toString("utf8");
+  const at = pair.indexOf(":");
+  if (at < 0) return false;
+  const hash = createHash("sha256").update(pair.slice(at + 1)).digest("hex");
+  const [a, b] = [Buffer.from(hash), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const isAsset = (path: string) => /^\/_next\/|\.[a-z0-9]+$/.test(path);
+const isPage = (path: string) =>
+  !isAsset(path) && !/^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
+/** Shown until sign-in has been configured. */
+const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fillament</title><h1>Fillament</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;
+
+function pagePolicy(nonce: string) {
+  const dev = process.env.NODE_ENV === "development";
+  const chat = chatOrigin();
+  return [
+    "default-src 'none'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    // KaTeX and React write style attributes.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${chat ? " " + chat : ""}`,
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "object-src 'none'",
+  ].join("; ");
+}
+
+export function proxy(request: NextRequest) {
+  const { pathname: path, search } = request.nextUrl;
+  const { method, headers } = request;
+  if (path === "/health") return NextResponse.next();
+  // The chat function runs this same app behind its own URL and serves
+  // nothing else; the site's own function never serves /chat.
+  if (process.env.CHAT_ONLY) return path === "/chat" ? NextResponse.next() : refuse(404);
+  const host = headers.get("host");
+  const { SITE_DOMAIN } = process.env;
+  if (SITE_DOMAIN && host === "www." + SITE_DOMAIN) {
+    if (method !== "GET" && method !== "HEAD") return refuse(405);
+    return NextResponse.redirect("https://" + SITE_DOMAIN + path + search, { status: 303, headers: securityHeaders });
+  }
+  const origin = originFor(host);
+  if (!origin) return refuse(403);
+  if (path === "/chat") return chatOrigin() === origin ? NextResponse.next() : refuse(404);
+  const from = headers.get("origin");
+  // Neon's server calls this one, without a browser's origin.
+  if (path === "/auth/registration" && method === "POST") return NextResponse.next();
+  // Agents authenticate with bearer tokens, never cookies. Browsers may reach
+  // this route only from Fillament itself.
+  if (path === "/mcp") return from && from !== origin ? refuse(403) : NextResponse.next();
+  if (!passwordOk(headers.get("authorization")))
+    return refuse(
+      401,
+      { error: "password_required" },
+      { "www-authenticate": 'Basic realm="Fillament staging", charset="UTF-8"' },
+    );
+  if (from && from !== origin) return refuse(403);
+  if (method !== "GET" && method !== "HEAD" && from !== origin) return refuse(403);
+  if (!process.env.NEON_AUTH_URL && process.env.NODE_ENV !== "development" && !isAsset(path))
+    return isPage(path) ? new NextResponse(setup, { status: 503, headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } }) : refuse(503, { error: "auth_unavailable" });
+  if (!isPage(path)) return NextResponse.next();
+
+  const nonce = randomBytes(16).toString("base64");
+  const policy = pagePolicy(nonce);
+  // Next reads the nonce from the request's policy and puts it on its scripts.
+  const forwarded = new Headers(headers);
+  forwarded.set("content-security-policy", policy);
+  forwarded.set("x-nonce", nonce);
+  const response = NextResponse.next({ request: { headers: forwarded } });
+  for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
+  response.headers.set("content-security-policy", policy);
+  return response;
+}

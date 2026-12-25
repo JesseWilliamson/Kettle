@@ -1,0 +1,97 @@
+// What chats look like on both sides: stored messages, the events of a
+// streamed reply, and the requests. The server's private fields (a question's
+// answer key, a message's context) are in lib/server/chats.ts and never here.
+import { z } from "zod";
+
+const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
+export const ChatId = id("c");
+
+/** A question that ends a reply. */
+export const Question = z.discriminatedUnion("kind", [
+  z.object({
+    id: z.string(),
+    kind: z.literal("choice"),
+    question: z.string(),
+    options: z.array(z.string()),
+    confidence: z.boolean(),
+  }),
+  z.object({
+    id: z.string(),
+    kind: z.literal("open"),
+    question: z.string(),
+    placeholder: z.string().optional(),
+    confidence: z.boolean(),
+  }),
+]);
+export type Question = z.infer<typeof Question>;
+
+export const Answer = z.object({
+  questionId: z.string(),
+  /** Choice questions: the option's index, or "I don't know". */
+  choice: z.union([z.number(), z.literal("unknown")]).optional(),
+  /** Open questions: the answer. */
+  text: z.string().optional(),
+  /** 0–100 */
+  confidence: z.number().optional(),
+  /** Typed or dictated; may be long and messy. */
+  thinking: z.string().optional(),
+  /** `thinking` came from the microphone. */
+  dictated: z.boolean().optional(),
+});
+export type Answer = z.infer<typeof Answer>;
+
+/** A tool Claude used on the way to a reply. */
+export const Step = z.object({ tool: z.string(), label: z.string(), detail: z.string().optional() });
+export type Step = z.infer<typeof Step>;
+
+/** A stored message as the browser sees it. A new kind of message part is a new optional field. */
+export const ChatMessage = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  text: z.string(),
+  at: z.string(),
+  steps: z.array(Step).optional(),
+  usd: z.number().optional(),
+  /** User messages: ids of the propositions attached as context. */
+  attachments: z.array(z.string()).optional(),
+  /** Replies: the question the reply ended with. */
+  question: Question.optional(),
+  /** User messages: the answer to the question before it. */
+  answer: Answer.optional(),
+  /** Replies: why the reply ended early. */
+  error: z.string().optional(),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+export const Chat = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  messages: z.array(ChatMessage),
+});
+export type Chat = z.infer<typeof Chat>;
+export type ChatSummary = Omit<Chat, "messages"> & { messages: number };
+
+/**
+ * One line of a streamed reply (NDJSON), in this order: chat (its id, new or
+ * existing), text and tool events, a question if the reply ends with one, an
+ * error if it failed, and done.
+ */
+export const ChatEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("chat"), id: z.string(), title: z.string() }),
+  z.object({ type: z.literal("text"), text: z.string() }),
+  z.object({ type: z.literal("tool"), name: z.string(), label: z.string().optional(), detail: z.string().optional() }),
+  z.object({ type: z.literal("question"), question: Question }),
+  z.object({ type: z.literal("error"), message: z.string() }),
+  z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
+]);
+export type ChatEvent = z.infer<typeof ChatEvent>;
+
+/** What the browser sends for a turn. Without a chatId it starts a chat. */
+export type ChatTurn =
+  | { chatId?: string; text: string; attachments?: string[] }
+  | { chatId?: string; answer: Answer };
+
+/** A short-lived pass to the chat endpoint, which can't see the session cookie. */
+export type ChatGrant = { url: string; token: string; expires: number };

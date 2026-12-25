@@ -1,0 +1,165 @@
+// Local dev (`npm run dev:account`): the real server code over in-memory S3
+// and S3 Vectors, saved to cloud/.dev-data/ between runs. No AWS, no sign-in.
+// A second server needs its own PORT and FILLAMENT_DEV_DATA folder.
+//
+// Claude is real when the Anthropic SDK finds credentials (ANTHROPIC_API_KEY or
+// `ant auth login`), otherwise, or with FAKE_AI=1, a stand-in explains how to
+// connect it. Extraction runs in this process instead of a worker Lambda.
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { deserialize, serialize } from "node:v8";
+import Anthropic from "@anthropic-ai/sdk";
+import { fakeS3, fakeSign, fakeVectors, storageRequest } from "../../cloud/fakes.mjs";
+import { sha256 } from "./auth";
+import type { Clients } from "./clients";
+import { useClients } from "./services";
+import { worker } from "./worker";
+
+type Bucket = ReturnType<typeof fakeS3>;
+// Survives hot reloads: the data is only read from disk once.
+const held = globalThis as { fillamentDev?: { bucket: Bucket } };
+
+function claude() {
+  let connected: Anthropic | undefined;
+  /** Looks for credentials until it finds some, so signing in needs no restart. */
+  async function connect() {
+    if (connected || process.env.FAKE_AI === "1") return;
+    try {
+      const client = new Anthropic();
+      await client.models.list({ limit: 1 }, { maxRetries: 0, timeout: 5000 });
+      connected = client;
+      console.log("Claude: connected with your local Anthropic credentials (API usage is billed).");
+    } catch {}
+  }
+  const offline = standIn();
+  const messages = new Proxy({} as Anthropic["beta"]["messages"], {
+    get: (_, name: "stream") => {
+      const target = (connected || offline).beta.messages;
+      // Each turn started offline looks again before the next one.
+      if (!connected) void connect();
+      return target[name].bind(target);
+    },
+  });
+  return { ai: { beta: { messages } } as Clients["ai"], connect, isConnected: () => !!connected };
+}
+
+function standIn(): Clients["ai"] {
+  const reply =
+    "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
+  // A message containing "quiz" gets a sample question, so the question card
+  // can be tried without Claude; an answer gets the text the model would see.
+  const demo = {
+    message: "A sample question (Claude isn't connected in local dev).",
+    question: "Which of these numbers is prime?",
+    options: ["$4$", "$7$", "$9$"],
+    correct: 1,
+    explanation: "Local dev sample question.",
+    confidence: true,
+  };
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  const say = (text: string) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
+  function respond(messages: any[]) {
+    const last = messages.at(-1)?.content;
+    const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
+    const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
+    const text = blocks.filter((b: any) => b.type === "text").at(-1)?.text || "";
+    if (result && blocks.length <= 2) return say("Local dev received your answer:\n\n" + result.content);
+    if (/quiz/i.test(text))
+      return {
+        stop_reason: "tool_use",
+        usage,
+        content: [{ type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: demo }],
+      };
+    return say(reply);
+  }
+  const stream = (params: { messages: any[] }) => {
+    const listeners: ((text: string) => void)[] = [];
+    const message: any = respond(params.messages);
+    return {
+      on(event: string, listener: (text: string) => void) {
+        if (event === "text") listeners.push(listener);
+        return this;
+      },
+      async finalMessage() {
+        for (const b of message.content) if (b.type === "text") listeners.forEach((l) => l(b.text));
+        return message;
+      },
+    };
+  };
+  return { beta: { messages: { stream } } } as unknown as Clients["ai"];
+}
+
+export async function startDev() {
+  if (held.fillamentDev) return;
+  const origin = "http://localhost:" + (process.env.PORT || 3000);
+  const account = sha256("fillament-dev");
+  Object.assign(process.env, {
+    VAULT_BUCKET: "kettle-dev",
+    VECTOR_BUCKET: "kettle-test-vectors",
+    AWS_REGION: "ap-southeast-2",
+    AWS_ACCESS_KEY_ID: "dev",
+    AWS_SECRET_ACCESS_KEY: "dev",
+    AWS_EC2_METADATA_DISABLED: "true",
+    AI_SECRET: randomBytes(32).toString("hex"),
+    ALLOWED_ACCOUNTS: sha256("dev@localhost") + ":" + account,
+    APP_ORIGIN: origin,
+    CHAT_URL: origin + "/chat",
+  });
+
+  const folder = resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+  const file = join(folder, "state.bin");
+  const bucket = fakeS3();
+  const vectors = fakeVectors();
+  if (existsSync(file)) {
+    const saved = deserialize(readFileSync(file));
+    for (const [key, value] of saved.objects) bucket.objects.set(key, value);
+    for (const [key, value] of saved.indexes) vectors.indexes.set(key, value);
+  }
+  held.fillamentDev = { bucket };
+  // Every write goes through send(), so that is where a save is due.
+  let dirty = false;
+  const watched = <T extends { send: (command: any) => Promise<any> }>(client: T): T => ({
+    ...client,
+    send: (command: any) => {
+      if (!/^(Get|Head|Query|List)/.test(command.constructor.name)) dirty = true;
+      return client.send(command);
+    },
+  });
+  setInterval(() => {
+    if (!dirty) return;
+    dirty = false;
+    mkdirSync(folder, { recursive: true });
+    const temp = join(folder, "state.tmp");
+    writeFileSync(temp, serialize({ objects: bucket.objects, indexes: vectors.indexes }));
+    renameSync(temp, file);
+  }, 1000).unref();
+
+  const { ai, connect, isConnected } = claude();
+  let jobs: Promise<unknown> = Promise.resolve();
+  const enqueue: Clients["enqueue"] = async (account, job, extra = {}) => {
+    // One after another, as the worker function would take them.
+    jobs = jobs
+      .then(connect)
+      .then(() => worker({ account, job, ...extra }))
+      .catch((e) => console.error("worker", e));
+  };
+  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue });
+  await connect();
+  if (!isConnected())
+    console.log("Claude: not connected. Run `ant auth login`, or set ANTHROPIC_API_KEY and restart.");
+}
+
+/** Signed storage URLs point here in local dev. */
+export async function devStorage(request: Request) {
+  const url = new URL(request.url);
+  url.pathname = url.pathname.slice("/s3".length);
+  const r = storageRequest(
+    held.fillamentDev!.bucket,
+    request.method,
+    url,
+    Object.fromEntries(request.headers),
+    Buffer.from(await request.arrayBuffer()),
+  );
+  return new Response(r.body ? new Uint8Array(r.body) : null, { status: r.status });
+}

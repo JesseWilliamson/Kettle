@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+  <title>Fillament</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .fillament-bloom { stroke: #80A5FF; }
+    }
+    header .fillament-bloom { stroke: #80A5FF; }
+    @media (max-width: 24px) {
+      .fillament-bloom { stroke-width: 8.5; }
+    }
+  </style>
+  <path class="fillament-bloom" transform="translate(1 3)" fill="none"
+        stroke="#082DEA" stroke-width="7.2" stroke-linejoin="round" stroke-linecap="round"
+        d="M40.8 39.3 C30.2 -6.4 69.3 -5.6 57.2 37.5 C88.2 4 116.6 39.3 64.3 48.9 C110 77 76.6 105.5 50 60.3 C25.5 108.7 -3.9 84.2 36.6 52.5 C-13 59.4 1.1 16 40.8 39.3Z"/>
+</svg>

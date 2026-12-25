@@ -1,0 +1,149 @@
+// Puts the server together: one object holding the stores, the model loops and
+// the tools, built on the clients for this process. Route handlers reach
+// everything through `services()`.
+import { createHash } from "node:crypto";
+import { createAgents } from "../../cloud/agents.mjs";
+import { createExtraction } from "../../cloud/extract.mjs";
+import { createGraph } from "../../cloud/graph.mjs";
+import { createMcp, graphTools } from "../../cloud/mcp.mjs";
+import { createSearch } from "../../cloud/search.mjs";
+import { createStore } from "../../cloud/store.mjs";
+import type { Job, Source } from "@/lib/schema/graph";
+import { createAi, type ChatTool } from "./ai";
+import { createChats } from "./chats";
+import { productionClients, type Clients } from "./clients";
+import { Invalid } from "./errors";
+import { createUsage, limitsFromEnv } from "./usage";
+
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+// A queued or running job not heard from in this long has died.
+const STALE_JOB_MS = 16 * 60 * 1000;
+
+// A folder-relative file path as imported, e.g. "Maths/Primes.md".
+function sourcePath(value: unknown) {
+  const path =
+    typeof value === "string" ? value.replace(/\\/g, "/").replace(/^(\.\/)+/, "").trim() : "";
+  if (
+    !path ||
+    path.length > 500 ||
+    path.startsWith("/") ||
+    /\p{Cc}/u.test(path) ||
+    path.split("/").some((part) => !part.trim() || part === "." || part === "..")
+  )
+    throw new Invalid("path must be a relative file path such as Maths/Primes.md.");
+  return path;
+}
+const fileName = (path: string) => {
+  const file = path.split("/").pop()!;
+  return file.replace(/\.[^.]+$/, "") || file;
+};
+
+function build(clients: Clients) {
+  const { s3, vectors, ai: client, enqueue } = clients;
+  const bucket = process.env.VAULT_BUCKET!;
+  const vectorBucket = process.env.VECTOR_BUCKET;
+  const limits = limitsFromEnv();
+  const store: any = createStore({ s3, sign: clients.sign, bucket, maxBytes: limits.storageBytes });
+  const usage = createUsage({ s3, bucket, limits });
+  const search: any = createSearch({ s3, vectors, bucket, vectorBucket, store });
+  const graph: any = createGraph({ s3, bucket, vectors, vectorBucket });
+  const chats = createChats({ s3, bucket });
+  const extraction: any = createExtraction({
+    client,
+    model: process.env.EXTRACT_MODEL || "claude-sonnet-5-6",
+    graph,
+    chats,
+    usage,
+    s3,
+    bucket,
+  });
+  /** Creates a job and hands it to the worker. With reuse, a job already
+      queued or running for the same target is returned instead. */
+  async function startJob(
+    account: string,
+    kind: Job["kind"],
+    target: string,
+    { reuse = false }: { reuse?: boolean } = {},
+  ): Promise<Job> {
+    if (reuse) {
+      const active = ((await graph.jobs.list(account)) as Job[]).find(
+        (j) =>
+          j.kind === kind &&
+          j.target === target &&
+          (j.state === "queued" || j.state === "running") &&
+          Date.now() - Date.parse(j.updatedAt) < STALE_JOB_MS,
+      );
+      if (active) return active;
+    }
+    const job: Job = await graph.jobs.add(account, { kind, target });
+    try {
+      await enqueue(account, job);
+      return job;
+    } catch (e: any) {
+      console.error("enqueue", e?.name, e?.message);
+      const failed = { state: "failed", error: "Extraction could not start. Try again." };
+      return (await graph.jobs.update(account, job.id, failed)) ?? job;
+    }
+  }
+  async function importSource(account: string, rawPath: unknown, text: unknown): Promise<{ source: Source; job: Job }> {
+    const path = sourcePath(rawPath);
+    if (typeof text !== "string") throw new Invalid("text must be a string.");
+    if (Buffer.byteLength(text, "utf8") > MAX_SOURCE_BYTES)
+      throw new Invalid("A source can be at most 2 MB of text.");
+    const id = "src_" + createHash("sha256").update(path).digest("hex").slice(0, 16);
+    const existing = (await graph.read(account)).sources[id];
+    // A source that was deleted is read again in full when imported again;
+    // re-importing a source that still exists reads only its changed parts.
+    if (!existing) await extraction.forget(account, { sourceId: id });
+    await graph.putSourceText(account, id, text);
+    const source: Source = await graph.upsertSource(account, {
+      id,
+      name: fileName(path),
+      path,
+      chars: text.length,
+      importedAt: new Date().toISOString(),
+      status: "queued",
+      ...(existing?.stats ? { stats: existing.stats } : {}),
+    });
+    const job = await startJob(account, "source", id);
+    if (job.state !== "failed") return { source, job };
+    return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
+  }
+  // Tools for agents over MCP. The chat gets the ones that only read; a tool
+  // for the chat alone (ChatTool in ai.ts) goes in `chatTools`.
+  const tools: any[] = graphTools({ graph, importSource });
+  const chatTools: ChatTool[] = [...tools.filter((t) => t.scope === "read")];
+  return {
+    store,
+    search,
+    usage,
+    graph,
+    chats,
+    extraction,
+    enqueue,
+    startJob,
+    importSource,
+    ai: createAi({
+      client,
+      model: process.env.AI_MODEL || "claude-opus-5-6",
+      chats,
+      graph,
+      tools: chatTools,
+      usage,
+      startJob,
+      turnUsd: Number(process.env.AI_TURN_USD) || 1,
+    }),
+    mcp: createMcp({ tools, usage }) as any,
+    agents: createAgents({ s3, bucket }) as any,
+    s3,
+    sign: clients.sign,
+  };
+}
+export type Services = ReturnType<typeof build>;
+
+// Kept on globalThis so every route shares it, also across hot reloads.
+const held = globalThis as { fillamentServices?: Services };
+export const services = () => (held.fillamentServices ??= build(productionClients()));
+/** Tests and local dev bring their own clients. */
+export const useClients = (clients: Partial<Clients>) =>
+  (held.fillamentServices = build({ ...productionClients(), ...clients }));
