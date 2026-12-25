@@ -4,12 +4,9 @@
 // question queues extraction: the graph takes what the user has shown they
 // understand, not what Claude said.
 //
-// Extending a turn: `tools` is a plain list of { name, description,
-// inputSchema, strict?, run(input, ctx), label?(input, output), endsTurn? }.
-// Every call goes through runTool below. A tool can put extra fields on the
-// stored reply through ctx.reply, emit its own events through ctx.emit, and
-// end the turn after it runs with endsTurn. Request fields checkInput doesn't
-// know are passed through to run() untouched.
+// Extending a turn: a feature of the chat (ChatFeature below) can bring tools,
+// a section of the prompt, context for one turn, pictures or text placed with
+// a message, and extra fields on questions. List it in services.ts.
 //
 // Claude is also a teacher (TEACHER.md, teacher.mjs): its question tools follow
 // the chat tools, a round that asks ends the turn with a question event, and
@@ -40,7 +37,7 @@ import {
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ToolUse = Anthropic.Beta.BetaToolUseBlock;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam & { content: string };
-type Turn = { role: "user" | "assistant"; content: Block[] };
+type ApiMessage = { role: "user" | "assistant"; content: Block[] };
 /** What a tool's run() is called with. */
 export type ToolContext = {
   account: string;
@@ -64,6 +61,27 @@ export type ChatTool = {
   /** The reply ends after this tool ran. */
   endsTurn?: boolean;
 };
+/** Everything a feature of the chat can add. All parts are optional. */
+export type ChatFeature = {
+  /** A section after the teaching prompt. Constant, so it stays cached. */
+  prompt?: string;
+  tools?: ChatTool[];
+  /** Changes a question tool's definition, e.g. to add a field. Constant too. */
+  questionTool?: (tool: any) => any;
+  /** Whether this request is a message without any text, e.g. a drawing alone. */
+  standsAlone?: (input: Record<string, unknown>) => boolean;
+  /** Refuses a bad request (by throwing Invalid) before the reply starts. */
+  check?: (input: Record<string, unknown>) => void;
+  /** Runs before the person's message is stored: text for Claude to read with
+      it, and fields to store on it. */
+  begin?: (turn: Turn) => Promise<{ context?: string; message?: Partial<StoredMessage> } | void>;
+  /** Content to place before the text of stored messages, by message id, each
+      time the chat is sent to Claude. */
+  content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
+  /** Runs when Claude asks a question: fields to store on the reply. */
+  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | void>;
+};
+type Turn = { account: string; chat: StoredChat; input: Record<string, unknown>; emit: (event: ChatEvent) => void };
 type Prepared = { chat: StoredChat | null };
 
 const MAX_ROUNDS = 12;
@@ -100,7 +118,7 @@ Writing:
 // is what run() receives, extra fields included. A turn carries either text or
 // an answer to the chat's open question (TEACHER.md); text sent with an answer
 // is ignored, since the question card's thinking box holds the user's words.
-export function checkInput(input: any) {
+export function checkInput(input: any, features: ChatFeature[] = []) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Invalid("Send a JSON object.");
   if (input.chatId != null && !isChatId(input.chatId)) throw new Invalid("chatId must be a chat id.");
   const answer = input.answer ?? null;
@@ -108,12 +126,14 @@ export function checkInput(input: any) {
     if (typeof answer !== "object" || Array.isArray(answer)) throw new Invalid("Send an answer to the open question.");
     if (input.chatId == null) throw new Invalid("That question is no longer open.");
   } else {
-    if (typeof input.text !== "string" || !input.text.trim()) throw new Invalid("Write a message first.");
+    const alone = features.some((f) => f.standsAlone?.(input));
+    if (typeof input.text !== "string" || !(input.text.trim() || alone)) throw new Invalid("Write a message first.");
     if (input.text.length > MAX_MESSAGE_CHARS) throw new Invalid("A message can be at most 32,000 characters.");
   }
   const attachments = input.attachments ?? [];
   if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS || attachments.some((id) => !isNodeId(id)))
     throw new Invalid("Attach at most " + MAX_ATTACHMENTS + " propositions, by id.");
+  for (const feature of features) feature.check?.(input);
   return {
     chatId: (input.chatId ?? null) as string | null,
     text: (answer ? "" : input.text) as string,
@@ -139,18 +159,21 @@ const size = (content: any[]) =>
 // tool_result; consecutive messages of one role are merged; the oldest are
 // dropped, at a user message, to fit the history budget. Rebuilt from text
 // only, so earlier turns' thinking is never replayed.
-function history(messages: StoredMessage[]): Turn[] {
+function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMessage[] {
   const kept = messages.filter(
     (m) =>
       (m.role === "user" || m.role === "assistant") &&
       typeof m.text === "string" &&
-      (m.text.trim() || (m.role === "assistant" && m.question)),
+      (m.text.trim() || extra.has(m.id) || (m.role === "assistant" && m.question)),
   );
-  const render = (list: StoredMessage[]): Turn[] =>
+  const render = (list: StoredMessage[]): ApiMessage[] =>
     replay(list).map((turn: any, i: number) => {
       const m = list[i];
       const context = m.role === "user" && typeof m.context === "string" && m.context ? m.context : "";
-      const content = context ? withContext(turn.content, context) : blocks(turn.content);
+      const content: Block[] = [...(context ? withContext(turn.content, context) : blocks(turn.content))];
+      // A tool_result has to stay first.
+      const more = extra.get(m.id);
+      if (more) content.splice(content[0]?.type === "tool_result" ? 1 : 0, 0, ...more);
       return { role: turn.role, content };
     });
   let turns = render(kept);
@@ -164,7 +187,7 @@ function history(messages: StoredMessage[]): Turn[] {
   while (start < kept.length && kept[start].role !== "user") start++;
   // A cut-off question's answer is rendered again, as its summary text.
   if (start) turns = render(kept.slice(start));
-  const merged: Turn[] = [];
+  const merged: ApiMessage[] = [];
   for (const t of turns) {
     const last = merged.at(-1);
     if (last?.role === t.role) last.content.push(...t.content);
@@ -190,7 +213,8 @@ export function createAi({
   model = "claude-opus-5-6",
   chats,
   graph,
-  tools = [],
+  tools: baseTools = [],
+  features = [],
   usage,
   startJob,
   turnUsd = 1,
@@ -202,12 +226,14 @@ export function createAi({
   chats: ReturnType<typeof createChats>;
   graph: { read: (account: string) => Promise<{ nodes: Record<string, { name: string; statement: string }> }> };
   tools?: ChatTool[];
+  features?: ChatFeature[];
   usage: ReturnType<typeof createUsage>;
   startJob?: (account: string, kind: Job["kind"], target: string, options?: { reuse?: boolean }) => Promise<unknown>;
   turnUsd?: number;
   system?: string;
   now?: () => Date;
 }) {
+  const tools = [...baseTools, ...features.flatMap((f) => f.tools ?? [])];
   const byName = new Map(tools.map((t) => [t.name, t]));
   const toolParams: Anthropic.Beta.BetaToolUnion[] = tools.map((t) => ({
     name: t.name,
@@ -218,9 +244,9 @@ export function createAi({
   }));
   // The teacher's question tools come last, on every request of every chat,
   // so the tool list (and with it the prompt cache) never changes mid-chat.
-  toolParams.push(...teacherTools.map((t: any) => structuredClone(t)));
+  toolParams.push(...teacherTools.map((t: any) => features.reduce((tool, f) => f.questionTool?.(tool) ?? tool, structuredClone(t))));
   // The chat prompt and the teaching section: constant, so it stays cached.
-  const prompt = system + "\n\n" + TEACHER_PROMPT;
+  const prompt = [system, TEACHER_PROMPT, ...features.flatMap((f) => f.prompt ?? [])].join("\n\n");
 
   async function context(account: string, attachments: string[]) {
     const lines = ["Today is " + new Date(now()).toISOString().slice(0, 10) + "."];
@@ -278,7 +304,7 @@ export function createAi({
   // Checks what must be refused before the stream opens: an answer to a
   // question that isn't open, or an invalid answer. Returns what run() needs.
   async function prepare(account: string, input: unknown): Promise<Prepared> {
-    const { chatId, answer } = checkInput(input);
+    const { chatId, answer } = checkInput(input, features);
     const chat = chatId ? await chats.get(account, chatId) : null;
     if (answer && chat) checkOpenAnswer(chat, answer);
     return { chat };
@@ -293,7 +319,7 @@ export function createAi({
     signal?: AbortSignal,
     prepared?: Prepared,
   ) {
-    const { chatId, text, attachments, answer: given } = checkInput(input);
+    const { chatId, text, attachments, answer: given } = checkInput(input, features);
     let chat: StoredChat | null = null;
     if (chatId) {
       chat = prepared?.chat?.id === chatId ? prepared.chat : await chats.get(account, chatId);
@@ -305,7 +331,14 @@ export function createAi({
       chat = await chats.create(account, titleFrom(text));
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
-    const about = { context: await context(account, attachments), ...(attachments.length ? { attachments } : {}) };
+    const contexts = [await context(account, attachments)];
+    let fields: Partial<StoredMessage> = {};
+    for (const feature of features) {
+      const added = await feature.begin?.({ account, chat, input, emit });
+      if (added?.context) contexts.push(added.context);
+      fields = { ...fields, ...added?.message };
+    }
+    const about = { ...fields, context: contexts.join("\n\n"), ...(attachments.length ? { attachments } : {}) };
     // On its card or by typing, the user is replying to an open question.
     const responding = Boolean(pendingQuestion(chat.messages));
     let asked: NewMessage;
@@ -319,7 +352,12 @@ export function createAi({
       asked = { role: "user", text, ...about };
       stored = await chats.append(account, chat.id, asked);
     }
-    const messages = history([...chat.messages, stored]);
+    const past = [...chat.messages, stored];
+    const extra = new Map<string, Block[]>();
+    for (const feature of features)
+      for (const [id, more] of (await feature.content?.(account, chat.id, past)) ?? [])
+        extra.set(id, [...(extra.get(id) ?? []), ...more]);
+    const messages = history(past, extra);
     const ctx: ToolContext = { account, chatId: chat.id, agent: { id: "fillament-ai", scope: "read" }, emit, reply: {}, input };
     let answer = "";
     const write = (t: string) => {
@@ -413,6 +451,8 @@ export function createAi({
         if (teacher?.question) {
           question = teacher;
           if (teacher.message !== refused && teacher.message.startsWith(said.trimEnd())) speak(teacher.message);
+          const asking = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
+          for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, asking.input as Record<string, unknown>));
           emit({ type: "question", question: publicQuestion(teacher.question) });
           break;
         }

@@ -9,7 +9,7 @@ import { createMcp, graphTools } from "../../cloud/mcp.mjs";
 import { createSearch } from "../../cloud/search.mjs";
 import { createStore } from "../../cloud/store.mjs";
 import type { Job, Source } from "@/lib/schema/graph";
-import { createAi, type ChatTool } from "./ai";
+import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { productionClients, type Clients } from "./clients";
 import { Invalid } from "./errors";
@@ -109,10 +109,10 @@ function build(clients: Clients) {
     if (job.state !== "failed") return { source, job };
     return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
   }
-  // Tools for agents over MCP. The chat gets the ones that only read; a tool
-  // for the chat alone (ChatTool in ai.ts) goes in `chatTools`.
+  // Tools for agents over MCP. The chat gets the ones that only read.
   const tools: any[] = graphTools({ graph, importSource });
-  const chatTools: ChatTool[] = [...tools.filter((t) => t.scope === "read")];
+  // What the chat can do beyond that: see ChatFeature in ai.ts.
+  const features: ChatFeature[] = [];
   return {
     store,
     search,
@@ -128,7 +128,8 @@ function build(clients: Clients) {
       model: process.env.AI_MODEL || "claude-opus-5-6",
       chats,
       graph,
-      tools: chatTools,
+      tools: tools.filter((t) => t.scope === "read"),
+      features,
       usage,
       startJob,
       turnUsd: Number(process.env.AI_TURN_USD) || 1,
