@@ -3,7 +3,7 @@
 // The pathway where the chat shows it: the strip under the header, the panel
 // beside the messages, and the map in the conversation. Which piece is open
 // lives here, because all three can choose one.
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useMedia } from "@/components/graph/use-media";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -95,8 +95,36 @@ export function MessageMap({ message, session }: { message: LocalMessage; sessio
       </button>
     );
   return (
-    <div className="my-1 rounded-xl border bg-sidebar/60">
+    <KeepsEnd>
       <PathwayMap still pathway={pathway} narrow={narrow} onSelect={show} />
+    </KeepsEnd>
+  );
+}
+
+/** A frame whose content changes height, as the list gives way to the map,
+    without moving a conversation away from its end. */
+function KeepsEnd({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = frame.current?.closest<HTMLElement>("[data-scroller]");
+    if (!scroller) return;
+    let gap = 0;
+    const measure = () => void (gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight);
+    measure();
+    const watch = new ResizeObserver(() => {
+      if (gap < 80) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
+      measure();
+    });
+    watch.observe(frame.current!);
+    scroller.addEventListener("scroll", measure);
+    return () => {
+      watch.disconnect();
+      scroller.removeEventListener("scroll", measure);
+    };
+  }, []);
+  return (
+    <div ref={frame} className="my-1 rounded-xl border bg-sidebar/60">
+      {children}
     </div>
   );
 }

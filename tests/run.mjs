@@ -25,6 +25,7 @@ const areas = {
     tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
     pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
   },
+  pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
   sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
   settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
