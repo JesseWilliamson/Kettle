@@ -44,17 +44,17 @@ Run the account site on your machine, with no AWS and no sign-in:
 npm run dev:account        # from the repo root, then open http://localhost:8787
 ```
 
-- It runs the real server code (`handler.mjs`) over in-memory S3 and S3 Vectors. Notes, usage and search data are saved in `cloud/.dev-data/` (gitignored), so they survive restarts. Delete the folder to start fresh.
+- It runs the real app (`next dev`) over in-memory S3 and S3 Vectors. Notes, usage and search data are saved in `cloud/.dev-data/` (gitignored), so they survive restarts. Delete the folder to start fresh.
 - You're signed in as a fixed dev account. Production data is never touched.
-- The web app rebuilds when you save (`vite build --watch`). Reload the page to see changes. Server code restarts automatically.
+- Changes show in the open page when you save.
 - Claude is real when the Anthropic SDK finds local credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). API usage is then billed to that Console organization. Without credentials, chat replies with a note saying Claude isn't connected. `FAKE_AI=1` forces the stand-in.
-- `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data folder: `PORT=9000 FILLAMENT_DEV_DATA=/tmp/fillament-dev npm run dev:account`.
+- `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data and build folders: `PORT=9000 NEXT_DIST_DIR=.next-test FILLAMENT_DEV_DATA=/tmp/fillament-dev npm run dev:account`.
 
 Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 
 ## Staging
 
-`npm run deploy:staging` builds the app, runs the cloud tests and deploys to a separate `kettle-notes-staging` stack ([terraform-staging](terraform-staging/README.md)). It never changes production.
+`npm run deploy:staging` tests and packages the app, then deploys to a separate `kettle-notes-staging` stack ([terraform-staging](terraform-staging/README.md)). It never changes production.
 
 ## AI chat
 
@@ -74,9 +74,9 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 | Tool rounds per AI request | 12 | `ai.mjs` |
 | AI chat history sent per request | 40 messages, 200,000 characters | `ai.mjs` |
 | Agent (MCP) tool calls per account per day | 5,000 | `MCP_DAILY_CALLS` |
-| Storage per account | 5 GiB, 50,000 files, 16 MiB per file | `STORAGE_BYTES`, `store.mjs` |
-| Agents per account | 20 | `agents.mjs` |
-| API Gateway | burst 20, 10 requests/s | `stack.yaml` |
+| Storage per account | 5 GiB, 50,000 files, 16 MiB per file | `STORAGE_BYTES`, `lib/server/store.ts` |
+| Agents per account | 20 | `lib/server/agents.ts` |
+| API Gateway | burst 20, 10 requests/s; static files burst 200, 100 requests/s | `stack.yaml` |
 
 Counters live in `v2/<account>/usage/<YYYY-MM>.json`, updated with compare-and-swap. Spend is estimated from the token counts the API returns, at Opus 5.6 list prices. Anthropic bills the real amount against the Console organization, so set a spend limit there too. When storage is full, sync can still delete and shrink files. **Settings → Usage & limits** shows every counter against its limit, and the chat shows this month's spend under the composer.
 
@@ -101,4 +101,4 @@ Rebuild the archive, then follow the [deployment guide](terraform/README.md). Ke
 
 ## Rebuild
 
-From the source root with Node 24 and zip installed, run npm ci --ignore-scripts and npm run build. In cloud run npm ci --ignore-scripts, node build.mjs, then npm test. `v2-test.mjs` covers per-note storage, search, agent tokens, MCP, AI chat with a scripted model, and limits against in-memory S3 and S3 Vectors. The notes test also asks the hosted chat to edit a note and checks the edit syncs back and shows in Settings. The notes test uses two isolated Chromium profiles and a loopback server running the real handlers. From the root, `node sync/cloud-test.mjs` runs the browser sync engine against the handlers, including migration. Run cfn-lint stack.yaml -r ap-southeast-2. The tests use synthetic identities and storage. Rebuild after editing the web client. The standalone web build without the server has no Neon session.
+From the source root with Node 24 and zip installed, run npm ci --ignore-scripts there and in cloud, then npm test and npm run package. `v2-test.mjs` covers per-note storage, search, agent tokens, MCP, AI chat with a scripted model, and limits against in-memory S3 and S3 Vectors. The notes test also asks the hosted chat to edit a note and checks the edit syncs back and shows in Settings. The notes test uses two isolated Chromium profiles and a loopback server running the real handlers. From the root, `node sync/cloud-test.mjs` runs the browser sync engine against the handlers, including migration. Run cfn-lint stack.yaml -r ap-southeast-2. The tests use synthetic identities and storage. Rebuild after editing the web client. The standalone web build without the server has no Neon session.

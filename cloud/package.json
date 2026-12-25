@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test.mjs v2-test.mjs chats-test.mjs extract-test.mjs graph-test.mjs teacher-test.mjs",
+    "test": "cd .. && vitest run cloud",
     "dev": "node dev.mjs"
   },
   "keywords": [],

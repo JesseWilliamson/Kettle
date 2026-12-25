@@ -1,0 +1,184 @@
+import { seed } from "../support/account";
+import { at, expect, go, graphLink, place, test } from "../support/app";
+
+test("start state is a blank composer under a question", async ({ open }) => {
+  const { page, ui } = await open();
+  await page.getByRole("heading", { name: "What are you curious about?" }).waitFor();
+  await page.getByText("Learn by answering questions. What you show you understand goes in your graph.").waitFor();
+  const box = ui.message;
+  await expect(box).toHaveValue("");
+  await expect(box, "the composer has focus").toBeFocused();
+  await expect(ui.send).toBeDisabled();
+  await page.getByText("$1.23 of $5.00 this month").waitFor();
+  const nav = ui.nav;
+  await nav.getByRole("button", { name: "New chat" }).waitFor();
+  for (const name of [graphLink, /^Sources/, /^Settings/]) await nav.getByRole("link", { name }).waitFor();
+  await nav.getByRole("heading", { name: "Yesterday" }).waitFor();
+  await nav.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await nav.getByRole("link", { name: "Graph theory basics" }).waitFor();
+  // The notes app's palette is gone: its shortcuts open nothing.
+  for (const keys of ["Control+p", "Control+Shift+p", "Control+k", "Meta+p"]) await page.keyboard.press(keys);
+  await expect(page.locator('[role="dialog"],[role="alertdialog"]')).toHaveCount(0);
+});
+
+test("a message streams a reply whose citation chip opens the graph", async ({ open }) => {
+  const { page, ui, db } = await open();
+  const box = ui.message;
+  await box.fill("Why are there infinitely many primes?");
+  await box.press("Enter");
+  const replies = ui.replies;
+  await replies.first().getByText("Euclid proved it by contradiction").waitFor();
+  await at(page, /^\/c\/c_[A-Za-z0-9]{12}$/);
+  const chatId = (await place(page)).split("/")[2];
+  expect(db.turns[0]).toEqual({
+    text: "Why are there infinitely many primes?",
+    attachments: [],
+  });
+  const nav = ui.nav;
+  const item = nav.getByRole("link", {
+    name: "Why are there infinitely many primes",
+    exact: true,
+  });
+  await item.waitFor();
+  await expect(item).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("heading", { name: "Today" }).waitFor();
+  await page
+    .getByRole("heading", {
+      level: 1,
+      name: "Why are there infinitely many primes",
+    })
+    .waitFor();
+  const first = replies.first();
+  await first.getByRole("button", { name: /Searched your graph/ }).waitFor();
+  const chip = first.getByRole("button", { name: "Infinitely many primes" });
+  await expect(first.locator(".katex").first(), "maths is typeset").toBeVisible();
+  await expect(first.getByRole("listitem")).toHaveCount(2);
+  await first.getByText("$0.02").waitFor();
+  await page.getByText("$1.25 of $5.00 this month").waitFor();
+  // Steps open to show each tool call.
+  await first.getByRole("button", { name: /Searched your graph/ }).click();
+  await first.getByRole("listitem").filter({ hasText: "Searched your graph primes" }).waitFor();
+  // A follow-up stays in the same chat.
+  await box.fill("Does the argument give the next prime?");
+  await box.press("Enter");
+  await replies.nth(1).getByText("Not directly").waitFor();
+  expect(db.turns[1].chatId).toBe(chatId);
+  await chip.click();
+  await at(page, "/graph/n_InfPrimes001");
+  const detail = ui.details("Infinitely many primes");
+  await detail.getByText("There are infinitely many prime numbers.").waitFor();
+  await detail.getByText("Euclid’s theorem").waitFor();
+  await detail.getByText("Together", { exact: true }).waitFor();
+  await detail.getByRole("button", { name: "Finite list assumption" }).waitFor();
+  await detail.getByRole("button", { name: "An unlisted prime exists" }).waitFor();
+  await detail.getByRole("link", { name: "Maths/Primes.md" }).waitFor();
+  await detail.getByRole("link", { name: "Prime numbers" }).waitFor();
+  // Premises open in the same panel.
+  await detail.getByRole("button", { name: "Finite list assumption" }).click();
+  await at(page, "/graph/n_FiniteList01");
+  const premise = ui.details("Finite list assumption");
+  await premise.getByRole("heading", { name: /^Supports/ }).waitFor();
+  await expect(
+    premise
+      .getByRole("heading", { name: /^Supports/ })
+      .locator("..")
+      .getByRole("list")
+      .first()
+      .locator(":scope > li"),
+  ).toHaveCount(2);
+  await premise.getByText("Together with").waitFor();
+  // Back returns to the chat as it was.
+  await page.evaluate(() => history.go(-2));
+  await at(page, "/c/" + chatId);
+  await replies.nth(1).waitFor();
+  await expect(replies).toHaveCount(2);
+});
+
+test("propositions attach as context, and a chat without answers adds nothing to the graph", async ({ open }) => {
+  const { page, ui, db } = await open();
+  await page.getByRole("button", { name: "Attach propositions" }).click();
+  const search = page.getByRole("combobox", {
+    name: "Search propositions to attach",
+  });
+  await search.waitFor();
+  await page.getByText("Recently added").waitFor();
+  await search.fill("twin");
+  await page.getByRole("option", { name: /Twin primes/ }).click();
+  const composer = ui.composer;
+  await composer.getByRole("list", { name: "Attached propositions" }).getByText("Twin primes").waitFor();
+  await expect(ui.message, "focus returns to the composer").toBeFocused();
+  await ui.message.fill("Tell me more about these");
+  await ui.send.click();
+  await ui.replies.getByText("Euclid proved").waitFor();
+  expect(db.turns[0].attachments).toEqual(["n_TwinPrimes01"]);
+  await ui.sent.getByRole("button", { name: "Twin primes" }).waitFor();
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
+  await page.getByText("Nothing new to add. Answer questions in this chat to show what you understand.").waitFor();
+  expect(db.jobs).toEqual([]);
+});
+
+test("chat views are nameless and faceless", async ({ open }) => {
+  const { page, ui } = await open({ speech: "ok" });
+  const plain = async (where) => {
+    const found = await page.evaluate(() => {
+      const text = [document.body.innerText, document.title];
+      for (const e of document.querySelectorAll("*"))
+        for (const a of ["aria-label", "title", "placeholder", "alt"]) text.push(e.getAttribute(a) || "");
+      return [
+        /claude/i.exec(text.join("\n"))?.[0],
+        ...[...document.querySelectorAll('[class*="avatar"], [class*="blob"]')].map((e) => e.className),
+      ].filter(Boolean);
+    });
+    expect(found, where).toEqual([]);
+  };
+  await page.getByPlaceholder("Ask anything").waitFor();
+  await plain("start");
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await expect(ui.sent).toHaveCount(1);
+  await page.getByPlaceholder("Reply").waitFor();
+  await plain("conversation");
+  await go(page, "/settings/appearance");
+  await page.getByRole("radio", { name: "Dark" }).waitFor();
+  await plain("appearance settings");
+  // One factual line says who writes the replies and what is sent there.
+  await go(page, "/settings/usage");
+  await page.getByText(/Replies come from Claude, an AI model made by Anthropic\./).waitFor();
+});
+
+test("a reply can be stopped, edited and retried", async ({ open }) => {
+  const { page, ui } = await open();
+  const box = ui.message;
+  await box.fill("A slow question");
+  await box.press("Enter");
+  await page.getByText("Thinking").waitFor();
+  await ui.stop.click();
+  await page.getByText("You stopped this reply.").waitFor();
+  await page.getByRole("button", { name: "Edit message" }).click();
+  await expect(box).toHaveValue("A slow question");
+  await box.fill("Please fail once");
+  await box.press("Enter");
+  await page.getByRole("alert").filter({ hasText: "Replies are busy right now. Try again in a moment." }).waitFor();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await expect(page.getByText("Replies are busy right now")).toHaveCount(0);
+  await expect(ui.sent).toHaveCount(1);
+});
+
+test("a missing chat and an ended session are explained", async ({ open }) => {
+  const db = seed();
+  const { page, ui } = await open({
+    db,
+    at: "/c/c_NotThere0000",
+    allowErrors: [/status of (401|404)/],
+  });
+  await page.getByRole("heading", { name: "This chat isn’t here" }).waitFor();
+  db.fail["/v2/chats"] = { status: 401, error: "" };
+  await page.reload();
+  const banner = page.getByRole("alert").filter({
+    hasText: "Your session ended. Reload the page to sign in again.",
+  });
+  await banner.getByRole("button", { name: "Reload" }).waitFor();
+});

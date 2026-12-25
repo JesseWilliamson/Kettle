@@ -25,7 +25,7 @@ if (!process.env.FILLAMENT_DEV_CHILD) {
   const root = new URL("..", import.meta.url);
   const kids = [
     spawn("npx", ["vite", "build", "--watch", "--logLevel", "warn"], { cwd: root, stdio: "inherit" }),
-    spawn(process.execPath, ["--watch", "dev.mjs"], {
+    spawn(process.execPath, ["--import", "./resolve-ts.mjs", "--watch", "dev.mjs"], {
       cwd: new URL(".", import.meta.url),
       stdio: "inherit",
       env: { ...process.env, FILLAMENT_DEV_CHILD: "1" },

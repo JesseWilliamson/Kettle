@@ -1,0 +1,131 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown } from "lucide-react";
+import { QuestionCard } from "@/components/questions/question-card";
+import { useSession, type Session } from "@/lib/sessions";
+import { Composer } from "./composer";
+import { Message } from "./message";
+import { UsageLine } from "./usage-line";
+
+/** The messages and the composer. Replies stream in at the bottom. */
+export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
+  const view = useSession(session);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const [below, setBelow] = useState(false);
+  const [flash, setFlash] = useState<string>();
+  const count = view.messages.length;
+  const last = view.messages[count - 1];
+  // Follow the reply as it streams, unless you scrolled up to read.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !pinned.current) return;
+    el.scrollTop = el.scrollHeight;
+    // A question taller than the window starts at its first line instead.
+    const card = last?.question && document.getElementById("m-" + last.id)?.querySelector("[data-question-card]");
+    if (card) el.scrollTop += Math.min(0, card.getBoundingClientRect().top - el.getBoundingClientRect().top - 12);
+  }, [view.messages]);
+  useLayoutEffect(() => {
+    pinned.current = true;
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [session, count && last?.role === "user" ? count : 0]);
+  // The composer grows while you speak: stay at the end if you were there.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let height = el.clientHeight;
+    const watch = new ResizeObserver(() => {
+      const shrunk = height - el.clientHeight;
+      height = el.clientHeight;
+      if (pinned.current && shrunk > 0) el.scrollTop += shrunk;
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!messageId) return;
+    const el = document.getElementById("m-" + messageId);
+    if (!el) return;
+    pinned.current = false;
+    el.scrollIntoView({ block: "center" });
+    setFlash(messageId);
+    const t = setTimeout(() => setFlash(undefined), 2600);
+    return () => clearTimeout(t);
+  }, [messageId, session, view.status]);
+  const scrollDown = () => {
+    const el = scroller.current;
+    if (!el) return;
+    pinned.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  return (
+    <>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]"
+        ref={scroller}
+        data-scroller
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+          pinned.current = gap < 80;
+          setBelow(gap > 240);
+        }}
+      >
+        <div
+          className="mx-auto flex w-[min(760px,calc(100%-40px))] flex-col gap-5 pt-2 pb-9 max-sm:w-[calc(100%-28px)] max-sm:gap-6"
+          role="log"
+          aria-label="Conversation"
+        >
+          {view.messages.map((m, i) => {
+            // The answered card above already shows this message.
+            if (m.answer) return null;
+            const next = view.messages[i + 1];
+            return (
+              <Message
+                key={m.key ?? m.id}
+                message={m}
+                session={session}
+                highlight={flash === m.id}
+                latest={i === count - 1}
+                answering={!!view.messages[i - 1]?.answer}
+              >
+                {m.question && (
+                  <QuestionCard
+                    key={m.question.id}
+                    question={m.question}
+                    answered={next?.answer}
+                    skipped={!!next && !next.answer}
+                    disabled={view.busy}
+                    onSubmit={(answer) => session.answer(answer)}
+                  />
+                )}
+              </Message>
+            );
+          })}
+        </div>
+      </div>
+      <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:bottom-full before:bg-linear-to-b before:from-transparent before:to-background max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
+        {below && (
+          <button
+            className="absolute -top-[50px] left-1/2 z-2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+            onClick={scrollDown}
+            aria-label="Scroll to latest message"
+          >
+            <ArrowDown className="size-[17px]" />
+          </button>
+        )}
+        <Composer
+          session={session}
+          view={view}
+          placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"}
+          autoFocus
+          noteClassName="mb-2"
+        />
+        <UsageLine />
+      </div>
+    </>
+  );
+}
+

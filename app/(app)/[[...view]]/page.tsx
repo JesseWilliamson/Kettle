@@ -1,0 +1,40 @@
+// The signed-in app. One page answers every address the app has (lib/route.ts):
+// it checks the sign-in, and the browser takes it from there.
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { SignIn } from "@/components/auth/sign-in";
+import { ClientApp } from "@/components/shell/client-app";
+import { scopeOf } from "@/lib/account";
+import { parse } from "@/lib/route-path";
+import { authenticate } from "@/lib/server/auth";
+import { chatEnabled } from "@/lib/server/site";
+
+export default async function Page({ params }: PageProps<"/[[...view]]">) {
+  const { view = [] } = await params;
+  if (!parse("/" + view.join("/"))) notFound();
+  const request = await headers();
+  const who = await authenticate(request);
+  if ("refused" in who) {
+    if (who.refused === 503) throw Error("Sign-in is unavailable.");
+    return <SignIn />;
+  }
+  return (
+    <>
+      <meta name="fillament-account" content={who.account} />
+      <meta name="fillament-chat" content={chatEnabled() ? "1" : ""} />
+      <script
+        nonce={request.get("x-nonce") ?? undefined}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: savedTheme(scopeOf(who.account)) }}
+      />
+      <ClientApp />
+    </>
+  );
+}
+
+/** Sets the theme before the first paint; lib/appearance.ts does the rest. */
+const savedTheme = (scope: string) => `try {
+  var theme = (JSON.parse(localStorage.getItem(${JSON.stringify(scope + "fillament:appearance")})) || {}).theme;
+  if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  if (theme === "light") document.documentElement.dataset.theme = "light";
+} catch (e) {}`;

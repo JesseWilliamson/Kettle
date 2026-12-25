@@ -62,6 +62,11 @@ Parameters:
     NoEcho: true
     AllowedPattern: '^([a-f0-9]{64})?$'
     Description: SHA-256 of the password in front of staging. Ignored in production.
+  WebAdapterLayer:
+    Type: String
+    Default: arn:aws:lambda:ap-southeast-2:753240598075:layer:LambdaAdapterLayerArm64:30
+    AllowedPattern: '^arn:aws:lambda:[a-z0-9-]+:753240598075:layer:LambdaAdapterLayerArm64:[0-9]+$'
+    Description: AWS's Lambda Web Adapter, which passes requests to the Next server.
 Conditions:
   Staging: !Equals [!Ref SiteDomain, '']
 Resources:
@@ -89,7 +94,7 @@ Resources:
       ProtocolType: HTTP
   Stage:
     Type: AWS::ApiGatewayV2::Stage
-    DependsOn: Route
+    DependsOn: [Route, StaticRoute]
     Properties:
       ApiId: !Ref Api
       StageName: $default
@@ -97,6 +102,11 @@ Resources:
       DefaultRouteSettings:
         ThrottlingBurstLimit: !Ref ThrottleBurst
         ThrottlingRateLimit: !Ref ThrottleRate
+      # One page load asks for many small files at once.
+      RouteSettings:
+        'GET /_next/static/{proxy+}':
+          ThrottlingBurstLimit: 200
+          ThrottlingRateLimit: 100
   # Encrypts notes, attachments and search vectors at rest. Every use is
   # logged in CloudTrail; disabling the key makes the data unreadable.
   NotesKey:
@@ -264,11 +274,16 @@ Resources:
       Role: !GetAtt WebRole.Arn
       Runtime: nodejs22.x
       Architectures: [arm64]
-      Handler: index.handler
+      Handler: run.sh
+      Layers: [!Ref WebAdapterLayer]
       Timeout: 20
       MemorySize: 1024
       Environment:
         Variables:
+          AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
+          AWS_LWA_PORT: '8080'
+          PORT: '8080'
+          AWS_LWA_READINESS_CHECK_PATH: /health
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
           SITE_PASSWORD_HASH: !If [Staging, !Ref SitePasswordHash, !Ref AWS::NoValue]
@@ -298,11 +313,18 @@ Resources:
       Role: !GetAtt WebRole.Arn
       Runtime: nodejs22.x
       Architectures: [arm64]
-      Handler: index.chat
+      Handler: run.sh
+      Layers: [!Ref WebAdapterLayer]
       Timeout: 300
       MemorySize: 1024
       Environment:
         Variables:
+          AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
+          AWS_LWA_PORT: '8080'
+          PORT: '8080'
+          AWS_LWA_READINESS_CHECK_PATH: /health
+          AWS_LWA_INVOKE_MODE: response_stream
+          CHAT_ONLY: '1'
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
@@ -330,7 +352,7 @@ Resources:
       Role: !GetAtt WebRole.Arn
       Runtime: nodejs22.x
       Architectures: [arm64]
-      Handler: index.worker
+      Handler: worker.worker
       Timeout: 900
       MemorySize: 1024
       Environment:
@@ -404,6 +426,12 @@ Resources:
     Properties:
       ApiId: !Ref Api
       RouteKey: $default
+      Target: !Sub 'integrations/${Handler}'
+  StaticRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: 'GET /_next/static/{proxy+}'
       Target: !Sub 'integrations/${Handler}'
 Outputs:
   ChatUrl:

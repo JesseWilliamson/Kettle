@@ -1,0 +1,334 @@
+// Chat sessions live outside React so a reply keeps streaming while you look
+// at the graph or another chat. Each session is one chat (or the unsent new
+// chat) and notifies its subscribers on every change.
+import { useSyncExternalStore } from "react";
+import { chatAvailable } from "./account";
+import { api, failure, type Answer, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
+import { askChat } from "./chat-stream";
+import { getRoute, navigate } from "./route";
+import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
+import { toast } from "@/components/toaster";
+
+export type LocalMessage = ChatMessage & {
+  /** Stable React key while the server id is still unknown. */
+  key?: string;
+  /** Assistant replies: streaming, or how they ended early. */
+  state?: "streaming" | "error" | "stopped";
+  /** User messages sent from here: the attached propositions themselves. */
+  attached?: Proposition[];
+};
+export type SessionView = {
+  chatId?: string;
+  title?: string;
+  messages: LocalMessage[];
+  status: "new" | "loading" | "ready" | "missing" | "error";
+  loadError?: string;
+  draft: string;
+  attachments: Proposition[];
+  busy: boolean;
+};
+
+let uids = 0;
+const localId = (prefix: string) => prefix + "local-" + ++uids;
+
+export class Session {
+  readonly uid = ++uids;
+  private listeners = new Set<() => void>();
+  private controller?: AbortController;
+  /** A reply to a question that Claude hasn't finished assessing. The assessment may add to the graph. */
+  private unassessed = false;
+  private pendingText = "";
+  private frame = 0;
+  view: SessionView;
+
+  constructor(chatId?: string) {
+    this.view = {
+      chatId,
+      messages: [],
+      status: chatId ? "loading" : "new",
+      draft: "",
+      attachments: [],
+      busy: false,
+    };
+    if (chatId) void this.load();
+  }
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  };
+  private set(patch: Partial<SessionView>) {
+    this.view = { ...this.view, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+  private patchMessage(id: string, patch: Partial<LocalMessage> | ((m: LocalMessage) => Partial<LocalMessage>)) {
+    this.set({
+      messages: this.view.messages.map((m) =>
+        m.id === id ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m,
+      ),
+    });
+  }
+
+  async load() {
+    const id = this.view.chatId;
+    if (!id) return;
+    this.set({ status: "loading", loadError: undefined });
+    try {
+      const chat = await api.chat(id);
+      if (this.view.busy) return;
+      this.set({ status: "ready", title: chat.title, messages: chat.messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
+    } catch (e) {
+      const missing = e instanceof Error && "status" in e && (e as { status: number }).status === 404;
+      this.set(missing ? { status: "missing" } : { status: "error", loadError: failure(e, "Couldn’t load this chat.") });
+    }
+  }
+  setDraft(draft: string) {
+    this.set({ draft });
+  }
+  attach(node: Proposition) {
+    if (this.view.attachments.some((a) => a.id === node.id) || this.view.attachments.length >= 10) return;
+    this.set({ attachments: [...this.view.attachments, node] });
+  }
+  detach(id: string) {
+    this.set({ attachments: this.view.attachments.filter((a) => a.id !== id) });
+  }
+  setTitle(title: string) {
+    this.set({ title });
+  }
+
+  /** Sends a message. Returns false when nothing could be sent. */
+  send(text = this.view.draft, attachments = this.view.attachments) {
+    const message = text.trim();
+    if (!message || this.view.busy || !chatAvailable) return false;
+    const now = new Date().toISOString();
+    const userId = localId("m_");
+    const user: LocalMessage = {
+      id: userId,
+      key: userId,
+      role: "user",
+      text: message,
+      at: now,
+      ...(attachments.length ? { attachments: attachments.map((a) => a.id), attached: attachments } : {}),
+    };
+    this.begin(user, { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id) }, {
+      draft: "",
+      attachments: [],
+    });
+    return true;
+  }
+  /** Answers the question the last reply ended with. */
+  answer(answer: Answer) {
+    const { chatId, busy, messages } = this.view;
+    if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return;
+    const id = localId("m_");
+    // The answered card shows this message, so it needs no text of its own.
+    this.begin({ id, key: id, role: "user", text: "", at: new Date().toISOString(), answer }, { chatId, answer });
+  }
+
+  private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}) {
+    const now = user.at;
+    const replyId = localId("m_");
+    const reply: LocalMessage = { id: replyId, key: replyId, role: "assistant", text: "", at: now, steps: [], state: "streaming" };
+    this.set({
+      messages: [...this.view.messages, user, reply],
+      ...patch,
+      busy: true,
+    });
+    if (this.view.chatId) setBusy(this.view.chatId, true);
+    void this.stream(replyId, turn);
+  }
+
+  private async stream(replyId: string, turn: ChatTurn) {
+    const controller = new AbortController();
+    this.controller = controller;
+    const timeout = window.setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), 300000);
+    let failed = "";
+    // Whether the server took the message. It stores it before the reply starts,
+    // so any part of a reply, or a stored reply, shows that it did.
+    let taken = false;
+    const flush = () => {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      if (!this.pendingText) return;
+      const text = this.pendingText;
+      this.pendingText = "";
+      this.patchMessage(replyId, (m) => ({ text: m.text + text }));
+    };
+    // The one place stream events are handled. A new event type gets a case here
+    // and an entry in ChatEvent (lib/schema/chat.ts).
+    const onEvent = (event: ChatEvent) => {
+      if (this.controller !== controller) return;
+      if (event.type === "text" || event.type === "tool" || event.type === "question" || (event.type === "done" && event.messageId))
+        taken = true;
+      switch (event.type) {
+        case "chat":
+          this.adopt(event.id, event.title);
+          break;
+        case "text":
+          this.pendingText += event.text;
+          if (!this.frame) this.frame = requestAnimationFrame(flush);
+          break;
+        case "tool":
+          flush();
+          this.patchMessage(replyId, (m) => ({
+            steps: [...(m.steps || []), { tool: event.name, label: event.label || event.name, detail: event.detail }],
+          }));
+          break;
+        case "question":
+          flush();
+          this.patchMessage(replyId, { question: event.question });
+          break;
+        case "error":
+          failed ||= event.message;
+          break;
+        case "done":
+          flush();
+          this.patchMessage(replyId, {
+            ...(event.messageId ? { id: event.messageId } : {}),
+            ...(event.usd !== undefined ? { usd: event.usd } : {}),
+          });
+          if (event.messageId) replyId = event.messageId;
+          break;
+      }
+    };
+    try {
+      await askChat(turn, onEvent, controller.signal);
+      flush();
+      if (failed) this.patchMessage(replyId, { state: "error", error: failed });
+      else this.patchMessage(replyId, { state: undefined });
+    } catch (e) {
+      flush();
+      if (this.controller !== controller) return;
+      const reason = controller.signal.reason;
+      if (controller.signal.aborted && !(reason instanceof DOMException && reason.name === "TimeoutError"))
+        this.patchMessage(replyId, { state: "stopped" });
+      else
+        this.patchMessage(replyId, {
+          state: "error",
+          error: controller.signal.aborted
+            ? "The reply took too long. Try again."
+            : e instanceof TypeError
+              ? "Couldn’t get a reply. Check your connection and try again."
+              : failure(e, "Couldn’t get a reply. Try again."),
+        });
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    if (this.controller !== controller) return;
+    this.controller = undefined;
+    this.set({ busy: false });
+    if ("answer" in turn && !taken) this.reopen(replyId);
+    const id = this.view.chatId;
+    if (id) {
+      setBusy(id, false);
+      upsertChat({ id, updatedAt: new Date().toISOString(), messages: this.view.messages.length });
+    }
+    void loadUsage();
+    // The question, what the user sent, and this reply. Typed text may be an answer too.
+    if (("answer" in turn && taken) || this.view.messages.at(-3)?.question) this.unassessed = true;
+    // The server reads an answer into the graph once Claude has assessed it, so
+    // refresh the graph to show that job.
+    if (this.unassessed && !this.view.messages.find((m) => m.id === replyId)?.state) {
+      this.unassessed = false;
+      if (getApp().graph) window.setTimeout(() => void loadGraph(), 2500);
+    }
+  }
+
+  /** The first stream event names the chat: a new one gets its id here. */
+  private adopt(id: string, title: string) {
+    const wasNew = !this.view.chatId;
+    this.set({ chatId: id, title: title || this.view.title, status: "ready" });
+    sessions.set(id, this);
+    setBusy(id, true);
+    upsertChat({ id, title: title || "New chat", updatedAt: new Date().toISOString() });
+    if (wasNew) {
+      if (fresh === this) fresh = undefined;
+      const route = getRoute();
+      if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
+    }
+  }
+
+  stop() {
+    this.controller?.abort();
+  }
+  /** Takes a failed or stopped exchange back out of the chat. */
+  private takeBack(replyId: string) {
+    const i = this.view.messages.findIndex((m) => m.id === replyId);
+    const question = this.view.messages[i - 1];
+    if (i < 1 || question?.role !== "user") return;
+    this.set({ messages: this.view.messages.filter((_, k) => k !== i && k !== i - 1) });
+    return question;
+  }
+  /** An answer that wasn't taken: the card reopens with what was entered. */
+  private reopen(replyId: string) {
+    const reply = this.view.messages.find((m) => m.id === replyId);
+    if (!reply?.state) return;
+    this.takeBack(replyId);
+    if (reply.state !== "error") return;
+    toast(reply.error || "Couldn’t send your answer. Try again.", { tone: "error" });
+    // Answered elsewhere: show the chat as it is now.
+    if (/no longer open/.test(reply.error || "")) void this.load();
+  }
+  retry(replyId: string) {
+    if (this.view.busy) return;
+    // The server already has the answer and takes only one, so ask for the
+    // reply to pick up from it.
+    const i = this.view.messages.findIndex((m) => m.id === replyId);
+    if (this.view.messages[i - 1]?.answer) return void this.send("Please continue.", []);
+    const question = this.takeBack(replyId);
+    if (question) this.send(question.text, attachedTo(question));
+  }
+  edit(replyId: string) {
+    if (this.view.busy) return;
+    const question = this.takeBack(replyId);
+    if (question) this.set({ draft: question.text, attachments: attachedTo(question) });
+  }
+  /** Ends this session for good, e.g. when its chat is deleted. */
+  close() {
+    this.controller?.abort();
+    this.controller = undefined;
+  }
+}
+
+/** The propositions a user message was sent with, as far as they are known. */
+function attachedTo(m: LocalMessage): Proposition[] {
+  if (m.attached) return m.attached;
+  return (m.attachments || []).map((id) => lookup(id)).filter((n): n is Proposition => !!n);
+}
+
+const sessions = new Map<string, Session>();
+let fresh: Session | undefined;
+
+/** The session for a chat id, or the unsent new chat. */
+export function sessionFor(chatId?: string): Session {
+  if (!chatId) {
+    // Next reports a new address a little late. A new chat that just got its id
+    // must not turn into another empty one, and lose its focus, meanwhile.
+    const now = getRoute();
+    if (now.view === "chat" && now.chatId) return sessionFor(now.chatId);
+    return (fresh ??= new Session());
+  }
+  let s = sessions.get(chatId);
+  if (!s) {
+    s = new Session(chatId);
+    sessions.set(chatId, s);
+  }
+  return s;
+}
+/** Starts a new chat, optionally with propositions attached. */
+export function startChat(attachments: Proposition[] = []) {
+  if (!fresh || fresh.view.messages.length) fresh = new Session();
+  for (const a of attachments) fresh.attach(a);
+  navigate({ view: "chat" });
+  return fresh;
+}
+export function forgetSession(chatId: string) {
+  sessions.get(chatId)?.close();
+  sessions.delete(chatId);
+}
+export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
+
+window.addEventListener("fillament:chat-title", (e) => {
+  const { id, title } = (e as CustomEvent<{ id: string; title: string }>).detail;
+  sessions.get(id)?.setTitle(title);
+});
+window.addEventListener("fillament:chat-deleted", (e) => forgetSession((e as CustomEvent<string>).detail));

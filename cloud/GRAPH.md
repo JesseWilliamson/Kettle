@@ -101,15 +101,15 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `chats/index.json` | `{ chats: ChatSummary[] }` newest `updatedAt` first |
 
 Proposition search uses an S3 Vectors index per account over `name + statement`
-(embeddings from `../dense.mjs`, as `search.mjs` does for notes), with a
+(embeddings from `../dense.mjs`, as `lib/server/search.ts` does for notes), with a
 lexical fallback.
 
 ## Server modules
 
 All modules take injected clients (`s3`, `vectors`, Claude `client`) so tests
-run on `fakes.mjs` with no AWS or network.
+run on `lib/server/fakes.ts` with no AWS or network.
 
-### `cloud/graph.mjs` — graph core (deterministic, no LLM)
+### `lib/server/graph.ts` — graph core (deterministic, no LLM)
 
 ```js
 createGraph({ s3, bucket, vectors, vectorBucket, now }) => {
@@ -134,7 +134,7 @@ createGraph({ s3, bucket, vectors, vectorBucket, now }) => {
 }
 ```
 
-### `cloud/extract.mjs` — extractor and auditor agents
+### `lib/server/extract.ts` — extractor and auditor agents
 
 ```js
 createExtraction({ client, model = "claude-sonnet-5-6", graph, chats, usage, now }) => {
