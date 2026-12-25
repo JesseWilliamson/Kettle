@@ -30,6 +30,16 @@ variable "anthropic_federation_rule_id" {
   }
 }
 
+variable "site_password" {
+  type        = string
+  sensitive   = true
+  description = "Password in front of the staging site. deploy.sh generates one in the ignored terraform.tfvars."
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]{20,128}$", var.site_password))
+    error_message = "Use 20 to 128 random letters, digits, hyphens or underscores."
+  }
+}
+
 resource "aws_s3_bucket" "release" {
   bucket_prefix = "kettle-notes-staging-releases-"
   force_destroy = false
@@ -60,13 +70,14 @@ resource "aws_cloudformation_stack" "staging" {
   capabilities  = ["CAPABILITY_IAM"]
   template_body = file("${path.module}/../stack.yaml")
   parameters = merge({
-    ArtifactBucket = aws_s3_bucket.release.id
-    ArtifactKey    = aws_s3_object.code.key
-    NeonAuthUrl    = var.neon_auth_url
-    SiteDomain     = ""
-    AiMonthlyUsd   = "5"
-    ThrottleBurst  = "10"
-    ThrottleRate   = "5"
+    ArtifactBucket   = aws_s3_bucket.release.id
+    ArtifactKey      = aws_s3_object.code.key
+    NeonAuthUrl      = var.neon_auth_url
+    SiteDomain       = ""
+    SitePasswordHash = sha256(var.site_password)
+    AiMonthlyUsd     = "5"
+    ThrottleBurst    = "10"
+    ThrottleRate     = "5"
     AllowedAccounts = join(",", [
       for email, id in var.allowed_accounts : "${sha256(email)}:${sha256("kettle:${id}")}"
     ])

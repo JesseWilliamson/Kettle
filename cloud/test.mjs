@@ -517,6 +517,29 @@ test("Unconfigured deployments never expose a vault or accept credentials", asyn
   }
 });
 
+test("A site password guards every page and API before sign-in", async () => {
+  const password = "correct-horse-battery-01";
+  const basic = (pair) => ({ authorization: "Basic " + Buffer.from(pair).toString("base64") });
+  process.env.SITE_PASSWORD_HASH = createHash("sha256").update(password).digest("hex");
+  try {
+    for (const login of [{}, basic("me:wrong"), basic(password), basic("me:"), { authorization: "Bearer " + password }, { authorization: "Basic !" }])
+      for (const route of ["/", "/auth/login", "/v1/session", "/auth/callback"]) {
+        const r = await call(route, undefined, login);
+        assert.equal(r.statusCode, 401);
+        assert.match(r.headers["www-authenticate"], /^Basic /);
+      }
+    assert.equal((await call("/v2/graph", {}, {})).headers["www-authenticate"]?.slice(0, 5), "Basic");
+    assert.equal((await call("/auth/login", undefined, basic("anyone:" + password), [])).statusCode, 200);
+    // The password doesn't replace signing in.
+    const signedOut = await call("/v1/session", undefined, basic("me:" + password), []);
+    assert.equal(signedOut.statusCode, 401);
+    assert.equal(signedOut.headers["www-authenticate"], undefined);
+    assert.equal((await call("/health")).statusCode, 200);
+  } finally {
+    delete process.env.SITE_PASSWORD_HASH;
+  }
+});
+
 test("First sign-ins converge on one private key per account", async () => {
   const keys = new Map();
   const client = {

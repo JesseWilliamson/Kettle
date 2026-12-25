@@ -56,6 +56,12 @@ Parameters:
     Default: 10
     MinValue: 1
     MaxValue: 10
+  SitePasswordHash:
+    Type: String
+    Default: ''
+    NoEcho: true
+    AllowedPattern: '^([a-f0-9]{64})?$'
+    Description: SHA-256 of the password in front of staging. Ignored in production.
 Conditions:
   Staging: !Equals [!Ref SiteDomain, '']
 Resources:
@@ -265,6 +271,7 @@ Resources:
         Variables:
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
+          SITE_PASSWORD_HASH: !If [Staging, !Ref SitePasswordHash, !Ref AWS::NoValue]
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults
           VECTOR_BUCKET: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'

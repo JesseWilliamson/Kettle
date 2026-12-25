@@ -662,6 +662,17 @@ export const chat = typeof lambdaStreams?.streamifyResponse === "function"
       chatStream(event, out, (o, meta) => lambdaStreams.HttpResponseStream.from(o, meta)),
     )
   : chatStream;
+// Staging sits behind a shared password, before the usual sign-in. Only its
+// SHA-256 is configured, so the password must be long and random. Any username
+// works. Production leaves this unset.
+function passwordOk(authorization) {
+  const expected = process.env.SITE_PASSWORD_HASH;
+  if (!expected) return true;
+  const given = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(authorization || "")?.[1] || "";
+  const pair = Buffer.from(given, "base64").toString("utf8");
+  const at = pair.indexOf(":");
+  return at >= 0 && timingSafeEqual(Buffer.from(hash(pair.slice(at + 1))), Buffer.from(expected));
+}
 export async function handler(event) {
   try {
     const path = event.rawPath,
@@ -692,6 +703,10 @@ export async function handler(event) {
     if (path === "/mcp") {
       if (h.origin && h.origin !== origin) return json(403);
       return await agentRequest(method, h, body);
+    }
+    if (!passwordOk(h.authorization)) {
+      const denied = json(401, { error: "password_required" });
+      return { ...denied, headers: { ...denied.headers, "www-authenticate": 'Basic realm="Fillament staging", charset="UTF-8"' } };
     }
     if (h.origin && h.origin !== origin) return json(403);
     if (method === "POST" && h.origin !== origin) return json(403);

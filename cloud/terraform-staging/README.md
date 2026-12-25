@@ -10,6 +10,8 @@ npm run deploy:staging             # the same, then apply and smoke test
 
 `deploy.sh` works from the main checkout or any worktree. State is always `cloud/terraform-staging/terraform.tfstate` in the main checkout (ignored by Git; keep it backed up). It reads the account, Neon URL and approved accounts from production's ignored `cloud/terraform/terraform.tfvars`. `check-plan.mjs` stops the deployment if the plan touches anything other than the staging resources, or deletes anything except the previous release ZIP. Don't run `terraform apply` here directly: that skips the check.
 
+The whole site is behind a password, asked for by the browser before the usual sign-in. The first deployment generates it as `site_password` in the ignored `cloud/terraform-staging/terraform.tfvars`; use any username. To change it, edit that line (20 or more random characters) and deploy again. Only its hash is sent to AWS. `/health`, the closed registration hook and `/mcp`, which needs an agent token, don't ask for it.
+
 Compared with production, staging has no custom domain, a $5 monthly AI budget per account, and lower API throttling (burst 10, 5 requests/s).
 
 ## Set up once, after the first deployment

@@ -3,6 +3,7 @@ variables {
   account_id       = "123456789012"
   neon_auth_url    = "https://example.neon.tech/neondb/auth"
   allowed_accounts = { "a@b.test" = "one" }
+  site_password    = "test-password-0123456789"
 }
 run "separate_from_production" {
   command = plan
@@ -26,6 +27,20 @@ run "separate_from_production" {
     condition     = aws_cloudformation_stack.staging.parameters["AllowedAccounts"] == "${sha256("a@b.test")}:${sha256("kettle:one")}"
     error_message = "Deploy only the paired hashes for the approved identity."
   }
+}
+run "password" {
+  command = plan
+  assert {
+    condition     = aws_cloudformation_stack.staging.parameters["SitePasswordHash"] == sha256("test-password-0123456789")
+    error_message = "Staging must be behind its password."
+  }
+}
+run "reject_weak_password" {
+  command = plan
+  variables {
+    site_password = "short"
+  }
+  expect_failures = [var.site_password]
 }
 run "federation_rule" {
   command = plan

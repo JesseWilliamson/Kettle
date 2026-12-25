@@ -17,7 +17,13 @@ done
 
 vars=(-var-file="$main/cloud/terraform/terraform.tfvars")
 own="$main/cloud/terraform-staging/terraform.tfvars"
-if [ -f "$own" ]; then vars+=(-var-file="$own"); fi
+# Staging's password lives only in this ignored file.
+if ! grep -qs '^site_password' "$own"; then
+  (umask 077 && mkdir -p "$(dirname "$own")" && printf 'site_password = "%s"\n' "$(openssl rand -hex 16)" >>"$own")
+  echo "Created a staging password in $own"
+fi
+chmod 600 "$own"
+vars+=(-var-file="$own")
 
 aws sts get-caller-identity --query Account --output text >/dev/null || {
   echo "Sign in to AWS first (aws login)." >&2
@@ -38,9 +44,14 @@ if [ "${1:-}" = --plan ]; then exit; fi
 tf apply -input=false "$tmp/staging.tfplan"
 
 site=$(tf output -raw site)
-code() { curl -sS -o "$tmp/body" -w '%{http_code}' "$@"; }
+# Passed to curl in a file, so the password never shows in the process list.
+sed -nE 's/^site_password *= *"([^"]+)".*/user = "staging:\1"/p' "$own" >"$tmp/login"
+open() { curl -sS -o "$tmp/body" -w '%{http_code}' "$@"; }
+code() { curl -sS -K "$tmp/login" -o "$tmp/body" -w '%{http_code}' "$@"; }
 expect() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "FAILED $1: $2, expected $3" >&2; exit 1; fi; }
 expect "health" "$(code --retry 5 --retry-all-errors "$site/health")" 200
+expect "no password" "$(open "$site/auth/login")" 401
+expect "wrong password" "$(open -u staging:wrong "$site/")" 401
 expect "sign-in page" "$(code --compressed "$site/auth/login")" 200
 grep -q "Welcome to Fillament" "$tmp/body"
 expect "signed-out session" "$(code "$site/v1/session")" 401
