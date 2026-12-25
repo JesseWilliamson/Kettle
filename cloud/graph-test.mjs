@@ -1,6 +1,6 @@
 // Knowledge graph core against in-memory S3 and S3 Vectors fakes.
 // No AWS credentials or network access needed.
-import test from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fakeS3, fakeVectors } from "./fakes.mjs";
@@ -680,15 +680,16 @@ test("Search fuses vector and text matches without duplicates", async () => {
   assert.equal(near[0].id, water.id);
 });
 
-test("Without vectors the graph keeps working on text search alone", async (t) => {
-  const warn = t.mock.method(console, "warn", () => {});
+test("Without vectors the graph keeps working on text search alone", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const { graph } = setup({ vectors: offline });
   assert.deepEqual(await graph.merge(account, { origin: { source: "chat:c_one" }, propositions: library }), {
     propositions: 5,
     chains: 0,
     linked: 0,
   });
-  assert.ok(warn.mock.callCount() > 0);
+  assert.ok(warn.mock.calls.length > 0);
+  warn.mockRestore();
   const all = await graph.read(account);
   const name = (n) => n.name;
   assert.equal((await graph.find(account, "infinitely many primes"))[0].name, "Infinite primes");

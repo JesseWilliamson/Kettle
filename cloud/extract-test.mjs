@@ -1,6 +1,6 @@
 // Extractor and auditor agents with a scripted Claude, over the real graph
 // core, chat history and usage on in-memory S3. No AWS or network.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { APIUserAbortError, AnthropicError } from "@anthropic-ai/sdk";

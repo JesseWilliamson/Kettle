@@ -1,0 +1,565 @@
+// The mock account behind the browser tests: chats, a small graph about primes,
+// one source, every route in cloud/GRAPH.md and the chat stream.
+//
+// `seed()` makes an account's data (`db`); tests read and change it directly.
+// A test that needs another route or reply passes `routes` or `reply` to
+// `open` (app.mjs) instead of adding a case here.
+import { createHash } from "node:crypto";
+
+export const account = "ab".repeat(32);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The time the mock server gives things; the pictures (visual.spec.ts) fix it. */
+export const server = { now: () => Date.now() };
+export const iso = (t = server.now()) => new Date(t).toISOString();
+export const sourceId = (path) => "src_" + createHash("sha256").update(path).digest("hex").slice(0, 16);
+
+/** An account's data. `empty` leaves out the chats, graph and source. */
+export function seed({ empty = false } = {}) {
+  const midnight = new Date(server.now());
+  midnight.setHours(0, 0, 0, 0);
+  const yesterday = iso(midnight.getTime() - 12 * 3600e3);
+  const older = iso(server.now() - 12 * 86400e3);
+  const primes = sourceId("Maths/Primes.md");
+  const S = { source: "src:" + primes };
+  const C = { source: "chat:c_PrimeSeed001", messageId: "m_seed2" };
+  const node = (id, name, statement, provenance, aliases = []) => ({
+    id,
+    name,
+    statement,
+    aliases,
+    createdAt: older,
+    provenance,
+  });
+  const chain = (id, premises, conclusion) => ({
+    id,
+    premises,
+    conclusion,
+    createdAt: older,
+    provenance: [S],
+  });
+  return {
+    nodes: empty
+      ? []
+      : [
+          node(
+            "n_InfPrimes001",
+            "Infinitely many primes",
+            "There are infinitely many prime numbers.",
+            [S, C],
+            ["Euclid’s theorem", "No largest prime"],
+          ),
+          node("n_FiniteList01", "Finite list assumption", "Suppose the primes form a finite list p₁, …, pₙ.", [S]),
+          node(
+            "n_ProductOne01",
+            "Product plus one",
+            "N = p₁ × … × pₙ + 1 leaves remainder 1 when divided by each listed prime.",
+            [S],
+          ),
+          node(
+            "n_PrimeFactor1",
+            "Every number has a prime factor",
+            "Every integer greater than 1 has at least one prime factor.",
+            [S, C],
+          ),
+          node("n_NewPrime0001", "An unlisted prime exists", "Some prime factor of N is missing from the list.", [S]),
+          node("n_TwinPrimes01", "Twin primes", "Twin primes are pairs of primes that differ by 2, such as 11 and 13.", [C]),
+        ],
+    chains: empty
+      ? []
+      : [
+          chain("arg_ProductOne01", ["n_FiniteList01"], "n_ProductOne01"),
+          chain("arg_NewPrime0001", ["n_PrimeFactor1", "n_ProductOne01"], "n_NewPrime0001"),
+          chain("arg_Infinite0001", ["n_FiniteList01", "n_NewPrime0001"], "n_InfPrimes001"),
+        ],
+    sources: empty
+      ? []
+      : [
+          {
+            id: primes,
+            name: "Primes.md",
+            path: "Maths/Primes.md",
+            chars: 1840,
+            importedAt: older,
+            status: "done",
+            stats: { propositions: 5, chains: 3, linked: 0 },
+          },
+        ],
+    jobs: [],
+    chats: empty
+      ? []
+      : [
+          {
+            id: "c_PrimeSeed001",
+            title: "Prime numbers",
+            createdAt: yesterday,
+            updatedAt: yesterday,
+            messages: [
+              {
+                id: "m_seed1",
+                role: "user",
+                text: "What makes a number prime?",
+                at: yesterday,
+              },
+              {
+                id: "m_seed2",
+                role: "assistant",
+                text: "A prime has exactly two divisors: 1 and itself. [[n_PrimeFactor1]], and there is no largest prime: [[n_InfPrimes001]].",
+                at: yesterday,
+                steps: [
+                  {
+                    tool: "search_graph",
+                    label: "Searched your graph",
+                    detail: "prime",
+                  },
+                ],
+                usd: 0.004,
+              },
+            ],
+          },
+          {
+            id: "c_GraphTheory1",
+            title: "Graph theory basics",
+            createdAt: older,
+            updatedAt: older,
+            messages: [
+              {
+                id: "m_old1",
+                role: "user",
+                text: "What is a graph?",
+                at: older,
+              },
+              {
+                id: "m_old2",
+                role: "assistant",
+                text: "A set of vertices joined by edges.",
+                at: older,
+              },
+            ],
+          },
+        ],
+    usd: 1.23,
+    seq: 0,
+    log: [],
+    turns: [],
+    imports: [],
+    deletes: [],
+    inflight: 0,
+    maxInflight: 0,
+    graphCalls: 0,
+    failed: false,
+    /** Paths that answer with an error: { "/v2/chats": { status, error } }. */
+    fail: {},
+    /** How the next answer to a question goes: undefined, "limit" or "fail". */
+    answerMode: undefined,
+    /** True keeps jobs where they are instead of moving them on each load. */
+    still: false,
+  };
+}
+
+const usage = (db) => ({
+  month: iso().slice(0, 7),
+  ai: {
+    usd: db.usd,
+    budgetUsd: 5,
+    today: db.turns.length,
+    dailyTurns: 200,
+    turns: 30 + db.turns.length,
+    tokens: { input: 120000, output: 30000, cacheRead: 0, cacheWrite: 0 },
+  },
+  mcp: { today: 0, daily: 1000, month: 4 },
+  storage: { bytes: 2.5e6, limitBytes: 1e9, files: 3, fileLimit: 10000 },
+  agents: { count: 0, limit: 5 },
+});
+const summary = (c) => ({
+  id: c.id,
+  title: c.title,
+  createdAt: c.createdAt,
+  updatedAt: c.updatedAt,
+  messages: c.messages.length,
+});
+const detail = (db, id) => {
+  const node = db.nodes.find((n) => n.id === id);
+  return (
+    node && {
+      node,
+      supports: db.chains.filter((c) => c.premises.includes(id)),
+      supportedBy: db.chains.filter((c) => c.conclusion === id),
+    }
+  );
+};
+// Extraction moves one step on each /v2/graph call: queued, running, done.
+function advance(db) {
+  if (db.still) return;
+  for (const job of db.jobs) {
+    if (job.state === "done" || job.state === "failed") continue;
+    const source = db.sources.find((s) => s.id === job.target);
+    job.updatedAt = iso();
+    if (job.state === "queued") {
+      job.state = "running";
+      if (source) source.status = "extracting";
+      continue;
+    }
+    job.state = "done";
+    if (!source) continue;
+    const text = db.imports.find((i) => sourceId(i.path) === source.id)?.text || "";
+    const lines = text
+      .split("\n")
+      .filter((l) => /^[-A-Za-z]/.test(l))
+      .slice(0, 3);
+    const ids = lines.map((_, i) => "n_" + (source.name.replace(/\W/g, "") + "Fact" + i).padEnd(12, "0").slice(0, 12));
+    lines.forEach((line, i) =>
+      db.nodes.push({
+        id: ids[i],
+        name: source.name.split(".")[0] + " fact " + (i + 1),
+        statement: line.replace(/^-\s*/, ""),
+        aliases: [],
+        createdAt: iso(),
+        provenance: [{ source: "src:" + source.id }],
+      }),
+    );
+    const chains = ids.slice(1).map((id, i) => ({
+      id: "arg_" + id.slice(2),
+      premises: [ids[i]],
+      conclusion: id,
+      createdAt: iso(),
+      provenance: [{ source: "src:" + source.id }],
+    }));
+    db.chains.push(...chains);
+    source.status = "done";
+    source.stats = {
+      propositions: ids.length,
+      chains: chains.length,
+      linked: 0,
+    };
+  }
+}
+function removeSource(db, id) {
+  const origin = "src:" + id;
+  db.sources = db.sources.filter((s) => s.id !== id);
+  for (const item of [...db.nodes, ...db.chains]) item.provenance = item.provenance.filter((p) => p.source !== origin);
+  db.nodes = db.nodes.filter((n) => n.provenance.length);
+  const kept = new Set(db.nodes.map((n) => n.id));
+  db.chains = db.chains.filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
+}
+
+/** Each route is (db, input, { origin }) => [status, JSON]. */
+const routes = {
+  "/v2/chats": (db) => [
+    200,
+    {
+      chats: db.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    },
+  ],
+  "/v2/chats/get": (db, { id }) => {
+    const chat = db.chats.find((c) => c.id === id);
+    return chat ? [200, chat] : [404, { error: "No such chat." }];
+  },
+  "/v2/chats/rename": (db, { id, title }) => {
+    const chat = db.chats.find((c) => c.id === id);
+    if (!chat) return [404, { error: "No such chat." }];
+    chat.title = title;
+    return [200, { ok: true }];
+  },
+  "/v2/chats/delete": (db, { id }) => {
+    if (!db.chats.some((c) => c.id === id)) return [404, { error: "No such chat." }];
+    db.chats = db.chats.filter((c) => c.id !== id);
+    return [200, { ok: true }];
+  },
+  "/v2/graph": (db) => {
+    db.graphCalls++;
+    advance(db);
+    return [
+      200,
+      {
+        nodes: db.nodes,
+        chains: db.chains,
+        sources: db.sources,
+        jobs: db.jobs,
+      },
+    ];
+  },
+  "/v2/graph/node": (db, { id }) => {
+    if (!/^n_[A-Za-z0-9]{12}$/.test(id)) return [400, { error: "id must be a proposition id." }];
+    const d = detail(db, id);
+    return d ? [200, d] : [404, { error: "No such proposition." }];
+  },
+  "/v2/graph/search": (db, { query, limit = 20 }) => {
+    const q = String(query).toLowerCase();
+    const nodes = db.nodes.filter((n) => [n.name, n.statement, ...n.aliases].some((t) => t.toLowerCase().includes(q)));
+    return [200, { nodes: nodes.slice(0, limit) }];
+  },
+  "/v2/graph/import": async (db, { path, text }) => {
+    db.inflight++;
+    db.maxInflight = Math.max(db.maxInflight, db.inflight);
+    await sleep(40);
+    db.inflight--;
+    db.imports.push({ path, text });
+    const id = sourceId(path);
+    db.sources = db.sources.filter((s) => s.id !== id);
+    const source = {
+      id,
+      name: path.split("/").pop(),
+      path,
+      chars: text.length,
+      importedAt: iso(),
+      status: "queued",
+    };
+    db.sources.push(source);
+    const job = {
+      id: "job_" + ++db.seq,
+      kind: "source",
+      target: id,
+      state: "queued",
+      createdAt: iso(),
+      updatedAt: iso(),
+    };
+    db.jobs.push(job);
+    return [200, { source, job }];
+  },
+  "/v2/graph/extract": (db, { chatId }) => {
+    // Only answers can add to the graph.
+    if (!db.chats.find((c) => c.id === chatId)?.messages.some((m) => m.answer)) return [200, { job: null }];
+    const job = {
+      id: "job_" + ++db.seq,
+      kind: "chat",
+      target: chatId,
+      state: "queued",
+      createdAt: iso(),
+      updatedAt: iso(),
+    };
+    db.jobs.push(job);
+    return [200, { job }];
+  },
+  "/v2/graph/delete": (db, body) => {
+    db.deletes.push(body);
+    if (body.nodeId) {
+      if (!db.nodes.some((n) => n.id === body.nodeId)) return [404, { error: "No such proposition." }];
+      db.nodes = db.nodes.filter((n) => n.id !== body.nodeId);
+      db.chains = db.chains.filter((c) => c.conclusion !== body.nodeId && !c.premises.includes(body.nodeId));
+      return [200, { ok: true }];
+    }
+    if (!db.sources.some((s) => s.id === body.sourceId)) return [404, { error: "No such source." }];
+    removeSource(db, body.sourceId);
+    return [200, { ok: true }];
+  },
+  "/v2/usage": (db) => [200, usage(db)],
+  "/v2/ai": (_db, _input, { origin }) => [
+    200,
+    {
+      url: origin + "/chat",
+      token: "test-token",
+      expires: Math.floor(Date.now() / 1000) + 3600,
+    },
+  ],
+  "/v2/agents": (db, { action, name, scope }) =>
+    action === "create"
+      ? [
+          200,
+          {
+            agent: { id: "ag_1", name, scope, created: iso() },
+            token: "fa_test_token",
+          },
+        ]
+      : [200, { agents: [] }],
+};
+
+function reply(n) {
+  return n === 1
+    ? [
+        "Euclid proved it by contradiction. Start from a [[n_FiniteList01]], multiply ",
+        "the primes together and add one. That number has a prime factor that isn’t on the list, so [[n_InfPrimes001]].\n\n",
+        "- The list can’t be complete\n- Repeating the argument never runs out\n\nIn symbols, $N = p_1 p_2 \\cdots p_n + 1$.",
+      ]
+    : [`Not directly. Reply ${n}: the new prime factors need not be the next prime after the list, but [[n_NewPrime0001]].`];
+}
+async function chatStream(route, db, { closed, reply: custom }) {
+  const req = route.request();
+  const send = (status, events) =>
+    route
+      .fulfill({
+        status,
+        contentType: "application/x-ndjson",
+        body: events.map((e) => JSON.stringify(e)).join("\n") + "\n",
+      })
+      .catch(() => {});
+  if (req.headers().authorization !== "Bearer test-token") return send(401, [{ type: "error", message: "Sign in again." }]);
+  const input = req.postDataJSON();
+  db.turns.push(input);
+  if (input.answer) return answerStream(send, db, input);
+  // Never answers: the reply is on its way until it's stopped or the page closes.
+  if (/slow/i.test(input.text)) return closed;
+  let chat = input.chatId && db.chats.find((c) => c.id === input.chatId);
+  if (input.chatId && !chat)
+    return send(200, [
+      {
+        type: "error",
+        message: "This chat no longer exists. Start a new chat.",
+      },
+    ]);
+  if (!chat) {
+    const id = "c_" + ("Test" + ++db.seq).padEnd(12, "0");
+    chat = {
+      id,
+      title: input.text.replace(/[?.!]+$/, "").slice(0, 60),
+      createdAt: iso(),
+      updatedAt: iso(),
+      messages: [],
+    };
+    db.chats.push(chat);
+  }
+  chat.updatedAt = iso();
+  chat.messages.push({
+    id: "m_u" + ++db.seq,
+    role: "user",
+    text: input.text,
+    at: iso(),
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+  });
+  const events: any[] = [{ type: "chat", id: chat.id, title: chat.title }];
+  const scripted = custom?.(input, { db, chat });
+  if (scripted) return send(200, [...events, ...scripted]);
+  events.push({
+    type: "tool",
+    name: "search_graph",
+    label: "Searched your graph",
+    detail: "primes",
+  });
+  if (/fail/i.test(input.text) && !db.failed) {
+    db.failed = true;
+    events.push(
+      {
+        type: "error",
+        message: "Replies are busy right now. Try again in a moment.",
+      },
+      { type: "done", messageId: "m_a" + ++db.seq, usd: 0 },
+    );
+    return send(200, events);
+  }
+  if (/quiz/i.test(input.text)) {
+    const question = {
+      id: "q_Prime" + String(++db.seq).padStart(7, "0"),
+      kind: "choice",
+      question: "Is $N = p_1 \\cdots p_n + 1$ always prime?",
+      options: ["Yes, always", "No, but its prime factors are new", "Only when $n$ is even"],
+      confidence: true,
+    };
+    const messageId = "m_a" + ++db.seq;
+    chat.messages.push({
+      id: messageId,
+      role: "assistant",
+      text: "Quick check first.",
+      at: iso(),
+      usd: 0.01,
+      question,
+    });
+    return send(200, [
+      events[0],
+      { type: "text", text: "Quick check first." },
+      { type: "question", question },
+      { type: "done", messageId, usd: 0.01 },
+    ]);
+  }
+  const n = db.turns.filter((t) => !/slow|fail/i.test(t.text)).length + (db.failed ? 1 : 0);
+  const parts = reply(n);
+  for (const text of parts) events.push({ type: "text", text });
+  const messageId = "m_a" + ++db.seq;
+  events.push({ type: "done", messageId, usd: 0.02 });
+  db.usd = Math.round((db.usd + 0.02) * 100) / 100;
+  chat.messages.push({
+    id: messageId,
+    role: "assistant",
+    text: parts.join(""),
+    at: iso(),
+    usd: 0.02,
+    steps: [{ tool: "search_graph", label: "Searched your graph", detail: "primes" }],
+  });
+  return send(200, events);
+}
+
+// An answer is stored before the reply, and only while its question is open.
+function answerStream(send, db, { chatId, answer }) {
+  const chat = db.chats.find((c) => c.id === chatId);
+  if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
+    return send(400, [{ type: "error", message: "That question is no longer open." }]);
+  const first = { type: "chat", id: chat.id, title: chat.title };
+  const mode = db.answerMode;
+  db.answerMode = undefined;
+  if (mode === "limit")
+    return send(200, [
+      first,
+      { type: "error", message: "The monthly AI budget is used up." },
+      { type: "done", messageId: null, usd: 0 },
+    ]);
+  chat.messages.push({
+    id: "m_u" + ++db.seq,
+    role: "user",
+    text: "B · 80 % confident",
+    at: iso(),
+    answer,
+  });
+  const messageId = "m_a" + ++db.seq;
+  const error = mode === "fail" ? "Replies are busy right now. Try again in a moment." : undefined;
+  const text = error ? "" : "Right, and your reason holds: N can be composite.";
+  chat.messages.push({
+    id: messageId,
+    role: "assistant",
+    text,
+    at: iso(),
+    usd: 0.01,
+    ...(error ? { error } : {}),
+  });
+  return send(200, [
+    first,
+    error ? { type: "error", message: error } : { type: "text", text },
+    { type: "done", messageId, usd: 0.01 },
+  ]);
+}
+
+/**
+ * Answers the account's requests from `db`. `routes` adds or replaces routes;
+ * `reply(input, { db, chat })` may return the stream events of a reply.
+ */
+export async function mock(
+  context,
+  db,
+  {
+    origin,
+    closed,
+    routes: extra = {},
+    reply,
+  }: {
+    origin: string;
+    closed?: Promise<void>;
+    routes?: Record<string, any>;
+    reply?: any;
+  },
+) {
+  const all = { ...routes, ...extra };
+  await context.route(
+    (url) => url.origin === origin && /^\/(v1|v2|auth|chat)\b/.test(url.pathname),
+    async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      db.log.push(path);
+      const json = (status, data) =>
+        route
+          .fulfill({
+            status,
+            contentType: "application/json",
+            body: JSON.stringify(data),
+          })
+          .catch(() => {});
+      if (path === "/chat") return chatStream(route, db, { closed, reply });
+      if (path === "/v1/session") return json(200, { account, email: "ada@example.com", signedIn: true });
+      if (path === "/auth/logout") return json(200, { location: "https://example.com/" });
+      if (req.headers()["x-slate-account"] !== account) return json(403, { error: "Wrong account." });
+      if (db.fail[path]) return json(db.fail[path].status, { error: db.fail[path].error });
+      const handler = all[path];
+      if (!handler) return json(404, { error: "No such route." });
+      const [status, data] = await handler(db, req.postDataJSON() || {}, {
+        origin,
+      });
+      return json(status, data);
+    },
+  );
+}

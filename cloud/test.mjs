@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ Object.assign(process.env, {
   AWS_SECRET_ACCESS_KEY: "test",
   AWS_EC2_METADATA_DISABLED: "true",
 });
-process.chdir("bundle");
+process.chdir(import.meta.dirname + "/bundle");
 const { handler, vault, accountKey, useClients } = await import("./bundle/index.cjs");
 const { fakeS3, fakeVectors, fakeSign } = await import("./fakes.mjs");
 const origin = process.env.APP_ORIGIN;

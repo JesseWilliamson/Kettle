@@ -3,7 +3,7 @@
 // message sequence across the turn that asks and the turn that answers or
 // skips, checked against the Messages API's tool_use / tool_result rules.
 // Runs offline: the model is a script.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
   LIMITS,

@@ -1,0 +1,19 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "tests/browser",
+  snapshotPathTemplate: "tests/browser/__screenshots__/{testFileName}/{arg}{ext}",
+  outputDir: "node_modules/.cache/playwright/" + process.pid,
+  fullyParallel: true,
+  workers: process.env.CI ? "50%" : 6,
+  forbidOnly: !!process.env.CI,
+  timeout: 30_000,
+  expect: { timeout: 6_000, toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled" } },
+  // Pictures define how the app looks; behaviour doesn't depend on them.
+  projects: [
+    { name: "behaviour", testIgnore: "visual.spec.ts" },
+    { name: "visual", testMatch: "visual.spec.ts" },
+  ],
+  use: { actionTimeout: 6_000, trace: "retain-on-failure" },
+  reporter: [["line"]],
+});
