@@ -8,7 +8,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../.." && pwd -P)
 # Settings and state live in the main checkout, whichever worktree this runs from.
 main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
-state="$main/cloud/terraform-staging/terraform.tfstate"
+# Not terraform.tfstate: init takes a file of that name for old local state and
+# empties it.
+state="$main/cloud/terraform-staging/staging.tfstate"
 
 # Inherited Terraform settings could point this at another root, state or stack.
 for name in $(compgen -e); do
@@ -38,6 +40,11 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$(dirname "$state")"
 tf() { terraform -chdir="$here" "$@"; }
 tf init -input=false -reconfigure -backend-config="path=$state"
+if aws cloudformation describe-stacks --region ap-southeast-2 --stack-name kettle-notes-staging >/dev/null 2>&1 &&
+  ! tf state list 2>/dev/null | grep -qx aws_cloudformation_stack.staging; then
+  echo "Staging exists in AWS but not in $state. Restore that file before deploying." >&2
+  exit 1
+fi
 tf plan -input=false "${vars[@]}" -out="$tmp/staging.tfplan"
 tf show -json "$tmp/staging.tfplan" | node "$here/check-plan.mjs"
 if [ "${1:-}" = --plan ]; then exit; fi
