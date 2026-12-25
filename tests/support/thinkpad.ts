@@ -11,11 +11,13 @@ export const block = {
 };
 
 type Point = [number, number];
-export function thinkpad(page: Page, { touch = false } = {}) {
+export function thinkpad(page: Page, { touch = false, paused = false } = {}) {
   const surface = page.getByRole("region", { name: "Thinkpad" });
   /** Hook: Excalidraw's own canvas. */
   const canvas = surface.locator("canvas.interactive");
   let cdp: any;
+  // The editor follows the pointer frame by frame, which a paused clock holds back.
+  const frame = async () => void (paused && (await page.clock.runFor(20)));
   const pad = {
     surface,
     canvas,
@@ -38,8 +40,18 @@ export function thinkpad(page: Page, { touch = false } = {}) {
       if (!touch) {
         await page.mouse.move(...first);
         await page.mouse.down();
-        for (const p of rest) await page.mouse.move(...p, { steps });
+        let from = first;
+        for (const to of rest) {
+          if (!paused) await page.mouse.move(...to, { steps });
+          else
+            for (let s = 1; s <= steps; s++) {
+              await page.mouse.move(from[0] + ((to[0] - from[0]) * s) / steps, from[1] + ((to[1] - from[1]) * s) / steps);
+              await frame();
+            }
+          from = to;
+        }
         await page.mouse.up();
+        await frame();
         return;
       }
       cdp ??= await page.context().newCDPSession(page);
@@ -48,11 +60,14 @@ export function thinkpad(page: Page, { touch = false } = {}) {
       await send("touchStart", first);
       let from = first;
       for (const to of rest) {
-        for (let s = 1; s <= steps; s++)
+        for (let s = 1; s <= steps; s++) {
           await send("touchMove", [from[0] + ((to[0] - from[0]) * s) / steps, from[1] + ((to[1] - from[1]) * s) / steps]);
+          await frame();
+        }
         from = to;
       }
       await send("touchEnd");
+      await frame();
     },
     /** A block with its weight. */
     async block() {

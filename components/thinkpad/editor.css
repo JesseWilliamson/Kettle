@@ -15,6 +15,7 @@
   --color-surface-primary-container: var(--brand-soft);
   --color-on-primary-container: var(--foreground);
   --color-selection: var(--brand);
+  --island-bg-color: var(--raised);
 }
 .pad-editor .excalidraw :is(
     .main-menu-trigger,

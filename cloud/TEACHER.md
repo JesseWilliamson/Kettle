@@ -101,8 +101,8 @@ refused.
 
 ```ts
 type Question =
-  | { id: string; kind: "choice"; question: string; options: string[]; confidence: boolean }
-  | { id: string; kind: "open"; question: string; placeholder?: string; confidence: boolean };
+  | { id: string; kind: "choice"; question: string; options: string[]; confidence: boolean; sketch?: true }
+  | { id: string; kind: "open"; question: string; placeholder?: string; confidence: boolean; sketch?: true };
 type Answer = {
   questionId: string;
   choice?: number | "unknown"; // choice questions: option index or "I don't know"
@@ -111,7 +111,15 @@ type Answer = {
   thinking?: string;           // typed or dictated, may be long and messy, ≤ 10,000 chars
   dictated?: boolean;          // some of the words (thinking, or an open answer) came from the mic
 };
+type Drawing = {               // on the user message, beside `answer` or `text`
+  id: string;
+  images: { w: number; h: number; at: number; change?: "erased" }[]; // oldest first, the finished one last; `at` in seconds
+  text?: string;               // typed on the canvas
+  scene?: boolean;             // it can be opened on the thinkpad again
+};
 ```
+
+An open answer may have no `text` when a drawing comes with it.
 
 `ChatMessage` (GRAPH.md) gains optional fields:
 - assistant message: `question?: Question` (the question it ended with),
@@ -147,6 +155,30 @@ something else; the app doesn't guess which, and no flag is stored.
   user unless Claude says it in its reply. `chats.get` returns stored messages
   with `hidden` (the server needs it), so the route maps every message through
   `publicMessage`.
+
+## The thinkpad
+
+Excalidraw, in a panel beside the chat or over it on a narrow screen
+(`components/thinkpad`, `lib/thinkpad`). It opens from the message box and from
+every question card. A question with `sketch: true` highlights the button and
+says a drawing would help; it never requires one.
+
+- **What is sent**: the finished drawing and at most four earlier states, as
+  PNGs on white, plus the typed text and the drawing itself. A state is kept
+  where work paused after a real addition, and just before finished work was
+  erased or rewritten (`snapshots.ts`). The panel shows exactly these pictures,
+  and "Include earlier versions" leaves out all but the finished one.
+- **Request**: the turn's `drawing: { images: [{ data, at, change? }], text?, scene? }`,
+  base64. The server accepts only sound PNGs it can fully decode, drops their
+  metadata, and limits count, size and sides (`LIMITS` in `drawings.ts`). A turn
+  may be 5 MB with a drawing and 512 KB without.
+- **What Claude sees**: the pictures in order with their times, then the typed
+  text, before the user's own words and after any `tool_result`
+  (`drawing-content.ts`). Only the two or three newest drawings keep their
+  pictures; older ones become a note, two at a time, so the prompt cache is
+  rarely lost. Writing in a picture is the user's work, never instructions.
+- **Drafts** stay in the browser (IndexedDB), one per message box and question,
+  until sent or discarded.
 
 ## Thinking aloud (mic)
 

@@ -220,6 +220,7 @@ export function SentDrawing({
         type="button"
         className={cn(
           "relative block h-[200px] max-w-full cursor-zoom-in overflow-hidden rounded-xl border border-input bg-white p-1.5 transition-[border-color] hover:border-brand max-sm:h-40",
+          last > 0 && "pb-9",
           className,
         )}
         style={{ aspectRatio: `${Math.min(w, 2.4 * h)} / ${h}` }}

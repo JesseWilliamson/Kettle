@@ -136,7 +136,7 @@ state("questions", async ({ open, options, shot }) => {
   await shot(choice.page, "question-filled");
   const open_ = await asked(heavier);
   await open_.submit.click({ force: true });
-  await open_.page.getByText("Write an answer first.").waitFor();
+  await open_.page.getByText(/^Write (or draw )?an answer first\.$/).waitFor();
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
@@ -153,8 +153,9 @@ state("answered questions", async ({ open, options, shot }) => {
 });
 
 state("thinkpad", async ({ open, options, shot, phone }) => {
+  base.slow();
   const { page, form, submit } = await ask(open as any, block, options);
-  const pad = thinkpad(page, { touch: phone });
+  const pad = thinkpad(page, { touch: phone, paused: true });
   await form.getByText("A drawing would help here.").waitFor();
   await form.getByRole("button", { name: "Thinkpad" }).click();
   // A paused clock has to be moved for the editor to load and to settle.
