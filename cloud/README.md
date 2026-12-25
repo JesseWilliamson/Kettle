@@ -36,6 +36,22 @@ claude mcp add --transport http fillament https://fillament.xyz/mcp --header "Au
 
 VS Code, GitHub Copilot and other clients take the same URL and header in their MCP server configuration. Tools: `search_notes`, `read_note` and `list_notes`, plus `edit_note` (replace one exact passage), `write_note` and `append_to_note` for agents with write access. `write_note` refuses to replace a note unless the agent passes the `hash` it read, so concurrent edits are never overwritten silently. Agent edits sync to every device like any other change, and the manifest records which agent made each one. Every agent can read every note, and whatever it reads goes to that agent's model provider. Local agents can still use `memory-bridge` against a local folder.
 
+## Local development
+
+Run the account site on your machine, with no AWS and no sign-in:
+
+```
+npm run dev:account        # from the repo root, then open http://localhost:8787
+```
+
+- It runs the real server code (`handler.mjs`) over in-memory S3 and S3 Vectors. Notes, usage and search data are saved in `cloud/.dev-data/` (gitignored), so they survive restarts. Delete the folder to start fresh.
+- You're signed in as a fixed dev account. Production data is never touched.
+- The web app rebuilds when you save (`vite build --watch`). Reload the page to see changes. Server code restarts automatically.
+- Claude is real when the Anthropic SDK finds local credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). API usage is then billed to that Console organization. Without credentials, chat replies with a note saying Claude isn't connected. `FAKE_AI=1` forces the stand-in.
+- `PORT=9000 npm run dev:account` changes the port.
+
+Deploy to fillament.xyz only when a change is ready (see the deployment guide).
+
 ## AI chat
 
 Signed-in accounts get a built-in chat backed by Claude Opus 5.6 through the Claude API. Claude uses the same tools as MCP agents, on the server, and edits notes directly. There is no review step. Edits sync to every device, and earlier versions stay in File recovery and in S3 object versions for 30 days. Note text is passed to Claude as data, and the system prompt tells it never to follow instructions found inside notes. Refused requests are retried by the API's server-side fallback (`fallbacks: "default"`).

@@ -1,0 +1,201 @@
+// Local dev server for the account site: the real server code over in-memory
+// S3 and S3 Vectors, saved to .dev-data/ between runs. No AWS, no sign-in.
+//
+//   cd cloud && npm run dev        then open http://localhost:8787
+//
+// The web app rebuilds on save (vite build --watch); reload the page to see it.
+// Server code reloads automatically (node --watch). Claude is real when the
+// Anthropic SDK finds credentials (ANTHROPIC_API_KEY or `ant auth login`),
+// otherwise a stand-in explains how to connect it.
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { serialize, deserialize } from "node:v8";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { fakeS3, fakeVectors, fakeSign, storageRequest } from "./fakes.mjs";
+
+// Parent: rebuild the web app on save and run the server under node --watch,
+// which restarts it when server code changes.
+if (!process.env.FILLAMENT_DEV_CHILD) {
+  const root = new URL("..", import.meta.url);
+  const kids = [
+    spawn("npx", ["vite", "build", "--watch", "--logLevel", "warn"], { cwd: root, stdio: "inherit" }),
+    spawn(process.execPath, ["--watch", "dev.mjs"], {
+      cwd: new URL(".", import.meta.url),
+      stdio: "inherit",
+      env: { ...process.env, FILLAMENT_DEV_CHILD: "1" },
+    }),
+  ];
+  const stop = () => {
+    kids.forEach((k) => k.kill());
+    process.exit();
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  await new Promise(() => {});
+}
+
+const port = Number(process.env.PORT || 8787);
+const origin = "http://localhost:" + port;
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const account = sha("fillament-dev");
+Object.assign(process.env, {
+  VAULT_BUCKET: "kettle-dev",
+  VECTOR_BUCKET: "kettle-test-vectors",
+  AWS_REGION: "ap-southeast-2",
+  AWS_ACCESS_KEY_ID: "dev",
+  AWS_SECRET_ACCESS_KEY: "dev",
+  AWS_EC2_METADATA_DISABLED: "true",
+  AI_SECRET: randomBytes(32).toString("hex"),
+  ALLOWED_ACCOUNTS: sha("dev@localhost") + ":" + account,
+  APP_ORIGIN: origin,
+  CHAT_URL: origin + "/chat",
+});
+
+// Data survives restarts in .dev-data/state.bin.
+const dataDir = new URL("./.dev-data/", import.meta.url);
+const stateFile = new URL("state.bin", dataDir);
+const bucket = fakeS3();
+const vectors = fakeVectors();
+if (existsSync(stateFile)) {
+  const saved = deserialize(readFileSync(stateFile));
+  for (const [k, v] of saved.objects) bucket.objects.set(k, v);
+  for (const [k, v] of saved.indexes) vectors.indexes.set(k, v);
+}
+let dirty = false;
+setInterval(() => {
+  if (!dirty) return;
+  dirty = false;
+  mkdirSync(dataDir, { recursive: true });
+  const temp = new URL("state.tmp", dataDir);
+  writeFileSync(temp, serialize({ objects: bucket.objects, indexes: vectors.indexes }));
+  renameSync(temp, stateFile);
+}, 1000).unref();
+
+// Claude: the SDK's own credential lookup, or a stand-in.
+async function claude() {
+  if (process.env.FAKE_AI !== "1") {
+    try {
+      const { default: Anthropic } = await import("@anthropic-ai/sdk");
+      const client = new Anthropic();
+      await client.models.list({ limit: 1 });
+      console.log("Claude: connected with your local Anthropic credentials (API usage is billed).");
+      return client;
+    } catch {}
+  }
+  console.log("Claude: not connected. Run `ant auth login` or set ANTHROPIC_API_KEY, then restart.");
+  const reply =
+    "Claude isn't connected in local dev. Sign in with `ant auth login` or set ANTHROPIC_API_KEY, then restart `npm run dev`.";
+  return {
+    beta: {
+      messages: {
+        stream() {
+          const listeners = [];
+          return {
+            on(event, fn) {
+              if (event === "text") listeners.push(fn);
+              return this;
+            },
+            async finalMessage() {
+              listeners.forEach((fn) => fn(reply));
+              return { stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: "text", text: reply }] };
+            },
+          };
+        },
+      },
+    },
+  };
+}
+
+// The handler reads its page files from the working directory at startup,
+// as in Lambda. Dev serves the page itself, so placeholders are enough.
+const www = new URL("www/", dataDir);
+mkdirSync(www, { recursive: true });
+for (const f of ["client.html", "login.html"]) writeFileSync(new URL(f, www), "<!doctype html><html><head></head><body></body></html>");
+writeFileSync(new URL("notes-sw.js", www), readFileSync(new URL("notes-sw.js", import.meta.url)));
+const here = process.cwd();
+process.chdir(fileURLToPath(www));
+const { useClients, notesRequest, chatStream } = await import(new URL("handler.mjs", import.meta.url).href);
+process.chdir(here);
+useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai: await claude() });
+
+const page = () =>
+  readFileSync(new URL("../dist/index.html", import.meta.url), "utf8")
+    .replace(/connect-src blob:[^;]*;/, "connect-src 'self' blob:;")
+    .replace("worker-src blob:", "worker-src 'self' blob:")
+    .replace(
+      "<head>",
+      '<head><meta name="slate-site" content="accounts"><meta name="fillament-ai" content="1">' +
+        '<meta name="slate-account" content="' + account + '"><meta name="kettle-s3" content="' + origin + '">',
+    );
+
+const keys = new Map();
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, origin);
+  const path = url.pathname;
+  const json = (status, body) => {
+    res.writeHead(status, { "content-type": "application/json", "x-slate-sync": "1", "cache-control": "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  const body = async () => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    return Buffer.concat(chunks);
+  };
+  try {
+    if (req.method !== "GET" && req.method !== "HEAD") dirty = true;
+    if (path === "/notes-sw.js") {
+      res.setHeader("content-type", "text/javascript");
+      return res.end(readFileSync(new URL("notes-sw.js", import.meta.url)));
+    }
+    if (path.startsWith("/s3/")) {
+      const target = new URL(url);
+      target.pathname = path.slice(3);
+      const r = storageRequest(bucket, req.method, target, req.headers, await body());
+      res.writeHead(r.status, { "access-control-allow-origin": "*" });
+      return res.end(r.body);
+    }
+    if (path === "/chat")
+      return chatStream(
+        { requestContext: { http: { method: req.method } }, headers: req.headers, body: (await body()).toString() },
+        null,
+        (_out, meta) => {
+          res.writeHead(meta.statusCode, meta.headers);
+          return { write: (chunk) => res.write(chunk), end: () => res.end() };
+        },
+      );
+    if (path === "/") {
+      res.writeHead(200, { "content-type": "text/html", "x-kettle-account": account, "cache-control": "no-store" });
+      return res.end(page());
+    }
+    if (path === "/health") return json(200, { ok: true });
+    if (path === "/v1/session") return json(200, { account, email: "dev@localhost", signedIn: true });
+    if (req.headers.origin !== origin) return json(403, { error: "Open " + origin });
+    if (path === "/v1/notes-key") {
+      if (!keys.has(account)) keys.set(account, randomBytes(32).toString("base64url"));
+      return json(200, { account, secret: keys.get(account) });
+    }
+    if (path === "/auth/logout") return json(200, { location: origin + "/" });
+    // The app checks for a pre-v2 vault to migrate. Dev never has one.
+    if (path === "/v1/vault") {
+      const input = JSON.parse((await body()).toString() || "{}");
+      return input.action === "check" ? json(200, { revision: 0 }) : json(404, {});
+    }
+    if (path.startsWith("/v2/")) {
+      const r = await notesRequest(path, account, JSON.parse((await body()).toString() || "{}"));
+      res.writeHead(r.statusCode, r.headers);
+      return res.end(r.body);
+    }
+    return json(404, {});
+  } catch (error) {
+    console.error(error);
+    if (!res.headersSent) json(500, { error: "Dev server error. See the terminal." });
+    else res.end();
+  }
+});
+server.listen(port, "127.0.0.1");
+await once(server, "listening");
+
+console.log("Fillament dev: " + origin);

@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test.mjs v2-test.mjs && node notes-test.mjs"
+    "test": "node --test test.mjs v2-test.mjs && node notes-test.mjs",
+    "dev": "node dev.mjs"
   },
   "keywords": [],
   "author": "",
