@@ -14,6 +14,7 @@ export default {
   outputFileTracingRoot: import.meta.dirname,
   turbopack: { root: import.meta.dirname },
   experimental: {
+    agentUpgrade: false,
     // A new worktree starts from another checkout's cache.
     turbopackSeedCacheFromWorktree: true,
   },

@@ -126,14 +126,16 @@ export async function startDev() {
       return client.send(command);
     },
   });
-  setInterval(() => {
+  const save = () => {
     if (!dirty) return;
     dirty = false;
     mkdirSync(folder, { recursive: true });
     const temp = join(folder, "state.tmp");
     writeFileSync(temp, serialize({ objects: bucket.objects, indexes: vectors.indexes }));
     renameSync(temp, file);
-  }, 1000).unref();
+  };
+  setInterval(save, 1000).unref();
+  process.on("exit", save);
 
   const { ai, connect, isConnected } = claude();
   let jobs: Promise<unknown> = Promise.resolve();

@@ -74,12 +74,12 @@ export type ChatFeature = {
   check?: (input: Record<string, unknown>) => void;
   /** Runs before the person's message is stored: text for Claude to read with
       it, and fields to store on it. */
-  begin?: (turn: Turn) => Promise<{ context?: string; message?: Partial<StoredMessage> } | void>;
+  begin?: (turn: Turn) => Promise<{ context?: string; message?: Partial<StoredMessage> } | undefined>;
   /** Content to place before the text of stored messages, by message id, each
       time the chat is sent to Claude. */
   content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
   /** Runs when Claude asks a question: fields to store on the reply. */
-  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | void>;
+  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | undefined>;
 };
 type Turn = { account: string; chat: StoredChat; input: Record<string, unknown>; emit: (event: ChatEvent) => void };
 type Prepared = { chat: StoredChat | null };

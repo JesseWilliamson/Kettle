@@ -44,7 +44,9 @@
     "app/**/*",
     "components/**/*",
     "hooks/**/*",
-    "lib/**/*"
+    "lib/**/*",
+    ".next-test/types/**/*.ts",
+    ".next-test/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -1,7 +1,7 @@
 // The Next app as the browser tests see it: the built server on a free port,
 // signed in through a stand-in for Neon Auth. One server serves every worker;
 // the API behind it is mocked in the browser (account.ts), so it holds no data.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import http from "node:http";
@@ -17,11 +17,19 @@ async function listen(server: http.Server) {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   return (server.address() as AddressInfo).port;
 }
-async function freePort() {
+export async function freePort() {
   const server = http.createServer();
   const port = await listen(server);
   await new Promise((r) => server.close(r));
   return port;
+}
+/** Waits until a server that was just started answers. */
+export async function whenReady(origin: string, server: ChildProcess, ms = 20_000) {
+  const until = Date.now() + ms;
+  while (!(await fetch(origin + "/health").then((r) => r.ok, () => false))) {
+    if (server.exitCode !== null || Date.now() > until) throw Error("The Next server didn't start.");
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 /** Knows one signed-in session. */
 function neonAuth() {
@@ -56,11 +64,7 @@ export async function startNext() {
       AWS_EC2_METADATA_DISABLED: "true",
     },
   });
-  const until = Date.now() + 15_000;
-  while (!(await fetch(origin + "/health").then((r) => r.ok, () => false))) {
-    if (child.exitCode !== null || Date.now() > until) throw Error("The Next server didn't start.");
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  await whenReady(origin, child);
   return {
     origin,
     close: () => {
