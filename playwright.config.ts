@@ -16,7 +16,20 @@ const notPorted = [
   "sources",
   "voice",
 ];
-const skipped = process.env.TEST_APP === "old" ? [] : notPorted.map((name) => name + ".spec.ts");
+// The same for the pictures in visual.spec.ts, by the name of the state.
+const picturesNotPorted = [
+  "questions",
+  "answered questions",
+  "recording a message",
+  "recording an answer",
+  "small graph",
+  "200 propositions",
+  "empty graph",
+  "sources",
+  "settings",
+];
+const old = process.env.TEST_APP === "old";
+const skipped = old ? [] : notPorted.map((name) => name + ".spec.ts");
 
 export default defineConfig({
   globalSetup: "./tests/support/global-setup.ts",
@@ -31,7 +44,7 @@ export default defineConfig({
   // Pictures define how the app looks; behaviour doesn't depend on them.
   projects: [
     { name: "behaviour", testIgnore: ["visual.spec.ts", ...skipped] },
-    { name: "visual", testMatch: "visual.spec.ts" },
+    { name: "visual", testMatch: "visual.spec.ts", ...(old || !picturesNotPorted.length ? {} : { grepInvert: RegExp("(^| )(" + picturesNotPorted.join("|") + "), (desktop|phone)-") }) },
   ],
   use: { actionTimeout: 6_000, trace: "retain-on-failure" },
   reporter: [["line"]],

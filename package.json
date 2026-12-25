@@ -6,7 +6,11 @@
   "main": "electron.cjs",
   "scripts": {
     "test": "npm run build && npm run test:server && playwright test",
-    "test:server": "(cd cloud && node build.mjs) && vitest run",
+    "test:changed": "node tests/run.mjs changed",
+    "test:area": "node tests/run.mjs area",
+    "test:watch": "vitest --project unit --project server",
+    "test:old": "npm run build:old && (cd cloud && node build.mjs) && vitest run --project \"old server\" && TEST_APP=old playwright test",
+    "test:server": "vitest run --project unit --project server",
     "test:browser": "playwright test --project=behaviour",
     "test:visual": "playwright test --project=visual",
     "test:legacy": "node --test ai/test.mjs && node --test ai/acp-test.cjs && node --test ai/desktop-test.cjs && node --test ai/chatgpt-test.cjs && node --test kettlebot/contract.test.mjs && node sync/model-test.cjs",

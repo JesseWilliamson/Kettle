@@ -1,0 +1,77 @@
+// Runs part of the tests:
+//
+//   npm test                  everything
+//   npm run test:changed      what your uncommitted changes can affect
+//   npm run test:changed main the same, for everything since a branch or commit
+//   npm run test:area graph   one area (or several)
+//
+// An area is the files a feature lives in and the browser tests that cover it.
+// Server and unit tests need no list: Vitest follows the imports.
+import { execFileSync, spawnSync } from "node:child_process";
+
+const areas = {
+  chat: {
+    files: /^(components\/chat|lib\/(sessions|chat-stream|markdown|schema\/chat))/,
+    tests: ["chat", "chat-history"],
+    pictures: ["start", "chat", "reply on its way", "attaching propositions"],
+  },
+  graph: {
+    files: /^(components\/graph|lib\/(graph|schema\/graph))/,
+    tests: ["graph-look", "graph-motion", "graph-page", "graph-touch-and-keys"],
+    pictures: ["small graph", "200 propositions", "empty graph"],
+  },
+  questions: {
+    files: /^(components\/(questions|voice)|lib\/(voice|dictation))/,
+    tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
+    pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
+  },
+  sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
+  settings: { files: /^(components\/settings|lib\/appearance)/, tests: ["settings"], pictures: ["settings"] },
+  "sign-in": { files: /^(components\/auth|app\/auth)/, tests: [], pictures: ["sign-in"] },
+  dev: { files: /^(lib\/server\/dev|instrumentation|cloud\/fakes)/, tests: ["dev-server"], pictures: [] },
+};
+// Anything else the page is made of can affect every area.
+const shared = /^(components|hooks|lib\/(?!server)|app\/(\(app\)|[^/]+$)|proxy|next\.config|public|tests\/support)/;
+const isTest = /^tests\/browser\/(.+)\.spec\.ts$/;
+
+const run = (command, args) => spawnSync("npx", ["--no", command, ...args], { stdio: "inherit" }).status === 0;
+const build = () => spawnSync("npm", ["run", "--silent", "build"], { encoding: "utf8" });
+let ok = true;
+
+function browser(names, extra = []) {
+  const chosen = names.map((name) => areas[name]);
+  const specs = [...new Set([...chosen.flatMap((a) => a.tests), ...extra])];
+  const pictures = chosen.flatMap((a) => a.pictures);
+  if (!specs.length && !pictures.length) return;
+  const { status, stdout, stderr } = build();
+  if (status) {
+    console.error(stdout + stderr);
+    process.exit(1);
+  }
+  const args = [];
+  // "(^|/)chat.spec" and not "question-chat.spec".
+  if (specs.length) args.push(["--project=behaviour", ...specs.map((s) => "/" + s + "\\.spec\\.ts")]);
+  if (pictures.length) args.push(["--project=visual", "-g", "(^| )(" + pictures.join("|") + "), (desktop|phone)-"]);
+  for (const a of args) ok = run("playwright", ["test", "--pass-with-no-tests", ...a]) && ok;
+}
+
+const [mode, ...rest] = process.argv.slice(2);
+if (mode === "area") {
+  const unknown = rest.filter((name) => !areas[name] && name !== "server");
+  if (!rest.length || unknown.length) {
+    console.error("Areas: server, " + Object.keys(areas).join(", "));
+    process.exit(1);
+  }
+  if (rest.includes("server")) ok = run("vitest", ["run", "--project", "server", "--project", "unit"]);
+  browser(rest.filter((name) => name !== "server"));
+} else if (mode === "changed") {
+  const base = rest[0] || "HEAD";
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).split("\n").filter(Boolean);
+  const files = [...git("diff", "--name-only", "--diff-filter=d", base), ...git("ls-files", "--others", "--exclude-standard")];
+  const owned = (file) => Object.keys(areas).filter((name) => areas[name].files.test(file));
+  const all = files.some((file) => shared.test(file) && !owned(file).length);
+  ok = run("vitest", ["run", "--project", "server", "--project", "unit", "--passWithNoTests", "--changed", base]);
+  const specs = files.flatMap((file) => isTest.exec(file)?.[1] ?? []).filter((name) => name !== "visual");
+  browser(all ? Object.keys(areas) : [...new Set(files.flatMap(owned))], specs);
+}
+process.exit(ok ? 0 : 1);
