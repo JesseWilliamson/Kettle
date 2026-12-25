@@ -573,6 +573,8 @@ await test("dragging, coasting, keys and the context menu", async () => {
   await page.keyboard.press("/");
   const search = page.getByRole("combobox", { name: "Search propositions" });
   const focused = () => search.evaluate((el) => el === document.activeElement);
+  // The menu gives focus back as it closes, so allow a moment.
+  for (let i = 0; i < 20 && !(await focused()); i++) await page.waitForTimeout(50);
   assert.ok(await focused(), "/ goes to the search");
   await page.mouse.click(box.x + 40, box.y + 300, { button: "right" });
   await page.getByRole("menuitem", { name: "Search propositions" }).click();
