@@ -90,6 +90,9 @@
   width: 100%;
   flex: none;
 }
+.notes-sync-status[hidden] {
+  display: none;
+}
 .notes-sync-status:hover,
 .notes-sync button:hover {
   background: var(--hover);

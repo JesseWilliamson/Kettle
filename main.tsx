@@ -2058,7 +2058,7 @@ function App() {
     ],
     ["New tab", newTab],
     ["Open tabs", () => dialog("Open tabs")],
-    ...(sync.available ? [[syncLabel, openSync] as Action] : []),
+    ...(sync.available && !personal ? [[syncLabel, openSync] as Action] : []),
     ...(hosted && !accountId ? [["Install app", installApp] as Action] : []),
     ...vaultChoices,
     ["Core plugins", () => dialog("Core plugins")],
@@ -2935,7 +2935,7 @@ function App() {
           : []),
         ...folderVault,
         ...vaultChoices,
-        ...(sync.available ? [[syncLabel, openSync] as Action] : []),
+        ...(sync.available && !personal ? [[syncLabel, openSync] as Action] : []),
         ...(hosted && !accountId
           ? [["Install app", installApp] as Action]
           : []),
@@ -3170,7 +3170,9 @@ function App() {
                   )}
                   {rails.body("left", (k) => pane(k, "left"))}
                   {personal && (
+                    // Saving is automatic; the status only shows when something needs attention.
                     <button className="notes-sync-status" onClick={openSync}
+                      hidden={accountSync.message === "Synced" && !accountSync.conflicts.length && !accountSync.error}
                       title={accountSync.error || "Account sync"}>
                       {accountSync.message === "Synced" ? <I.CloudCheck/> : accountSync.message === "Offline" ? <I.CloudOff/> : <I.Cloud/>}
                       {accountSync.conflicts.length ? "Review conflict copies" : accountSync.message}
@@ -3580,7 +3582,6 @@ function App() {
                         ...views.filter(([name]) => core.enabled(name)),
                         ...importActions,
                         ...(disk && md ? [["Insert attachment", () => fileInput.current?.click()] as Action] : []),
-                        ...(personal ? [[syncLabel, openSync] as Action] : []),
                         ...(id && !virtual(id)
                           ? fileActions(id).filter(([name]) =>
                               core.enabled(name),
@@ -3638,10 +3639,10 @@ function App() {
                           {label}
                         </button>
                       )}
-                      {sync.available && (
+                      {sync.available && !personal && (
                         <button onClick={openSync}>
                           <I.Cloud />
-                          {personal ? accountSync.message : syncLabel}
+                          {syncLabel}
                         </button>
                       )}
                     </div>
@@ -4025,13 +4026,8 @@ function App() {
                       <ul>{accountSync.conflicts.map(k => <li key={k}>{k}</li>)}</ul>
                       <button onClick={accountSync.dismiss}>Dismiss</button>
                     </>}
-                    <p>My notes syncs automatically when online. Notes are stored in your Fillament workspace on AWS, encrypted in transit and at rest, and indexed for search by meaning. Local files remain in this browser after sign-out.</p>
-                    <p>{keys.length} {keys.length === 1 ? "document" : "documents"} · {attachments.length} {attachments.length === 1 ? "attachment" : "attachments"}. Each file can be up to 12 MiB. Only changed files transfer.</p>
-                    <button onClick={accountSync.retry}><I.RefreshCw/> Sync now</button>
-                    <button onClick={exportMedia}><I.Download/> Export notes and attachments</button>
-                    <OfflineAccess />
-                    <AgentAccess />
-                    <p>My notes is the only copy of your notes. To add notes from elsewhere, use Import files.</p>
+                    <p>Changes save to your account automatically when you’re online.</p>
+                    <button onClick={accountSync.retry}><I.RefreshCw/> Try again now</button>
                   </section>
                 ) : modal === "Import files" ? (
                   <ImportNotes files={files} folders={folders} incoming={dropped} name={name}
@@ -4415,6 +4411,7 @@ function App() {
                         </>
                       ),
                       Account: accountId && (
+                        <>
                         <AccountPanel
                           disabled={
                             !!(
@@ -4427,11 +4424,20 @@ function App() {
                             )
                           }
                         />
+                        {personal && (
+                          <section className="notes-import notes-sync">
+                            <p>Your notes are stored in your Fillament workspace on AWS, encrypted in transit and at rest, and indexed for search by meaning. This is the only copy. {keys.length} {keys.length === 1 ? "document" : "documents"} · {attachments.length} {attachments.length === 1 ? "attachment" : "attachments"}.</p>
+                            <button onClick={exportMedia}><I.Download/> Export notes and attachments</button>
+                            <OfflineAccess />
+                            <AgentAccess />
+                          </section>
+                        )}
+                        </>
                       ),
                       "Usage & limits": cloudAccount && <UsageMeters />,
                       Hotkeys: hotkeys.panel,
                       "Core plugins": core.panel,
-                      Sync: sync.available && (
+                      Sync: sync.available && !personal && (
                         <button onClick={openSync}>
                           <I.CloudCog />
                           {syncLabel}

@@ -204,6 +204,14 @@ const status = (p, text) =>
     .waitFor({ state: "attached" });
 const click = (p, name) =>
   p.getByRole("button", { name, exact: true }).first().click();
+// Account tools live in Settings → Account; there is no sync dialog to open.
+async function offlineLaunch(p) {
+  await click(p, "Settings");
+  await p.getByRole("button", { name: "Account" }).first().click();
+  await click(p, "Enable offline launch");
+  await p.getByRole("button", { name: "Turn off offline launch" }).waitFor();
+  await p.keyboard.press("Escape");
+}
 async function device() {
   const p = await browser.newPage({ viewport: { width: 1320, height: 880 } });
   p.setDefaultTimeout(9000);
@@ -356,10 +364,7 @@ try {
   await b.keyboard.press("Escape");
   first["Private.md"] = "Alice and Bob";
   console.log("PASS Claude edits notes directly, edits sync back, usage shows in Settings");
-  await b.locator(".notes-sync-status").click();
-  await click(b, "Enable offline launch");
-  await b.getByRole("button", { name: "Turn off offline launch" }).waitFor();
-  await b.keyboard.press("Escape");
+  await offlineLaunch(b);
   await b.context().setOffline(true);
   await b.goto(origin + "/");
   await status(b, "Offline");
@@ -405,9 +410,7 @@ try {
   await a.keyboard.press("Escape");
   await a.reload();
   await status(a, "Synced");
-  await a.locator(".notes-sync-status").click();
-  await click(a, "Enable offline launch");
-  await a.getByRole("button", { name: "Turn off offline launch" }).waitFor();
+  await offlineLaunch(a);
   await login(a, "b".repeat(64));
   await a.reload();
   await status(a, "Synced");
