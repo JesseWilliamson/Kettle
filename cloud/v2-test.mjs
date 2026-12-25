@@ -4,6 +4,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { fakeS3, fakeVectors, fakeSign, hashOf } from "./fakes.mjs";
 
 const sum = (value) => createHash("sha256").update(value).digest("hex");
@@ -24,6 +25,7 @@ Object.assign(process.env, {
   MCP_DAILY_CALLS: "40",
   CHAT_URL: "https://chat.example.lambda-url.ap-southeast-2.on.aws/",
 });
+mkdirSync(import.meta.dirname + "/bundle", { recursive: true });
 process.chdir(import.meta.dirname + "/bundle");
 const { useClients, agentRequest, notesRequest, handler, chatStream, chatToken, verifyChatToken, worker } = await import("./bundle/index.cjs");
 

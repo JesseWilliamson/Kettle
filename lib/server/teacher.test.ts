@@ -5,7 +5,11 @@
 // Runs offline: the model is a script.
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import {
+import { Invalid } from "./errors";
+import * as teacher from "./teacher";
+
+// Much of the input here is partial or malformed on purpose, so it isn't typed.
+const {
   LIMITS,
   TEACHER_PROMPT,
   teacherTools,
@@ -24,8 +28,7 @@ import {
   answeredExchanges,
   publicQuestion,
   publicMessage,
-} from "./teacher.mjs";
-import { Invalid } from "./store.mjs";
+} = teacher as Record<string, any>;
 
 const mc = (over = {}) => ({
   question: "Which of these numbers is prime?",
@@ -35,27 +38,27 @@ const mc = (over = {}) => ({
   ...over,
 });
 const ask = (input = mc()) => questionFromTool("ask_multiple_choice", input);
-const invalid = (fn, pattern) =>
+const invalid = (fn: any, pattern: any) =>
   assert.throws(fn, (e) => e instanceof Invalid && pattern.test(e.message), String(pattern));
-const answerOf = (asked, answer) => checkAnswer(asked.question, { questionId: asked.question.id, ...answer });
+const answerOf = (asked: any, answer: any) => checkAnswer(asked.question, { questionId: asked.question.id, ...answer });
 
 let serial = 0;
-const toolUse = (name, input) => ({ type: "tool_use", id: "toolu_" + String(++serial).padStart(5, "0"), name, input });
-const reply = (stop_reason, ...content) => ({ role: "assistant", stop_reason, content });
+const toolUse = (name: any, input: any) => ({ type: "tool_use", id: "toolu_" + String(++serial).padStart(5, "0"), name, input });
+const reply = (stop_reason: any, ...content: any[]) => ({ role: "assistant", stop_reason, content });
 const thinking = () => ({ type: "thinking", thinking: "", signature: "sig" + ++serial });
-const say = (text) => ({ type: "text", text });
+const say = (text: any) => ({ type: "text", text });
 
 // The Messages API's structural rules for a request's messages: user first and
 // last, roles alternate, no empty text, unique tool_use ids, and every
 // tool_use answered by a tool_result at the start of the very next message,
 // with no tool_result that answers anything else.
-function assertValidRequest(messages) {
+function assertValidRequest(messages: any) {
   assert.ok(messages.length > 0, "no messages");
   assert.equal(messages[0].role, "user", "first message must be the user's");
   assert.equal(messages.at(-1).role, "user", "last message must be the user's");
-  const blocksOf = (m) => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
+  const blocksOf = (m: any) => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
   const seen = new Set();
-  messages.forEach((m, i) => {
+  messages.forEach((m: any, i: any) => {
     if (i) assert.notEqual(m.role, messages[i - 1].role, `messages ${i - 1} and ${i} share a role`);
     const blocks = blocksOf(m);
     assert.ok(Array.isArray(blocks) && blocks.length, `message ${i} is empty`);
@@ -76,10 +79,10 @@ function assertValidRequest(messages) {
       leading === -1 ? blocks.length : leading,
       `message ${i}: tool_result after other content`,
     );
-    const uses = i ? blocksOf(messages[i - 1]).filter((b) => b.type === "tool_use") : [];
+    const uses = i ? blocksOf(messages[i - 1]).filter((b: any) => b.type === "tool_use") : [];
     assert.deepEqual(
       results.map((r) => r.tool_use_id).sort(),
-      uses.map((u) => u.id).sort(),
+      uses.map((u: any) => u.id).sort(),
       `message ${i}: tool_results don't match the tool_use blocks before them`,
     );
   });
@@ -88,8 +91,8 @@ function assertValidRequest(messages) {
 // One chat turn done the way TEACHER.md's Integration section says ai.mjs
 // should, against a scripted model. Returns the events and the messages of
 // every model request.
-function chatTurn(chat, body, script) {
-  const add = (message) => chat.messages.push({ id: "m" + (chat.messages.length + 1), ...message });
+function chatTurn(chat: any, body: any, script: any) {
+  const add = (message: any) => chat.messages.push({ id: "m" + (chat.messages.length + 1), ...message });
   const open = pendingQuestion(chat.messages);
   if (body.answer) {
     if (!open || open.question.id !== body.answer.questionId) throw new Invalid("That question is no longer open.");
@@ -114,8 +117,8 @@ function chatTurn(chat, body, script) {
       add({ role: "assistant", text, question: teacher.question, hidden: teacher.hidden });
       return { events, requests };
     }
-    const others = message.content.filter((b) => b.type === "tool_use" && !isTeacherTool(b.name));
-    const results = others.map((b) => ({ type: "tool_result", tool_use_id: b.id, content: "[]" }));
+    const others = message.content.filter((b: any) => b.type === "tool_use" && !isTeacherTool(b.name));
+    const results = others.map((b: any) => ({ type: "tool_result", tool_use_id: b.id, content: "[]" }));
     messages.push({ role: "user", content: [...(teacher?.results ?? []), ...results] });
   }
   add({ role: "assistant", text });
@@ -125,7 +128,7 @@ function chatTurn(chat, body, script) {
 
 test("teacher tools are strict, complete and frozen", () => {
   assert.deepEqual(
-    teacherTools.map((t) => t.name),
+    teacherTools.map((t: any) => t.name),
     ["ask_multiple_choice", "ask_open"],
   );
   const unsupported = ["minLength", "maxLength", "minimum", "maximum", "pattern", "minItems", "maxItems", "default"];
@@ -136,8 +139,8 @@ test("teacher tools are strict, complete and frozen", () => {
     const schema = tool.input_schema;
     assert.equal(schema.type, "object");
     assert.equal(schema.additionalProperties, false);
-    assert.ok(schema.required.every((key) => key in schema.properties));
-    for (const [key, property] of Object.entries(schema.properties))
+    assert.ok(schema.required.every((key: any) => key in schema.properties));
+    for (const [key, property] of Object.entries<any>(schema.properties))
       assert.ok(property.description, key + " has no description");
     const json = JSON.stringify(tool);
     for (const keyword of unsupported)
@@ -340,13 +343,13 @@ test("teacherRound answers rejected teacher calls with is_error results and leav
     reply("tool_use", toolUse("ask_multiple_choice", mc()), toolUse("ask_open", { question: "Why?" })),
   );
   assert.equal(twice.results.length, 2);
-  assert.ok(twice.results.every((r) => r.is_error && /one question at a time/.test(r.content)));
+  assert.ok(twice.results.every((r: any) => r.is_error && /one question at a time/.test(r.content)));
 
   const search = toolUse("search_graph", { query: "primes" });
   const question = toolUse("ask_open", { question: "Why?" });
   const mixed = teacherRound(reply("tool_use", search, question));
   assert.deepEqual(
-    mixed.results.map((r) => r.tool_use_id),
+    mixed.results.map((r: any) => r.tool_use_id),
     [question.id],
   );
   assert.match(mixed.results[0].content, /only tool call in a message/);
@@ -380,8 +383,8 @@ test("a question's message can be read while the call is still streaming", () =>
 });
 
 test("answeredExchanges pairs each question that was answered or replied to with the first complete reply after it", () => {
-  const q = (n) => ({ id: "q_" + n, kind: "open", question: "Q" + n, confidence: false });
-  const answer = (n) => ({ role: "user", text: "a", answer: { questionId: "q_" + n, text: "a" } });
+  const q = (n: any) => ({ id: "q_" + n, kind: "open", question: "Q" + n, confidence: false });
+  const answer = (n: any) => ({ role: "user", text: "a", answer: { questionId: "q_" + n, text: "a" } });
   const messages = [
     { id: "m1", role: "user", text: "primes" },
     { id: "m2", role: "assistant", text: "", question: q(1) },
@@ -394,7 +397,7 @@ test("answeredExchanges pairs each question that was answered or replied to with
     { id: "m9", ...answer(3) },
   ];
   assert.deepEqual(
-    answeredExchanges(messages).map((x) => [x.asked.id, x.answer?.questionId, x.typed, x.before?.id, x.reply?.id]),
+    answeredExchanges(messages).map((x: any) => [x.asked.id, x.answer?.questionId, x.typed, x.before?.id, x.reply?.id]),
     [
       ["m2", "q_1", undefined, "m1", "m6"],
       ["m6", undefined, "is it 7?", "m5", "m8"],
@@ -487,8 +490,8 @@ test("checkAnswer normalises answers and refuses bad ones", () => {
 test("the request checker catches the mistakes it guards against", () => {
   const use = { type: "tool_use", id: "toolu_x", name: "ask_open", input: { question: "Why?" } };
   const result = { type: "tool_result", tool_use_id: "toolu_x", content: "ok" };
-  const user = (content) => ({ role: "user", content });
-  const assistant = (content) => ({ role: "assistant", content });
+  const user = (content: any) => ({ role: "user", content });
+  const assistant = (content: any) => ({ role: "assistant", content });
   const broken = [
     [user("Hi"), assistant([use]), user("Next")], // tool_use never answered
     [user("Hi"), assistant([use]), user([say("Today is…"), result])], // tool_result after text
@@ -719,7 +722,7 @@ test("hidden fields never reach anything public", () => {
 });
 
 test("ask then answer: two turns of valid API messages, the answer as the tool_result", () => {
-  const chat = { messages: [] };
+  const chat = { messages: [] as any[] };
   const search = toolUse("search_graph", { query: "prime numbers" });
   const call = toolUse("ask_multiple_choice", mc({ message: "Before we go further, a quick check." }));
   const first = chatTurn(chat, { text: "Can you teach me about primes?" }, [
@@ -768,7 +771,7 @@ test("ask then answer: two turns of valid API messages, the answer as the tool_r
     say("Today is 2026-12-25."),
   ]);
   assert.match(messages[2].content[0].content, /They chose B, "27", which is not the correct option/);
-  for (const m of messages) if (Array.isArray(m.content)) assert.ok(m.content.every((b) => b.type !== "thinking"));
+  for (const m of messages) if (Array.isArray(m.content)) assert.ok(m.content.every((b: any) => b.type !== "thinking"));
 
   // A later turn replays the same pair the same way.
   const third = chatTurn(chat, { text: "What about 91?" }, [reply("end_turn", say("91 is 7 × 13."))]);
@@ -779,7 +782,7 @@ test("ask then answer: two turns of valid API messages, the answer as the tool_r
 });
 
 test("ask then typed reply: the next request closes the question, then carries the user's text", () => {
-  const chat = { messages: [] };
+  const chat = { messages: [] as any[] };
   const call = toolUse("ask_open", {
     question: "Predict: is 1 prime?",
     confidence: true,
@@ -809,7 +812,7 @@ test("ask then typed reply: the next request closes the question, then carries t
 });
 
 test("a rejected question is retried in the same turn and every request stays valid", () => {
-  const chat = { messages: [] };
+  const chat = { messages: [] as any[] };
   const search = toolUse("search_graph", { query: "primes" });
   const mixed = toolUse("ask_multiple_choice", mc());
   const duplicate = toolUse("ask_multiple_choice", mc({ options: ["29", "29.", "21"], correct: 0 }));
@@ -823,7 +826,7 @@ test("a rejected question is retried in the same turn and every request stays va
   turn.requests.forEach(assertValidRequest);
   const firstResults = turn.requests[1].at(-1).content;
   assert.deepEqual(
-    firstResults.map((r) => [r.tool_use_id, r.is_error === true]),
+    firstResults.map((r: any) => [r.tool_use_id, r.is_error === true]),
     [
       [mixed.id, true],
       [search.id, false],
@@ -838,7 +841,7 @@ test("a rejected question is retried in the same turn and every request stays va
 });
 
 test("a long chat with answered, skipped and trimmed questions replays validly", () => {
-  const chat = { messages: [] };
+  const chat = { messages: [] as any[] };
   const ask1 = toolUse("ask_multiple_choice", mc());
   const q1 = chatTurn(chat, { text: "Quiz me" }, [reply("tool_use", ask1)]).events[0].question;
   chatTurn(chat, { answer: { questionId: q1.id, choice: "unknown", thinking: "no clue" } }, [
@@ -861,9 +864,9 @@ test("a long chat with answered, skipped and trimmed questions replays validly",
   const next = { id: "m15", role: "user", text: "Next question" };
   const full = replay([...chat.messages, next]);
   assertValidRequest(full);
-  const uses = full.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_use");
+  const uses = full.flatMap((m: any) => (Array.isArray(m.content) ? m.content : [])).filter((b: any) => b.type === "tool_use");
   assert.deepEqual(
-    uses.map((u) => u.id),
+    uses.map((u: any) => u.id),
     [ask1.id, ask2.id, ask3.id],
   );
   // Trimming the oldest turns can leave an answer first: it replays as plain text.
@@ -873,7 +876,7 @@ test("a long chat with answered, skipped and trimmed questions replays validly",
 });
 
 test("answers to a question that isn't open are refused", () => {
-  const chat = { messages: [] };
+  const chat = { messages: [] as any[] };
   const call = toolUse("ask_multiple_choice", mc());
   const { question } = chatTurn(chat, { text: "Quiz me" }, [reply("tool_use", call)]).events[0];
   invalid(() => chatTurn(chat, { answer: { questionId: "q_AAAAAAAAAAAA", choice: 1 } }, []), /no longer open/);
@@ -897,7 +900,7 @@ test("a stored question without its tool_use id still replays as a matching pair
   const replayed = replay(messages);
   assertValidRequest(replayed);
   assert.deepEqual(
-    replayed[1].content.map((b) => b.type),
+    replayed[1].content.map((b: any) => b.type),
     ["tool_use"],
   );
   assert.equal(replayed[1].content[0].id, "toolu_" + question.id);
@@ -944,7 +947,7 @@ test("the teaching prompt states the doctrine and names the tools", () => {
 });
 
 test("a question overtaken by another reply replays as text, so the chat stays valid", () => {
-  const ask = (id, text) => ({
+  const ask = (id: any, text: any) => ({
     id: "m_" + id,
     role: "assistant",
     text,
@@ -963,7 +966,7 @@ test("a question overtaken by another reply replays as text, so the chat stays v
   ]);
   assert.equal(turns[4].content, "Yes.\n\nWhich is prime?\n\nA. 4\n\nB. 7");
   assert.doesNotMatch(turns[4].content, /no other divisors/);
-  const calls = turns.flatMap((t, i) => (Array.isArray(t.content) ? t.content : []).filter((b) => b.type === "tool_use").map((b) => [i, b.id]));
-  assert.deepEqual(calls.map(([, id]) => id), ["toolu_one", "toolu_three"]);
+  const calls = turns.flatMap((t: any, i: any) => (Array.isArray(t.content) ? t.content : []).filter((b: any) => b.type === "tool_use").map((b: any) => [i, b.id]));
+  assert.deepEqual(calls.map(([, id]: any) => id), ["toolu_one", "toolu_three"]);
   for (const [i, id] of calls) assert.equal(turns[i + 1].content[0].tool_use_id, id);
 });

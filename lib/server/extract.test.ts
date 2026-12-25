@@ -4,28 +4,31 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { APIUserAbortError, AnthropicError } from "@anthropic-ai/sdk";
-import { fakeS3, fakeVectors } from "./fakes.mjs";
-import { createGraph } from "./graph.mjs";
-import { createChats } from "./chats.mjs";
-import { createUsage, cost, LimitReached } from "./usage.mjs";
-import { createExtraction, documentParts, PART_TOKENS, assessesAnswer, EXTRACTOR, CHAT_EXTRACTOR, AUDITOR } from "./extract.mjs";
+import { fakeS3, fakeVectors } from "./fakes";
+import { createGraph } from "./graph";
+import { createChats } from "./chats";
+import { LimitReached } from "./errors";
+import { createUsage, cost } from "./usage";
+import { createExtraction as create, documentParts, PART_TOKENS, assessesAnswer, EXTRACTOR, CHAT_EXTRACTOR, AUDITOR } from "./extract";
 
-const sha = (s) => createHash("sha256").update(s).digest("hex");
+// Much of the input here is partial or malformed on purpose, so it isn't typed.
+const createExtraction: any = create;
+const sha = (s: any) => createHash("sha256").update(s).digest("hex");
 const account = sha("kettle:extract");
 const bucket = "kettle-test-only";
 const used = { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
-const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, a + " ≈ " + b);
+const near = (a: any, b: any) => assert.ok(Math.abs(a - b) < 1e-12, a + " ≈ " + b);
 
 // Each stream() call takes the next scripted reply: a message, an Error to
 // throw, or a function returning either.
-function fakeClaude(script) {
-  const calls = [];
+function fakeClaude(script: any[]) {
+  const calls: any[] = [];
   return {
     calls,
     script,
     beta: {
       messages: {
-        stream(params, options) {
+        stream(params: any, options: any) {
           calls.push({ params: structuredClone(params), options });
           const step = script.shift();
           return {
@@ -45,13 +48,13 @@ function fakeClaude(script) {
   };
 }
 const thinking = { type: "thinking", thinking: "", signature: "sig" };
-const reply = (...blocks) => ({ stop_reason: "tool_use", usage: used, content: [thinking, ...blocks] });
-const findings = (propositions, chains = [], id = "tu_find") =>
+const reply = (...blocks: any[]) => ({ stop_reason: "tool_use", usage: used, content: [thinking, ...blocks] });
+const findings = (propositions: any, chains: any[] = [], id = "tu_find") =>
   reply({ type: "tool_use", id, name: "submit_findings", input: { propositions, chains } });
-const links = (list, id = "tu_links") => reply({ type: "tool_use", id, name: "submit_links", input: { links: list } });
-const prop = (id, name, statement, extra = {}) => ({ id, name, statement, aliases: [], messageId: null, ...extra });
+const links = (list: any, id = "tu_links") => reply({ type: "tool_use", id, name: "submit_links", input: { links: list } });
+const prop = (id: any, name: any, statement: any, extra = {}) => ({ id, name, statement, aliases: [], messageId: null, ...extra });
 
-function setup(script = [], { budget = 20, wrap = (g) => g } = {}) {
+function setup(script: any[] = [], { budget = 20, wrap = (g: any): any => g }: { budget?: number; wrap?: (graph: any) => any } = {}) {
   const s3 = fakeS3();
   const graph = createGraph({ s3, bucket, vectors: fakeVectors(), vectorBucket: "kettle-test-vectors" });
   const chats = createChats({ s3, bucket });
@@ -65,7 +68,7 @@ function setup(script = [], { budget = 20, wrap = (g) => g } = {}) {
   return { graph, chats, usage, claude, extraction };
 }
 // As /v2/graph/import stores a source.
-async function addSource(graph, path, text) {
+async function addSource(graph: any, path: any, text: any) {
   const id = "src_" + sha(path).slice(0, 16);
   await graph.putSourceText(account, id, text);
   await graph.upsertSource(account, {
@@ -78,7 +81,7 @@ async function addSource(graph, path, text) {
   });
   return id;
 }
-const sourceOf = async (graph, id) => (await graph.read(account)).sources[id];
+const sourceOf = async (graph: any, id: any) => (await graph.read(account)).sources[id];
 const PRIMES =
   "# Primes\n\nA prime number is a natural number greater than 1 with no positive divisors other than 1 and itself.\n\n" +
   "Euclid proved that there are infinitely many primes: multiplying any finite list of primes and adding 1 gives a number with a prime factor missing from the list.";
@@ -104,7 +107,7 @@ test("Costs are per model, and a refused attempt is billed at its own model's ra
 });
 
 test("Documents split into parts of about 12,000 tokens on paragraph boundaries, with headings as context", () => {
-  const words = (word, n) => (word + " ").repeat(n).trim() + ".";
+  const words = (word: any, n: any) => (word + " ").repeat(n).trim() + ".";
   const text =
     "# Book\n\n## Chapter one\n\n" + words("alpha", 5000) + "\n\n" + words("beta", 5000) + "\n\n### Detail\n\n" + words("gamma", 3000) + "\n\n" + "x".repeat(100000);
   const parts = documentParts(text);
@@ -139,7 +142,7 @@ test("Findings from a document are merged, covered and paid for at Sonnet 5.6 ra
   assert.deepEqual(stats, { propositions: 3, chains: 1, linked: 0, parts: 1, processed: 1, failed: 0, next: null });
   const { nodes, chains, sources } = await graph.snapshot(account);
   assert.equal(nodes.length, 3);
-  assert.deepEqual(nodes.find((n) => n.name === "Prime number").aliases, ["prime"]);
+  assert.deepEqual(nodes.find((n) => n.name === "Prime number")?.aliases, ["prime"]);
   assert.equal(chains.length, 1);
   assert.equal(sources[0].status, "done");
   assert.deepEqual(sources[0].stats, { propositions: 3, chains: 1, linked: 0 });
@@ -155,7 +158,7 @@ test("Findings from a document are merged, covered and paid for at Sonnet 5.6 ra
   assert.deepEqual(params.system, [{ type: "text", text: EXTRACTOR, cache_control: { type: "ephemeral" } }]);
   assert.equal(params.cache_control, undefined, "a part is read once, so its text isn't cached");
   assert.equal(params.tool_choice, undefined);
-  assert.deepEqual(params.tools.map((t) => [t.name, t.strict, t.eager_input_streaming]), [["submit_findings", true, true]]);
+  assert.deepEqual(params.tools.map((t: any) => [t.name, t.strict, t.eager_input_streaming]), [["submit_findings", true, true]]);
   assert.equal(params.tools[0].input_schema.additionalProperties, false);
   const prompt = params.messages[0].content[0].text;
   assert.match(prompt, /^Part 1 of 1 of the document "Maths\/Primes\.md"\./);
@@ -198,8 +201,8 @@ test("The auditor links restatements to existing propositions without seeing the
   const [, audit, followUp] = claude.calls.map((c) => c.params);
   assert.deepEqual(audit.system, [{ type: "text", text: AUDITOR, cache_control: { type: "ephemeral" } }]);
   assert.deepEqual(audit.cache_control, { type: "ephemeral" }, "the audit loop caches its growing conversation");
-  assert.deepEqual(audit.tools.map((t) => t.name), ["find_propositions", "get_proposition", "submit_links"]);
-  assert.ok(audit.tools.every((t) => t.strict && t.eager_input_streaming));
+  assert.deepEqual(audit.tools.map((t: any) => t.name), ["find_propositions", "get_proposition", "submit_links"]);
+  assert.ok(audit.tools.every((t: any) => t.strict && t.eager_input_streaming));
   const asked = audit.messages[0].content[0].text;
   assert.match(asked, /p1\. Primes never run out\nStatement: For every prime number there is a larger prime number\./);
   assert.ok(asked.includes("- " + existing.id + " (Infinitude of primes): There are infinitely many prime numbers."));
@@ -211,7 +214,7 @@ test("The auditor links restatements to existing propositions without seeing the
   assert.equal(JSON.parse(read.content).statement, "There are infinitely many prime numbers.");
   const { nodes } = await graph.snapshot(account);
   assert.equal(nodes.length, 2);
-  const merged = nodes.find((n) => n.id === existing.id);
+  const merged = nodes.find((n) => n.id === existing.id)!;
   assert.ok(merged.aliases.includes("For every prime number there is a larger prime number."));
   assert.deepEqual(merged.provenance.map((p) => p.source), ["chat:c_AAAAAAAAAAAA", "src:" + id]);
 });
@@ -318,7 +321,7 @@ test("A part counts as covered only after its merge succeeds", async () => {
     {
       wrap: (g) => ({
         ...g,
-        async merge(...args) {
+        async merge(...args: any[]) {
           if (!failing) return g.merge(...args);
           failing = false;
           throw Error("storage unavailable");
@@ -343,9 +346,9 @@ const CHOICE = {
   options: ["21", "27", "29"],
   confidence: true,
 };
-const OPEN = { kind: "open", question: "Why are there infinitely many primes?", confidence: false };
+const OPEN: any = { kind: "open", question: "Why are there infinitely many primes?", confidence: false };
 let asked = 0;
-async function exchange(chats, chatId, { question = CHOICE, text = "Quick check.", answer, typed, reply: said = "Right." }) {
+async function exchange(chats: any, chatId: any, { question = CHOICE, text = "Quick check.", answer, typed, reply: said = "Right." }: any) {
   const stored = { ...question, id: "q_" + String(++asked).padStart(12, "0") };
   const hidden = {
     ...(question.kind === "choice" ? { correct: 2 } : {}),
@@ -357,7 +360,7 @@ async function exchange(chats, chatId, { question = CHOICE, text = "Quick check.
   const reply = said === null ? null : await chats.append(account, chatId, { role: "assistant", text: said });
   return { card, reply };
 }
-const promptOf = (call) => call.params.messages[0].content[0].text;
+const promptOf = (call: any) => call.params.messages[0].content[0].text;
 
 test("Chat extraction reads answered questions as evidence and links findings to the question card", async () => {
   const { graph, chats, claude, extraction } = setup();
@@ -398,7 +401,7 @@ test("Chat extraction reads answered questions as evidence and links findings to
   assert.equal(await extraction.uncovered(account, chat.id), 0);
   // Findings must name an exchange, never the reply that assessed it.
   const later = await exchange(chats, chat.id, { question: OPEN, answer: { text: "multiply them all and add 1" } });
-  const found = (messageId, id) => findings([prop("p1", "Euclid", "No finite list holds every prime.", { messageId })], [], id);
+  const found = (messageId: any, id: any) => findings([prop("p1", "Euclid", "No finite list holds every prime.", { messageId })], [], id);
   claude.script.push(found(assessed.id, "tu_wrong"), found(later.card.id, "tu_right"), links([]));
   assert.equal((await extraction.extractChat(account, chat.id)).propositions, 1);
   assert.ok(!promptOf(claude.calls[1]).includes(card.id), "a covered exchange isn't read again");
@@ -455,7 +458,7 @@ test("A message typed instead of using the card is evidence that may not be an a
   assert.equal(await extraction.uncovered(account, chat.id), 1);
   const said = await chats.append(account, chat.id, { role: "assistant", text: "Two primes that differ by 2." });
   assert.equal(await extraction.uncovered(account, chat.id), 2);
-  const { messages } = await chats.get(account, chat.id);
+  const { messages } = (await chats.get(account, chat.id))!;
   assert.ok(assessesAnswer(messages, typed.reply.id) && assessesAnswer(messages, said.id));
 
   claude.script.push(findings([prop("p1", "Composite number", "A multiple of 3 greater than 3 is not prime.", { messageId: typed.card.id })]));
@@ -528,7 +531,7 @@ test("An abort stops the run and covers nothing", async () => {
 });
 
 test("A source deleted during extraction stays deleted", async () => {
-  const state = {};
+  const state: any = {};
   const { graph, claude, extraction } = setup([
     async () => {
       await state.graph.deleteSource(account, state.id);

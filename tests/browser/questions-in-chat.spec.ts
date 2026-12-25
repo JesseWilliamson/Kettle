@@ -1,4 +1,4 @@
-import { expect, go, needs, noOverflow, quiz, test } from "../support/app";
+import { expect, go, noOverflow, quiz, test } from "../support/app";
 
 test("the teacher asks a question, and the answer goes back with confidence and thinking", async ({ open }) => {
   const { page, ui, db, submit } = await quiz(open, { clock: "flow" });
@@ -33,6 +33,10 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
   await page.getByText("Checking your answers for what you’ve shown you understand. Follow along in Sources.").waitFor();
+  const nav = ui.nav;
+  await nav.getByRole("link", { name: /^Sources/ }).click();
+  await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();
+  await page.getByText("what you show you understand by answering questions in chats").waitFor();
   // A proposition links to the question card, which is found and highlighted.
   const card = db.chats.find((c) => c.messages.some((m) => m.answer)).messages.find((m) => m.question);
   await go(page, "/c/" + db.turns.at(-1).chatId + "/" + card.id);
@@ -41,20 +45,6 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   await page.getByText("Right, and your reason holds").waitFor();
   await expect(submit).toHaveCount(0);
   await expect(page.getByText("B · 80 % confident")).toHaveCount(0);
-});
-
-test("Sources shows that answers are being checked", async ({ open }) => {
-  needs("sources");
-  const { page, ui, submit } = await quiz(open);
-  await ui.option("its prime factors are new").click();
-  await submit.click();
-  await page.getByText("Right, and your reason holds").waitFor();
-  await page.getByRole("button", { name: "Chat options" }).click();
-  await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
-  await page.getByText("Follow along in Sources.").waitFor();
-  await ui.nav.getByRole("link", { name: /^Sources/ }).click();
-  await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();
-  await page.getByText("what you show you understand by answering questions in chats").waitFor();
 });
 
 test("a question can be replied to in the chat, and a failed reply keeps the answer", async ({ open }) => {

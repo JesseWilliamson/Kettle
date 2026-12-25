@@ -15,8 +15,11 @@ export async function signOut() {
     const response = await accountFetch("/auth/logout", { method: "POST", redirect: "error" });
     if (!response.ok) throw Error();
     const { location: next } = await response.json();
+    // Only ever on to a secure page, or to this same site (http in local dev).
+    const url = new URL(next);
+    if (url.protocol !== "https:" && url.origin !== location.origin) throw Error();
     channel?.postMessage(accountId);
-    location.replace(new URL(next).href);
+    location.replace(url.href);
   } catch {
     signingOut = false;
     throw Error("Could not sign out. Check your connection and reload.");

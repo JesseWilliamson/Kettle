@@ -18,7 +18,7 @@ export default defineConfig({
       {
         // The same tests on the new server; see tests/server/lambda.ts.
         resolve: { alias: [...alias, { find: /^.*\/bundle\/index\.cjs$/, replacement: root + "/tests/server/lambda.ts" }] },
-        test: { ...shared, name: "server", env: { NEXT_SERVER: "1" }, include: ["cloud/{test,v2-test,teacher-test}.mjs"] },
+        test: { ...shared, name: "server", env: { NEXT_SERVER: "1" }, include: ["cloud/{test,v2-test}.mjs"] },
       },
     ],
   },

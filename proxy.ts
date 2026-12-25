@@ -23,9 +23,14 @@ function passwordOk(authorization: string | null) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const isAsset = (path: string) => /^\/_next\/|\.[a-z0-9]+$/.test(path);
-const isPage = (path: string) =>
-  !isAsset(path) && !/^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
+// The only answers without a page's policy: files Next serves as they are.
+// Everything else could end in a rendered page (an unknown address does), so a
+// new file in public/ has to be named here; tests/server/proxy.test.ts checks.
+const files = new Set(["/icon.svg", "/notes-sw.js", "/images/book.svg", "/images/google.png"]);
+const isFile = (path: string) => files.has(path) || path.startsWith("/_next/static/");
+// A missing chunk is answered with a page. This fits that and a worker's script.
+const filePolicy = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
 /** Shown until sign-in has been configured. */
 const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fillament</title><h1>Fillament</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;
 
@@ -79,10 +84,11 @@ export function proxy(request: NextRequest) {
     );
   if (from && from !== origin) return refuse(403);
   if (method !== "GET" && method !== "HEAD" && from !== origin) return refuse(403);
-  if (!process.env.NEON_AUTH_URL && process.env.NODE_ENV !== "development" && !isAsset(path))
-    return isPage(path) ? new NextResponse(setup, { status: 503, headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } }) : refuse(503, { error: "auth_unavailable" });
-  if (!isPage(path)) return NextResponse.next();
+  if (isFile(path)) return NextResponse.next({ headers: { "content-security-policy": filePolicy, "x-content-type-options": "nosniff" } });
+  if (!process.env.NEON_AUTH_URL && process.env.NODE_ENV !== "development")
+    return isApi(path) ? refuse(503, { error: "auth_unavailable" }) : new NextResponse(setup, { status: 503, headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } });
 
+  // API paths too: one without a route is answered by the page.
   const nonce = randomBytes(16).toString("base64");
   const policy = pagePolicy(nonce);
   // Next reads the nonce from the request's policy and puts it on its scripts.

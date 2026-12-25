@@ -2,6 +2,7 @@
 // per account and month, updated with compare-and-swap so concurrent Lambda
 // invocations never lose an increment.
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { LimitReached } from "../lib/server/errors";
 
 const num = (v, fallback) => {
   const n = Number(v);
@@ -66,7 +67,7 @@ function tokens(usage) {
   };
 }
 
-export class LimitReached extends Error {}
+export { LimitReached };
 
 export function createUsage({ s3, bucket, limits = limitsFromEnv(), now = () => new Date() }) {
   const period = () => {

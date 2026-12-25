@@ -15,7 +15,7 @@ Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS 
 | `lib/schema/` | zod schemas and types both sides share |
 | `lib/server/` | Server code. `services.ts` builds everything once; never import this from a client component |
 | `proxy.ts` | Runs before every request: hosts, origins, staging password, content security policy |
-| `cloud/` | AWS template, Terraform, packaging, and server modules not yet moved to `lib/server` (`*.mjs`) |
+| `cloud/` | AWS template, Terraform, packaging, and the old server (`*.mjs`), which uses the modules in `lib/server` |
 | `tests/` | `browser/*.spec.ts` (Playwright), `support/` (mock account, page controls), `server/` |
 
 The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then goes. Don't add to it. The desktop app (`electron.cjs`), iOS, `factory/`, `kettlebot/`, `computer/` and `sync/` are separate, older programs.

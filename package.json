@@ -20,7 +20,7 @@
     "start": "electron .",
     "dev": "vite",
     "dev:account": "next dev --hostname 127.0.0.1 --port ${PORT:-8787}",
-    "dev:old": "node cloud/dev.mjs",
+    "dev:old": "node --import ./cloud/resolve-ts.mjs cloud/dev.mjs",
     "deploy:staging": "bash cloud/terraform-staging/deploy.sh",
     "test:desktop": "electron native-test.cjs && electron viewer-test.cjs && electron acp-native-test.cjs",
     "ai:bridge": "node ai/bridge.mjs",
