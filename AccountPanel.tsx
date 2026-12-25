@@ -53,8 +53,8 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
         Signed in as <strong>{email}</strong>
       </label>
       <p>
-        {cloudAccount ? "Fillament manages the encryption key for My notes. Signing in on another device unlocks them. Recovery-key vaults stay separate." : "Sync encrypts your notes before upload."} Local copies and recovery
-        history stay on this device after you sign out. Use a separate browser
+        Your chats, sources and graph are stored in your Fillament account, so
+        they’re the same on every device you sign in on. Use a separate browser
         profile on a shared computer.
       </p>
       <button disabled={working || disabled} onClick={logout}>
@@ -77,7 +77,7 @@ export function watchSession() {
     gate.addEventListener("cancel", (e) => e.preventDefault());
     const message = document.createElement("p");
     message.textContent =
-      "Sign in with the same account in a new tab to resume editing. Your work is still open here.";
+      "Your session ended. Sign in with the same account in a new tab to continue. This page stays open.";
     const login = document.createElement("a");
     login.href = "/auth/login";
     login.target = "_blank";

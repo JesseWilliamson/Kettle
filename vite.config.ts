@@ -8,6 +8,16 @@ export default defineConfig({
     tailwindcss(),
     viteSingleFile(),
     {
+      // Every supported browser reads WOFF2, so KaTeX's WOFF and TTF copies
+      // only add a megabyte to the single-file page.
+      name: "katex-woff2-only",
+      enforce: "pre",
+      transform(code, id) {
+        if (!/katex\/dist\/katex(\.min)?\.css$/.test(id.split("?")[0])) return;
+        return code.replace(/,\s*url\([^)]*\.(?:woff|ttf)\)\s*format\("(?:woff|truetype)"\)/g, "");
+      },
+    },
+    {
       name: "offline-content-policy",
       apply: "build",
       transformIndexHtml: {

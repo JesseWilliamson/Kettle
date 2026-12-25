@@ -1,0 +1,66 @@
+/* Preview page only: the chat column on the app's styles, scrollable. */
+html,
+body.pv,
+body.pv #root {
+  height: auto;
+  min-height: 100%;
+}
+body.pv {
+  overflow: auto;
+}
+main.pv-page {
+  padding: 28px 0 96px;
+}
+main.pv-page[data-only] {
+  padding: 16px 0 32px;
+}
+.pv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(760px, calc(100% - 40px));
+  margin: 0 auto 20px;
+}
+.pv-top h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.pv-scenario h2 {
+  margin: 0 0 12px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pv-scenario .fa-msg-user {
+  margin-bottom: 16px;
+  margin-left: auto;
+}
+.pv-avatar {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 42%, #fff 0 9%, transparent 10%),
+    radial-gradient(circle at 62% 42%, #fff 0 9%, transparent 10%),
+    var(--accent);
+}
+.pv-after {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 4px;
+}
+.pv-log {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--muted);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+}

@@ -71,8 +71,9 @@ export function AgentAccess() {
     <div className="agent-access">
       <h3><Bot /> Agent access</h3>
       <p>
-        Agents connect over MCP at <code>{url}</code> and can search and read every note.
-        Agents with write access can also create and edit notes. Text they read goes to their model provider.
+        Agents such as Claude Code connect over MCP at <code>{url}</code>. They can search your graph and read
+        your sources. Agents with write access can also import new sources. What they read goes to their model
+        provider.
       </p>
       {list.length > 0 && (
         <ul>

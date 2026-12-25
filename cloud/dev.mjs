@@ -6,7 +6,8 @@
 // The web app rebuilds on save (vite build --watch); reload the page to see it.
 // Server code reloads automatically (node --watch). Claude is real when the
 // Anthropic SDK finds credentials (ANTHROPIC_API_KEY or `ant auth login`),
-// otherwise a stand-in explains how to connect it.
+// otherwise a stand-in explains how to connect it. Extraction of imported
+// sources and chats runs in this process instead of a worker Lambda.
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createHash, randomBytes } from "node:crypto";
@@ -88,19 +89,48 @@ async function claude() {
   console.log("Claude: not connected. Run `ant auth login` or set ANTHROPIC_API_KEY, then restart.");
   const reply =
     "Claude isn't connected in local dev. Sign in with `ant auth login` or set ANTHROPIC_API_KEY, then restart `npm run dev`.";
+  // A message containing "quiz" gets a sample question, so the question card
+  // can be tried without Claude; an answer gets the text the model would see.
+  const demo = {
+    question: "Which of these numbers is prime?",
+    options: ["$4$", "$7$", "$9$"],
+    correct: 1,
+    explanation: "Local dev sample question.",
+    confidence: true,
+  };
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  function respond(messages) {
+    const last = messages.at(-1)?.content;
+    const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
+    const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
+    const text = blocks.filter((b) => b.type === "text").at(-1)?.text || "";
+    if (result && blocks.length <= 2)
+      return { stop_reason: "end_turn", usage, content: [{ type: "text", text: "Local dev received your answer:\n\n" + result.content }] };
+    if (/quiz/i.test(text))
+      return {
+        stop_reason: "tool_use",
+        usage,
+        content: [
+          { type: "text", text: "A sample question (Claude isn't connected in local dev)." },
+          { type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: demo },
+        ],
+      };
+    return { stop_reason: "end_turn", usage, content: [{ type: "text", text: reply }] };
+  }
   return {
     beta: {
       messages: {
-        stream() {
+        stream(params) {
           const listeners = [];
+          const message = respond(params.messages);
           return {
             on(event, fn) {
               if (event === "text") listeners.push(fn);
               return this;
             },
             async finalMessage() {
-              listeners.forEach((fn) => fn(reply));
-              return { stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: "text", text: reply }] };
+              for (const b of message.content) if (b.type === "text") listeners.forEach((fn) => fn(b.text));
+              return message;
             },
           };
         },
@@ -117,9 +147,18 @@ for (const f of ["client.html", "login.html"]) writeFileSync(new URL(f, www), "<
 writeFileSync(new URL("notes-sw.js", www), readFileSync(new URL("notes-sw.js", import.meta.url)));
 const here = process.cwd();
 process.chdir(fileURLToPath(www));
-const { useClients, notesRequest, chatStream } = await import(new URL("handler.mjs", import.meta.url).href);
+const { useClients, notesRequest, chatStream, worker } = await import(new URL("handler.mjs", import.meta.url).href);
 process.chdir(here);
-useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai: await claude() });
+// Extraction jobs run in this process, one after another, instead of in the
+// worker Lambda.
+let jobs = Promise.resolve();
+const enqueue = async (account, job, extra = {}) => {
+  jobs = jobs
+    .then(() => worker({ account, job, ...extra }))
+    .catch((e) => console.error("worker", e))
+    .finally(() => (dirty = true));
+};
+useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai: await claude(), enqueue });
 
 const page = () =>
   readFileSync(new URL("../dist/index.html", import.meta.url), "utf8")
@@ -157,8 +196,8 @@ const server = createServer(async (req, res) => {
       res.writeHead(r.status, { "access-control-allow-origin": "*" });
       return res.end(r.body);
     }
-    if (path === "/chat")
-      return chatStream(
+    if (path === "/chat") {
+      await chatStream(
         { requestContext: { http: { method: req.method } }, headers: req.headers, body: (await body()).toString() },
         null,
         (_out, meta) => {
@@ -166,6 +205,10 @@ const server = createServer(async (req, res) => {
           return { write: (chunk) => res.write(chunk), end: () => res.end() };
         },
       );
+      // The turn saved the chat while streaming.
+      dirty = true;
+      return;
+    }
     if (path === "/") {
       res.writeHead(200, { "content-type": "text/html", "x-kettle-account": account, "cache-control": "no-store" });
       return res.end(page());
@@ -185,6 +228,7 @@ const server = createServer(async (req, res) => {
     }
     if (path.startsWith("/v2/")) {
       const r = await notesRequest(path, account, JSON.parse((await body()).toString() || "{}"));
+      dirty = true;
       res.writeHead(r.statusCode, r.headers);
       return res.end(r.body);
     }

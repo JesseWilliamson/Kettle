@@ -1,5 +1,6 @@
-// Per-note storage, hybrid search, agent tokens and MCP against in-memory
-// S3 and S3 Vectors fakes. No AWS credentials or network access needed.
+// Per-note storage, agent tokens, MCP, AI chat, chats and the knowledge graph
+// against in-memory S3 and S3 Vectors fakes and a scripted Claude. No AWS
+// credentials or network access needed.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -24,20 +25,23 @@ Object.assign(process.env, {
   CHAT_URL: "https://chat.example.lambda-url.ap-southeast-2.on.aws/",
 });
 process.chdir("bundle");
-const { useClients, agentRequest, notesRequest, handler, chatStream, chatToken, verifyChatToken } = await import("./bundle/index.cjs");
+const { useClients, agentRequest, notesRequest, handler, chatStream, chatToken, verifyChatToken, worker } = await import("./bundle/index.cjs");
 
 const sign = fakeSign("https://kettle-test-only.s3.ap-southeast-2.amazonaws.com");
-// Scripted Bedrock client: each stream() call returns the next message.
+// Scripted Claude: each stream() call takes the next step, a message or a
+// function of the request returning one.
 function fakeClaude(script) {
   const calls = [];
   return {
     calls,
+    script,
     beta: {
       messages: {
         stream(params, options) {
           calls.push({ params: structuredClone(params), options });
-          const message = script.shift();
-          if (!message) throw Error("No scripted reply");
+          const step = script.shift();
+          if (!step) throw Error("No scripted reply");
+          const message = typeof step === "function" ? step(params) : step;
           const listeners = [];
           return {
             on(event, fn) {
@@ -46,7 +50,7 @@ function fakeClaude(script) {
             },
             async finalMessage() {
               for (const b of message.content) if (b.type === "text") listeners.forEach((fn) => fn(b.text));
-              return message;
+              return structuredClone(message);
             },
           };
         },
@@ -54,11 +58,13 @@ function fakeClaude(script) {
     },
   };
 }
-function setup(ai = fakeClaude([])) {
+// Extraction jobs are queued here instead of invoking the worker Lambda.
+function setup(ai = fakeClaude([]), { enqueue } = {}) {
   const s3 = fakeS3(),
-    vectors = fakeVectors();
-  const services = useClients({ s3, vectors, sign, ai });
-  return { s3, vectors, ...services };
+    vectors = fakeVectors(),
+    queued = [];
+  const services = useClients({ s3, vectors, sign, ai, enqueue: enqueue || (async (account, job, extra) => queued.push({ account, job, ...extra })) });
+  return { s3, vectors, queued, ...services };
 }
 const body = (r) => JSON.parse(r.body);
 const blobKey = (hash) => "v2/" + account + "/blobs/" + hash;
@@ -194,9 +200,25 @@ test("Agent tokens are shown once, stored as digests and revoked immediately", a
   assert.equal((await rpc(created.token, { jsonrpc: "2.0", id: 1, method: "ping" })).statusCode, 401);
 });
 
-test("MCP agents search, read and, with write access, edit notes that sync back", async () => {
-  const { s3, store } = setup();
-  await put(s3, { "Projects/Fillament.md": "# Fillament\nShip per-note storage on S3 with KMS." }, 0);
+const thinking = { type: "thinking", thinking: "", signature: "sig" };
+const findings = (propositions, chains = []) => ({
+  stop_reason: "tool_use",
+  usage: { input_tokens: 2000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+  content: [thinking, { type: "tool_use", id: "tu_f", name: "submit_findings", input: { propositions, chains } }],
+});
+const linksTo = (links) => ({
+  stop_reason: "tool_use",
+  usage: { input_tokens: 2000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+  content: [thinking, { type: "tool_use", id: "tu_l", name: "submit_links", input: { links } }],
+});
+const prop = (id, name, statement, messageId = null) => ({ id, name, statement, aliases: [], messageId });
+const PRIMES = "# Primes\n\nA prime number is a natural number greater than 1 whose only positive divisors are 1 and itself.";
+
+test("MCP agents search and read the graph and, with write access, import sources", async () => {
+  const claude = fakeClaude([
+    findings([prop("p1", "Prime number", "A prime number is a natural number greater than 1 whose only positive divisors are 1 and itself.")]),
+  ]);
+  const { queued, graph } = setup(claude);
   const reader = body(await notesRequest("/v2/agents", account, { action: "create", name: "Reader", scope: "read" })).token;
   const writer = body(await notesRequest("/v2/agents", account, { action: "create", name: "Claude", scope: "write" })).token;
   let id = 0;
@@ -211,36 +233,42 @@ test("MCP agents search, read and, with write access, edit notes that sync back"
   const init = await rpc(reader, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
   assert.equal(init.result.protocolVersion, "2025-06-18");
   assert.equal(init.result.serverInfo.name, "fillament");
+  assert.match(init.result.instructions, /knowledge graph/);
   const notification = await agentRequest("POST", { authorization: "Bearer " + reader }, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
   assert.equal(notification.statusCode, 202);
-  const readTools = (await rpc(reader, "tools/list")).result.tools.map((t) => t.name);
-  assert.deepEqual(readTools, ["search_notes", "read_note", "list_notes"]);
-  assert.ok((await rpc(writer, "tools/list")).result.tools.some((t) => t.name === "write_note"));
+  const readTools = (await rpc(reader, "tools/list")).result.tools;
+  assert.deepEqual(readTools.map((t) => t.name), ["search_graph", "get_proposition", "list_sources", "read_source"]);
+  assert.ok(readTools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === "object"));
+  assert.deepEqual((await rpc(writer, "tools/list")).result.tools.map((t) => t.name).at(-1), "import_source");
 
-  const found = await tool(reader, "search_notes", { query: "KMS storage" });
-  assert.equal(found.data.results[0].path, "Projects/Fillament.md");
-  const note = await tool(reader, "read_note", { path: "Projects/Fillament.md" });
-  assert.match(note.data.content, /per-note storage/);
-  assert.equal(note.data.hash, hashOf("# Fillament\nShip per-note storage on S3 with KMS."));
-  const listed = await tool(reader, "list_notes", { prefix: "Projects/" });
-  assert.deepEqual(listed.data.notes.map((n) => n.path), ["Projects/Fillament.md"]);
-  const denied = await tool(reader, "write_note", { path: "X.md", content: "no" });
-  assert.equal(denied.isError, true);
+  const denied = await tool(reader, "import_source", { path: "Maths/Primes.md", text: PRIMES });
+  assert.deepEqual([denied.isError, denied.data], [true, "This agent has read-only access"]);
+  const imported = await tool(writer, "import_source", { path: "Maths/Primes.md", text: PRIMES });
+  assert.equal(imported.isError, undefined);
+  assert.match(imported.data.source.id, /^src_[0-9a-f]{16}$/);
+  assert.deepEqual([imported.data.source.name, imported.data.source.status, imported.data.job.state], ["Primes", "queued", "queued"]);
+  assert.equal((await tool(writer, "import_source", { path: "../etc/passwd", text: "x" })).isError, true);
+  // The worker extracts it in the background.
+  assert.equal(queued.length, 1);
+  assert.deepEqual(await worker(queued[0]), { ok: true, stats: { propositions: 1, chains: 0, linked: 0, parts: 1, processed: 1, failed: 0, next: null } });
+  assert.equal(claude.calls[0].params.model, "claude-sonnet-5-6");
 
-  const stale = await tool(writer, "write_note", { path: "Projects/Fillament.md", content: "overwrite", expected_hash: hashOf("old") });
-  assert.equal(stale.isError, true);
-  const unguarded = await tool(writer, "write_note", { path: "Projects/Fillament.md", content: "overwrite" });
-  assert.equal(unguarded.isError, true, "replacing requires the hash that was read");
-  const edited = await tool(writer, "write_note", { path: "Projects/Fillament.md", content: "Updated by agent", expected_hash: note.data.hash });
-  assert.equal(edited.isError, undefined);
-  await tool(writer, "append_to_note", { path: "Inbox.md", text: "First idea" });
-  await tool(writer, "append_to_note", { path: "Inbox.md", text: "Second idea" });
-  const { manifest } = await store.loadManifest(account);
-  assert.equal(manifest.files["Projects/Fillament.md"].by.startsWith("agent:"), true);
-  assert.equal(await store.readBlob(account, manifest.files["Inbox.md"].h), "First idea\n\nSecond idea");
-  const escape = await tool(writer, "write_note", { path: "../../etc.md", content: "x" });
-  assert.equal(escape.isError, true);
+  const sources = await tool(reader, "list_sources", {});
+  assert.deepEqual(sources.data.sources.map((s) => [s.path, s.status, s.chars]), [["Maths/Primes.md", "done", PRIMES.length]]);
+  const read = await tool(reader, "read_source", { id: imported.data.source.id });
+  assert.equal(read.data.content, PRIMES);
+  assert.equal(read.data.next_offset, undefined);
+  const found = await tool(reader, "search_graph", { query: "prime divisors", limit: 5 });
+  assert.equal(found.data.results[0].name, "Prime number");
+  const node = await tool(reader, "get_proposition", { id: found.data.results[0].id });
+  assert.match(node.data.statement, /only positive divisors/);
+  assert.deepEqual(node.data.from, [{ source: imported.data.source.id, name: "Primes", path: "Maths/Primes.md" }]);
+  assert.deepEqual([node.data.supportedBy, node.data.supports], [[], []]);
+  assert.equal((await tool(reader, "get_proposition", { id: "n_000000000000" })).isError, true);
+  assert.equal((await tool(reader, "search_graph", { query: "" })).isError, true);
+  assert.equal((await rpc(reader, "tools/call", { name: "write_note", arguments: {} })).error.code, -32602);
   assert.equal((await rpc(reader, "nope")).error.code, -32601);
+  assert.equal((await graph.snapshot(account)).jobs[0].state, "done");
 });
 
 test("Real presigned uploads sign the length, create-only condition and checksum", async () => {
@@ -297,67 +325,168 @@ const chatEvent = (token, input, origin = "https://fillament.xyz") => ({
   body: JSON.stringify(input),
 });
 
-test("AI chat edits notes directly through tools and records usage", async () => {
+test("AI chat answers from the graph, keeps history on the server and queues extraction", async () => {
+  const long = "Multiply any finite list of primes and add 1: the result has a prime factor missing from the list. ".repeat(70);
+  let seed;
   const claude = fakeClaude([
     {
       stop_reason: "tool_use",
       usage,
       content: [
-        { type: "text", text: "Updating it." },
-        { type: "tool_use", id: "t1", name: "edit_note", input: { path: "Plan.md", old_text: "Tuesday", new_text: "Friday" } },
+        thinking,
+        { type: "text", text: "Checking your graph." },
+        { type: "tool_use", id: "t1", name: "search_graph", input: { query: "infinitely many primes" } },
       ],
     },
-    { stop_reason: "end_turn", usage, content: [{ type: "text", text: "Moved the launch to Friday in [[Plan]]." }] },
+    () => ({ stop_reason: "end_turn", usage, content: [thinking, { type: "text", text: "Yes [[" + seed.id + "]]. " + long }] }),
   ]);
-  const { s3, store } = setup(claude);
-  await put(s3, { "Plan.md": "# Plan\nLaunch on Tuesday." }, 0);
+  const { graph, queued, chats } = setup(claude);
+  await graph.merge(account, {
+    propositions: [{ id: "x", name: "Infinitude of primes", statement: "There are infinitely many prime numbers." }],
+    chains: [],
+    links: [],
+    origin: { source: "chat:c_AAAAAAAAAAAA" },
+  });
+  [seed] = (await graph.snapshot(account)).nodes;
   const { token } = await chatToken(account);
   const { out, open } = capture();
-  await chatStream(chatEvent(token, { messages: [{ role: "user", content: "Move the launch to Friday" }], note: "Plan.md", attachments: ["Plan.md"] }), null, open);
+  await chatStream(chatEvent(token, { text: "Why are there infinitely many primes?", attachments: [seed.id] }), null, open);
   assert.equal(out.status, 200);
-  const types = out.lines.map((l) => l.type);
-  assert.deepEqual(types, ["text", "tool", "edit", "text", "done"]);
-  assert.deepEqual(out.lines.at(-1).edited, ["Plan.md"]);
-  assert.equal((await store.readFile(account, "Plan.md")).text, "# Plan\nLaunch on Friday.");
-  // The open note and its contents reach Claude as context, never the system prompt.
+  assert.deepEqual(out.lines.map((l) => l.type), ["chat", "text", "tool", "text", "done"]);
+  const [started, , step, , done] = out.lines;
+  assert.match(started.id, /^c_[0-9A-Za-z]{12}$/);
+  assert.equal(started.title, "Why are there infinitely many primes?");
+  assert.deepEqual(step, { type: "tool", name: "search_graph", label: "Searched the graph", detail: "infinitely many primes" });
+  assert.equal(out.lines[3].text.slice(0, 6), "\n\nYes ");
+  // Opus 5.6 at $4 in and $20 out per million tokens, two requests.
+  assert.equal(done.usd, 0.036);
+  assert.match(done.messageId, /^m_[0-9A-Za-z]{12}$/);
+
   const first = claude.calls[0].params;
   assert.equal(first.model, "claude-opus-5-6");
   assert.equal(first.fallbacks, "default");
+  assert.deepEqual(first.betas, ["server-side-fallback-2026-07-01"]);
   assert.deepEqual(first.thinking, { type: "adaptive" });
+  assert.deepEqual(first.output_config, { effort: "medium" });
   assert.deepEqual(first.cache_control, { type: "ephemeral" });
-  assert.match(first.messages[0].content[0].text, /Launch on Tuesday/);
-  assert.doesNotMatch(first.system, /Tuesday|Plan\.md|20\d\d-/);
-  assert.ok(first.tools.some((t) => t.name === "edit_note" && t.input_schema));
-  // The tool loop sends the full assistant content and the tool result back.
+  assert.deepEqual(first.system[0].cache_control, { type: "ephemeral" });
+  assert.match(first.system[0].text, /\[\[n_8fK2pQ1xZ0aB\]\]/);
+  // Per-request context (the date, attached propositions) is in the user turn, never the system prompt.
+  assert.doesNotMatch(first.system[0].text, /20\d\d-|infinitely many prime numbers/);
+  assert.match(first.messages[0].content[0].text, /^Today is 20\d\d-\d\d-\d\d\.[^]*\[\[n_[^]*There are infinitely many prime numbers\./);
+  assert.equal(first.messages[0].content[1].text, "Why are there infinitely many primes?");
+  // The teacher's question tools follow the graph tools, strict, on every request.
+  assert.deepEqual(first.tools.map((t) => t.name), [
+    "search_graph",
+    "get_proposition",
+    "list_sources",
+    "read_source",
+    "ask_multiple_choice",
+    "ask_open",
+  ]);
+  assert.ok(first.tools.every((t) => t.eager_input_streaming && t.input_schema));
+  assert.ok(first.tools.slice(-2).every((t) => t.strict && t.input_schema.additionalProperties === false));
+  // One constant system prompt: the chat prompt, a blank line, the teaching section.
+  assert.match(first.system[0].text, /never invent one\.[^]*\n\nTeaching\n\nYou are also the user's teacher\./);
+  assert.equal(first.system.length, 1);
+  // The tool loop sends the full assistant content, thinking included, and the tool result back.
   const second = claude.calls[1].params.messages;
-  assert.equal(second.at(-2).role, "assistant");
-  assert.equal(second.at(-1).content[0].type, "tool_result");
+  assert.deepEqual(second.slice(0, 1), first.messages);
+  assert.equal(second[1].content[0].type, "thinking");
+  assert.equal(second[2].content[0].type, "tool_result");
+  assert.equal(JSON.parse(second[2].content[0].content).results[0].id, seed.id);
+
+  // Both messages are stored; the next turn sends only its own text.
+  const chat = body(await notesRequest("/v2/chats/get", account, { id: started.id }));
+  assert.deepEqual(chat.messages.map((m) => m.role), ["user", "assistant"]);
+  assert.deepEqual(chat.messages[0].attachments, [seed.id]);
+  assert.equal(chat.messages[0].context, undefined, "server-side context isn't sent back");
+  assert.equal(chat.messages[1].id, done.messageId);
+  assert.equal(chat.messages[1].text, "Checking your graph.\n\nYes [[" + seed.id + "]]. " + long);
+  assert.deepEqual(chat.messages[1].steps, [{ tool: "search_graph", label: "Searched the graph", detail: "infinitely many primes" }]);
+  assert.equal(chat.messages[1].usd, 0.036);
+  assert.ok((await chats.get(account, started.id)).messages[0].context.startsWith("Today is "));
+  assert.deepEqual(body(await notesRequest("/v2/chats", account, {})).chats.map((c) => [c.id, c.messages]), [[started.id, 2]]);
+
+  // The reply had more than 1,500 new tokens, so the chat was queued for extraction.
+  assert.equal(queued.length, 1);
+  assert.deepEqual([queued[0].job.kind, queued[0].job.target, queued[0].job.state], ["chat", started.id, "queued"]);
+  claude.script.push(
+    (params) => {
+      const reply = /<reply id="(m_[0-9A-Za-z]{12})">/.exec(params.messages[0].content[0].text)[1];
+      return findings(
+        [
+          prop("p1", "Euclid's construction", "For any finite list of primes, their product plus 1 has a prime factor missing from the list.", reply),
+          prop("p2", "Infinitude of primes", "There are infinitely many prime numbers.", reply),
+        ],
+        [{ premises: ["p1"], conclusion: "p2", messageId: null }],
+      );
+    },
+    linksTo([{ id: "p2", linkTo: seed.id }]),
+  );
+  const ran = await worker(queued[0]);
+  assert.deepEqual(ran.stats, { propositions: 1, chains: 1, linked: 1, parts: 1, processed: 1, failed: 0, next: null });
+  const extracting = claude.calls[2].params;
+  assert.equal(extracting.model, "claude-sonnet-5-6");
+  assert.ok(extracting.messages[0].content[0].text.includes("<asked>Why are there infinitely many primes?</asked>"));
+  assert.ok(!extracting.messages[0].content[0].text.includes("[[n_"), "citations are not extracted");
+  const { nodes, chains: arguments_, jobs } = await graph.snapshot(account);
+  assert.equal(nodes.length, 2);
+  assert.deepEqual(arguments_[0].conclusion, seed.id);
+  assert.deepEqual(
+    nodes.find((n) => n.id === seed.id).provenance.map((p) => [p.source, p.messageId]),
+    [["chat:c_AAAAAAAAAAAA", undefined], ["chat:" + started.id, done.messageId]],
+  );
+  assert.equal(jobs[0].state, "done");
+  // Nothing new to read now.
+  assert.deepEqual(body(await notesRequest("/v2/graph/extract", account, { chatId: started.id })), { job: null });
+
+  // Usage: the chat at Opus rates plus extraction at Sonnet rates ($2 in, $10 out).
   const summary = body(await notesRequest("/v2/usage", account, {}));
   assert.equal(summary.ai.today, 1);
-  assert.ok(summary.ai.usd > 0);
-  assert.equal(summary.ai.tokens.output, 1000);
-  assert.equal(summary.storage.files, 1);
+  assert.ok(Math.abs(summary.ai.usd - (0.036 + (2000 * 2 + 500 * 10) / 1e6 + (2000 * 2 + 100 * 10) / 1e6)) < 1e-9);
+
+  // A follow-up in the same chat carries the stored history.
+  claude.script.push({ stop_reason: "end_turn", usage, content: [thinking, { type: "text", text: "Twin primes are open." }] });
+  const next = capture();
+  await chatStream(chatEvent(token, { chatId: started.id, text: "And twin primes?" }), null, next.open);
+  assert.deepEqual(next.out.lines.map((l) => l.type), ["chat", "text", "done"]);
+  assert.deepEqual(next.out.lines[0], { type: "chat", id: started.id, title: "Why are there infinitely many primes?" });
+  const replay = claude.calls.at(-1).params.messages;
+  assert.deepEqual(replay.map((m) => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(replay[0].content, first.messages[0].content, "earlier turns replay byte for byte");
+  assert.deepEqual(replay[1].content, [{ type: "text", text: chat.messages[1].text }]);
+  assert.equal(replay[2].content.at(-1).text, "And twin primes?");
+  assert.equal(queued.length, 1, "a short reply doesn't queue extraction");
 });
 
 test("AI chat enforces the monthly budget, input limits and signed tokens", async () => {
   const reply = { stop_reason: "end_turn", usage: { ...usage, input_tokens: 30000 }, content: [{ type: "text", text: "ok" }] };
-  const { s3 } = setup(fakeClaude([reply, reply]));
-  await put(s3, { "A.md": "a" }, 0);
+  setup(fakeClaude([reply, reply]));
   const { token } = await chatToken(account);
   const ask = async (input, t = token, origin) => {
     const { out, open } = capture();
     await chatStream(chatEvent(t, input, origin), null, open);
     return out;
   };
-  const one = { messages: [{ role: "user", content: "hi" }] };
-  assert.equal((await ask(one)).lines.at(-1).type, "done");
+  const one = { text: "hi" };
+  const answered = await ask(one);
+  assert.deepEqual(answered.lines.map((l) => l.type), ["chat", "text", "done"]);
   // $0.1 budget: 30k input tokens at $4/M plus output is $0.13, so the second turn is refused.
-  const blocked = await ask(one);
+  const blocked = await ask({ chatId: answered.lines[0].id, text: "again" });
   assert.match(blocked.lines.find((l) => l.type === "error").message, /monthly AI budget/);
+  assert.deepEqual(blocked.lines.at(-1), { type: "done", messageId: null, usd: 0 });
+  assert.equal(body(await notesRequest("/v2/chats/get", account, { id: answered.lines[0].id })).messages.length, 2, "a refused turn stores nothing");
   assert.equal((await ask(one, "bad.token")).status, 401);
   assert.equal((await ask(one, token, "https://evil.example")).status, 403);
-  assert.equal((await ask({ messages: [{ role: "assistant", content: "x" }] })).status, 400);
-  assert.equal((await ask({ messages: Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x" })) })).status, 400);
+  assert.equal((await ask({})).status, 400);
+  assert.equal((await ask({ text: "   " })).status, 400);
+  assert.equal((await ask({ text: "x".repeat(32001) })).status, 400);
+  assert.equal((await ask({ text: "x", chatId: "../c" })).status, 400);
+  assert.equal((await ask({ text: "x", attachments: ["Plan.md"] })).status, 400);
+  assert.equal((await ask({ text: "x", attachments: Array.from({ length: 11 }, (_, i) => "n_00000000000" + (i % 10)) })).status, 400);
+  const missing = await ask({ chatId: "c_000000000000", text: "x" });
+  assert.match(missing.lines[0].message, /no longer exists/);
   const expired = await chatToken(account, -1);
   assert.equal(await verifyChatToken(expired.token), null);
   assert.equal(await verifyChatToken(token.replace(/.$/, (c) => (c === "A" ? "B" : "A"))), null);
@@ -366,15 +495,408 @@ test("AI chat enforces the monthly budget, input limits and signed tokens", asyn
   assert.equal(await verifyChatToken(grant.token), account);
 });
 
-test("Agents are limited to a daily number of tool calls and storage has a quota", async () => {
-  const { s3 } = setup();
-  await put(s3, { "A.md": "a" }, 0);
+test("Chats are listed, read without server-only fields, renamed and deleted", async () => {
+  const { chats, queued } = setup();
+  const call = async (path, input) => {
+    const r = await notesRequest(path, account, input);
+    return { status: r.statusCode, ...JSON.parse(r.body) };
+  };
+  assert.deepEqual(await call("/v2/chats", {}), { status: 200, chats: [] });
+  const chat = await chats.create(account, "Quiz");
+  await chats.append(account, chat.id, { role: "user", text: "Quiz me", context: "Today is 2026-12-25." });
+  const question = { id: "q_1", kind: "choice", question: "Which is prime?", options: ["4", "7"] };
+  await chats.append(account, chat.id, { role: "assistant", text: "Which is prime?", question, hidden: { correct: 1, explanation: "Only 7." } });
+  const got = await call("/v2/chats/get", { id: chat.id });
+  assert.equal(got.status, 200);
+  assert.deepEqual(got.messages.map((m) => m.text), ["Quiz me", "Which is prime?"]);
+  assert.ok(got.messages.every((m) => !("hidden" in m) && !("context" in m)));
+  assert.doesNotMatch(JSON.stringify(got), /Only 7|correct/);
+  assert.deepEqual(got.messages[1].question.options, ["4", "7"]);
+  // Stored as written: the answer key stays on the server.
+  assert.deepEqual((await chats.get(account, chat.id)).messages[1].hidden, { correct: 1, explanation: "Only 7." });
+  assert.equal((await call("/v2/chats/get", { id: "c_000000000000" })).status, 404);
+  assert.equal((await call("/v2/chats/get", { id: "../index" })).status, 400);
+  assert.equal((await call("/v2/chats/get", {})).status, 400);
+
+  assert.deepEqual(await call("/v2/chats/rename", { id: chat.id, title: "Primes quiz" }), { status: 200, ok: true });
+  assert.equal((await call("/v2/chats", {})).chats[0].title, "Primes quiz");
+  assert.equal((await call("/v2/chats/rename", { id: chat.id, title: " " })).status, 400);
+  assert.equal((await call("/v2/chats/rename", { id: "c_000000000000", title: "x" })).status, 404);
+
+  // Extraction is queued only when there is uncovered text, and only once at a time.
+  assert.equal((await call("/v2/graph/extract", { chatId: "x" })).status, 400);
+  assert.equal((await call("/v2/graph/extract", { chatId: "c_000000000000" })).status, 404);
+  const job = (await call("/v2/graph/extract", { chatId: chat.id })).job;
+  assert.deepEqual([job.kind, job.target, job.state], ["chat", chat.id, "queued"]);
+  assert.equal((await call("/v2/graph/extract", { chatId: chat.id })).job.id, job.id);
+  assert.equal(queued.length, 1);
+  const quiet = await chats.create(account, "Empty");
+  assert.deepEqual(await call("/v2/graph/extract", { chatId: quiet.id }), { status: 200, job: null });
+
+  assert.deepEqual(await call("/v2/chats/delete", { id: chat.id }), { status: 200, ok: true });
+  assert.equal((await call("/v2/chats/get", { id: chat.id })).status, 404);
+  assert.equal((await call("/v2/chats/delete", { id: chat.id })).status, 404);
+  assert.deepEqual((await call("/v2/chats", {})).chats.map((c) => c.id), [quiet.id]);
+});
+
+test("Imported sources are validated, queued, extracted by the worker in parts and can be deleted", async () => {
+  const words = (word, n) => (word + " ").repeat(n).trim() + ".";
+  const text = "# Greek\n\n" + words("alpha", 7000) + "\n\n" + words("beta", 7000) + "\n\n" + words("gamma", 7000);
+  const letter = (name, n) => findings([prop("p1", name, name + " is the " + n + " letter of the Greek alphabet.")]);
+  const claude = fakeClaude([letter("Alpha", "first"), letter("Beta", "second"), linksTo([]), letter("Gamma", "third"), linksTo([])]);
+  const { queued, graph } = setup(claude);
+  const call = async (path, input) => {
+    const r = await notesRequest(path, account, input);
+    return { status: r.statusCode, ...JSON.parse(r.body) };
+  };
+  for (const path of ["", "/etc/passwd", "a/../b.md", "a//b.md", "x".repeat(501), 7])
+    assert.equal((await call("/v2/graph/import", { path, text: "x" })).status, 400, String(path));
+  assert.equal((await call("/v2/graph/import", { path: "Big.md", text: "é".repeat(1024 * 1024 + 1) })).status, 400);
+  assert.equal((await call("/v2/graph/import", { path: "None.md" })).status, 400);
+  const imported = await call("/v2/graph/import", { path: "Notes/Greek.md", text });
+  assert.equal(imported.status, 200);
+  assert.deepEqual([imported.source.name, imported.source.path, imported.source.chars, imported.source.status], ["Greek", "Notes/Greek.md", text.length, "queued"]);
+  assert.equal(imported.source.id, "src_" + sum("Notes/Greek.md").slice(0, 16));
+
+  // The first invocation is nearly out of time after one part, so it hands
+  // the rest to a fresh invocation.
+  const short = { getRemainingTimeInMillis: () => 239000 };
+  assert.deepEqual(await worker(queued[0], short), { ok: true, next: 1 });
+  assert.deepEqual(queued[1], { ...queued[0], from: 1 });
+  let source = (await call("/v2/graph", {})).sources[0];
+  assert.deepEqual([source.status, source.stats], ["extracting", { propositions: 1, chains: 0, linked: 0 }]);
+  const finished = await worker(queued[1], { getRemainingTimeInMillis: () => 900000 });
+  assert.deepEqual([finished.ok, finished.stats.processed, finished.stats.next], [true, 2, null]);
+  const snapshot = await call("/v2/graph", {});
+  source = snapshot.sources[0];
+  assert.deepEqual([source.status, source.stats, source.error], ["done", { propositions: 3, chains: 0, linked: 0 }, undefined]);
+  assert.deepEqual(snapshot.nodes.map((n) => n.name).sort(), ["Alpha", "Beta", "Gamma"]);
+  assert.deepEqual([snapshot.jobs[0].id, snapshot.jobs[0].state], [queued[0].job.id, "done"]);
+  assert.equal(claude.calls.length, 5);
+
+  // Importing it again reads only parts that changed.
+  const changed = text.replace(/gamma/g, "delta");
+  claude.script.push(letter("Delta", "fourth"), linksTo([]));
+  await call("/v2/graph/import", { path: "Notes/Greek.md", text: changed });
+  assert.equal((await worker(queued[2])).stats.processed, 1);
+  assert.equal(claude.calls.length, 7);
+  assert.equal((await call("/v2/graph", {})).sources[0].stats.propositions, 4);
+
+  // Deleting a source removes what only it supports.
+  assert.deepEqual(await call("/v2/graph/delete", { sourceId: imported.source.id }), { status: 200, ok: true });
+  const after = await call("/v2/graph", {});
+  assert.deepEqual([after.sources, after.nodes], [[], []]);
+  assert.equal((await graph.sourceText(account, imported.source.id)), null);
+});
+
+test("A job that cannot be queued fails visibly instead of waiting forever", async () => {
+  setup(fakeClaude([]), {
+    enqueue: async () => {
+      throw Object.assign(Error("AccessDeniedException"), { name: "AccessDeniedException" });
+    },
+  });
+  const r = body(await notesRequest("/v2/graph/import", account, { path: "A.md", text: "Alpha is a letter." }));
+  assert.deepEqual([r.job.state, r.job.error], ["failed", "Extraction could not start. Try again."]);
+  assert.deepEqual([r.source.status, r.source.error], ["failed", "Extraction could not start. Try again."]);
+  assert.deepEqual(await worker({ account: "nope", job: {} }), { ok: false });
+});
+
+test("Agents are limited to a daily number of tool calls", async () => {
+  setup();
   const { token } = body(await notesRequest("/v2/agents", account, { action: "create", name: "Busy", scope: "read" }));
   const call = () =>
-    agentRequest("POST", { authorization: "Bearer " + token }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_notes", arguments: {} } }));
+    agentRequest("POST", { authorization: "Bearer " + token }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_sources", arguments: {} } }));
   for (let i = 0; i < 40; i++) assert.equal(body(await call()).result.isError, undefined);
   const over = body(await call()).result;
   assert.equal(over.isError, true);
   assert.match(over.content[0].text, /limit of 40 agent tool calls/);
   assert.equal(body(await notesRequest("/v2/usage", account, {})).mcp.today, 40);
+});
+
+// The Messages API's rules for a request's messages: user first and last,
+// roles alternate, no empty text, and every tool_use answered by tool_results
+// at the start of the very next message, with none answering anything else.
+function assertValidRequest(messages) {
+  assert.equal(messages[0].role, "user");
+  const blocksOf = (m) => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
+  messages.forEach((m, i) => {
+    if (i) assert.notEqual(m.role, messages[i - 1].role, `messages ${i - 1} and ${i} share a role`);
+    const blocks = blocksOf(m);
+    assert.ok(blocks.length, `message ${i} is empty`);
+    for (const b of blocks) if (b.type === "text") assert.ok(b.text.trim(), `message ${i} has an empty text block`);
+    const results = blocks.filter((b) => b.type === "tool_result");
+    if (m.role === "assistant") return assert.equal(results.length, 0);
+    const leading = blocks.findIndex((b) => b.type !== "tool_result");
+    assert.equal(results.length, leading === -1 ? blocks.length : leading, `message ${i}: tool_result after other content`);
+    const uses = i ? blocksOf(messages[i - 1]).filter((b) => b.type === "tool_use") : [];
+    assert.deepEqual(results.map((r) => r.tool_use_id).sort(), uses.map((u) => u.id).sort(), `message ${i}: unmatched tool_result`);
+  });
+  const last = blocksOf(messages.at(-1));
+  if (messages.at(-1).role === "assistant") assert.ok(!last.some((b) => b.type === "tool_use"), "ends on an unanswered tool_use");
+}
+const primeQuestion = {
+  question: "Which of these numbers is prime?",
+  options: ["A) 4", "B) 7", "C) 9"],
+  correct: 1,
+  explanation: "7 has no divisors but 1 and itself; 9 = 3·3 catches people who think odd means prime.",
+  confidence: true,
+};
+
+test("AI chat asks a question, takes the answer as its tool_result, and lets ordinary text skip one", async () => {
+  const claude = fakeClaude([
+    {
+      stop_reason: "tool_use",
+      usage,
+      content: [
+        thinking,
+        { type: "text", text: "Quick check before we go on." },
+        { type: "tool_use", id: "toolu_q1", name: "ask_multiple_choice", input: primeQuestion },
+      ],
+    },
+  ]);
+  const { chats } = setup(claude);
+  const { token } = await chatToken(account);
+  const turn = async (input) => {
+    const { out, open } = capture();
+    await chatStream(chatEvent(token, input), null, open);
+    return out;
+  };
+
+  // 1. Claude asks: the stream ends with the question, without its answer key.
+  const asked = await turn({ text: "Quiz me on primes" });
+  assert.equal(asked.status, 200);
+  assert.deepEqual(asked.lines.map((l) => l.type), ["chat", "text", "question", "done"]);
+  const chatId = asked.lines[0].id;
+  const { question } = asked.lines[2];
+  assert.match(question.id, /^q_[0-9A-Za-z]{12}$/);
+  assert.deepEqual(question, {
+    id: question.id,
+    kind: "choice",
+    question: "Which of these numbers is prime?",
+    options: ["4", "7", "9"],
+    confidence: true,
+  });
+  assert.doesNotMatch(JSON.stringify(asked.lines), /correct|explanation|odd means prime|toolu_q1/);
+  assert.equal(claude.calls.length, 1, "no tool_result round after a question");
+  assert.match(asked.lines[3].messageId, /^m_/);
+
+  // 2. The stored chat shows the question without hidden; the server keeps it.
+  const shown = body(await notesRequest("/v2/chats/get", account, { id: chatId }));
+  assert.deepEqual(shown.messages.map((m) => m.role), ["user", "assistant"]);
+  assert.equal(shown.messages[1].text, "Quick check before we go on.");
+  assert.deepEqual(shown.messages[1].question, question);
+  assert.ok(!("hidden" in shown.messages[1]));
+  assert.doesNotMatch(JSON.stringify(shown), /odd means prime|toolu_q1|"correct"/);
+  assert.deepEqual((await chats.get(account, chatId)).messages[1].hidden, {
+    correct: 1,
+    explanation: primeQuestion.explanation,
+    toolUseId: "toolu_q1",
+  });
+
+  // 3. Bad answers are refused with a 400 before anything is stored or sent.
+  for (const [input, message] of [
+    [{ chatId, answer: { questionId: "q_000000000000", choice: 1 } }, /no longer open/],
+    [{ chatId, answer: { questionId: question.id, choice: 3 } }, /Choose one of the options/],
+    [{ chatId, answer: { questionId: question.id, choice: 1, confidence: 150 } }, /0 to 100/],
+    [{ chatId, answer: "B" }, /answer/],
+    [{ answer: { questionId: question.id, choice: 1 } }, /no longer open/],
+  ]) {
+    const refused = await turn(input);
+    assert.equal(refused.status, 400, JSON.stringify(input));
+    assert.match(refused.lines[0].message, message);
+  }
+  assert.equal(claude.calls.length, 1);
+  assert.equal((await chats.get(account, chatId)).messages.length, 2);
+
+  // 4. The answer: {chatId, answer} without text. Claude gets it as the
+  // tool_result of the question's tool_use, with confidence and thinking.
+  claude.script.push({ stop_reason: "end_turn", usage, content: [thinking, { type: "text", text: "Right: 7 is prime." }] });
+  const answered = await turn({
+    chatId,
+    text: "this text is ignored",
+    answer: { questionId: question.id, choice: 1, confidence: 70, thinking: "7 only splits as 1 × 7 <b>sure</b>", dictated: true },
+  });
+  assert.equal(answered.status, 200);
+  assert.deepEqual(answered.lines.map((l) => l.type), ["chat", "text", "done"]);
+  const answerRequest = claude.calls[1].params.messages;
+  assertValidRequest(answerRequest);
+  assert.deepEqual(answerRequest.map((m) => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(answerRequest[0], claude.calls[0].params.messages[0], "the first turn replays byte for byte");
+  assert.deepEqual(answerRequest[1].content, [
+    { type: "text", text: "Quick check before we go on." },
+    {
+      type: "tool_use",
+      id: "toolu_q1",
+      name: "ask_multiple_choice",
+      input: { ...primeQuestion, options: ["4", "7", "9"] },
+    },
+  ]);
+  const [result, dated, ...rest] = answerRequest[2].content;
+  assert.equal(rest.length, 0);
+  assert.equal(result.type, "tool_result");
+  assert.equal(result.tool_use_id, "toolu_q1");
+  assert.ok(!result.is_error);
+  assert.match(result.content, /They chose B, "7", the correct option\./);
+  assert.match(result.content, /Confidence: 70 %\./);
+  assert.match(result.content, /<user_thinking>\n7 only splits as 1 × 7 &lt;b&gt;sure&lt;\/b&gt;\n<\/user_thinking>/);
+  assert.match(result.content, /dictated by voice/);
+  assert.match(dated.text, /^Today is 20\d\d-\d\d-\d\d\.$/);
+  assert.doesNotMatch(JSON.stringify(answerRequest), /this text is ignored/);
+  const stored = (await chats.get(account, chatId)).messages;
+  assert.deepEqual(stored.map((m) => m.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(stored[2].text, "B · 70 % confident");
+  assert.deepEqual(stored[2].answer, {
+    questionId: question.id,
+    choice: 1,
+    confidence: 70,
+    thinking: "7 only splits as 1 × 7 <b>sure</b>",
+    dictated: true,
+  });
+  assert.equal(stored[3].text, "Right: 7 is prime.");
+  assert.deepEqual(body(await notesRequest("/v2/chats/get", account, { id: chatId })).messages[2].answer, stored[2].answer);
+  // Answered, so no longer open.
+  const again = await turn({ chatId, answer: { questionId: question.id, choice: 1 } });
+  assert.equal(again.status, 400);
+  assert.match(again.lines[0].message, /no longer open/);
+
+  // 5. An open question, skipped by typing: the skip note is its tool_result,
+  // then the context and the user's text.
+  claude.script.push({
+    stop_reason: "tool_use",
+    usage,
+    content: [
+      { type: "text", text: "Now in your own words." },
+      {
+        type: "tool_use",
+        id: "toolu_q2",
+        name: "ask_open",
+        input: { question: "Why is 1 not prime?", placeholder: "A sentence is enough.", explanation: "Unique factorisation." },
+      },
+    ],
+  });
+  const open = await turn({ chatId, text: "Another one" });
+  assert.deepEqual(open.lines.map((l) => l.type), ["chat", "text", "question", "done"]);
+  assert.deepEqual(open.lines[2].question, {
+    id: open.lines[2].question.id,
+    kind: "open",
+    question: "Why is 1 not prime?",
+    placeholder: "A sentence is enough.",
+    confidence: false,
+  });
+  claude.script.push({ stop_reason: "end_turn", usage, content: [{ type: "text", text: "Twin primes differ by 2." }] });
+  const skipped = await turn({ chatId, text: "Tell me about twin primes instead" });
+  assert.deepEqual(skipped.lines.map((l) => l.type), ["chat", "text", "done"]);
+  const skipRequest = claude.calls.at(-1).params.messages;
+  assertValidRequest(skipRequest);
+  assert.deepEqual(skipRequest.slice(0, 3), answerRequest, "earlier turns, the answered question included, replay byte for byte");
+  assert.deepEqual(skipRequest.at(-2).content.at(-1), { type: "tool_use", id: "toolu_q2", name: "ask_open", input: {
+    question: "Why is 1 not prime?",
+    placeholder: "A sentence is enough.",
+    explanation: "Unique factorisation.",
+    confidence: false,
+  } });
+  const [skip, context, text] = skipRequest.at(-1).content;
+  assert.deepEqual([skip.type, skip.tool_use_id, skip.is_error], ["tool_result", "toolu_q2", undefined]);
+  assert.match(skip.content, /closed question q_[0-9A-Za-z]{12} without using the answer card/);
+  assert.match(context.text, /^Today is /);
+  assert.equal(text.text, "Tell me about twin primes instead");
+  const last = (await chats.get(account, chatId)).messages;
+  assert.equal(last.length, 8);
+  assert.equal(last[6].answer, undefined, "a skip is an ordinary message");
+  // Nothing is open now, so an answer to the skipped question is refused.
+  assert.equal((await turn({ chatId, answer: { questionId: open.lines[2].question.id, text: "late" } })).status, 400);
+});
+
+test("AI chat refuses questions that break the rules with is_error results and keeps going", async () => {
+  const claude = fakeClaude([
+    // A question alongside another tool: the question is refused, the search runs.
+    {
+      stop_reason: "tool_use",
+      usage,
+      content: [
+        { type: "text", text: "Let me look first." },
+        { type: "tool_use", id: "t1", name: "search_graph", input: { query: "primes" } },
+        { type: "tool_use", id: "toolu_a", name: "ask_multiple_choice", input: primeQuestion },
+      ],
+    },
+    // Two questions at once: both refused.
+    {
+      stop_reason: "tool_use",
+      usage,
+      content: [
+        { type: "tool_use", id: "toolu_b", name: "ask_open", input: { question: "Why?" } },
+        { type: "tool_use", id: "toolu_c", name: "ask_open", input: { question: "How?" } },
+      ],
+    },
+    // An invalid question: refused with what to fix.
+    {
+      stop_reason: "tool_use",
+      usage,
+      content: [
+        {
+          type: "tool_use",
+          id: "toolu_d",
+          name: "ask_multiple_choice",
+          input: { ...primeQuestion, options: ["4", "7", "All of the above"] },
+        },
+      ],
+    },
+    // Then a valid one ends the turn.
+    {
+      stop_reason: "tool_use",
+      usage,
+      content: [{ type: "tool_use", id: "toolu_e", name: "ask_multiple_choice", input: primeQuestion }],
+    },
+  ]);
+  const { chats } = setup(claude);
+  const { token } = await chatToken(account);
+  const { out, open } = capture();
+  await chatStream(chatEvent(token, { text: "Test me" }), null, open);
+  assert.deepEqual(out.lines.map((l) => l.type), ["chat", "text", "tool", "question", "done"]);
+  assert.equal(claude.calls.length, 4);
+  for (const call of claude.calls) assertValidRequest(call.params.messages);
+  const resultsOf = (i) => claude.calls[i].params.messages.at(-1).content;
+  const [refusedMixed, searched] = resultsOf(1);
+  assert.deepEqual([refusedMixed.tool_use_id, refusedMixed.is_error], ["toolu_a", true]);
+  assert.match(refusedMixed.content, /only tool call[^]*not shown to the user/);
+  assert.deepEqual([searched.tool_use_id, searched.is_error], ["t1", undefined]);
+  assert.deepEqual(resultsOf(2).map((r) => [r.tool_use_id, r.is_error]), [["toolu_b", true], ["toolu_c", true]]);
+  assert.match(resultsOf(2)[0].content, /one question at a time/);
+  assert.deepEqual(resultsOf(3).map((r) => [r.tool_use_id, r.is_error]), [["toolu_d", true]]);
+  assert.match(resultsOf(3)[0].content, /refers to the other options/);
+  const [, reply] = (await chats.get(account, out.lines[0].id)).messages;
+  assert.equal(reply.text, "Let me look first.");
+  assert.deepEqual(reply.steps.map((s) => s.tool), ["search_graph"], "refused questions are not steps");
+  assert.equal(reply.hidden.toolUseId, "toolu_e");
+  assert.deepEqual(reply.question, out.lines[3].question);
+});
+
+test("Chat extraction reads only assistant prose, never questions, answer keys or answers", async () => {
+  const claude = fakeClaude([]);
+  const { chats, queued } = setup(claude);
+  const chat = await chats.create(account, "Quiz");
+  await chats.append(account, chat.id, { role: "user", text: "Quiz me on primes", context: "Today is 2026-12-25." });
+  const asked = await chats.append(account, chat.id, {
+    role: "assistant",
+    text: "A prime has exactly two divisors. Quick check.",
+    question: { id: "q_AAAAAAAAAAAA", kind: "choice", question: "QUESTION-TEXT: which is prime?", options: ["OPTION-FOUR", "OPTION-SEVEN"], confidence: true },
+    hidden: { correct: 1, explanation: "SECRET-EXPLANATION", toolUseId: "toolu_x" },
+  });
+  await chats.append(account, chat.id, {
+    role: "user",
+    text: "B · 70 % confident",
+    answer: { questionId: "q_AAAAAAAAAAAA", choice: 1, confidence: 70, thinking: "USER-THINKING about divisors" },
+  });
+  const replied = await chats.append(account, chat.id, { role: "assistant", text: "Right: 7 is prime because its only divisors are 1 and 7." });
+  const { job } = body(await notesRequest("/v2/graph/extract", account, { chatId: chat.id }));
+  assert.equal(job.kind, "chat");
+  claude.script.push(findings([prop("p1", "Seven is prime", "7 is a prime number.", replied.id)]), linksTo([]));
+  await worker(queued[0]);
+  const prompt = claude.calls[0].params.messages[0].content[0].text;
+  assert.ok(prompt.includes('<reply id="' + asked.id + '">'));
+  assert.ok(prompt.includes("A prime has exactly two divisors. Quick check."));
+  assert.ok(prompt.includes("Right: 7 is prime because its only divisors are 1 and 7."));
+  assert.doesNotMatch(prompt, /QUESTION-TEXT|OPTION-|SECRET-EXPLANATION|USER-THINKING|toolu_x/);
+  // User messages appear only as <asked> context, never as replies to extract.
+  assert.equal((prompt.match(/<reply /g) || []).length, 2);
 });

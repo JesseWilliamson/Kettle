@@ -17,16 +17,53 @@ export function limitsFromEnv(env = process.env) {
     agents: 20,
   };
 }
-// USD per million tokens: Claude API list prices for Claude Opus 5.6.
-export const RATES = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
-export function cost(usage) {
-  return (
-    ((usage.input_tokens || 0) * RATES.input +
-      (usage.output_tokens || 0) * RATES.output +
-      (usage.cache_read_input_tokens || 0) * RATES.cacheRead +
-      (usage.cache_creation_input_tokens || 0) * RATES.cacheWrite) /
-    1e6
-  );
+// USD per million tokens, from the Claude API pricing page
+// (platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-25).
+// cacheWrite is the 5-minute TTL rate, the only one used here. The older
+// models are the server-side fallbacks a refused request may be served by.
+export const RATES = {
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+};
+// A model missing from the table is charged the highest listed rates, so the
+// budget errs towards stopping early rather than overspending.
+const HIGHEST = Object.fromEntries(
+  ["input", "output", "cacheRead", "cacheWrite"].map((k) => [k, Math.max(...Object.values(RATES).map((r) => r[k]))]),
+);
+export const ratesFor = (model) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
+const price = (u, rate) =>
+  ((u.input_tokens || 0) * rate.input +
+    (u.output_tokens || 0) * rate.output +
+    (u.cache_read_input_tokens || 0) * rate.cacheRead +
+    (u.cache_creation_input_tokens || 0) * rate.cacheWrite) /
+  1e6;
+const attempts = (usage) => (Array.isArray(usage?.iterations) ? usage.iterations.filter((i) => i && typeof i === "object") : []);
+// Estimated USD for one response of the requested model. When the response
+// lists per-attempt usage (a refused attempt and its server-side fallback),
+// every attempt is billed at the rates of the model that made it; the
+// top-level usage then covers only the attempt that produced the message.
+export function cost(usage, model) {
+  if (!usage) return 0;
+  const each = attempts(usage);
+  if (!each.length) return price(usage, ratesFor(model));
+  return each.reduce((sum, i) => sum + price(i, ratesFor(i.model || model)), 0);
+}
+// Token totals across every attempt, matching what cost() bills.
+function tokens(usage) {
+  const each = attempts(usage);
+  const parts = each.length ? each : [usage || {}];
+  const total = (k) => parts.reduce((n, p) => n + (p[k] || 0), 0);
+  return {
+    input: total("input_tokens"),
+    output: total("output_tokens"),
+    cacheRead: total("cache_read_input_tokens"),
+    cacheWrite: total("cache_creation_input_tokens"),
+  };
 }
 
 export class LimitReached extends Error {}
@@ -77,27 +114,34 @@ export function createUsage({ s3, bucket, limits = limitsFromEnv(), now = () => 
     throw Error("Usage is busy. Retry shortly.");
   }
 
+  const budgetUsed = () =>
+    new LimitReached("The monthly AI budget of $" + limits.aiMonthlyUsd.toFixed(2) + " is used up. It resets on the 1st (UTC).");
   // Reserves one chat turn, refusing it when either AI limit is reached.
   function startTurn(account) {
     return update(account, (doc, { day }) => {
-      if (doc.ai.usd >= limits.aiMonthlyUsd)
-        throw new LimitReached(
-          "The monthly AI budget of $" + limits.aiMonthlyUsd.toFixed(2) + " is used up. It resets on the 1st (UTC).",
-        );
+      if (doc.ai.usd >= limits.aiMonthlyUsd) throw budgetUsed();
       if ((doc.ai.days[day] || 0) >= limits.aiDailyTurns)
         throw new LimitReached("Today's limit of " + limits.aiDailyTurns + " AI requests is reached. It resets at midnight UTC.");
       doc.ai.turns++;
       doc.ai.days[day] = (doc.ai.days[day] || 0) + 1;
     });
   }
-  // Records one model response. Returns whether the budget still has room.
-  function recordModel(account, usage) {
+  // Background work (extraction) spends the same budget without using turns.
+  async function checkBudget(account) {
+    const { doc } = await load(account);
+    if (doc.ai.usd >= limits.aiMonthlyUsd) throw budgetUsed();
+  }
+  // Records one model response of the requested model. Returns whether the
+  // budget still has room.
+  function recordModel(account, usage, model) {
+    const used = tokens(usage);
+    const usd = cost(usage, model);
     return update(account, (doc) => {
-      doc.ai.usd += cost(usage);
-      doc.ai.input += usage.input_tokens || 0;
-      doc.ai.output += usage.output_tokens || 0;
-      doc.ai.cacheRead += usage.cache_read_input_tokens || 0;
-      doc.ai.cacheWrite += usage.cache_creation_input_tokens || 0;
+      doc.ai.usd += usd;
+      doc.ai.input += used.input;
+      doc.ai.output += used.output;
+      doc.ai.cacheRead += used.cacheRead;
+      doc.ai.cacheWrite += used.cacheWrite;
       return doc.ai.usd < limits.aiMonthlyUsd;
     });
   }
@@ -133,5 +177,5 @@ export function createUsage({ s3, bucket, limits = limitsFromEnv(), now = () => 
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, recordModel, countMcp, summary, limits };
+  return { load, startTurn, checkBudget, recordModel, countMcp, summary, limits };
 }

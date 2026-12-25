@@ -16,7 +16,8 @@ Object.assign(process.env, {
   AWS_EC2_METADATA_DISABLED: "true",
 });
 process.chdir("bundle");
-const { handler, vault, accountKey } = await import("./bundle/index.cjs");
+const { handler, vault, accountKey, useClients } = await import("./bundle/index.cjs");
+const { fakeS3, fakeVectors, fakeSign } = await import("./fakes.mjs");
 const origin = process.env.APP_ORIGIN;
 function call(path, body, headers = {}, cookies = [sessionCookie]) {
   return handler({
@@ -97,7 +98,7 @@ test("Unlisted emails and anonymous requests never contact Neon", async () => {
     }
   }
   assert.equal((await call("/auth/social", {provider:"google"})).statusCode, 403);
-  for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents"]) {
+  for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents", "/v2/chats", "/v2/graph", "/v2/graph/import"]) {
     assert.equal((await call(path, path === "/v1/session" ? undefined : {}, {}, [])).statusCode, 401);
   }
   for (const email of ["unknown@b.test", "a@b.test"]) {
@@ -127,7 +128,7 @@ test("Revoked or mismatched identities cannot reuse a session, verify a code or 
       const loginPage = await call("/");
       assert.match(html(loginPage), /workspace is private/);
       assert.equal(loginPage.headers["x-kettle-account"], undefined);
-      for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents"]) {
+      for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents", "/v2/chats", "/v2/graph", "/v2/graph/import"]) {
         const result = await call(path, path === "/v1/session" ? undefined : {}, headers);
         assert.equal(result.statusCode, user.emailVerified ? 403 : 401);
         assert.equal(result.body, "{}");
@@ -319,7 +320,9 @@ test("Signed transfers enforce proof, size, conditional writes and stale revisio
   );
   assert.equal(JSON.parse(update.body).condition["If-Match"], obj.ETag);
 });
-test("Mobile login opens account-scoped editor and Study", async () => {
+test("Mobile login opens the account's chat app", async () => {
+  // Account data comes from in-memory storage: the page never reaches AWS.
+  useClients({ s3: fakeS3(), vectors: fakeVectors(), sign: fakeSign("https://kettle-test-only.s3.ap-southeast-2.amazonaws.com") });
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({
     executablePath: await (
@@ -383,20 +386,16 @@ test("Mobile login opens account-scoped editor and Study", async () => {
     await p.getByText("Send code").click();
     await p.getByLabel("Verification code").fill("123456");
     await p.getByText("Continue", { exact: true }).click();
-    await p.locator(".phone-nav").getByRole("button", { name: "AI chat" }).click();
-    const chat = p.getByRole("region", { name: "AI chat", exact: true });
-    // Claude is the only AI provider. Without a chat endpoint it explains
-    // what it needs; no other provider or key field is offered.
-    await chat.getByText("Claude works with your synced notes", { exact: false }).first().waitFor();
+    // The chat-first app: a composer for Claude, and the sidebar in a drawer.
+    await p.getByLabel("Message Claude").waitFor();
+    await p.getByRole("button", { name: "Open menu" }).click();
+    await p.getByRole("navigation", { name: "Fillament" }).waitFor();
+    // Claude is the only AI provider: no other provider or key field is offered.
     assert.doesNotMatch(
-      await chat.innerText(),
+      await p.locator("body").innerText(),
       /ChatGPT|OpenAI|API key|Ollama|pairing token|port 1143|bridge|ACP|Built-in/i,
     );
-    assert.equal(await chat.locator('[aria-label="Chat provider"], input').count(), 0);
-    await chat.getByRole("button", { name: "Close chat" }).click();
-    await p.locator(".phone-nav").getByRole("button", { name: "More" }).click();
-    await p.getByRole("button", { name: "Study flashcards" }).click();
-    await p.locator(".study-room").waitFor();
+    assert.equal(await p.locator('[aria-label="Chat provider"], input[type="password"]').count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

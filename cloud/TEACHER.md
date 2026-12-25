@@ -1,0 +1,224 @@
+# Teacher harness: questions, confidence and thinking aloud
+
+Claude in chat acts as a teacher. Besides answering normally, it can stop and
+ask the user a question, then interpret the answer: the choice, how confident
+the user was, and their thinking in their own words (typed or dictated). The
+goal is a detailed picture of how the user reasons, not a score. This extends
+`GRAPH.md`; the chat contract there still holds.
+
+## Question kinds
+
+- **Multiple choice**: a question (Markdown, math allowed), 2–6 options, and
+  an automatic "I don't know" option. The user picks one, sets a confidence
+  slider (0–100 %, default 50 %), and may write or dictate their thinking.
+- **Open question**: a question the user answers in free text (or dictation),
+  with an optional confidence slider. Used when Claude wants the user's own
+  explanation, prediction or working, not a pick from options.
+
+Claude chooses when to ask. It also keeps chatting normally: most turns are
+ordinary answers; a question is a deliberate check of understanding,
+a prediction before an explanation, or a probe of where understanding ends.
+Claude never reveals the correct option in the question turn. After the user
+answers, Claude interprets the choice together with confidence and thinking:
+confident and wrong, unsure but right, right for the wrong reason, and
+"I don't know" are all handled differently, and a misconception is repaired
+before building on it.
+
+## Tools (server, `cloud/teacher.mjs`)
+
+Both end Claude's turn: the server stops the tool loop after emitting the
+question and waits for the user's answer as the next chat turn. A question
+must be the only tool call in its round: a second question, or a question
+alongside other tools, gets an `is_error` result and the loop continues, so
+Claude asks again on its own.
+
+```ts
+ask_multiple_choice({
+  question: string,             // Markdown, ≤ 4,000 chars
+  options: string[],            // 2–6, Markdown, ≤ 500 chars each, distinct, no letters/numbers prefixed
+  correct: number,              // 0-based index into options; NEVER sent to the client
+  explanation: string,          // private note for interpreting, ≤ 4,000 chars; NEVER sent to the client
+  confidence?: boolean          // default true
+})
+ask_open({
+  question: string,             // Markdown, ≤ 4,000 chars
+  placeholder?: string,         // hint shown in the answer box, one line, ≤ 200 chars
+  explanation?: string,         // private note: what a good answer contains; NEVER sent to the client
+  confidence?: boolean          // default false
+})
+```
+
+`explanation` is required for multiple choice: the answer arrives in a later
+request whose history is rebuilt from text, so Claude's reasoning from the
+asking turn is gone and the note is what it interprets the answer with.
+Options labelled "A) …", "1. …" are stripped of the labels when every option
+carries its own position's label; "all/none of the above"-style options are
+refused.
+
+`cloud/teacher.mjs` exports:
+- `TEACHER_PROMPT` (system prompt section) and `teacherTools` (frozen tool
+  definitions with strict JSON schemas), `isTeacherTool(name)`.
+- `questionFromTool(name, input)` → `{ question, hidden }` (validated; `question`
+  is the public `Question`, `hidden` holds `correct`/`explanation` for the
+  server only; throws `Invalid` with a message for Claude).
+- `teacherRound(message)` → `null | { question, hidden } | { results }`: what
+  the tool loop does with one model round (Integration, step 3).
+- `pendingQuestion(messages)`, `checkAnswer(question, answer)` (normalised
+  `Answer`; throws `Invalid` for the user), `answerSummary(question, answer)`.
+- `answerText(question, hidden, answer)` → the text the model sees for the
+  user's answer turn (which option, whether it matched `correct`, confidence,
+  and the thinking, quoted and escaped as the user's own untrusted words); with
+  `answer` null it is the note that the user skipped the question.
+- `toolUseFor(question, hidden)`, `toolResultFor(question, hidden, answer | null)`,
+  `replay(messages)`, `withContext(content, text)`: the API blocks that carry a
+  question and its answer across turns.
+- `publicQuestion(question)`, `publicMessage(message)` (strips `hidden`), `LIMITS`.
+
+## Data shapes
+
+```ts
+type Question =
+  | { id: string; kind: "choice"; question: string; options: string[]; confidence: boolean }
+  | { id: string; kind: "open"; question: string; placeholder?: string; confidence: boolean };
+type Answer = {
+  questionId: string;
+  choice?: number | "unknown"; // choice questions: option index or "I don't know"
+  text?: string;               // open questions: the answer, ≤ 10,000 chars
+  confidence?: number;         // 0–100, rounded; dropped for "unknown" and when the slider is off
+  thinking?: string;           // typed or dictated, may be long and messy, ≤ 10,000 chars
+  dictated?: boolean;          // some of the words (thinking, or an open answer) came from the mic
+};
+```
+
+`ChatMessage` (GRAPH.md) gains optional fields:
+- assistant message: `question?: Question` (the question it ended with),
+  and on the server only, `hidden?: { correct?: number; explanation?: string;
+  toolUseId: string }` (`toolUseId` is the id of the `tool_use` block that
+  asked; `hidden` is stripped from every API response).
+- user message: `answer?: Answer` (its `text` is the server's `answerSummary`,
+  a readable summary for the chat history, e.g. "B · 70 % confident"; the
+  model never sees it).
+
+A question is **open** while its message is the chat's last, **answered** when
+the next message carries an `answer` for it, and **skipped** when the next
+message is an ordinary user message. No flag is stored.
+
+## Stream and API
+
+- New stream event, emitted before `done`: `{ type: "question", question: Question }`.
+- The chat turn request body carries `answer: Answer` (from the question card)
+  or `text`. With `answer`, the server checks `answer.questionId` matches the
+  last assistant message's open question (otherwise 400 "That question is no
+  longer open."), validates it, stores the user message with `answer`, and
+  gives the model `answerText(...)` as the `tool_result` of the question's
+  `tool_use`. Any `text` sent with an `answer` is ignored: the card's thinking
+  box is where the user adds words.
+- A question stays open until answered. If the user sends ordinary text
+  instead, that message skips it: the model gets the skip note as the
+  `tool_result`, then the text, and continues normally.
+- `/v2/chats/get` returns questions without `hidden`; answered questions show
+  the chosen option, confidence and thinking. Correctness is not shown to the
+  user unless Claude says it in its reply. `chats.get` returns stored messages
+  with `hidden` (the server needs it), so the route maps every message through
+  `publicMessage`.
+
+## Thinking aloud (mic)
+
+- A mic button on the chat composer and in every question card's thinking box.
+- Uses the browser's speech recognition (Web Speech API, `SpeechRecognition` /
+  `webkitSpeechRecognition`) with continuous interim results, so words appear
+  while the user talks. It's hidden where the browser lacks support. Chrome
+  sends audio to Google for recognition; the first use explains that in one line.
+- Dictated text is raw and disfluent ("uh-huh", restarts). It is sent as-is,
+  marked `dictated: true`; the teacher prompt tells Claude to interpret meaning,
+  not wording, and never to criticise the disfluency.
+- Keyboard: Enter submits, Shift+Enter newline; a shortcut toggles the mic.
+- Extraction (`GRAPH.md`) ignores user messages and answers: only assistant
+  prose becomes propositions.
+
+## UI (`ui/app/`)
+
+- `QuestionCard`: question text (Markdown + math), options as large radio rows
+  plus a muted "I don't know", confidence slider with percentage, "Your
+  thinking" box with mic, Submit (disabled until an option is chosen or text
+  entered). After submitting it collapses into a compact answered state:
+  chosen option, confidence, thinking (expandable).
+- The composer below is disabled while a question card is open, with a quiet
+  "Answer the question above, or type to skip it" affordance.
+- `useDictation()` hook and `MicButton` component, reused by the composer and
+  the card.
+
+## Integration (`ai.mjs`, chat persistence, `handler.mjs`)
+
+Claude asks by calling a tool, so its turn ends on a `tool_use` block. The
+Messages API only accepts a history in which every `tool_use` is answered by a
+`tool_result` at the start of the very next user message, so the answer (or
+the skip) travels in the *next* request as that `tool_result`. The chat code
+calls `cloud/teacher.mjs` at these points:
+
+1. **Every request.** System prompt: the chat prompt, a blank line, then
+   `TEACHER_PROMPT` (constant, so the prompt cache holds). Tools: the chat
+   tools followed by `teacherTools`, on every request of every chat, in a fixed
+   order, never added or dropped mid-chat. `tool_choice` stays `auto` (forced
+   tool use returns 400 on Opus 5.5 and later). The teacher tools set `strict`
+   and `eager_input_streaming`; `teacherRound` validates every input itself.
+2. **History.** After appending the new user message, build `messages` with
+   `replay(chat.messages)`. A stored question becomes the assistant's text plus
+   the question's `tool_use` (id `hidden.toolUseId`, input rebuilt from
+   `question` and `hidden`); the user message after it becomes the matching
+   `tool_result`, first in its content: `answerText` for an answer, or the skip
+   note followed by the user's text. Add per-request context (date,
+   attachments) to the last message with `withContext(content, text)`, which
+   keeps `tool_result` blocks first. Don't replay earlier turns' thinking
+   blocks: this history is rebuilt from text, so they would fail the API's
+   history check. Within a turn, append each round's `message.content`
+   unchanged, as today.
+3. **Each model round**, after the `refusal` and `max_tokens` checks and before
+   the round and budget limits (a question costs nothing more):
+   `const t = teacherRound(message)`.
+   - `t?.question`: `emit({ type: "question", question: t.question })`, run no
+     tools, send no `tool_result`, and end the loop. Store the assistant message
+     as usual (its `text` is the turn's prose) plus `question: t.question` and
+     `hidden: t.hidden`, then emit `done`.
+   - `t?.results`: the question was refused (invalid, more than one, or mixed
+     with other tools). Run the round's other tool calls as usual and send
+     `[...t.results, ...theirResults]` in one user message; keep looping.
+   - `null`: no question; carry on as today.
+4. **Answer request** (`answer` in the body):
+   `const open = pendingQuestion(chat.messages)`; if `!open` or
+   `open.question.id !== body.answer.questionId`, reply 400 with
+   `Invalid("That question is no longer open.")`. Otherwise
+   `const answer = checkAnswer(open.question, body.answer)` (its `Invalid` is a
+   400 too) and append `{ role: "user", text: answerSummary(open.question,
+   answer), answer }`. Then step 2 and the usual loop.
+5. **Text request while a question is open:** append the user message as
+   usual and nothing else. It carries no `answer`, so the question counts as
+   skipped and `replay` sends the skip note.
+6. **Responses.** Every message that leaves the server (`/v2/chats/get`, the
+   stream, anything else) goes through `publicMessage`; `hidden` never leaves.
+   The `{ type: "question" }` event comes before `done`.
+7. **Trimming and extraction.** Trim history from the front at a user
+   message; `replay` renders an answer whose question was cut off as its
+   summary text. Extraction reads only assistant `text`, never `question`,
+   `hidden` or answers.
+
+If the chat code later stores raw API messages instead (to keep thinking and
+cache hits across turns), replay the asking turn's assistant message exactly
+as received and start the next user message with `toolResultFor(question,
+hidden, answer)`, or with `toolResultFor(question, hidden, null)` followed by
+the user's text for a skip.
+
+The two sequences as API messages (`cloud/teacher-test.mjs` checks both
+against the API's tool rules):
+
+```text
+Ask → answer
+  request 1, last round   assistant: [text "Quick check.", tool_use {id: T, name: "ask_multiple_choice", input}]
+                          stop_reason "tool_use" → emit question, store { text, question, hidden: { correct, explanation, toolUseId: T } }
+  request 2               …, assistant: [text "Quick check.", tool_use {id: T, input: question + hidden}]
+                          user: [tool_result {tool_use_id: T, content: answerText(question, hidden, answer)}, text <context>]
+
+Ask → skip
+  request 2               …, assistant: [text "Quick check.", tool_use {id: T, …}]
+                          user: [tool_result {tool_use_id: T, content: <skip note>}, text <context>, text <user's message>]
+```

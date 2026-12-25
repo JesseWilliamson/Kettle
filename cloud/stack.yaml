@@ -58,6 +58,11 @@ Resources:
     Properties:
       RetentionInDays: 7
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-chat'
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-worker'
   Api:
     Type: AWS::ApiGatewayV2::Api
     Properties:
@@ -212,7 +217,12 @@ Resources:
                 Resource: !GetAtt Vaults.Arn
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
-                Resource: [!GetAtt Logs.Arn, !GetAtt ChatLogs.Arn]
+                Resource: [!GetAtt Logs.Arn, !GetAtt ChatLogs.Arn, !GetAtt WorkerLogs.Arn]
+              # The API and chat queue extraction jobs; the worker continues
+              # long sources in a fresh invocation.
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-worker'
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref ChatSecret
@@ -252,6 +262,7 @@ Resources:
           ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
           ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
           CHAT_URL: !GetAtt ChatUrl.FunctionUrl
+          WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
   # API Gateway can't stream and caps requests at 30 s, so chat replies come
   # from a function URL. Requests carry a token minted by the signed-in API.
   Chat:
@@ -283,6 +294,48 @@ Resources:
           ANTHROPIC_FEDERATION_RULE_ID: !Ref AnthropicFederationRuleId
           ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
           ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
+          WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
+  # Extraction of imported sources and chats into the knowledge graph. Same
+  # role as the API, so the Claude Console federation rule covers it too.
+  Worker:
+    Type: AWS::Lambda::Function
+    DependsOn: [Vectors, WorkerLogs]
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-worker'
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref ArtifactKey
+      Role: !GetAtt WebRole.Arn
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.worker
+      Timeout: 900
+      MemorySize: 1024
+      Environment:
+        Variables:
+          APP_ORIGIN: !GetAtt Api.ApiEndpoint
+          SITE_DOMAIN: !Ref SiteDomain
+          ALLOWED_ACCOUNTS: !Ref AllowedAccounts
+          VAULT_BUCKET: !Ref Vaults
+          VECTOR_BUCKET: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
+          NEON_AUTH_URL: !Ref NeonAuthUrl
+          AI_SECRET_ARN: !Ref ChatSecret
+          AI_MONTHLY_USD: !Ref AiMonthlyUsd
+          AI_MODEL: !Ref AiModel
+          ANTHROPIC_ORGANIZATION_ID: !Ref AnthropicOrganizationId
+          ANTHROPIC_FEDERATION_RULE_ID: !Ref AnthropicFederationRuleId
+          ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
+          ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
+          WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
+  # A job that already spent money is never rerun automatically: the worker
+  # records failures itself.
+  WorkerInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Worker
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 3600
   ChatUrl:
     Type: AWS::Lambda::Url
     Properties:

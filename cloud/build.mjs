@@ -20,7 +20,9 @@ const html = read("../dist/index.html").replace(
   /connect-src blob:[^;]*;/,
   "connect-src blob:;",
 );
-if (!html.includes("connect-src blob:") || !html.includes("kettle-s3"))
+// handler.mjs injects the account metas after <head> and widens this
+// connect-src for the API, storage and chat origins.
+if (!html.includes("<head>") || !html.includes("connect-src blob:"))
   throw Error("Rebuild the web app first");
 fs.writeFileSync("bundle/client.html", html);
 fs.copyFileSync("notes-sw.js", "bundle/notes-sw.js");

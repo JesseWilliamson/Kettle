@@ -19,9 +19,14 @@ import { S3VectorsClient } from "@aws-sdk/client-s3vectors";
 import { createStore, Conflict, Invalid } from "./store.mjs";
 import { createSearch } from "./search.mjs";
 import { createAgents } from "./agents.mjs";
-import { createMcp } from "./mcp.mjs";
+import { createMcp, graphTools } from "./mcp.mjs";
 import { createUsage, limitsFromEnv, LimitReached } from "./usage.mjs";
-import { createAi } from "./ai.mjs";
+import { createAi, explain } from "./ai.mjs";
+import { createGraph, graphRoutes } from "./graph.mjs";
+import { createChats, isChatId } from "./chats.mjs";
+import { createExtraction, explainExtraction } from "./extract.mjs";
+import { publicMessage } from "./teacher.mjs";
+import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import Anthropic from "@anthropic-ai/sdk";
 import { oidcFederationProvider } from "@anthropic-ai/sdk/lib/credentials/oidc-federation";
@@ -64,6 +69,37 @@ function claude() {
     }),
   });
 }
+const extractModel = process.env.EXTRACT_MODEL || "claude-sonnet-5-6";
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+// A queued or running job not heard from in this long has died.
+const STALE_JOB_MS = 16 * 60 * 1000;
+// Extraction runs in the worker function, invoked asynchronously.
+let lambda;
+async function invokeWorker(account, job, extra = {}) {
+  const FunctionName = process.env.WORKER_FUNCTION;
+  if (!FunctionName) throw Error("WORKER_FUNCTION is not set");
+  lambda ??= new LambdaClient({});
+  await lambda.send(
+    new InvokeCommand({ FunctionName, InvocationType: "Event", Payload: Buffer.from(JSON.stringify({ account, job, ...extra })) }),
+  );
+}
+// A folder-relative file path as imported, e.g. "Maths/Primes.md".
+function sourcePath(value) {
+  const path = typeof value === "string" ? value.replace(/\\/g, "/").replace(/^(\.\/)+/, "").trim() : "";
+  if (
+    !path ||
+    path.length > 500 ||
+    path.startsWith("/") ||
+    /\p{Cc}/u.test(path) ||
+    path.split("/").some((part) => !part.trim() || part === "." || part === "..")
+  )
+    throw new Invalid("path must be a relative file path such as Maths/Primes.md.");
+  return path;
+}
+const fileName = (path) => {
+  const file = path.split("/").pop();
+  return file.replace(/\.[^.]+$/, "") || file;
+};
 function services(clients) {
   const store = createStore({ s3: clients.s3, sign: clients.sign, bucket: Bucket, maxBytes: limits.storageBytes });
   const usage = createUsage({ s3: clients.s3, bucket: Bucket, limits });
@@ -74,16 +110,85 @@ function services(clients) {
     vectorBucket: process.env.VECTOR_BUCKET,
     store,
   });
-  const mcp = createMcp({ store, search, usage });
+  const graph = createGraph({ s3: clients.s3, bucket: Bucket, vectors: clients.vectors, vectorBucket: process.env.VECTOR_BUCKET });
+  const chats = createChats({ s3: clients.s3, bucket: Bucket });
+  const client = clients.ai || claude();
+  const extraction = createExtraction({ client, model: extractModel, graph, chats, usage, s3: clients.s3, bucket: Bucket });
+  // Tests and local dev run jobs in-process instead.
+  const enqueue = clients.enqueue || invokeWorker;
+  // Creates a job and hands it to the worker. With reuse, a job already
+  // queued or running for the same target is returned instead.
+  async function startJob(account, kind, target, { reuse = false } = {}) {
+    if (reuse) {
+      const active = (await graph.jobs.list(account)).find(
+        (j) =>
+          j.kind === kind &&
+          j.target === target &&
+          (j.state === "queued" || j.state === "running") &&
+          Date.now() - Date.parse(j.updatedAt) < STALE_JOB_MS,
+      );
+      if (active) return active;
+    }
+    const job = await graph.jobs.add(account, { kind, target });
+    try {
+      await enqueue(account, job);
+      return job;
+    } catch (e) {
+      console.error("enqueue", e?.name, e?.message);
+      return (await graph.jobs.update(account, job.id, { state: "failed", error: "Extraction could not start. Try again." })) ?? job;
+    }
+  }
+  async function importSource(account, rawPath, text) {
+    const path = sourcePath(rawPath);
+    if (typeof text !== "string") throw new Invalid("text must be a string.");
+    if (Buffer.byteLength(text, "utf8") > MAX_SOURCE_BYTES) throw new Invalid("A source can be at most 2 MB of text.");
+    const id = "src_" + hash(path).slice(0, 16);
+    const existing = (await graph.read(account)).sources[id];
+    // A source that was deleted is read again in full when imported again;
+    // re-importing a source that still exists reads only its changed parts.
+    if (!existing) await extraction.forget(account, { sourceId: id });
+    await graph.putSourceText(account, id, text);
+    const source = await graph.upsertSource(account, {
+      id,
+      name: fileName(path),
+      path,
+      chars: text.length,
+      importedAt: new Date().toISOString(),
+      status: "queued",
+      ...(existing?.stats ? { stats: existing.stats } : {}),
+    });
+    const job = await startJob(account, "source", id);
+    if (job.state !== "failed") return { source, job };
+    return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
+  }
+  const tools = graphTools({ graph, importSource });
+  const mcp = createMcp({ tools, usage });
   const ai = createAi({
-    client: clients.ai || claude(),
+    client,
     model: aiModel,
-    store,
-    mcp,
+    chats,
+    graph,
+    tools: tools.filter((t) => t.scope === "read"),
     usage,
+    extraction,
+    startJob,
     turnUsd: Number(process.env.AI_TURN_USD) || 1,
   });
-  return { store, search, usage, ai, mcp, agents: createAgents({ s3: clients.s3, bucket: Bucket }) };
+  return {
+    store,
+    search,
+    usage,
+    graph,
+    graphRoute: graphRoutes({ graph }),
+    chats,
+    extraction,
+    enqueue,
+    startJob,
+    importSource,
+    ai,
+    mcp,
+    agents: createAgents({ s3: clients.s3, bucket: Bucket }),
+  };
 }
 let notes = services({ s3, sign: getSignedUrl, vectors: new S3VectorsClient({}) });
 // Tests substitute in-memory storage and vector clients.
@@ -312,15 +417,64 @@ const v2Limits = {
   "/v2/agents": 4096,
   "/v2/usage": 4096,
   "/v2/ai": 4096,
+  "/v2/chats": 4096,
+  "/v2/chats/get": 4096,
+  "/v2/chats/rename": 4096,
+  "/v2/chats/delete": 4096,
+  "/v2/graph": 4096,
+  "/v2/graph/node": 4096,
+  "/v2/graph/search": 8192,
+  "/v2/graph/delete": 4096,
+  // 2 MB of text, with room for JSON escaping.
+  "/v2/graph/import": 5 * 1024 * 1024,
+  "/v2/graph/extract": 4096,
 };
 const failure = (e) =>
   e instanceof Conflict ? json(409, { error: e.message })
   : e instanceof Invalid ? json(400, { error: e.message })
   : e instanceof LimitReached ? json(429, { error: e.message })
   : null;
+// Chats and the knowledge graph (GRAPH.md).
+async function graphRequest(path, account, input) {
+  const { chats, extraction, startJob, importSource, graphRoute } = notes;
+  const body = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  const noChat = () => json(404, { error: "No such chat." });
+  if (path.startsWith("/v2/chats/") && !isChatId(body.id)) return json(400, { error: "id must be a chat id." });
+  if (path === "/v2/chats") return json(200, { chats: await chats.list(account) });
+  if (path === "/v2/chats/get") {
+    // Stored messages carry server-only fields: a question's answer key, and
+    // the context a message was sent to Claude with.
+    const chat = await chats.get(account, body.id);
+    const shown = (message) => {
+      const { context: _context, ...rest } = publicMessage(message);
+      return rest;
+    };
+    return chat ? json(200, { ...chat, messages: chat.messages.map(shown) }) : noChat();
+  }
+  if (path === "/v2/chats/rename") return (await chats.rename(account, body.id, body.title)) ? json(200, { ok: true }) : noChat();
+  if (path === "/v2/chats/delete") {
+    // Propositions keep their provenance in the deleted chat.
+    if (!(await chats.remove(account, body.id))) return noChat();
+    await extraction.forget(account, { chatId: body.id }).catch((e) => console.error("forget chat", e?.message));
+    return json(200, { ok: true });
+  }
+  if (path === "/v2/graph/import") return json(200, await importSource(account, body.path, body.text));
+  if (path === "/v2/graph/extract") {
+    if (!isChatId(body.chatId)) return json(400, { error: "chatId must be a chat id." });
+    if (!(await chats.get(account, body.chatId))) return noChat();
+    const { tokens } = await extraction.uncovered(account, body.chatId);
+    return json(200, { job: tokens ? await startJob(account, "chat", body.chatId, { reuse: true }) : null });
+  }
+  const r = await graphRoute(path, account, input);
+  return r ? json(r.statusCode, r.json) : null;
+}
 export async function notesRequest(path, account, input) {
   const { store, search, agents } = notes;
   try {
+    if (path.startsWith("/v2/chats") || path.startsWith("/v2/graph")) {
+      const r = await graphRequest(path, account, input);
+      if (r) return r;
+    }
     if (path === "/v2/manifest") return json(200, await store.manifestGrant(account));
     if (path === "/v2/read") return json(200, await store.readGrants(account, input.hashes));
     if (path === "/v2/upload") return json(200, await store.uploadGrants(account, input.blobs));
@@ -416,10 +570,16 @@ export async function chatStream(event, out, open) {
   const body = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : event.body || "";
   if (body.length > 512 * 1024) return send(413, [{ type: "error", message: "This chat is too long. Start a new chat." }]);
   let input;
+  let prepared;
   try {
     input = JSON.parse(body);
-    notes.ai.checkInput(input);
+    // Also refuses an answer to a question that is no longer open.
+    prepared = await notes.ai.prepare(account, input);
   } catch (e) {
+    if (!(e instanceof Invalid || e instanceof SyntaxError)) {
+      console.error("chat", e?.name, e?.status, e?.message);
+      return send(500, [{ type: "error", message: "AI chat failed. Try again." }]);
+    }
     return send(400, [{ type: "error", message: e instanceof Invalid ? e.message : "Invalid request." }]);
   }
   const stream = open(out, { statusCode: 200, headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
@@ -427,26 +587,73 @@ export async function chatStream(event, out, open) {
   const control = new AbortController();
   const timer = setTimeout(() => control.abort(), 270000);
   try {
-    await notes.ai.run(account, input, emit, control.signal);
+    await notes.ai.run(account, input, emit, control.signal, prepared);
   } catch (e) {
-    console.error("chat", e?.name, e?.status, e?.message);
-    emit({
-      type: "error",
-      message:
-        e instanceof LimitReached || e instanceof Invalid
-          ? e.message
-          : control.signal.aborted
-            ? "The reply took too long and stopped. Ask again."
-            : e?.status === 403
-              ? "AI chat isn't connected to Claude yet. Check the workload identity rule in the Claude Console."
-              : e?.status === 429
-                ? "Claude is busy or rate limited. Try again in a minute."
-                : "AI chat failed. Try again.",
-    });
-    emit({ type: "done", edited: [] });
+    // Only failures before the turn has a chat to save into end up here.
+    if (!(e instanceof Invalid || e instanceof LimitReached)) console.error("chat", e?.name, e?.status, e?.message);
+    emit({ type: "error", message: explain(e, control.signal) });
+    emit({ type: "done", messageId: null, usd: 0 });
   } finally {
     clearTimeout(timer);
     stream.end();
+  }
+}
+// Extraction jobs (GRAPH.md), invoked asynchronously with { account, job }
+// by the API, the chat function and itself: a long source continues in a
+// fresh invocation from the part where the last one stopped. Never throws,
+// so Lambda does not retry a job that already spent money.
+const RESERVE_MS = 4 * 60 * 1000;
+export async function worker(event, context) {
+  const { account, job, from } = event || {};
+  if (!/^[a-f0-9]{64}$/.test(account || "") || typeof job?.id !== "string" || !["source", "chat"].includes(job.kind)) {
+    console.error("worker: invalid event");
+    return { ok: false };
+  }
+  const { graph, extraction, enqueue } = notes;
+  const left = typeof context?.getRemainingTimeInMillis === "function" ? context.getRemainingTimeInMillis() : Infinity;
+  const until = Number.isFinite(left) ? Date.now() + left - RESERVE_MS : Infinity;
+  const control = new AbortController();
+  const timer = Number.isFinite(left) ? setTimeout(() => control.abort(), Math.max(0, left - 20000)) : null;
+  try {
+    await graph.jobs.update(account, job.id, { state: "running", error: null });
+    if (job.kind === "source") {
+      const stats = await extraction.extractSource(account, job.target, control.signal, {
+        from: Number.isSafeInteger(from) && from > 0 ? from : 0,
+        until,
+      });
+      if (stats.next !== null && !stats.gone) {
+        await enqueue(account, job, { from: stats.next });
+        return { ok: true, next: stats.next };
+      }
+      const state = stats.failed && !stats.processed ? "failed" : "done";
+      await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
+      return { ok: state === "done", stats };
+    }
+    const stats = await extraction.extractChat(account, job.target, control.signal, { until });
+    // Unread replies continue in a fresh invocation, unless a part failed:
+    // it would be read first again.
+    if (stats.next !== null && !stats.failed) {
+      await enqueue(account, job);
+      return { ok: true, next: stats.next };
+    }
+    const state = stats.failed && !stats.processed ? "failed" : "done";
+    await graph.jobs.update(account, job.id, { state, error: stats.error ?? null });
+    return { ok: state === "done", stats };
+  } catch (e) {
+    console.error("worker", job.kind, e?.name, e?.status, e?.message);
+    const message = explainExtraction(e, control.signal);
+    await graph.jobs.update(account, job.id, { state: "failed", error: message }).catch(() => {});
+    // A source is never left looking busy after its job ended.
+    if (job.kind === "source") {
+      const source = (await graph.read(account).catch(() => null))?.sources[job.target];
+      if (source && (source.status === "queued" || source.status === "extracting"))
+        await graph
+          .upsertSource(account, { ...source, status: source.stats?.propositions ? "partial" : "failed", error: message })
+          .catch(() => {});
+    }
+    return { ok: false };
+  } finally {
+    clearTimeout(timer);
   }
 }
 const lambdaStreams = globalThis.awslambda;
