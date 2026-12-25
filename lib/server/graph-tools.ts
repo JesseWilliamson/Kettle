@@ -130,7 +130,7 @@ export function graphTools({
     {
       name: "list_sources",
       description:
-        "List the documents imported into the graph (sources), with ids, paths, sizes and extraction status, and the notes the user wrote in Fillament (notes), newest first. What the user wrote is not in the graph.",
+        "List the documents imported into the graph (sources), with ids, paths, sizes and extraction status, and the notes the user wrote in Fillament (notes), newest first.",
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: true },
       scope: "read",

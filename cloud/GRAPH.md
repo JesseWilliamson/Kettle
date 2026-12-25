@@ -8,8 +8,9 @@ kinds of **source**, under different rules:
   Claude's questions (`TEACHER.md`) in a way that shows they understand it.
   Nothing Claude explains enters the graph because Claude explained it.
 
-**Notes the user writes** in Fillament are not a source. They add nothing to the
-graph; chats and agents can read them, as they read imported files.
+**Notes the user writes** in Fillament are stored apart from sources (`notes/`).
+Saving one starts no extraction; chats and agents can read them, as they read
+imported files.
 
 An **extractor** agent reads a source and proposes propositions and reasoning
 chains; an **auditor** agent decides which

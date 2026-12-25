@@ -60,6 +60,15 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   await ui.sent.getByText("Hello there").waitFor();
   await ui.replies.getByText("Claude isn't connected in local dev").waitFor();
   const chat = page.url();
+  // A note goes through the real routes and storage too.
+  await ui.nav.getByRole("button", { name: "New note" }).click();
+  await ui.noteTitle.fill("Kept");
+  await ui.noteText.fill("Words to keep");
+  await page.getByRole("status").filter({ hasText: /^\s*Saved$/ }).waitFor({ timeout: 60_000 });
+  const note = page.url();
+  await page.reload();
+  await expect(ui.noteText).toHaveValue("Words to keep", { timeout: 30_000 });
+  expect(page.url()).toBe(note);
   await page.close();
   await stop();
   await start();

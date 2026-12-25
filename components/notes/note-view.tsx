@@ -189,8 +189,7 @@ function Written({ id }: { id: string }) {
         />
       )}
       <p className="mt-8 border-t pt-3.5 text-[13px] leading-normal text-pretty text-faint">
-        Notes you write don’t add to your graph. Chats can read them, and what you show you understand by answering
-        questions there does.
+        Chats can read this note. To talk about it, ask about it by name.
       </p>
     </Shell>
   );

@@ -1,5 +1,5 @@
 // Notes the person writes: whose they are, how saves that cross are settled,
-// and that none of it reaches the graph.
+// and that saving one starts no extraction.
 import { beforeEach, expect, test, vi } from "vitest";
 import { fakeS3, fakeSign, fakeVectors } from "../../lib/server/fakes";
 import { noteName } from "../../lib/schema/notes";
@@ -87,7 +87,7 @@ test("ids, sizes and types are checked", async () => {
   expect((await post("/v2/graph/source", { id: "src_x" })).status).toBe(400);
 });
 
-test("writing a note adds nothing to the graph, and chats can read it", async () => {
+test("saving a note starts no extraction by itself, and chats can read it", async () => {
   await save({ title: "Light", text: "Light travels at 300,000 km/s." });
   await save({ title: "Light", text: "Light travels at about 300,000 km/s.", rev: 1 });
   expect(enqueue).not.toHaveBeenCalled();

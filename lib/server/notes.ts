@@ -1,7 +1,7 @@
 // Notes the person writes (cloud/GRAPH.md): one JSON document per note and an
 // index of summaries, each replaced with compare-and-swap, like chats.ts. A
 // save names the version it was made from, so a change made elsewhere is
-// reported and never written over. Nothing here reaches the graph.
+// reported and never written over.
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { Note, NoteId, NoteSave, noteName, type NoteSummary } from "@/lib/schema/notes";
 import type { Storage } from "./clients";
