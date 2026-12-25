@@ -17,7 +17,7 @@ const ask = (name: string, input: object) => ({
   content: [{ type: "tool_use", id: "toolu_1", name, input: { message: "", explanation: "One divisor.", ...input } }],
 });
 const askOpen = ask("ask_open", { question: "Why is 1 not prime?" });
-const askChoice = ask("ask_multiple_choice", { question: "Prime?", options: ["4", "7"], correct_option: 1 });
+const askChoice = ask("ask_multiple_choice", { question: "Prime?", options: ["4", "7"], correct: 1 });
 
 function setUp(replies: any[]) {
   const sent: any[] = [];
