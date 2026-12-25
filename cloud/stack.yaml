@@ -14,7 +14,8 @@ Parameters:
   SiteDomain:
     Type: String
     Default: fillament.xyz
-    AllowedValues: [fillament.xyz]
+    AllowedValues: [fillament.xyz, '']
+    Description: Custom domain. Empty (staging) serves only the API Gateway address.
   NeonAuthUrl:
     Type: String
     Default: ''
@@ -45,6 +46,18 @@ Parameters:
     Type: String
     Default: wrkspc_01VfLNZsMwwd6dMjgWWLpypA
     AllowedPattern: '^wrkspc_[A-Za-z0-9]+$'
+  ThrottleBurst:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    MaxValue: 20
+  ThrottleRate:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 10
+Conditions:
+  Staging: !Equals [!Ref SiteDomain, '']
 Resources:
   ChatSecret:
     Type: AWS::SecretsManager::Secret
@@ -66,7 +79,7 @@ Resources:
   Api:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: Fillament
+      Name: !If [Staging, !Ref AWS::StackName, Fillament]
       ProtocolType: HTTP
   Stage:
     Type: AWS::ApiGatewayV2::Stage
@@ -76,8 +89,8 @@ Resources:
       StageName: $default
       AutoDeploy: true
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 20
-        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: !Ref ThrottleBurst
+        ThrottlingRateLimit: !Ref ThrottleRate
   # Encrypts notes, attachments and search vectors at rest. Every use is
   # logged in CloudTrail; disabling the key makes the data unreadable.
   NotesKey:
@@ -143,7 +156,9 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedMethods: [GET, PUT]
-            AllowedOrigins: [!GetAtt Api.ApiEndpoint, !Sub 'https://${SiteDomain}']
+            AllowedOrigins:
+              - !GetAtt Api.ApiEndpoint
+              - !If [Staging, !Ref AWS::NoValue, !Sub 'https://${SiteDomain}']
             AllowedHeaders: [if-match, if-none-match, content-type, x-amz-checksum-sha256]
             MaxAge: 300
       VersioningConfiguration:
@@ -343,7 +358,8 @@ Resources:
       AuthType: NONE
       InvokeMode: RESPONSE_STREAM
       Cors:
-        AllowOrigins: [!Sub 'https://${SiteDomain}']
+        AllowOrigins:
+          - !If [Staging, !GetAtt Api.ApiEndpoint, !Sub 'https://${SiteDomain}']
         AllowMethods: [POST]
         AllowHeaders: [authorization, content-type]
         MaxAge: 600
@@ -395,3 +411,6 @@ Outputs:
     Value: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'
   NotesKeyArn:
     Value: !GetAtt NotesKey.Arn
+  WebRoleArn:
+    Condition: Staging
+    Value: !GetAtt WebRole.Arn

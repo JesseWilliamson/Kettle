@@ -52,6 +52,10 @@ npm run dev:account        # from the repo root, then open http://localhost:8787
 
 Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 
+## Staging
+
+`npm run deploy:staging` builds the app, runs the cloud tests and deploys to a separate `kettle-notes-staging` stack ([terraform-staging](terraform-staging/README.md)). It never changes production.
+
 ## AI chat
 
 Signed-in accounts get a built-in chat backed by Claude Opus 5.6 through the Claude API. Claude uses the same tools as MCP agents, on the server, and edits notes directly. There is no review step. Edits sync to every device, and earlier versions stay in File recovery and in S3 object versions for 30 days. Note text is passed to Claude as data, and the system prompt tells it never to follow instructions found inside notes. Refused requests are retried by the API's server-side fallback (`fallbacks: "default"`).
