@@ -1,6 +1,5 @@
 node_modules/
 dist/
-/dist-lazy/
 *.tar.gz
 *.zip
 *.log

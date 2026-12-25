@@ -4,7 +4,7 @@
 //
 //   npm run dev:account        then open http://localhost:8787
 //
-// The web app rebuilds on save (vite build --watch, lazy/build.mjs --watch); reload the page to see it.
+// The web app rebuilds on save (vite build --watch); reload the page to see it.
 // Server code reloads automatically (node --watch). Claude is real when the
 // Anthropic SDK finds credentials (ANTHROPIC_API_KEY or `ant auth login`),
 // otherwise a stand-in explains how to connect it. Extraction of imported
@@ -17,7 +17,6 @@ import { serialize, deserialize } from "node:v8";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
-import { allowLibraries, lazyFiles } from "./lazy.mjs";
 import { fakeS3, fakeVectors, fakeSign, storageRequest } from "./fakes.mjs";
 
 // Parent: rebuild the web app on save and run the server under node --watch,
@@ -26,7 +25,6 @@ if (!process.env.FILLAMENT_DEV_CHILD) {
   const root = new URL("..", import.meta.url);
   const kids = [
     spawn("npx", ["vite", "build", "--watch", "--logLevel", "warn"], { cwd: root, stdio: "inherit" }),
-    spawn(process.execPath, ["lazy/build.mjs", "--watch"], { cwd: root, stdio: "inherit" }),
     spawn(process.execPath, ["--watch", "dev.mjs"], {
       cwd: new URL(".", import.meta.url),
       stdio: "inherit",
@@ -178,7 +176,7 @@ const ai = {
 useClients({ s3: bucket, vectors, sign: fakeSign(origin + "/s3"), ai, enqueue });
 
 const page = () =>
-  allowLibraries(readFileSync(new URL("../dist/index.html", import.meta.url), "utf8"), origin)
+  readFileSync(new URL("../dist/index.html", import.meta.url), "utf8")
     .replace(/connect-src blob:[^;]*;/, "connect-src 'self' blob:;")
     .replace("worker-src blob:", "worker-src 'self' blob:")
     .replace(
@@ -187,7 +185,6 @@ const page = () =>
         '<meta name="slate-account" content="' + account + '"><meta name="kettle-s3" content="' + origin + '">',
     );
 
-const libraries = lazyFiles(fileURLToPath(new URL("../dist-lazy", import.meta.url)));
 const keys = new Map();
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, origin);
@@ -206,12 +203,6 @@ const server = createServer(async (req, res) => {
     if (path === "/notes-sw.js") {
       res.setHeader("content-type", "text/javascript");
       return res.end(readFileSync(new URL("notes-sw.js", import.meta.url)));
-    }
-    if (path.startsWith("/lazy/")) {
-      const file = libraries(path, req.headers);
-      if (!file) return json(404, {});
-      res.writeHead(200, file.headers);
-      return res.end(file.body);
     }
     if (path.startsWith("/s3/")) {
       const target = new URL(url);

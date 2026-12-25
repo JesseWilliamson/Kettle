@@ -1,7 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import {
   createAuthServer,
   NEON_AUTH_SESSION_CHALLENGE_COOKIE_NAME,
@@ -27,7 +26,6 @@ import { createGraph, graphRoutes } from "./graph.mjs";
 import { createChats, isChatId } from "./chats.mjs";
 import { createExtraction, explainExtraction } from "./extract.mjs";
 import { publicMessage } from "./teacher.mjs";
-import { allowLibraries, lazyFiles } from "./lazy.mjs";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { SecretsManagerClient, GetSecretValueCommand } from "@aws-sdk/client-secrets-manager";
 import Anthropic from "@anthropic-ai/sdk";
@@ -256,7 +254,6 @@ const html = (body, extra = {}) => ({
 });
 const page = readFileSync("client.html", "utf8");
 const offlineWorker = readFileSync("notes-sw.js", "utf8");
-const libraries = lazyFiles(resolve("lazy"));
 const login = html(readFileSync("login.html", "utf8"));
 const challenge = (cookie) =>
   cookie.startsWith(NEON_AUTH_SESSION_CHALLENGE_COOKIE_NAME + "=") ||
@@ -731,11 +728,6 @@ export async function handler(event) {
         headers: { ...headers, "content-type": "text/javascript; charset=utf-8" },
         body: offlineWorker,
       };
-    if (method === "GET" && path.startsWith("/lazy/")) {
-      const file = libraries(path, h);
-      if (!file) return json(404);
-      return { ...file, headers: { ...file.headers, "strict-transport-security": headers["strict-transport-security"] }, isBase64Encoded: true, body: file.body.toString("base64") };
-    }
     if (method === "GET" && path === "/auth/login") return login;
     if (
       ![
@@ -814,7 +806,7 @@ export async function handler(event) {
     if (path === "/")
       return {
         ...html(
-          allowLibraries(page, origin)
+          page
             .replace(
               "<head>",
               '<head><meta name="slate-site" content="accounts"><meta name="fillament-ai" content="' +
