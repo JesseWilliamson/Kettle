@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { mod } from "@/lib/keys";
 import { startChat } from "@/lib/sessions";
+import { AccountButton } from "./account-menu";
 
 /** The bar at the top of each view. Shows the sidebar and New chat buttons
     when the sidebar is out of sight. */
@@ -39,7 +40,12 @@ export function ViewHeader({ title, children }: { title?: ReactNode; children?: 
       <div className="flex min-w-0 flex-1 items-center [&_h1]:truncate [&_h1]:text-[15px] [&_h1]:font-semibold">
         {title}
       </div>
-      {children && <div className="flex items-center gap-1.5">{children}</div>}
+      {(children || mode === "hidden") && (
+        <div className="flex items-center gap-1.5">
+          {children}
+          {mode === "hidden" && <AccountButton />}
+        </div>
+      )}
     </header>
   );
 }

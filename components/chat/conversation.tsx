@@ -5,8 +5,8 @@ import { ArrowDown } from "lucide-react";
 import { QuestionCard } from "@/components/questions/question-card";
 import { useSession, type Session } from "@/lib/sessions";
 import { Composer } from "./composer";
+import { LimitNotice } from "./limit-notice";
 import { Message } from "./message";
-import { UsageLine } from "./usage-line";
 
 /** The messages and the composer. Replies stream in at the bottom. */
 export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
@@ -116,7 +116,7 @@ export function Conversation({ session, messageId }: { session: Session; message
           </button>
         )}
         <Composer session={session} view={view} placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"} autoFocus />
-        <UsageLine />
+        <LimitNotice className="text-center" />
       </div>
     </>
   );

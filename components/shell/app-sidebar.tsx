@@ -7,7 +7,6 @@ import {
   PanelLeftClose,
   Pencil,
   RotateCw,
-  Settings,
   SquarePen,
   Trash2,
   Waypoints,
@@ -40,6 +39,7 @@ import { mod } from "@/lib/keys";
 import { navigate, useRoute } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { deleteChat, loadChats, renameChat, useApp, working } from "@/lib/store";
+import { AccountRow } from "./account-menu";
 
 const day = 86400000;
 /** The history under "Today", "Yesterday" and so on. */
@@ -137,20 +137,7 @@ export function AppSidebar() {
         <History active={route.view === "chat" ? route.chatId : undefined} />
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild>
-              <ViewLink
-                to={{ view: "settings", section: "account" }}
-                aria-current={current(route.view === "settings")}
-                onClick={closeDrawer}
-              >
-                <Settings />
-                <span>Settings</span>
-              </ViewLink>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <AccountRow />
       </SidebarFooter>
     </Sidebar>
   );

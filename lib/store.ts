@@ -283,9 +283,15 @@ export async function deleteSource(id: string) {
 }
 
 // Usage ---------------------------------------------------------------------
+let usageLoadedAt = 0;
 export function loadUsage() {
+  usageLoadedAt = Date.now();
   return api.usage().then(
     (usage) => setApp({ usage }),
     () => {},
   );
 }
+// Another device may have spent some of it, or a new month may have begun.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - usageLoadedAt > 300000) void loadUsage();
+});

@@ -29,6 +29,9 @@ export function controls(page: Page) {
     /** A row in the list of imported files. */
     source: (name: string) =>
       page.getByRole("region", { name: "Imported files" }).getByRole("listitem").filter({ hasText: name }),
+    /** The ring at the bottom of the sidebar. */
+    usage: page.getByRole("button", { name: /^Usage: / }),
+    accountMenu: page.getByRole("button", { name: /, account menu/ }),
     openMenu: page.getByRole("button", { name: "Open menu" }),
     menu: page.getByRole("dialog", { name: "Menu" }),
     button: (name: string) => page.getByRole("button", { name, exact: true }).first(),

@@ -58,7 +58,6 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
 
 state("start", async ({ open, shot, phone }) => {
   const { page, ui } = await open();
-  await page.getByText("$1.23 of $5.00 this month").waitFor();
   await shot(page, "start");
   if (!phone) return;
   await ui.openMenu.click();
@@ -71,7 +70,7 @@ state("chat", async ({ open, shot }) => {
   await ui.message.fill("Why are there infinitely many primes?");
   await ui.send.click();
   await ui.replies.getByText("Euclid proved").waitFor();
-  await page.getByText("$1.25 of $5.00 this month").waitFor();
+  await page.waitForLoadState("networkidle");
   await page.mouse.move(1, 1);
   await shot(page, "chat");
   await page.getByRole("button", { name: "Chat options" }).click();
@@ -309,6 +308,25 @@ state("settings", async ({ open, shot }) => {
     await go(page, "/settings/" + section);
     await (section === "appearance" ? page.getByRole("radio", { name: ready }) : page.getByText(ready).first()).waitFor();
     await shot(page, "settings-" + section);
+  }
+});
+
+state("account and usage", async ({ open, shot, phone }) => {
+  for (const [name, usd] of [
+    ["low", 0.05],
+    ["high", 4.25],
+    ["full", 5],
+  ] as const) {
+    const { page, ui } = await open({ db: { ...seed(), usd } });
+    if (name === "full") await page.getByText("You’ve used this month’s $5.00 AI budget.").waitFor();
+    if (phone) await ui.openMenu.click();
+    await ui.usage.click();
+    await page.getByRole("group", { name: "Usage this month" }).waitFor();
+    await shot(page, "usage-" + name);
+    if (name !== "low") continue;
+    await ui.accountMenu.click();
+    await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
+    await shot(page, "account-menu");
   }
 });
 

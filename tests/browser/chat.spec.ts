@@ -9,10 +9,12 @@ test("start state is a blank composer under a question", async ({ open }) => {
   await expect(box).toHaveValue("");
   await expect(box, "the composer has focus").toBeFocused();
   await expect(ui.send).toBeDisabled();
-  await page.getByText("$1.23 of $5.00 this month").waitFor();
+  await expect(ui.usage).toHaveAccessibleName("Usage: $1.23 of $5.00 used this month");
+  await expect(ui.composer.locator(".."), "the composer says nothing about usage").not.toContainText("$");
   const nav = ui.nav;
   await nav.getByRole("button", { name: "New chat" }).waitFor();
-  for (const name of [graphLink, /^Sources/, /^Settings/]) await nav.getByRole("link", { name }).waitFor();
+  for (const name of [graphLink, /^Sources/]) await nav.getByRole("link", { name }).waitFor();
+  await expect(ui.accountMenu).toHaveText("AAda");
   await nav.getByRole("heading", { name: "Yesterday" }).waitFor();
   await nav.getByRole("link", { name: "Prime numbers" }).waitFor();
   await nav.getByRole("link", { name: "Graph theory basics" }).waitFor();
@@ -54,7 +56,7 @@ test("a message streams a reply whose citation chip opens the graph", async ({ o
   await expect(first.locator(".katex").first(), "maths is typeset").toBeVisible();
   await expect(first.getByRole("listitem")).toHaveCount(2);
   await first.getByText("$0.02").waitFor();
-  await page.getByText("$1.25 of $5.00 this month").waitFor();
+  await expect(ui.usage).toHaveAccessibleName("Usage: $1.25 of $5.00 used this month");
   // Steps open to show each tool call.
   await first.getByRole("button", { name: /Searched your graph/ }).click();
   await first.getByRole("listitem").filter({ hasText: "Searched your graph primes" }).waitFor();
