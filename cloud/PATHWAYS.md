@@ -3,21 +3,18 @@
 A broad topic ("trigonometry") becomes a small directed graph of pieces that the
 teacher and the user work through. A narrow or factual request gets none.
 
-Status: the modules here and the components in `ui/app/pathway/` are complete
-but nothing calls them yet. "Wiring" lists what is left.
-
 ## Files
 
 | File | What it holds |
 | --- | --- |
-| `types.ts` | Stored, public and evidence shapes, shared with the app |
-| `model.ts` | Validation, state rules, what comes next, the text Claude sees. Pure |
-| `store.ts` | `createPathways({ chats, graph, evidence })`: tools, marks, jumps, questions |
-| `tools.ts` | Tool schemas, `withPathway(tool)`, `PATHWAY_PROMPT`. Constant |
-| `mermaid.ts` | The map as Mermaid source |
-| `invalid.ts` | The error for a refused change |
-
-None of them knows about a framework, S3 or the model API.
+| `lib/schema/pathway.ts` | The pathway as the app gets it |
+| `lib/server/pathways.ts` | Validation, state rules, what comes next, the text the model sees. Pure |
+| `lib/server/pathway-tools.ts` | Tool schemas, `withPathway(tool)`, `PATHWAY_PROMPT`. Constant |
+| `lib/server/pathway-feature.ts` | `createPathways({ chats, graph })`: the `ChatFeature` and `mark()` |
+| `app/v2/pathway/mark/route.ts` | Marks a piece known or skipped, or takes that back |
+| `lib/pathway.ts` | States and prerequisites in words, for the app |
+| `lib/pathway-map.ts` | The map as Mermaid source, and drawing it |
+| `components/pathway/` | The strip, panel, map, list, and `chat-pathway.tsx`, which puts them in the chat |
 
 ## Data
 
@@ -60,16 +57,17 @@ tool calls are not replayed.
 
 A changed pathway is sent as `{ type: "pathway", pathway, map? }`. `map` is a short
 line ("Mapped out Trigonometry"), present only when the shape changed; it is also
-stored on the reply as `reply.map`.
+stored on the reply as `map`. A question about a piece is stored with `piece`.
 
 ## In the app
 
 - `PathwayStrip`: always under the chat header. Opens the map, or starts the next
   piece when none is current.
-- `PathwayMap still`: the one live map in the conversation, on the latest message
-  with `map`. Earlier ones become a `PathwayNote`.
-- `PathwayPanel`: the full map or list with the chosen piece. The caller puts it
-  in a side panel, or in a dialog on narrow screens.
+- `MessageMap`: the one live map in the conversation, on the latest message with
+  `map`. Earlier ones become a line that opens the panel.
+- `PathwayPanel`: the full map or list with the chosen piece, beside the chat, or
+  in a sheet when there is no room.
+- `PathwayProgress`: "3 of 8" in the chat list.
 - `PieceList`: the same information as text, shown while Mermaid loads or if it
   can't.
 
@@ -77,27 +75,10 @@ Mermaid is imported when a map is first drawn and only lays the pieces out. We
 write its source; Claude never does. Ids become `p0`, `p1`…, and every character
 of a title except letters, marks, digits and spaces is written as a character
 code. `securityLevel` is strict. States are attributes on the drawing, styled by
-`pathway.css`, so progress never redraws or moves the map.
+`pathway.css`, so progress never redraws the map.
 
-A jump is sent as a visible message with the piece's id beside it. The teacher
+A jump is sent as a visible message with the piece's id beside it (`jump`). The teacher
 mentions missing prerequisites once and doesn't block.
-
-## Wiring
-
-1. Dependency: `mermaid` 13 (MIT). Then delete `ui/app/pathway/mermaid.d.ts`.
-2. `evidence(messages)`: the chat's answered questions as `{ question, piece,
-   counts }`, where `counts` is the graph's own `mayShow` rule. Share that rule,
-   don't copy it. Typed and open answers count; the teacher judges them.
-3. Chat turn: append `PATHWAY_PROMPT`, map the question tools through
-   `withPathway`, add `tools`, put `arrive()`'s text in the context, call
-   `asked()` before a question is sent, store its `piece` on the message and
-   replay it in the question's input.
-4. Routes: mark a piece (`mark()`; `Invalid` is a 400), `publicPathway` when a chat
-   is read, `pathwaySummary` in the chat list.
-5. Client: the `pathway` event, `jump` on a sent message (kept on retry), marks,
-   `map` and `piece` on messages, the strip, panel and inline map, "3 of 8" in the
-   chat list.
-6. Swap the buttons and the narrow dialog for the shared components.
 
 ## Learnharness
 
