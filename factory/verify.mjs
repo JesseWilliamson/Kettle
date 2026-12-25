@@ -79,15 +79,10 @@ function sourceSnapshot(dest) {
     "hosted",
     "pilot",
     "sync",
-    "themes",
     "ui",
   ]);
   const docs = new Set([
     "README.md",
-    "PARITY.md",
-    "RESEARCH.md",
-    "COVERAGE.md",
-    "AUDIT.md",
     "THIRD-PARTY.txt",
   ]);
   const entries = [];
