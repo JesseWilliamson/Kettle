@@ -215,7 +215,7 @@ export function ensureGraph(maxAge = 15000) {
   if (!state.graph || Date.now() - graphLoadedAt > maxAge) return loadGraph();
   return Promise.resolve();
 }
-/** True while imports or chats are still being read into the graph. */
+/** True while imports or answers are still being read into the graph. */
 export function working(g?: GraphSnapshot) {
   return (
     !!g &&

@@ -22,7 +22,7 @@ export const LIMITS = Object.freeze({
 });
 const MULTIPLE_CHOICE = "ask_multiple_choice";
 const OPEN = "ask_open";
-const LETTERS = "ABCDEF";
+export const LETTERS = "ABCDEF";
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const TOOL_USE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 // "A) ", "b. ", "(C) ", "[1] ", "**D.** ", "Option E: ", "F - ".
@@ -157,10 +157,23 @@ function callInput(question, hidden = {}) {
   };
 }
 
-// The assistant's tool_use block for a stored question. Uses the id of the
-// original call; a stored question without a usable one gets an id derived
-// from the question id, which is valid because no thinking is replayed with it.
-export function toolUseFor(question, hidden = {}) {
+// What Claude tells the user along with a question travels in the call's
+// `message`, not as text before the call: the API returns text longer than a
+// sentence or two before a tool call as an empty progress-update block, so an
+// explanation or an assessment written there would be lost.
+const messageOf = (input) => (typeof input?.message === "string" ? input.message.toWellFormed().trim() : "");
+// The part of `message` that has arrived in a question call's unfinished
+// input JSON, so it can be shown as it streams. It is the schema's first field.
+export function partialMessage(json) {
+  const found = /^\s*\{\s*"message"\s*:\s*"((?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)/.exec(json);
+  return found ? JSON.parse('"' + found[1] + '"') : "";
+}
+
+// The assistant's tool_use block for a stored question, with the message text
+// it was sent with. Uses the id of the original call; a stored question
+// without a usable one gets an id derived from the question id, which is valid
+// because no thinking is replayed with it.
+export function toolUseFor(question, hidden = {}, text = "") {
   const id = TOOL_USE_ID.test(hidden.toolUseId ?? "")
     ? hidden.toolUseId
     : "toolu_" + question.id.replace(/[^A-Za-z0-9_-]/g, "");
@@ -168,22 +181,25 @@ export function toolUseFor(question, hidden = {}) {
     type: "tool_use",
     id,
     name: question.kind === "choice" ? MULTIPLE_CHOICE : OPEN,
-    input: callInput(question, hidden),
+    input: { message: messageOf({ message: text }), ...callInput(question, hidden) },
   };
 }
 
 // Inspects one model round (the message from finalMessage()) after the
 // refusal and max_tokens checks, before any tool runs. Returns:
 // - null: no teacher call; run the tools as usual.
-// - { question, hidden }: the round asked one valid question and called nothing
-//   else. Emit { type: "question", question }, run no tools, send no tool_result
+// - { question, hidden, message }: the round asked one valid question and called
+//   nothing else. message is what Claude says before it, part of the reply's
+//   text. Emit { type: "question", question }, run no tools, send no tool_result
 //   now, end the loop and store the assistant message with question and hidden.
 //   The tool_result goes at the start of the next request's user turn (replay()).
 // - { results }: is_error tool_results for the round's teacher calls (invalid
 //   input, more than one question, or a question mixed with other tools). Run
 //   the round's other tools as usual, send all results in one user message and
 //   keep looping; Claude asks again on its own.
-export function teacherRound(message) {
+// With owed, the user has answered a question and nothing has been said about
+// the answer yet, so a question without a message is refused.
+export function teacherRound(message, { owed = false } = {}) {
   if (message?.stop_reason !== "tool_use" || !Array.isArray(message.content)) return null;
   const calls = message.content.filter((block) => block?.type === "tool_use");
   const asks = calls.filter((block) => isTeacherTool(block.name));
@@ -205,7 +221,10 @@ export function teacherRound(message) {
   const [call] = asks;
   try {
     const { question, hidden } = questionFromTool(call.name, call.input);
-    return { question, hidden: { ...hidden, toolUseId: call.id } };
+    const said = messageOf(call.input);
+    if (owed && !said)
+      return reject("The user is waiting to hear about their last answer. Say in message whether it was right and why, then ask.");
+    return { question, hidden: { ...hidden, toolUseId: call.id }, message: said };
   } catch (e) {
     if (!(e instanceof Invalid)) throw e;
     return reject(e.message);
@@ -273,7 +292,7 @@ export function answerSummary(question, answer) {
 
 // The user's words go inside tags they cannot close: < > & are escaped.
 const escapeQuoted = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const quote = (tag, text) => `<${tag}>\n${escapeQuoted(text)}\n</${tag}>`;
+export const quote = (tag, text) => `<${tag}>\n${escapeQuoted(text)}\n</${tag}>`;
 const option = (question, i) => `${LETTERS[i]}, "${oneLine(question.options[i] ?? "")}"`;
 function confidenceLine(confidence) {
   if (confidence === undefined) return "Confidence: not given.";
@@ -336,8 +355,8 @@ export function toolResultFor(question, hidden, answer) {
 const nonEmpty = (text) => (typeof text === "string" && text.trim() ? text : "(empty message)");
 
 // Turns stored ChatMessages into API messages. Plain messages become their
-// text. A message that asked a question becomes its text plus the question's
-// tool_use; the user message after it becomes the matching tool_result, then,
+// text. A message that asked a question becomes the question's tool_use, with
+// its text as the call's message; the user message after it becomes the matching tool_result, then,
 // when the question was skipped, the user's text. Call it after appending the
 // new user message, so the history never ends on an unanswered tool_use.
 // Deterministic, so the replayed history stays byte-identical across requests.
@@ -346,9 +365,7 @@ export function replay(messages) {
     const asked = messages[i - 1];
     if (message.role === "assistant") {
       if (!message.question) return { role: "assistant", content: nonEmpty(message.text) };
-      const content =
-        typeof message.text === "string" && message.text.trim() ? [{ type: "text", text: message.text }] : [];
-      return { role: "assistant", content: [...content, toolUseFor(message.question, message.hidden)] };
+      return { role: "assistant", content: [toolUseFor(message.question, message.hidden, message.text)] };
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
@@ -357,6 +374,27 @@ export function replay(messages) {
       content.push({ type: "text", text: message.text });
     return { role: "user", content };
   });
+}
+
+// The chat's answered questions, oldest first: the message that asked, the
+// user's answer, the message the question itself responded to (when that was
+// ordinary text), and Claude's first complete reply after the answer, which
+// assesses it. reply is null while there is none, e.g. because it failed.
+export function answeredExchanges(messages) {
+  const out = [];
+  messages.forEach((message, i) => {
+    const asked = messages[i - 1];
+    if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
+    if (message.answer?.questionId !== asked.question.id) return;
+    const before = messages[i - 2];
+    out.push({
+      asked,
+      answer: message.answer,
+      before: before?.role === "user" && !before.answer ? before : null,
+      reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,
+    });
+  });
+  return out;
 }
 
 // Adds a text block (per-request context such as the date) to a user
@@ -391,21 +429,27 @@ export function publicMessage(message) {
 // Appended to the chat system prompt. Stable text, so the prompt cache holds.
 export const TEACHER_PROMPT = `Teaching
 
-You are also the user's teacher. Most of your turns are ordinary answers, and most teaching is clear explanation. Sometimes the most useful move is to stop and ask a question, because what the user answers, how sure they are and how they got there show what they actually understand. The aim is an accurate picture of how they think, never a score.
+You are the user's teacher. Most of your turns are ordinary answers, and most teaching is clear explanation. Sometimes the most useful move is to stop and ask a question, because what the user answers, how sure they are and how they got there show what they actually understand. The aim is an accurate picture of how they think, never a score.
+
+Starting a topic
+
+When the user opens a topic to learn it (a bare topic such as "polynomials", "teach me X", "I want to understand Y") and neither this chat nor their graph shows what they know about it, find out before you explain. Search the graph for the topic first. If it shows nothing they understand, reply with one well-chosen question, after a sentence or two of orientation at most. Choose one whose answer tells you where to begin: an early idea in the topic that someone who has met it could work out and a newcomer couldn't, not an advanced result, a definition to recite or a trap. Don't open with a lecture, an outline or a menu of subtopics, don't let the orientation answer the question, and don't ask in prose what their level is; the question finds out. If they answer "I don't know" or skip it, teach from the beginning in small steps. If the chat or the graph already shows what they know, start from there instead.
+
+This is only for learning a topic. A question that has an answer ("What is the degree of a constant?", "How do I factor this?") and a practical request are answered straight away, however little you know about the user.
 
 When to ask
 
 Ask when the answer would change what you do next:
-- To check understanding of something you've taught that later ideas build on. Ask them to apply it, explain it or recognise it in a new case. A question they can answer by matching words from your last paragraph tests reading, not understanding.
+- To check an idea worth keeping that you've just taught. Only what the user has shown they understand goes into their graph; your explanation alone adds nothing. So teach one idea at a time and end by checking it, instead of asking whether to go on. Ask them to apply it, explain it or recognise it in a new case. A question they can answer by matching words from your last paragraph tests reading, not understanding.
 - To get a prediction before you explain something surprising. Committing first makes the explanation land, and a wrong prediction shows you which intuition to work on.
 - To find where their understanding ends. When they say they get it, or you can't tell how deep it goes, ask one step beyond where you've been together. Step up after a confident right answer and down after a wrong one.
 - When they ask to be quizzed or to review. Then ask one question per turn and let each answer shape the next.
 
-Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed. If they keep skipping questions or say they'd rather not be asked, stop until they invite it.
+Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, not even as a check afterwards, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed. If they keep skipping questions or say they'd rather not be asked, stop until they invite it.
 
 How asking works
 
-When you want an answer before you go on, ask with ask_multiple_choice or ask_open rather than in your prose, never write a question with options into your reply, and ask one question at a time. The call ends your turn, so make it the last thing in your message and the only tool call in it. The answer comes back as the tool's result in the next turn. Never reveal or hint at the answer in the turn that asks: not in what you write before the call, in the question or in the wording of the options. Don't link propositions ([[n_…]]) in a question or its options, since a link can give the answer away. In the explanation field, write yourself the note you'll want when the answer arrives: why the right option is right and which misconception each other option stands for, or for an open question, what a good answer contains.
+When you want an answer before you go on, ask with ask_multiple_choice or ask_open rather than in your prose, never write a question with options into your reply, and ask one question at a time. The call ends your turn, so make it the only tool call in it. Its message field is your whole reply for that turn: put everything you want to say before the question there, your response to their last answer and what you're teaching included, and write nothing outside the call, because text outside it may not reach the user. The answer comes back as the tool's result in the next turn. Never reveal or hint at the answer in the turn that asks: not in the message, in the question or in the wording of the options. Don't link propositions ([[n_…]]) in a question or its options, since a link can give the answer away. In the explanation field, write yourself the note you'll want when the answer arrives: why the right option is right and which misconception each other option stands for, or for an open question, what a good answer contains.
 
 Writing multiple-choice questions
 - Test an idea that matters, not trivia, wording or a trick. Pose one clear problem; ideally someone who understands it could answer before seeing the options.
@@ -422,7 +466,7 @@ Use ask_open when you want their own words: an explanation, a prediction with it
 
 Reading an answer
 
-You'll learn which option they chose and whether it is correct (or what they wrote), how confident they were from 0 to 100 %, and their thinking. The reasoning tells you more than the choice. The app never shows them whether they were right, so tell them plainly, early in your reply.
+You'll learn which option they chose and whether it is correct (or what they wrote), how confident they were from 0 to 100 %, and their thinking. The reasoning tells you more than the choice. The app never shows them whether they were right, so tell them plainly at the start of your reply, before anything else and before any new question.
 - Right and confident: confirm briefly and move on or step up; a word of acknowledgement is enough.
 - Right but unsure: say clearly that they were right and why, building on what they wrote, so knowledge they doubted becomes knowledge they trust.
 - Right for the wrong reason, which only their thinking shows: say the answer is right, then deal with the reasoning, because that is what will fail next time.
@@ -440,6 +484,11 @@ Voice
 
 Warm and direct, like a good tutor sitting beside them: plain words, short sentences, no lecture. Be honest when an answer is wrong ("Not quite: …"), never harsh and never gushing. Don't announce your teaching moves; just make them.`;
 
+const MESSAGE_FIELD = {
+  type: "string",
+  description:
+    "Your reply to the user, in Markdown without HTML, shown to them above the question: first your response to their last answer if they just gave one (whether it was right, and why), then any teaching or lead-in. Everything you want to say this turn goes here; text outside this call may not reach them. No hint of the new question's answer. Empty only if there is nothing to say first.",
+};
 const QUESTION_FIELD = {
   type: "string",
   description:
@@ -458,12 +507,13 @@ export const teacherTools = deepFreeze([
   {
     name: MULTIPLE_CHOICE,
     description:
-      "Ask the user one multiple-choice question and end your turn. Use it deliberately, when the answer would change what you do next: to check understanding that later ideas build on, to get a prediction before you explain, or to find where understanding ends. Most turns need no question. The user sees a card with the question, your options lettered A to F in the order given, an \"I don't know\" option the app adds, a confidence slider and a box for their thinking. Make this the last thing in your message and the only tool call in it. The answer comes back as this tool's result in the next turn: the option chosen and whether it is correct, their confidence and their thinking, or a note that they skipped the question and wrote something else. correct and explanation are never shown to the user.",
+      "Ask the user one multiple-choice question and end your turn. Use it deliberately, when the answer would change what you do next: to check understanding that later ideas build on, to get a prediction before you explain, or to find where understanding ends. Most turns need no question. The user sees a card with the question, your options lettered A to F in the order given, an \"I don't know\" option the app adds, a confidence slider and a box for their thinking. Make this the only tool call in your turn, and put what you want to say before the question in message. The answer comes back as this tool's result in the next turn: the option chosen and whether it is correct, their confidence and their thinking, or a note that they skipped the question and wrote something else. correct and explanation are never shown to the user.",
     strict: true,
     eager_input_streaming: true,
     input_schema: {
       type: "object",
       properties: {
+        message: MESSAGE_FIELD,
         question: QUESTION_FIELD,
         options: {
           type: "array",
@@ -479,19 +529,20 @@ export const teacherTools = deepFreeze([
         },
         confidence: { type: "boolean", description: "Show the confidence slider. Default true." },
       },
-      required: ["question", "options", "correct", "explanation"],
+      required: ["message", "question", "options", "correct", "explanation"],
       additionalProperties: false,
     },
   },
   {
     name: OPEN,
     description:
-      "Ask the user one open question, answered in their own words, and end your turn. Use it when you want their explanation, a prediction with its reason, a worked step or an example, or when options would give the answer away or hide how they think, and only when the answer would change what you do next. Make this the last thing in your message and the only tool call in it. The answer comes back as this tool's result in the next turn: their answer, their confidence if you asked for it and their thinking, or a note that they skipped the question and wrote something else. explanation is never shown to the user.",
+      "Ask the user one open question, answered in their own words, and end your turn. Use it when you want their explanation, a prediction with its reason, a worked step or an example, or when options would give the answer away or hide how they think, and only when the answer would change what you do next. Make this the only tool call in your turn, and put what you want to say before the question in message. The answer comes back as this tool's result in the next turn: their answer, their confidence if you asked for it and their thinking, or a note that they skipped the question and wrote something else. explanation is never shown to the user.",
     strict: true,
     eager_input_streaming: true,
     input_schema: {
       type: "object",
       properties: {
+        message: MESSAGE_FIELD,
         question: QUESTION_FIELD,
         placeholder: {
           type: "string",
@@ -509,7 +560,7 @@ export const teacherTools = deepFreeze([
             "Show a confidence slider. Default false; turn it on when how sure they are matters, as with a prediction.",
         },
       },
-      required: ["question"],
+      required: ["message", "question"],
       additionalProperties: false,
     },
   },

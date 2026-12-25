@@ -41,15 +41,24 @@ function fakeClaude(script) {
           calls.push({ params: structuredClone(params), options });
           const step = script.shift();
           if (!step) throw Error("No scripted reply");
-          const message = typeof step === "function" ? step(params) : step;
+          const pending = typeof step === "function" ? step(params) : step;
           const listeners = [];
+          const raw = [];
           return {
             on(event, fn) {
               if (event === "text") listeners.push(fn);
+              if (event === "streamEvent") raw.push(fn);
               return this;
             },
             async finalMessage() {
-              for (const b of message.content) if (b.type === "text") listeners.forEach((fn) => fn(b.text));
+              const message = await pending;
+              for (const b of message.content) {
+                if (b.type === "text") listeners.forEach((fn) => fn(b.text));
+                if (b.type !== "tool_use") continue;
+                raw.forEach((fn) => fn({ type: "content_block_start", content_block: { ...b, input: {} } }));
+                for (const partial_json of JSON.stringify(b.input).match(/[^]{1,7}/g))
+                  raw.forEach((fn) => fn({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json } }));
+              }
               return structuredClone(message);
             },
           };
@@ -325,7 +334,7 @@ const chatEvent = (token, input, origin = "https://fillament.xyz") => ({
   body: JSON.stringify(input),
 });
 
-test("AI chat answers from the graph, keeps history on the server and queues extraction", async () => {
+test("AI chat answers from the graph, keeps history on the server and never extracts an ordinary reply", async () => {
   const long = "Multiply any finite list of primes and add 1: the result has a prime factor missing from the list. ".repeat(70);
   let seed;
   const claude = fakeClaude([
@@ -387,7 +396,7 @@ test("AI chat answers from the graph, keeps history on the server and queues ext
   assert.ok(first.tools.every((t) => t.eager_input_streaming && t.input_schema));
   assert.ok(first.tools.slice(-2).every((t) => t.strict && t.input_schema.additionalProperties === false));
   // One constant system prompt: the chat prompt, a blank line, the teaching section.
-  assert.match(first.system[0].text, /never invent one\.[^]*\n\nTeaching\n\nYou are also the user's teacher\./);
+  assert.match(first.system[0].text, /never invent one\.[^]*\n\nTeaching\n\nYou are the user's teacher\./);
   assert.equal(first.system.length, 1);
   // The tool loop sends the full assistant content, thinking included, and the tool result back.
   const second = claude.calls[1].params.messages;
@@ -408,43 +417,15 @@ test("AI chat answers from the graph, keeps history on the server and queues ext
   assert.ok((await chats.get(account, started.id)).messages[0].context.startsWith("Today is "));
   assert.deepEqual(body(await notesRequest("/v2/chats", account, {})).chats.map((c) => [c.id, c.messages]), [[started.id, 2]]);
 
-  // The reply had more than 1,500 new tokens, so the chat was queued for extraction.
-  assert.equal(queued.length, 1);
-  assert.deepEqual([queued[0].job.kind, queued[0].job.target, queued[0].job.state], ["chat", started.id, "queued"]);
-  claude.script.push(
-    (params) => {
-      const reply = /<reply id="(m_[0-9A-Za-z]{12})">/.exec(params.messages[0].content[0].text)[1];
-      return findings(
-        [
-          prop("p1", "Euclid's construction", "For any finite list of primes, their product plus 1 has a prime factor missing from the list.", reply),
-          prop("p2", "Infinitude of primes", "There are infinitely many prime numbers.", reply),
-        ],
-        [{ premises: ["p1"], conclusion: "p2", messageId: null }],
-      );
-    },
-    linksTo([{ id: "p2", linkTo: seed.id }]),
-  );
-  const ran = await worker(queued[0]);
-  assert.deepEqual(ran.stats, { propositions: 1, chains: 1, linked: 1, parts: 1, processed: 1, failed: 0, next: null });
-  const extracting = claude.calls[2].params;
-  assert.equal(extracting.model, "claude-sonnet-5-6");
-  assert.ok(extracting.messages[0].content[0].text.includes("<asked>Why are there infinitely many primes?</asked>"));
-  assert.ok(!extracting.messages[0].content[0].text.includes("[[n_"), "citations are not extracted");
-  const { nodes, chains: arguments_, jobs } = await graph.snapshot(account);
-  assert.equal(nodes.length, 2);
-  assert.deepEqual(arguments_[0].conclusion, seed.id);
-  assert.deepEqual(
-    nodes.find((n) => n.id === seed.id).provenance.map((p) => [p.source, p.messageId]),
-    [["chat:c_AAAAAAAAAAAA", undefined], ["chat:" + started.id, done.messageId]],
-  );
-  assert.equal(jobs[0].state, "done");
-  // Nothing new to read now.
+  // However long, an ordinary reply is not evidence of what the user understands.
+  assert.ok(long.length > 6000);
+  assert.equal(queued.length, 0);
   assert.deepEqual(body(await notesRequest("/v2/graph/extract", account, { chatId: started.id })), { job: null });
 
-  // Usage: the chat at Opus rates plus extraction at Sonnet rates ($2 in, $10 out).
+  // Usage: the chat at Opus rates.
   const summary = body(await notesRequest("/v2/usage", account, {}));
   assert.equal(summary.ai.today, 1);
-  assert.ok(Math.abs(summary.ai.usd - (0.036 + (2000 * 2 + 500 * 10) / 1e6 + (2000 * 2 + 100 * 10) / 1e6)) < 1e-9);
+  assert.ok(Math.abs(summary.ai.usd - 0.036) < 1e-9);
 
   // A follow-up in the same chat carries the stored history.
   claude.script.push({ stop_reason: "end_turn", usage, content: [thinking, { type: "text", text: "Twin primes are open." }] });
@@ -457,7 +438,8 @@ test("AI chat answers from the graph, keeps history on the server and queues ext
   assert.deepEqual(replay[0].content, first.messages[0].content, "earlier turns replay byte for byte");
   assert.deepEqual(replay[1].content, [{ type: "text", text: chat.messages[1].text }]);
   assert.equal(replay[2].content.at(-1).text, "And twin primes?");
-  assert.equal(queued.length, 1, "a short reply doesn't queue extraction");
+  assert.equal(queued.length, 0);
+  assert.equal(claude.calls.length, 3, "the extractor was never called");
 });
 
 test("AI chat enforces the monthly budget, input limits and signed tokens", async () => {
@@ -523,9 +505,12 @@ test("Chats are listed, read without server-only fields, renamed and deleted", a
   assert.equal((await call("/v2/chats/rename", { id: chat.id, title: " " })).status, 400);
   assert.equal((await call("/v2/chats/rename", { id: "c_000000000000", title: "x" })).status, 404);
 
-  // Extraction is queued only when there is uncovered text, and only once at a time.
+  // Extraction is queued only for an assessed answer, and only once at a time.
   assert.equal((await call("/v2/graph/extract", { chatId: "x" })).status, 400);
   assert.equal((await call("/v2/graph/extract", { chatId: "c_000000000000" })).status, 404);
+  assert.deepEqual(await call("/v2/graph/extract", { chatId: chat.id }), { status: 200, job: null });
+  await chats.append(account, chat.id, { role: "user", text: "B", answer: { questionId: "q_1", choice: 1, confidence: 90 } });
+  await chats.append(account, chat.id, { role: "assistant", text: "Right." });
   const job = (await call("/v2/graph/extract", { chatId: chat.id })).job;
   assert.deepEqual([job.kind, job.target, job.state], ["chat", chat.id, "queued"]);
   assert.equal((await call("/v2/graph/extract", { chatId: chat.id })).job.id, job.id);
@@ -649,12 +634,11 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
       usage,
       content: [
         thinking,
-        { type: "text", text: "Quick check before we go on." },
-        { type: "tool_use", id: "toolu_q1", name: "ask_multiple_choice", input: primeQuestion },
+        { type: "tool_use", id: "toolu_q1", name: "ask_multiple_choice", input: { message: "Quick check before we go on.", ...primeQuestion } },
       ],
     },
   ]);
-  const { chats } = setup(claude);
+  const { chats, queued, graph } = setup(claude);
   const { token } = await chatToken(account);
   const turn = async (input) => {
     const { out, open } = capture();
@@ -665,9 +649,14 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   // 1. Claude asks: the stream ends with the question, without its answer key.
   const asked = await turn({ text: "Quiz me on primes" });
   assert.equal(asked.status, 200);
-  assert.deepEqual(asked.lines.map((l) => l.type), ["chat", "text", "question", "done"]);
+  // What Claude says with the question streams as text while the call arrives.
+  const typesOf = (out) => out.lines.map((l) => l.type).filter((t, i, all) => t !== "text" || all[i - 1] !== "text");
+  const textOf = (out) => out.lines.filter((l) => l.type === "text").map((l) => l.text).join("");
+  assert.deepEqual(typesOf(asked), ["chat", "text", "question", "done"]);
+  assert.ok(asked.lines.filter((l) => l.type === "text").length > 2);
+  assert.equal(textOf(asked), "Quick check before we go on.");
   const chatId = asked.lines[0].id;
-  const { question } = asked.lines[2];
+  const { question } = asked.lines.at(-2);
   assert.match(question.id, /^q_[0-9A-Za-z]{12}$/);
   assert.deepEqual(question, {
     id: question.id,
@@ -678,7 +667,7 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   });
   assert.doesNotMatch(JSON.stringify(asked.lines), /correct|explanation|odd means prime|toolu_q1/);
   assert.equal(claude.calls.length, 1, "no tool_result round after a question");
-  assert.match(asked.lines[3].messageId, /^m_/);
+  assert.match(asked.lines.at(-1).messageId, /^m_/);
 
   // 2. The stored chat shows the question without hidden; the server keeps it.
   const shown = body(await notesRequest("/v2/chats/get", account, { id: chatId }));
@@ -723,12 +712,11 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   assert.deepEqual(answerRequest.map((m) => m.role), ["user", "assistant", "user"]);
   assert.deepEqual(answerRequest[0], claude.calls[0].params.messages[0], "the first turn replays byte for byte");
   assert.deepEqual(answerRequest[1].content, [
-    { type: "text", text: "Quick check before we go on." },
     {
       type: "tool_use",
       id: "toolu_q1",
       name: "ask_multiple_choice",
-      input: { ...primeQuestion, options: ["4", "7", "9"] },
+      input: { message: "Quick check before we go on.", ...primeQuestion, options: ["4", "7", "9"] },
     },
   ]);
   const [result, dated, ...rest] = answerRequest[2].content;
@@ -754,6 +742,17 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   });
   assert.equal(stored[3].text, "Right: 7 is prime.");
   assert.deepEqual(body(await notesRequest("/v2/chats/get", account, { id: chatId })).messages[2].answer, stored[2].answer);
+  // The assessed answer queues one extraction, linked to the question card.
+  assert.deepEqual(queued.map((q) => [q.job.kind, q.job.target]), [["chat", chatId]]);
+  const card = stored[1].id;
+  claude.script.push((params) => {
+    assert.equal(params.model, "claude-sonnet-5-6");
+    assert.match(params.messages[0].content[0].text, new RegExp('<exchange id="' + card + '">'));
+    return findings([prop("p1", "Prime number", "A prime number has exactly two positive divisors.", card)]);
+  });
+  assert.deepEqual((await worker(queued[0])).ok, true);
+  assert.deepEqual((await graph.snapshot(account)).nodes[0].provenance, [{ source: "chat:" + chatId, messageId: card }]);
+  assert.deepEqual(body(await notesRequest("/v2/graph/extract", account, { chatId })), { job: null });
   // Answered, so no longer open.
   const again = await turn({ chatId, answer: { questionId: question.id, choice: 1 } });
   assert.equal(again.status, 400);
@@ -765,19 +764,19 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
     stop_reason: "tool_use",
     usage,
     content: [
-      { type: "text", text: "Now in your own words." },
       {
         type: "tool_use",
         id: "toolu_q2",
         name: "ask_open",
-        input: { question: "Why is 1 not prime?", placeholder: "A sentence is enough.", explanation: "Unique factorisation." },
+        input: { message: "Now in your own words.", question: "Why is 1 not prime?", placeholder: "A sentence is enough.", explanation: "Unique factorisation." },
       },
     ],
   });
   const open = await turn({ chatId, text: "Another one" });
-  assert.deepEqual(open.lines.map((l) => l.type), ["chat", "text", "question", "done"]);
-  assert.deepEqual(open.lines[2].question, {
-    id: open.lines[2].question.id,
+  assert.deepEqual(typesOf(open), ["chat", "text", "question", "done"]);
+  const second = open.lines.at(-2).question;
+  assert.deepEqual(second, {
+    id: second.id,
     kind: "open",
     question: "Why is 1 not prime?",
     placeholder: "A sentence is enough.",
@@ -790,6 +789,7 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   assertValidRequest(skipRequest);
   assert.deepEqual(skipRequest.slice(0, 3), answerRequest, "earlier turns, the answered question included, replay byte for byte");
   assert.deepEqual(skipRequest.at(-2).content.at(-1), { type: "tool_use", id: "toolu_q2", name: "ask_open", input: {
+    message: "Now in your own words.",
     question: "Why is 1 not prime?",
     placeholder: "A sentence is enough.",
     explanation: "Unique factorisation.",
@@ -804,7 +804,8 @@ test("AI chat asks a question, takes the answer as its tool_result, and lets ord
   assert.equal(last.length, 8);
   assert.equal(last[6].answer, undefined, "a skip is an ordinary message");
   // Nothing is open now, so an answer to the skipped question is refused.
-  assert.equal((await turn({ chatId, answer: { questionId: open.lines[2].question.id, text: "late" } })).status, 400);
+  assert.equal((await turn({ chatId, answer: { questionId: second.id, text: "late" } })).status, 400);
+  assert.equal(queued.length, 1, "neither asking nor a skipped question queues extraction");
 });
 
 test("AI chat refuses questions that break the rules with is_error results and keeps going", async () => {
@@ -871,32 +872,80 @@ test("AI chat refuses questions that break the rules with is_error results and k
   assert.deepEqual(reply.question, out.lines[3].question);
 });
 
-test("Chat extraction reads only assistant prose, never questions, answer keys or answers", async () => {
-  const claude = fakeClaude([]);
+test("What Claude says with a question is kept once, and an answer is never met with only a new question", async () => {
+  const ask = (id, message, over = {}) => ({
+    stop_reason: "tool_use",
+    usage,
+    content: [thinking, { type: "tool_use", id, name: "ask_multiple_choice", input: { message, ...primeQuestion, ...over } }],
+  });
+  const claude = fakeClaude([
+    // Shown as it streamed, then refused for its options: the retry repeats it.
+    ask("toolu_a", "Let's start here.", { options: ["4", "4", "7"] }),
+    ask("toolu_b", "Let's start here."),
+    // No word about the answer: refused. Then assessed.
+    ask("toolu_c", ""),
+    ask("toolu_d", "Not quite: 9 is 3 × 3."),
+  ]);
   const { chats, queued } = setup(claude);
+  const { token } = await chatToken(account);
+  const turn = async (input) => {
+    const { out, open } = capture();
+    await chatStream(chatEvent(token, input), null, open);
+    return out.lines;
+  };
+  const first = await turn({ text: "Teach me primes" });
+  const chatId = first[0].id;
+  const { question } = first.at(-2);
+  assert.match(claude.calls[1].params.messages.at(-1).content[0].content, /say the same thing.*Your message was shown/s);
+  const second = await turn({ chatId, answer: { questionId: question.id, choice: 2, confidence: 95, thinking: "9 is odd" } });
+  assert.match(claude.calls[3].params.messages.at(-1).content[0].content, /waiting to hear about their last answer/);
+  assert.equal(second.at(-2).type, "question");
+  const { messages } = await chats.get(account, chatId);
+  assert.deepEqual(messages.filter((m) => m.role === "assistant").map((m) => m.text), ["Let's start here.", "Not quite: 9 is 3 × 3."]);
+  for (const call of claude.calls) assertValidRequest(call.params.messages);
+  assert.equal(queued.length, 0, "a wrong answer has nothing to extract");
+});
+
+test("An answer assessed while the chat's job is running gets a job of its own", async () => {
+  const claude = fakeClaude([]);
+  const { chats, queued, startJob } = setup(claude);
   const chat = await chats.create(account, "Quiz");
-  await chats.append(account, chat.id, { role: "user", text: "Quiz me on primes", context: "Today is 2026-12-25." });
-  const asked = await chats.append(account, chat.id, {
-    role: "assistant",
-    text: "A prime has exactly two divisors. Quick check.",
-    question: { id: "q_AAAAAAAAAAAA", kind: "choice", question: "QUESTION-TEXT: which is prime?", options: ["OPTION-FOUR", "OPTION-SEVEN"], confidence: true },
-    hidden: { correct: 1, explanation: "SECRET-EXPLANATION", toolUseId: "toolu_x" },
+  const answered = async (n) => {
+    const question = { id: "q_" + n, kind: "open", question: "QUESTION " + n, confidence: false };
+    await chats.append(account, chat.id, { role: "assistant", text: "", question, hidden: { toolUseId: "toolu_" + n } });
+    await chats.append(account, chat.id, { role: "user", text: "a", answer: { questionId: question.id, text: "ANSWER " + n } });
+    await chats.append(account, chat.id, { role: "assistant", text: "Right." });
+    return startJob(account, "chat", chat.id, { reuse: true });
+  };
+  const job = await answered(1);
+  let reused;
+  claude.script.push(async () => {
+    reused = await answered(2);
+    return findings([]);
   });
-  await chats.append(account, chat.id, {
-    role: "user",
-    text: "B · 70 % confident",
-    answer: { questionId: "q_AAAAAAAAAAAA", choice: 1, confidence: 70, thinking: "USER-THINKING about divisors" },
-  });
-  const replied = await chats.append(account, chat.id, { role: "assistant", text: "Right: 7 is prime because its only divisors are 1 and 7." });
-  const { job } = body(await notesRequest("/v2/graph/extract", account, { chatId: chat.id }));
-  assert.equal(job.kind, "chat");
-  claude.script.push(findings([prop("p1", "Seven is prime", "7 is a prime number.", replied.id)]), linksTo([]));
   await worker(queued[0]);
-  const prompt = claude.calls[0].params.messages[0].content[0].text;
-  assert.ok(prompt.includes('<reply id="' + asked.id + '">'));
-  assert.ok(prompt.includes("A prime has exactly two divisors. Quick check."));
-  assert.ok(prompt.includes("Right: 7 is prime because its only divisors are 1 and 7."));
-  assert.doesNotMatch(prompt, /QUESTION-TEXT|OPTION-|SECRET-EXPLANATION|USER-THINKING|toolu_x/);
-  // User messages appear only as <asked> context, never as replies to extract.
-  assert.equal((prompt.match(/<reply /g) || []).length, 2);
+  assert.equal(reused.id, job.id, "handed to the running job");
+  assert.equal(queued.length, 2);
+  assert.notEqual(queued[1].job.id, job.id);
+  claude.script.push(findings([]));
+  await worker(queued[1]);
+  const prompt = claude.calls[1].params.messages[0].content[0].text;
+  assert.ok(prompt.includes("ANSWER 2") && !prompt.includes("ANSWER 1"));
+  assert.equal(queued.length, 2, "nothing left to read");
+});
+
+test("The chat has no name or persona, but never hides what it is", async () => {
+  const claude = fakeClaude([{ stop_reason: "refusal", usage, content: [] }]);
+  setup(claude);
+  const { token } = await chatToken(account);
+  const { out, open } = capture();
+  await chatStream(chatEvent(token, { text: "hi" }), null, open);
+  assert.equal(out.lines.find((l) => l.type === "error").message, "The reply was declined.");
+  const prompt = claude.calls[0].params.system[0].text;
+  assert.doesNotMatch(prompt, /You are Claude/);
+  assert.match(prompt, /You have no name, character or persona here/);
+  assert.match(prompt, /sincerely ask[^]*an AI model, Claude, made by Anthropic\. Never deny it/);
+  // The graph is described truthfully.
+  assert.match(prompt, /what the person has shown they understand by answering your questions/);
+  assert.match(prompt, /Nothing you explain is added because you explained it/);
 });

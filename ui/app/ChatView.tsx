@@ -70,7 +70,7 @@ function Start({ session }: { session: Session }) {
           <Bot state={view.draft ? "listening" : "idle"} />
         </div>
         <h1>What are you curious about?</h1>
-        <p className="fa-start-lead">Chat with Claude. What you learn is added to your knowledge graph.</p>
+        <p className="fa-start-lead">Learn by answering questions. What you show you understand goes in your graph.</p>
         <Composer session={session} view={view} placeholder="Ask Claude anything" autoFocus />
         <UsageLine />
         {fresh && cloudAi && (
@@ -243,16 +243,16 @@ function ChatMenu({ id, session }: { id: string; session: Session }) {
             onSelect={async () => {
               try {
                 const { job } = await api.extractChat(id);
-                if (!job) return void toast("Everything in this chat is already in your graph.");
+                if (!job) return void toast("Nothing new to add. Answer questions in this chat to show what you understand.");
                 const g = getApp().graph;
                 if (g) setGraph({ ...g, jobs: [job, ...g.jobs.filter((j) => j.id !== job.id)] });
-                toast("Adding this chat to your graph. Follow along in Sources.");
+                toast("Checking your answers for what you’ve shown you understand. Follow along in Sources.");
               } catch (e) {
-                toast(failure(e, "Couldn’t add this chat to your graph. Try again."), { tone: "error" });
+                toast(failure(e, "Couldn’t check your answers. Try again."), { tone: "error" });
               }
             }}
           >
-            <Waypoints /> Add to graph now
+            <Waypoints /> Update graph from my answers
           </DropdownMenu.Item>
           <DropdownMenu.Item
             className="fa-menu-item"

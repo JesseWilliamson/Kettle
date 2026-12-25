@@ -31,15 +31,13 @@ export type SessionView = {
 
 let uids = 0;
 const localId = (prefix: string) => prefix + "local-" + ++uids;
-// The server starts extraction once a chat has about 1,500 new tokens, so
-// refresh the graph after roughly that much text to show the new job.
-const extractionChars = 5000;
 
 export class Session {
   readonly uid = ++uids;
   private listeners = new Set<() => void>();
   private controller?: AbortController;
-  private unseen = 0;
+  /** An answer Claude hasn't finished assessing. The assessment may add to the graph. */
+  private unassessed = false;
   private pendingText = "";
   private frame = 0;
   view: SessionView;
@@ -169,7 +167,6 @@ export class Session {
           break;
         case "text":
           this.pendingText += event.text;
-          this.unseen += event.text.length;
           if (this.view.mood !== "talking") this.set({ mood: "talking" });
           if (!this.frame) this.frame = requestAnimationFrame(flush);
           break;
@@ -229,9 +226,12 @@ export class Session {
       upsertChat({ id, updatedAt: new Date().toISOString(), messages: this.view.messages.length });
     }
     void loadUsage();
-    if (this.unseen >= extractionChars && getApp().graph) {
-      this.unseen = 0;
-      window.setTimeout(() => void loadGraph(), 2500);
+    if ("answer" in turn && taken) this.unassessed = true;
+    // The server reads an answer into the graph once Claude has assessed it, so
+    // refresh the graph to show that job.
+    if (this.unassessed && !this.view.messages.find((m) => m.id === replyId)?.state) {
+      this.unassessed = false;
+      if (getApp().graph) window.setTimeout(() => void loadGraph(), 2500);
     }
   }
 

@@ -20,6 +20,8 @@ import {
   toolUseFor,
   replay,
   withContext,
+  partialMessage,
+  answeredExchanges,
   publicQuestion,
   publicMessage,
 } from "./teacher.mjs";
@@ -107,6 +109,7 @@ function chatTurn(chat, body, script) {
     if (message.stop_reason !== "tool_use") break;
     const teacher = teacherRound(message);
     if (teacher?.question) {
+      text += (text && teacher.message ? "\n\n" : "") + teacher.message;
       events.push({ type: "question", question: teacher.question }, { type: "done" });
       add({ role: "assistant", text, question: teacher.question, hidden: teacher.hidden });
       return { events, requests };
@@ -141,8 +144,10 @@ test("teacher tools are strict, complete and frozen", () => {
       assert.ok(!json.includes(`"${keyword}"`), `${tool.name} uses ${keyword}, unsupported under strict`);
     assert.deepEqual(JSON.parse(json), tool);
   }
-  assert.deepEqual(teacherTools[0].input_schema.required, ["question", "options", "correct", "explanation"]);
-  assert.deepEqual(teacherTools[1].input_schema.required, ["question"]);
+  assert.deepEqual(teacherTools[0].input_schema.required, ["message", "question", "options", "correct", "explanation"]);
+  assert.deepEqual(teacherTools[1].input_schema.required, ["message", "question"]);
+  // First, so it can be shown while the rest of the call streams.
+  for (const tool of teacherTools) assert.equal(Object.keys(tool.input_schema.properties)[0], "message");
   assert.ok(Object.isFrozen(teacherTools) && Object.isFrozen(teacherTools[0].input_schema.properties.options));
   assert.throws(() => {
     teacherTools[0].description = "changed";
@@ -302,7 +307,8 @@ test("text is cleaned: control characters go, line breaks and tabs stay", () => 
 test("teacherRound ends the turn on one valid question and nothing else", () => {
   const call = toolUse("ask_multiple_choice", mc({ options: ["A) 21", "B) 27", "C) 29", "D) 33"] }));
   const round = teacherRound(reply("tool_use", thinking(), say("Quick check before we go on."), call));
-  assert.deepEqual(Object.keys(round).sort(), ["hidden", "question"]);
+  assert.deepEqual(Object.keys(round).sort(), ["hidden", "message", "question"]);
+  assert.equal(round.message, "");
   assert.deepEqual(round.question.options, ["21", "27", "29", "33"]);
   assert.deepEqual(round.hidden, { correct: 2, explanation: mc().explanation, toolUseId: call.id });
   // The tool_use replayed in later turns carries the cleaned input, under the original id.
@@ -311,6 +317,7 @@ test("teacherRound ends the turn on one valid question and nothing else", () => 
     id: call.id,
     name: "ask_multiple_choice",
     input: {
+      message: "",
       question: mc().question,
       options: ["21", "27", "29", "33"],
       correct: 2,
@@ -343,6 +350,56 @@ test("teacherRound answers rejected teacher calls with is_error results and leav
     [question.id],
   );
   assert.match(mixed.results[0].content, /only tool call in a message/);
+});
+
+test("what Claude says with a question travels in the call, since text before a call can be lost", () => {
+  const call = toolUse("ask_open", { message: "  Not quite: 27 is 3 × 9.\n", question: "Is 51 prime?" });
+  const round = teacherRound(reply("tool_use", thinking(), call), { owed: true });
+  assert.equal(round.message, "Not quite: 27 is 3 × 9.");
+  assert.ok(!("message" in round.question) && !("message" in round.hidden));
+  // An answer can't be followed by a new question and nothing about the answer.
+  const silent = toolUse("ask_open", { message: " ", question: "Is 51 prime?" });
+  const { results } = teacherRound(reply("tool_use", silent), { owed: true });
+  assert.deepEqual([results[0].tool_use_id, results[0].is_error], [silent.id, true]);
+  assert.match(results[0].content, /waiting to hear about their last answer.*not shown to the user/s);
+  assert.ok(teacherRound(reply("tool_use", silent)).question, "otherwise a question may stand alone");
+});
+
+test("a question's message can be read while the call is still streaming", () => {
+  const message = 'Right: "$x \\cdot 2$"\n\nNext é 😀.';
+  const json = JSON.stringify({ message, question: "Why?" });
+  let shown = "";
+  for (let i = 0; i <= json.length; i++) {
+    const now = partialMessage(json.slice(0, i));
+    assert.ok(now.startsWith(shown), "it only grows");
+    shown = now;
+  }
+  assert.equal(shown, message);
+  assert.equal(partialMessage('{ "message" : "a\\u00'), "a");
+  assert.equal(partialMessage('{"question":"Why?","message":"x"}'), "");
+});
+
+test("answeredExchanges pairs each answered question with the first complete reply after it", () => {
+  const q = (n) => ({ id: "q_" + n, kind: "open", question: "Q" + n, confidence: false });
+  const answer = (n) => ({ role: "user", text: "a", answer: { questionId: "q_" + n, text: "a" } });
+  const messages = [
+    { id: "m1", role: "user", text: "primes" },
+    { id: "m2", role: "assistant", text: "", question: q(1) },
+    { id: "m3", ...answer(1) },
+    { id: "m4", role: "assistant", text: "Rig", error: "Chat is busy." },
+    { id: "m5", role: "user", text: "Please continue." },
+    { id: "m6", role: "assistant", text: "Right.", question: q(2) },
+    { id: "m7", role: "user", text: "Skip that" },
+    { id: "m8", role: "assistant", text: "Sure.", question: q(3) },
+    { id: "m9", ...answer(3) },
+  ];
+  assert.deepEqual(
+    answeredExchanges(messages).map((x) => [x.asked.id, x.answer.questionId, x.before?.id, x.reply?.id]),
+    [
+      ["m2", "q_1", "m1", "m6"],
+      ["m8", "q_3", "m7", undefined],
+    ],
+  );
 });
 
 test("teacherRound ignores rounds without a teacher call or that didn't stop for tools", () => {
@@ -661,10 +718,10 @@ test("hidden fields never reach anything public", () => {
 test("ask then answer: two turns of valid API messages, the answer as the tool_result", () => {
   const chat = { messages: [] };
   const search = toolUse("search_graph", { query: "prime numbers" });
-  const call = toolUse("ask_multiple_choice", mc());
+  const call = toolUse("ask_multiple_choice", mc({ message: "Before we go further, a quick check." }));
   const first = chatTurn(chat, { text: "Can you teach me about primes?" }, [
     reply("tool_use", thinking(), search),
-    reply("tool_use", thinking(), say("Before we go further, a quick check."), call),
+    reply("tool_use", thinking(), call),
   ]);
   assert.equal(first.requests.length, 2);
   first.requests.forEach(assertValidRequest);
@@ -688,12 +745,16 @@ test("ask then answer: two turns of valid API messages, the answer as the tool_r
   const messages = second.requests[0];
   assertValidRequest(messages);
   assert.equal(messages.length, 3);
-  // The question turn comes back as its text plus the tool_use, without thinking.
+  // The question turn comes back as the tool_use with its message, without thinking.
   assert.deepEqual(messages[1], {
     role: "assistant",
     content: [
-      say("Before we go further, a quick check."),
-      { type: "tool_use", id: call.id, name: "ask_multiple_choice", input: { ...mc(), confidence: true } },
+      {
+        type: "tool_use",
+        id: call.id,
+        name: "ask_multiple_choice",
+        input: { message: "Before we go further, a quick check.", ...mc(), confidence: true },
+      },
     ],
   });
   // The answer opens the next user message as the matching tool_result; context follows it.
@@ -853,6 +914,15 @@ test("the teaching prompt states the doctrine and names the tools", () => {
     "ask_multiple_choice",
     "ask_open",
     "Most of your turns are ordinary answers",
+    "ask_open rather than in your prose",
+    "text outside it may not reach the user",
+    // A topic opened to learn it starts with a question, a factual one with its answer.
+    'a bare topic such as "polynomials", "teach me X"',
+    "find out before you explain",
+    "Don't open with a lecture",
+    "are answered straight away",
+    "Only what the user has shown they understand goes into their graph",
+    "don't press them to answer",
     "one question at a time",
     "prediction",
     "all of the above",

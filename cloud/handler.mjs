@@ -170,7 +170,6 @@ function services(clients) {
     graph,
     tools: tools.filter((t) => t.scope === "read"),
     usage,
-    extraction,
     startJob,
     turnUsd: Number(process.env.AI_TURN_USD) || 1,
   });
@@ -462,8 +461,8 @@ async function graphRequest(path, account, input) {
   if (path === "/v2/graph/extract") {
     if (!isChatId(body.chatId)) return json(400, { error: "chatId must be a chat id." });
     if (!(await chats.get(account, body.chatId))) return noChat();
-    const { tokens } = await extraction.uncovered(account, body.chatId);
-    return json(200, { job: tokens ? await startJob(account, "chat", body.chatId, { reuse: true }) : null });
+    const waiting = await extraction.uncovered(account, body.chatId);
+    return json(200, { job: waiting ? await startJob(account, "chat", body.chatId, { reuse: true }) : null });
   }
   const r = await graphRoute(path, account, input);
   return r ? json(r.statusCode, r.json) : null;
@@ -489,7 +488,7 @@ export async function notesRequest(path, account, input) {
       return json(200, await notes.usage.summary(account, { manifest, agents: (await agents.list(account)).length }));
     }
     if (path === "/v2/ai") {
-      if (!process.env.CHAT_URL) return json(503, { error: "AI chat is not configured." });
+      if (!process.env.CHAT_URL) return json(503, { error: "Chat is not configured." });
       return json(200, { url: process.env.CHAT_URL, ...(await chatToken(account)) });
     }
     if (path === "/v2/agents") {
@@ -566,7 +565,7 @@ export async function chatStream(event, out, open) {
   if (event.requestContext?.http?.method !== "POST") return send(405, [{ type: "error", message: "Use POST." }]);
   if (h.origin && !chatOrigins().includes(h.origin)) return send(403, [{ type: "error", message: "Forbidden" }]);
   const account = await verifyChatToken(/^Bearer (\S+)$/i.exec(h.authorization || "")?.[1]);
-  if (!account) return send(401, [{ type: "error", message: "Sign in again to use AI chat." }]);
+  if (!account) return send(401, [{ type: "error", message: "Sign in again to chat." }]);
   const body = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : event.body || "";
   if (body.length > 512 * 1024) return send(413, [{ type: "error", message: "This chat is too long. Start a new chat." }]);
   let input;
@@ -578,7 +577,7 @@ export async function chatStream(event, out, open) {
   } catch (e) {
     if (!(e instanceof Invalid || e instanceof SyntaxError)) {
       console.error("chat", e?.name, e?.status, e?.message);
-      return send(500, [{ type: "error", message: "AI chat failed. Try again." }]);
+      return send(500, [{ type: "error", message: "Chat failed. Try again." }]);
     }
     return send(400, [{ type: "error", message: e instanceof Invalid ? e.message : "Invalid request." }]);
   }
@@ -630,7 +629,7 @@ export async function worker(event, context) {
       return { ok: state === "done", stats };
     }
     const stats = await extraction.extractChat(account, job.target, control.signal, { until });
-    // Unread replies continue in a fresh invocation, unless a part failed:
+    // Unread answers continue in a fresh invocation, unless a part failed:
     // it would be read first again.
     if (stats.next !== null && !stats.failed) {
       await enqueue(account, job);
@@ -638,6 +637,10 @@ export async function worker(event, context) {
     }
     const state = stats.failed && !stats.processed ? "failed" : "done";
     await graph.jobs.update(account, job.id, { state, error: stats.error ?? null });
+    // An answer assessed while this job ran was handed to it, perhaps after it
+    // had read the chat. The job no longer counts as active, so this is a new one.
+    if (!stats.failed && (await extraction.uncovered(account, job.target).catch(() => 0)))
+      await notes.startJob(account, "chat", job.target, { reuse: true });
     return { ok: state === "done", stats };
   } catch (e) {
     console.error("worker", job.kind, e?.name, e?.status, e?.message);

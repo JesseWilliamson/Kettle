@@ -130,8 +130,8 @@ export function GraphView({ nodeId }: { nodeId?: string }) {
             }
           >
             {working(graph)
-              ? "Claude is reading your sources. Propositions will appear here as they’re found."
-              : "As you chat and import notes, Claude picks out the key claims and links each one to the reasons that support it. They appear here."}
+              ? "Your files and answers are being read. Anything added will appear here."
+              : "Answer questions in a chat, and the ideas you show you understand appear here. So do the key claims in files you import, linked to the reasons that support them."}
           </EmptyState>
         )}
         {!!input?.nodes.length && (

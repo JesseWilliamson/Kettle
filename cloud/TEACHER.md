@@ -15,6 +15,13 @@ goal is a detailed picture of how the user reasons, not a score. This extends
   with an optional confidence slider. Used when Claude wants the user's own
   explanation, prediction or working, not a pick from options.
 
+**Opening a topic.** When the user opens a topic to learn it ("polynomials",
+"teach me X") and neither the chat nor the graph shows what they know, Claude
+starts with one well-chosen question, after a sentence or two of orientation at
+most, instead of a lecture. Factual questions and practical requests are simply
+answered. After teaching an idea worth keeping, Claude checks it with a
+question, because only what the user demonstrates enters the graph (`GRAPH.md`).
+
 Claude chooses when to ask. It also keeps chatting normally: most turns are
 ordinary answers; a question is a deliberate check of understanding,
 a prediction before an explanation, or a probe of where understanding ends.
@@ -34,6 +41,7 @@ Claude asks again on its own.
 
 ```ts
 ask_multiple_choice({
+  message: string,              // all Claude says before the question, Markdown; may be ""
   question: string,             // Markdown, ≤ 4,000 chars
   options: string[],            // 2–6, Markdown, ≤ 500 chars each, distinct, no letters/numbers prefixed
   correct: number,              // 0-based index into options; NEVER sent to the client
@@ -41,12 +49,20 @@ ask_multiple_choice({
   confidence?: boolean          // default true
 })
 ask_open({
+  message: string,              // as above
   question: string,             // Markdown, ≤ 4,000 chars
   placeholder?: string,         // hint shown in the answer box, one line, ≤ 200 chars
   explanation?: string,         // private note: what a good answer contains; NEVER sent to the client
   confidence?: boolean          // default false
 })
 ```
+
+`message` is the reply's text: the response to the last answer, teaching, a
+lead-in. It is a field of the call because the API returns text longer than a
+sentence or two before a tool call as an empty progress-update block, so prose
+written there never reaches the user. It is the first field, so the server
+streams it as ordinary `text` events while the rest of the call arrives. A
+question that follows an answer without a word about that answer is refused.
 
 `explanation` is required for multiple choice: the answer arrives in a later
 request whose history is rebuilt from text, so Claude's reasoning from the
@@ -61,15 +77,19 @@ refused.
 - `questionFromTool(name, input)` → `{ question, hidden }` (validated; `question`
   is the public `Question`, `hidden` holds `correct`/`explanation` for the
   server only; throws `Invalid` with a message for Claude).
-- `teacherRound(message)` → `null | { question, hidden } | { results }`: what
-  the tool loop does with one model round (Integration, step 3).
+- `teacherRound(message, { owed })` → `null | { question, hidden, message } |
+  { results }`: what the tool loop does with one model round (Integration,
+  step 3). `owed`: the user's answer has had no response yet.
+- `partialMessage(json)`: the part of `message` in a call's unfinished input.
+- `answeredExchanges(messages)`: each answered question with its answer and the
+  reply that assesses it, for extraction.
 - `pendingQuestion(messages)`, `checkAnswer(question, answer)` (normalised
   `Answer`; throws `Invalid` for the user), `answerSummary(question, answer)`.
 - `answerText(question, hidden, answer)` → the text the model sees for the
   user's answer turn (which option, whether it matched `correct`, confidence,
   and the thinking, quoted and escaped as the user's own untrusted words); with
   `answer` null it is the note that the user skipped the question.
-- `toolUseFor(question, hidden)`, `toolResultFor(question, hidden, answer | null)`,
+- `toolUseFor(question, hidden, text)`, `toolResultFor(question, hidden, answer | null)`,
   `replay(messages)`, `withContext(content, text)`: the API blocks that carry a
   question and its answer across turns.
 - `publicQuestion(question)`, `publicMessage(message)` (strips `hidden`), `LIMITS`.
@@ -133,8 +153,8 @@ message is an ordinary user message. No flag is stored.
   marked `dictated: true`; the teacher prompt tells Claude to interpret meaning,
   not wording, and never to criticise the disfluency.
 - Keyboard: Enter submits, Shift+Enter newline; a shortcut toggles the mic.
-- Extraction (`GRAPH.md`) ignores user messages and answers: only assistant
-  prose becomes propositions.
+- Extraction (`GRAPH.md`) reads the thinking as evidence of what the user
+  understands, for its meaning rather than its wording.
 
 ## UI (`ui/app/`)
 
@@ -163,8 +183,8 @@ calls `cloud/teacher.mjs` at these points:
    tool use returns 400 on Opus 5.5 and later). The teacher tools set `strict`
    and `eager_input_streaming`; `teacherRound` validates every input itself.
 2. **History.** After appending the new user message, build `messages` with
-   `replay(chat.messages)`. A stored question becomes the assistant's text plus
-   the question's `tool_use` (id `hidden.toolUseId`, input rebuilt from
+   `replay(chat.messages)`. A stored question becomes the question's `tool_use`
+   (id `hidden.toolUseId`, input rebuilt from the message's text as `message`,
    `question` and `hidden`); the user message after it becomes the matching
    `tool_result`, first in its content: `answerText` for an answer, or the skip
    note followed by the user's text. Add per-request context (date,
@@ -176,13 +196,16 @@ calls `cloud/teacher.mjs` at these points:
 3. **Each model round**, after the `refusal` and `max_tokens` checks and before
    the round and budget limits (a question costs nothing more):
    `const t = teacherRound(message)`.
-   - `t?.question`: `emit({ type: "question", question: t.question })`, run no
+   - `t?.question`: add `t.message` to the reply's text (whatever hasn't
+     streamed already), `emit({ type: "question", question: t.question })`, run no
      tools, send no `tool_result`, and end the loop. Store the assistant message
      as usual (its `text` is the turn's prose) plus `question: t.question` and
      `hidden: t.hidden`, then emit `done`.
    - `t?.results`: the question was refused (invalid, more than one, or mixed
      with other tools). Run the round's other tool calls as usual and send
-     `[...t.results, ...theirResults]` in one user message; keep looping.
+     `[...t.results, ...theirResults]` in one user message; keep looping. If the
+     refused question's message was already shown, the results say so, so that
+     it isn't repeated.
    - `null`: no question; carry on as today.
 4. **Answer request** (`answer` in the body):
    `const open = pendingQuestion(chat.messages)`; if `!open` or
@@ -199,8 +222,8 @@ calls `cloud/teacher.mjs` at these points:
    The `{ type: "question" }` event comes before `done`.
 7. **Trimming and extraction.** Trim history from the front at a user
    message; `replay` renders an answer whose question was cut off as its
-   summary text. Extraction reads only assistant `text`, never `question`,
-   `hidden` or answers.
+   summary text. Extraction reads answered questions, not replies; it is
+   queued after the reply that assesses an answer.
 
 If the chat code later stores raw API messages instead (to keep thinking and
 cache hits across turns), replay the asking turn's assistant message exactly
@@ -213,12 +236,12 @@ against the API's tool rules):
 
 ```text
 Ask → answer
-  request 1, last round   assistant: [text "Quick check.", tool_use {id: T, name: "ask_multiple_choice", input}]
+  request 1, last round   assistant: [tool_use {id: T, name: "ask_multiple_choice", input: {message: "Quick check.", …}}]
                           stop_reason "tool_use" → emit question, store { text, question, hidden: { correct, explanation, toolUseId: T } }
-  request 2               …, assistant: [text "Quick check.", tool_use {id: T, input: question + hidden}]
+  request 2               …, assistant: [tool_use {id: T, input: text + question + hidden}]
                           user: [tool_result {tool_use_id: T, content: answerText(question, hidden, answer)}, text <context>]
 
 Ask → skip
-  request 2               …, assistant: [text "Quick check.", tool_use {id: T, …}]
+  request 2               …, assistant: [tool_use {id: T, …}]
                           user: [tool_result {tool_use_id: T, content: <skip note>}, text <context>, text <user's message>]
 ```
