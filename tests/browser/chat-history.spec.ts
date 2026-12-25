@@ -31,6 +31,8 @@ test("chats can be renamed and deleted from the history", async ({ open }) => {
   await page.getByRole("button", { name: "Undo" }).click();
   await nav.getByRole("link", { name: "Primes", exact: true }).waitFor();
   expect(db.log.includes("/v2/chats/delete"), "undo kept the chat").toBeFalsy();
+  // It fades out, and the next one says the same.
+  await expect(page.getByText("Chat deleted.")).toHaveCount(0);
   // Delete for good.
   await nav.getByRole("button", { name: "Options for Primes" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -39,4 +41,21 @@ test("chats can be renamed and deleted from the history", async ({ open }) => {
   await expect.poll(() => db.log).toContain("/v2/chats/delete");
   expect(db.chats.some((c) => c.id === "c_PrimeSeed001")).toBeFalsy();
   await expect(nav.getByRole("link", { name: "Primes", exact: true })).toHaveCount(0);
+});
+
+test("renaming a chat leaves the focus where the next click put it", async ({ open }) => {
+  const { page, ui } = await open();
+  await ui.nav.getByRole("button", { name: "Options for Prime numbers" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await ui.nav.getByRole("textbox", { name: "Chat name" }).fill("Primes");
+  await ui.message.click();
+  const link = ui.nav.getByRole("link", { name: "Primes", exact: true });
+  await link.waitFor();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(ui.message).toBeFocused();
+  // By keyboard it goes back to the chat in the list.
+  await ui.nav.getByRole("button", { name: "Options for Primes" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await ui.nav.getByRole("textbox", { name: "Chat name" }).press("Escape");
+  await expect(link).toBeFocused();
 });
