@@ -245,11 +245,14 @@ test("filtering and resizing never blank or dim the graph", async ({ open }) => 
     }).observe(el);
   });
   for (let w = 1420; w >= 1200; w -= 20) {
+    const before = await page.evaluate(() => window.samples.length);
     await page.setViewportSize({ width: w, height: 900 });
     await run(30);
+    // The browser reports a size in its own time; the next would replace it.
+    await expect.poll(() => page.evaluate(() => window.samples.length), "the new size was seen").toBeGreaterThan(before);
   }
   const samples = await page.evaluate(() => window.samples);
-  expect(new Set(samples.map((s) => s.width)).size).toBeGreaterThanOrEqual(8);
+  expect(new Set(samples.map((s) => s.width)).size).toBeGreaterThanOrEqual(12);
   expect(
     samples.every((s) => s.ink),
     "every size is drawn",
