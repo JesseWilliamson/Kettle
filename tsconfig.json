@@ -3,6 +3,21 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@excalidraw/excalidraw/*": [
+        "./vendor/excalidraw/excalidraw/*"
+      ],
+      "@excalidraw/excalidraw": [
+        "./vendor/excalidraw/excalidraw/index.ts"
+      ],
+      "@excalidraw/math": [
+        "./vendor/excalidraw/math/index.ts"
+      ],
+      "@excalidraw/math/*": [
+        "./vendor/excalidraw/math/*"
+      ],
+      "@excalidraw/utils/*": [
+        "./vendor/excalidraw/utils/*"
       ]
     },
     "target": "ES2022",
@@ -42,6 +57,7 @@
     "ui/app/**/*.ts",
     "ui/app/**/*.tsx",
     "app/**/*",
+    "vendor/excalidraw/**/*.d.ts",
     "components/**/*",
     "hooks/**/*",
     "lib/**/*",

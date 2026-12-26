@@ -1,19 +1,11 @@
 import { CODES, KEYS } from "../keys";
 import { register } from "./register";
 import type { AppState } from "../types";
-import { gridIcon } from "../components/icons";
 import { CaptureUpdateAction } from "../store";
 
 export const actionToggleGridMode = register({
   name: "gridMode",
-  icon: gridIcon,
-  keywords: ["snap"],
-  label: "labels.toggleGrid",
   viewMode: true,
-  trackEvent: {
-    category: "canvas",
-    predicate: (appState) => appState.gridModeEnabled,
-  },
   perform(elements, appState) {
     return {
       appState: {

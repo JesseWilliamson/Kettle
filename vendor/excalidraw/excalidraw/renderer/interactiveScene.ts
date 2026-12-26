@@ -14,7 +14,7 @@ import {
 } from "../scene/scrollbars";
 
 import { renderSelectionElement } from "../renderer/renderElement";
-import { getClientColor, renderRemoteCursors } from "../clients";
+import { paint } from "@/lib/draw/palette";
 import {
   isSelectedViaGroup,
   getSelectedGroupIds,
@@ -30,11 +30,7 @@ import {
   shouldShowBoundingBox,
 } from "../element/transformHandles";
 import { arrayToMap, invariant, throttleRAF } from "../utils";
-import {
-  DEFAULT_TRANSFORM_HANDLE_SPACING,
-  FRAME_STYLE,
-  THEME,
-} from "../constants";
+import { DEFAULT_TRANSFORM_HANDLE_SPACING, FRAME_STYLE } from "../constants";
 import { type InteractiveCanvasAppState } from "../types";
 
 import { renderSnaps } from "../renderer/renderSnaps";
@@ -54,11 +50,9 @@ import {
   fillCircle,
   getNormalizedCanvasDimensions,
 } from "./helpers";
-import oc from "open-color";
 import {
   isElbowArrow,
   isFrameLikeElement,
-  isImageElement,
   isLinearElement,
   isTextElement,
 } from "../element/typeChecks";
@@ -67,7 +61,6 @@ import type {
   ExcalidrawBindableElement,
   ExcalidrawElement,
   ExcalidrawFrameLikeElement,
-  ExcalidrawImageElement,
   ExcalidrawLinearElement,
   ExcalidrawTextElement,
   GroupId,
@@ -139,7 +132,7 @@ const highlightPoint = <Point extends LocalPoint | GlobalPoint>(
   context: CanvasRenderingContext2D,
   appState: InteractiveCanvasAppState,
 ) => {
-  context.fillStyle = "rgba(105, 101, 219, 0.4)";
+  context.fillStyle = paint("$select-soft");
 
   fillCircle(
     context,
@@ -209,13 +202,13 @@ const renderSingleLinearPoint = <Point extends GlobalPoint | LocalPoint>(
   isSelected: boolean,
   isPhantomPoint = false,
 ) => {
-  context.strokeStyle = "#5e5ad8";
+  context.strokeStyle = paint("$select");
   context.setLineDash([]);
-  context.fillStyle = "rgba(255, 255, 255, 0.9)";
+  context.fillStyle = paint("$surface");
   if (isSelected) {
-    context.fillStyle = "rgba(134, 131, 226, 0.9)";
+    context.fillStyle = paint("$select");
   } else if (isPhantomPoint) {
-    context.fillStyle = "rgba(177, 151, 252, 0.7)";
+    context.fillStyle = paint("$select-soft");
   }
 
   fillCircle(
@@ -250,7 +243,7 @@ const renderBindingHighlightForBindableElement = (
   const width = x2 - x1;
   const height = y2 - y1;
 
-  context.strokeStyle = "rgba(0,0,0,.05)";
+  context.strokeStyle = paint("$select-soft");
   // When zooming out, make line width greater for visibility
   const zoomValue = zoom.value < 1 ? zoom.value : 1;
   context.lineWidth = BINDING_HIGHLIGHT_THICKNESS / zoomValue;
@@ -325,7 +318,7 @@ const renderBindingHighlightForSuggestedPointBinding = (
   );
 
   context.strokeStyle = "rgba(0,0,0,0)";
-  context.fillStyle = "rgba(0,0,0,.05)";
+  context.fillStyle = paint("$select-soft");
 
   const pointIndices =
     startOrEnd === "both" ? [0, -1] : startOrEnd === "start" ? [0] : [-1];
@@ -349,7 +342,6 @@ type ElementSelectionBorder = {
   dashed?: boolean;
   cx: number;
   cy: number;
-  activeEmbeddable: boolean;
   padding?: number;
 };
 
@@ -358,18 +350,8 @@ const renderSelectionBorder = (
   appState: InteractiveCanvasAppState,
   elementProperties: ElementSelectionBorder,
 ) => {
-  const {
-    angle,
-    x1,
-    y1,
-    x2,
-    y2,
-    selectionColors,
-    cx,
-    cy,
-    dashed,
-    activeEmbeddable,
-  } = elementProperties;
+  const { angle, x1, y1, x2, y2, selectionColors, cx, cy, dashed } =
+    elementProperties;
   const elementWidth = x2 - x1;
   const elementHeight = y2 - y1;
 
@@ -382,7 +364,7 @@ const renderSelectionBorder = (
 
   context.save();
   context.translate(appState.scrollX, appState.scrollY);
-  context.lineWidth = (activeEmbeddable ? 4 : 1) / appState.zoom.value;
+  context.lineWidth = 1 / appState.zoom.value;
 
   const count = selectionColors.length;
   for (let index = 0; index < count; ++index) {
@@ -435,7 +417,7 @@ const renderFrameHighlight = (
   const width = x2 - x1;
   const height = y2 - y1;
 
-  context.strokeStyle = "rgb(0,118,255)";
+  context.strokeStyle = paint("$select");
   context.lineWidth = FRAME_STYLE.strokeWidth / appState.zoom.value;
 
   context.save();
@@ -476,11 +458,10 @@ const renderElementsBoxHighlight = (
       x2,
       y1,
       y2,
-      selectionColors: ["rgb(0,118,255)"],
+      selectionColors: [paint("$select")],
       dashed: false,
       cx: x1 + (x2 - x1) / 2,
       cy: y1 + (y2 - y1) / 2,
-      activeEmbeddable: false,
     };
   };
 
@@ -631,111 +612,6 @@ const renderTransformHandles = (
   });
 };
 
-const renderCropHandles = (
-  context: CanvasRenderingContext2D,
-  renderConfig: InteractiveCanvasRenderConfig,
-  appState: InteractiveCanvasAppState,
-  croppingElement: ExcalidrawImageElement,
-  elementsMap: ElementsMap,
-): void => {
-  const [x1, y1, , , cx, cy] = getElementAbsoluteCoords(
-    croppingElement,
-    elementsMap,
-  );
-
-  const LINE_WIDTH = 3;
-  const LINE_LENGTH = 20;
-
-  const ZOOMED_LINE_WIDTH = LINE_WIDTH / appState.zoom.value;
-  const ZOOMED_HALF_LINE_WIDTH = ZOOMED_LINE_WIDTH / 2;
-
-  const HALF_WIDTH = cx - x1 + ZOOMED_LINE_WIDTH;
-  const HALF_HEIGHT = cy - y1 + ZOOMED_LINE_WIDTH;
-
-  const HORIZONTAL_LINE_LENGTH = Math.min(
-    LINE_LENGTH / appState.zoom.value,
-    HALF_WIDTH,
-  );
-  const VERTICAL_LINE_LENGTH = Math.min(
-    LINE_LENGTH / appState.zoom.value,
-    HALF_HEIGHT,
-  );
-
-  context.save();
-  context.fillStyle = renderConfig.selectionColor;
-  context.strokeStyle = renderConfig.selectionColor;
-  context.lineWidth = ZOOMED_LINE_WIDTH;
-
-  const handles: Array<
-    [
-      [number, number],
-      [number, number],
-      [number, number],
-      [number, number],
-      [number, number],
-    ]
-  > = [
-    [
-      // x, y
-      [-HALF_WIDTH, -HALF_HEIGHT],
-      // horizontal line: first start and to
-      [0, ZOOMED_HALF_LINE_WIDTH],
-      [HORIZONTAL_LINE_LENGTH, ZOOMED_HALF_LINE_WIDTH],
-      // vertical line: second  start and to
-      [ZOOMED_HALF_LINE_WIDTH, 0],
-      [ZOOMED_HALF_LINE_WIDTH, VERTICAL_LINE_LENGTH],
-    ],
-    [
-      [HALF_WIDTH - ZOOMED_HALF_LINE_WIDTH, -HALF_HEIGHT],
-      [ZOOMED_HALF_LINE_WIDTH, ZOOMED_HALF_LINE_WIDTH],
-      [
-        -HORIZONTAL_LINE_LENGTH + ZOOMED_HALF_LINE_WIDTH,
-        ZOOMED_HALF_LINE_WIDTH,
-      ],
-      [0, 0],
-      [0, VERTICAL_LINE_LENGTH],
-    ],
-    [
-      [-HALF_WIDTH, HALF_HEIGHT],
-      [0, -ZOOMED_HALF_LINE_WIDTH],
-      [HORIZONTAL_LINE_LENGTH, -ZOOMED_HALF_LINE_WIDTH],
-      [ZOOMED_HALF_LINE_WIDTH, 0],
-      [ZOOMED_HALF_LINE_WIDTH, -VERTICAL_LINE_LENGTH],
-    ],
-    [
-      [HALF_WIDTH - ZOOMED_HALF_LINE_WIDTH, HALF_HEIGHT],
-      [ZOOMED_HALF_LINE_WIDTH, -ZOOMED_HALF_LINE_WIDTH],
-      [
-        -HORIZONTAL_LINE_LENGTH + ZOOMED_HALF_LINE_WIDTH,
-        -ZOOMED_HALF_LINE_WIDTH,
-      ],
-      [0, 0],
-      [0, -VERTICAL_LINE_LENGTH],
-    ],
-  ];
-
-  handles.forEach((handle) => {
-    const [[x, y], [x1s, y1s], [x1t, y1t], [x2s, y2s], [x2t, y2t]] = handle;
-
-    context.save();
-    context.translate(cx, cy);
-    context.rotate(croppingElement.angle);
-
-    context.beginPath();
-    context.moveTo(x + x1s, y + y1s);
-    context.lineTo(x + x1t, y + y1t);
-    context.stroke();
-
-    context.beginPath();
-    context.moveTo(x + x2s, y + y2s);
-    context.lineTo(x + x2t, y + y2t);
-    context.stroke();
-    context.restore();
-  });
-
-  context.restore();
-};
-
 const renderTextBox = (
   text: NonDeleted<ExcalidrawTextElement>,
   context: CanvasRenderingContext2D,
@@ -813,7 +689,7 @@ const _renderInteractiveScene = ({
   }
 
   // Paint selection element
-  if (appState.selectionElement && !appState.isCropping) {
+  if (appState.selectionElement) {
     try {
       renderSelectionElement(
         appState.selectionElement,
@@ -831,8 +707,7 @@ const _renderInteractiveScene = ({
     isTextElement(appState.editingTextElement)
   ) {
     const textElement = allElementsMap.get(appState.editingTextElement.id) as
-      | ExcalidrawTextElement
-      | undefined;
+      ExcalidrawTextElement | undefined;
     if (textElement && !textElement.autoResize) {
       renderTextBox(
         textElement,
@@ -926,7 +801,7 @@ const _renderInteractiveScene = ({
         elementsMap,
       );
     }
-    const selectionColor = renderConfig.selectionColor || oc.black;
+    const selectionColor = renderConfig.selectionColor || paint("$select");
 
     if (showBoundingBox) {
       // Optimisation for finding quickly relevant element ids
@@ -936,37 +811,17 @@ const _renderInteractiveScene = ({
 
       for (const element of elementsMap.values()) {
         const selectionColors = [];
-        const remoteClients = renderConfig.remoteSelectedElementIds.get(
-          element.id,
-        );
-        if (
-          !(
-            // Elbow arrow elements cannot be selected when bound on either end
-            (
-              isSingleLinearElementSelected &&
-              isElbowArrow(element) &&
-              (element.startBinding || element.endBinding)
-            )
-          )
-        ) {
-          // local user
+        if (!(
+          // Elbow arrow elements cannot be selected when bound on either end
+          isSingleLinearElementSelected &&
+          isElbowArrow(element) &&
+          (element.startBinding || element.endBinding)
+        )) {
           if (
             locallySelectedIds.has(element.id) &&
             !isSelectedViaGroup(appState, element)
           ) {
             selectionColors.push(selectionColor);
-          }
-          // remote users
-          if (remoteClients) {
-            selectionColors.push(
-              ...remoteClients.map((socketId) => {
-                const background = getClientColor(
-                  socketId,
-                  appState.collaborators.get(socketId),
-                );
-                return background;
-              }),
-            );
           }
         }
 
@@ -983,17 +838,8 @@ const _renderInteractiveScene = ({
             x2,
             y2,
             selectionColors,
-            dashed: !!remoteClients,
             cx,
             cy,
-            activeEmbeddable:
-              appState.activeEmbeddable?.element === element &&
-              appState.activeEmbeddable.state === "active",
-            padding:
-              element.id === appState.croppingElementId ||
-              isImageElement(element)
-                ? 0
-                : undefined,
           });
         }
       }
@@ -1007,11 +853,10 @@ const _renderInteractiveScene = ({
           x2,
           y1,
           y2,
-          selectionColors: [oc.black],
+          selectionColors: [paint("$select")],
           dashed: true,
           cx: x1 + (x2 - x1) / 2,
           cy: y1 + (y2 - y1) / 2,
-          activeEmbeddable: false,
         });
       };
 
@@ -1033,7 +878,7 @@ const _renderInteractiveScene = ({
     context.translate(appState.scrollX, appState.scrollY);
 
     if (selectedElements.length === 1) {
-      context.fillStyle = oc.white;
+      context.fillStyle = paint("$surface");
       const transformHandles = getTransformHandles(
         selectedElements[0],
         appState.zoom,
@@ -1045,9 +890,7 @@ const _renderInteractiveScene = ({
         !appState.viewModeEnabled &&
         showBoundingBox &&
         // do not show transform handles when text is being edited
-        !isTextElement(appState.editingTextElement) &&
-        // do not show transform handles when image is being cropped
-        !appState.croppingElementId
+        !isTextElement(appState.editingTextElement)
       ) {
         renderTransformHandles(
           context,
@@ -1057,24 +900,10 @@ const _renderInteractiveScene = ({
           selectedElements[0].angle,
         );
       }
-
-      if (appState.croppingElementId && !appState.isCropping) {
-        const croppingElement = elementsMap.get(appState.croppingElementId);
-
-        if (croppingElement && isImageElement(croppingElement)) {
-          renderCropHandles(
-            context,
-            renderConfig,
-            appState,
-            croppingElement,
-            elementsMap,
-          );
-        }
-      }
     } else if (selectedElements.length > 1 && !appState.isRotating) {
       const dashedLinePadding =
         (DEFAULT_TRANSFORM_HANDLE_SPACING * 2) / appState.zoom.value;
-      context.fillStyle = oc.white;
+      context.fillStyle = paint("$surface");
       const [x1, y1, x2, y2] = getCommonBounds(selectedElements);
       const initialLineDash = context.getLineDash();
       context.setLineDash([2 / appState.zoom.value]);
@@ -1115,57 +944,9 @@ const _renderInteractiveScene = ({
     context.restore();
   }
 
-  appState.searchMatches.forEach(({ id, focus, matchedLines }) => {
-    const element = elementsMap.get(id);
-
-    if (element && isTextElement(element)) {
-      const [elementX1, elementY1, , , cx, cy] = getElementAbsoluteCoords(
-        element,
-        elementsMap,
-        true,
-      );
-
-      context.save();
-      if (appState.theme === THEME.LIGHT) {
-        if (focus) {
-          context.fillStyle = "rgba(255, 124, 0, 0.4)";
-        } else {
-          context.fillStyle = "rgba(255, 226, 0, 0.4)";
-        }
-      } else if (focus) {
-        context.fillStyle = "rgba(229, 82, 0, 0.4)";
-      } else {
-        context.fillStyle = "rgba(99, 52, 0, 0.4)";
-      }
-
-      context.translate(appState.scrollX, appState.scrollY);
-      context.translate(cx, cy);
-      context.rotate(element.angle);
-
-      matchedLines.forEach((matchedLine) => {
-        context.fillRect(
-          elementX1 + matchedLine.offsetX - cx,
-          elementY1 + matchedLine.offsetY - cy,
-          matchedLine.width,
-          matchedLine.height,
-        );
-      });
-
-      context.restore();
-    }
-  });
-
   renderSnaps(context, appState);
 
   context.restore();
-
-  renderRemoteCursors({
-    context,
-    renderConfig,
-    appState,
-    normalizedWidth,
-    normalizedHeight,
-  });
 
   // Paint scrollbars
   let scrollBars;

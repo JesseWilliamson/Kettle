@@ -42,14 +42,6 @@ import {
 import type { Mutable } from "../utility-types";
 import { getCurvePathOps } from "@excalidraw/utils/geometry/shape";
 
-export type RectangleBox = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  angle: number;
-};
-
 type MaybeQuadraticSolution = [number | null, number | null] | false;
 
 /**
@@ -334,22 +326,6 @@ export const getElementLineSegments = (
     lineSegment(sw, e),
     lineSegment(ne, w),
     lineSegment(se, w),
-  ];
-};
-
-/**
- * Scene -> Scene coords, but in x1,x2,y1,y2 format.
- *
- * Rectangle here means any rectangular frame, not an excalidraw element.
- */
-export const getRectangleBoxAbsoluteCoords = (boxSceneCoords: RectangleBox) => {
-  return [
-    boxSceneCoords.x,
-    boxSceneCoords.y,
-    boxSceneCoords.x + boxSceneCoords.width,
-    boxSceneCoords.y + boxSceneCoords.height,
-    boxSceneCoords.x + boxSceneCoords.width / 2,
-    boxSceneCoords.y + boxSceneCoords.height / 2,
   ];
 };
 

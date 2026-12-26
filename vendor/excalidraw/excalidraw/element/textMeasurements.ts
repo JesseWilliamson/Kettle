@@ -1,9 +1,5 @@
-import {
-  BOUND_TEXT_PADDING,
-  DEFAULT_FONT_SIZE,
-  DEFAULT_FONT_FAMILY,
-} from "../constants";
-import { getFontString, isTestEnv, normalizeEOL } from "../utils";
+import { BOUND_TEXT_PADDING } from "../constants";
+import { isTestEnv, normalizeEOL } from "../utils";
 import type { FontString, ExcalidrawTextElement } from "./types";
 
 export const measureText = (
@@ -45,17 +41,6 @@ export const getMinTextElementWidth = (
   lineHeight: ExcalidrawTextElement["lineHeight"],
 ) => {
   return measureText("", font, lineHeight).width + BOUND_TEXT_PADDING * 2;
-};
-
-export const isMeasureTextSupported = () => {
-  const width = getTextWidth(
-    DUMMY_TEXT,
-    getFontString({
-      fontSize: DEFAULT_FONT_SIZE,
-      fontFamily: DEFAULT_FONT_FAMILY,
-    }),
-  );
-  return width > 0;
 };
 
 export const normalizeText = (text: string) => {
@@ -101,15 +86,6 @@ export const getApproxMinLineHeight = (
 };
 
 let textMetricsProvider: TextMetricsProvider | undefined;
-
-/**
- * Set a custom text metrics provider.
- *
- * Useful for overriding the width calculation algorithm where canvas API is not available / desired.
- */
-export const setCustomTextMetricsProvider = (provider: TextMetricsProvider) => {
-  textMetricsProvider = provider;
-};
 
 export interface TextMetricsProvider {
   getLineWidth(text: string, fontString: FontString): number;
@@ -203,16 +179,6 @@ export const charWidth = (() => {
     clearCache,
   };
 })();
-
-export const getMinCharWidth = (font: FontString) => {
-  const cache = charWidth.getCache(font);
-  if (!cache) {
-    return 0;
-  }
-  const cacheWithOutEmpty = cache.filter((val) => val !== undefined);
-
-  return Math.min(...cacheWithOutEmpty);
-};
 
 export const getMaxCharWidth = (font: FontString) => {
   const cache = charWidth.getCache(font);

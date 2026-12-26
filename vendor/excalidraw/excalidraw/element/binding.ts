@@ -80,8 +80,7 @@ import { intersectElementWithLineSegment } from "./collision";
 import { distanceToBindableElement } from "./distance";
 
 export type SuggestedBinding =
-  | NonDeleted<ExcalidrawBindableElement>
-  | SuggestedPointBinding;
+  NonDeleted<ExcalidrawBindableElement> | SuggestedPointBinding;
 
 export type SuggestedPointBinding = [
   NonDeleted<ExcalidrawLinearElement>,
@@ -275,15 +274,15 @@ const getBindingStrategyForDraggingArrowEndpoints = (
         )
       : null // If binding is disabled and start is dragged, break all binds
     : !isElbowArrow(selectedElement)
-    ? // We have to update the focus and gap of the binding, so let's rebind
-      getElligibleElementForBindingElement(
-        selectedElement,
-        "start",
-        elementsMap,
-        elements,
-        zoom,
-      )
-    : "keep";
+      ? // We have to update the focus and gap of the binding, so let's rebind
+        getElligibleElementForBindingElement(
+          selectedElement,
+          "start",
+          elementsMap,
+          elements,
+          zoom,
+        )
+      : "keep";
   const end = endDragged
     ? isBindingEnabled
       ? getElligibleElementForBindingElement(
@@ -295,15 +294,15 @@ const getBindingStrategyForDraggingArrowEndpoints = (
         )
       : null // If binding is disabled and end is dragged, break all binds
     : !isElbowArrow(selectedElement)
-    ? // We have to update the focus and gap of the binding, so let's rebind
-      getElligibleElementForBindingElement(
-        selectedElement,
-        "end",
-        elementsMap,
-        elements,
-        zoom,
-      )
-    : "keep";
+      ? // We have to update the focus and gap of the binding, so let's rebind
+        getElligibleElementForBindingElement(
+          selectedElement,
+          "end",
+          elementsMap,
+          elements,
+          zoom,
+        )
+      : "keep";
 
   return [start, end];
 };
@@ -1544,9 +1543,8 @@ const newBoundElements = (
   nextBoundElements.push(
     ...elementsToAdd.map(
       (x) =>
-        ({ id: x.id, type: x.type } as
-          | ExcalidrawArrowElement
-          | ExcalidrawTextElement),
+        ({ id: x.id, type: x.type }) as
+          ExcalidrawArrowElement | ExcalidrawTextElement,
     ),
   );
 
@@ -1852,16 +1850,16 @@ const determineFocusPoint = (
       ? candidates[1]
       : candidates[0]
     : selected[1]
-    ? focus > 0
-      ? candidates[2]
-      : candidates[1]
-    : selected[2]
-    ? focus > 0
-      ? candidates[3]
-      : candidates[2]
-    : focus > 0
-    ? candidates[0]
-    : candidates[3];
+      ? focus > 0
+        ? candidates[2]
+        : candidates[1]
+      : selected[2]
+        ? focus > 0
+          ? candidates[3]
+          : candidates[2]
+        : focus > 0
+          ? candidates[0]
+          : candidates[3];
 
   return focusPoint;
 };
@@ -1877,10 +1875,7 @@ export const bindingProperties: Set<BindableProp | BindingProp> = new Set([
 export type BindableProp = "boundElements";
 
 export type BindingProp =
-  | "frameId"
-  | "containerId"
-  | "startBinding"
-  | "endBinding";
+  "frameId" | "containerId" | "startBinding" | "endBinding";
 
 type BoundElementsVisitingFunc = (
   boundElement: ExcalidrawElement | undefined,
@@ -2200,13 +2195,11 @@ export const getGlobalFixedPoints = (
   const startElement =
     arrow.startBinding &&
     (elementsMap.get(arrow.startBinding.elementId) as
-      | ExcalidrawBindableElement
-      | undefined);
+      ExcalidrawBindableElement | undefined);
   const endElement =
     arrow.endBinding &&
     (elementsMap.get(arrow.endBinding.elementId) as
-      | ExcalidrawBindableElement
-      | undefined);
+      ExcalidrawBindableElement | undefined);
   const startPoint =
     startElement && arrow.startBinding
       ? getGlobalFixedPointForBindableElement(

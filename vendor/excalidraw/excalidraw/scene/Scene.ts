@@ -1,4 +1,3 @@
-import throttle from "lodash.throttle";
 import type {
   ExcalidrawElement,
   NonDeletedExcalidrawElement,
@@ -24,7 +23,6 @@ import {
 } from "../fractionalIndex";
 import { arrayToMap } from "../utils";
 import { toBrandedType } from "../utils";
-import { ENV } from "../constants";
 import { getElementsInGroup } from "../groups";
 
 type ElementIdKey = InstanceType<typeof LinearElementEditor>["elementId"];
@@ -52,23 +50,27 @@ const getNonDeletedElements = <T extends ExcalidrawElement>(
   return { elementsMap, elements };
 };
 
-const validateIndicesThrottled = throttle(
-  (elements: readonly ExcalidrawElement[]) => {
-    if (
-      import.meta.env.DEV ||
-      import.meta.env.MODE === ENV.TEST ||
-      window?.DEBUG_FRACTIONAL_INDICES
-    ) {
-      validateFractionalIndices(elements, {
-        // throw only in dev & test, to remain functional on `DEBUG_FRACTIONAL_INDICES`
-        shouldThrow: import.meta.env.DEV || import.meta.env.MODE === ENV.TEST,
-        includeBoundTextValidation: true,
-      });
-    }
-  },
-  1000 * 60,
-  { leading: true, trailing: false },
-);
+let lastValidation = 0;
+const validateIndicesThrottled = (elements: readonly ExcalidrawElement[]) => {
+  // once a minute at most, instead of lodash.throttle
+  if (Date.now() - lastValidation < 1000 * 60) {
+    return;
+  }
+  lastValidation = Date.now();
+  if (
+    process.env.NODE_ENV === "development" ||
+    process.env.NODE_ENV === "test" ||
+    window?.DEBUG_FRACTIONAL_INDICES
+  ) {
+    validateFractionalIndices(elements, {
+      // throw only in dev & test, to remain functional on `DEBUG_FRACTIONAL_INDICES`
+      shouldThrow:
+        process.env.NODE_ENV === "development" ||
+        process.env.NODE_ENV === "test",
+      includeBoundTextValidation: true,
+    });
+  }
+};
 
 const hashSelectionOpts = (
   opts: Parameters<InstanceType<typeof Scene>["getSelectedElements"]>[0],
@@ -82,7 +84,7 @@ const hashSelectionOpts = (
   type _ = Assert<
     SameType<
       Required<HashableKeys>,
-      Pick<Required<HashableKeys>, typeof keys[number]>
+      Pick<Required<HashableKeys>, (typeof keys)[number]>
     >
   >;
 
@@ -189,10 +191,6 @@ class Scene {
     return this.nonDeletedElements;
   }
 
-  getFramesIncludingDeleted() {
-    return this.frames;
-  }
-
   getSelectedElements(opts: {
     // NOTE can be ommitted by making Scene constructor require App instance
     selectedElementIds: AppState["selectedElementIds"];
@@ -255,35 +253,6 @@ class Scene {
       return element;
     }
     return null;
-  }
-
-  /**
-   * A utility method to help with updating all scene elements, with the added
-   * performance optimization of not renewing the array if no change is made.
-   *
-   * Maps all current excalidraw elements, invoking the callback for each
-   * element. The callback should either return a new mapped element, or the
-   * original element if no changes are made. If no changes are made to any
-   * element, this results in a no-op. Otherwise, the newly mapped elements
-   * are set as the next scene's elements.
-   *
-   * @returns whether a change was made
-   */
-  mapElements(
-    iteratee: (element: ExcalidrawElement) => ExcalidrawElement,
-  ): boolean {
-    let didChange = false;
-    const newElements = this.elements.map((element) => {
-      const nextElement = iteratee(element);
-      if (nextElement !== element) {
-        didChange = true;
-      }
-      return nextElement;
-    });
-    if (didChange) {
-      this.replaceAllElements(newElements);
-    }
-    return didChange;
   }
 
   replaceAllElements(nextElements: ElementsMapOrArray) {

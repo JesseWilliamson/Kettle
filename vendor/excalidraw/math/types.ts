@@ -120,12 +120,6 @@ export type Curve<Point extends GlobalPoint | LocalPoint> = [
   _brand: "excalimath_curve";
 };
 
-export type PolarCoords = [
-  radius: number,
-  /** angle in radians */
-  angle: number,
-];
-
 /**
   An ellipse is specified by its center, angle, and its major and minor axes
   but for the sake of simplicity, we've used halfWidth and halfHeight instead

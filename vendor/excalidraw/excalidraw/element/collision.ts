@@ -3,13 +3,10 @@ import type {
   ExcalidrawDiamondElement,
   ExcalidrawElement,
   ExcalidrawEllipseElement,
-  ExcalidrawRectangleElement,
   ExcalidrawRectanguloidElement,
 } from "./types";
 import { getElementBounds } from "./bounds";
-import type { FrameNameBounds } from "../types";
 import type { GeometricShape } from "@excalidraw/utils/geometry/shape";
-import { getPolygonShape } from "@excalidraw/utils/geometry/shape";
 import { isPointInShape, isPointOnShape } from "@excalidraw/utils/collision";
 import { isTransparent } from "../utils";
 import {
@@ -23,7 +20,6 @@ import type {
   GlobalPoint,
   LineSegment,
   LocalPoint,
-  Polygon,
   Radians,
 } from "@excalidraw/math";
 import {
@@ -73,7 +69,6 @@ export type HitTestArgs<Point extends GlobalPoint | LocalPoint> = {
   element: ExcalidrawElement;
   shape: GeometricShape<Point>;
   threshold?: number;
-  frameNameBound?: FrameNameBounds | null;
 };
 
 export const hitElementItself = <Point extends GlobalPoint | LocalPoint>({
@@ -82,9 +77,8 @@ export const hitElementItself = <Point extends GlobalPoint | LocalPoint>({
   element,
   shape,
   threshold = 10,
-  frameNameBound = null,
 }: HitTestArgs<Point>) => {
-  let hit = shouldTestInside(element)
+  const hit = shouldTestInside(element)
     ? // Since `inShape` tests STRICTLY againt the insides of a shape
       // we would need `onShape` as well to include the "borders"
       isPointInShape(pointFrom(x, y), shape) ||
@@ -92,14 +86,6 @@ export const hitElementItself = <Point extends GlobalPoint | LocalPoint>({
     : isPointOnShape(pointFrom(x, y), shape, threshold);
 
   // hit test against a frame's name
-  if (!hit && frameNameBound) {
-    hit = isPointInShape(pointFrom(x, y), {
-      type: "polygon",
-      data: getPolygonShape(frameNameBound as ExcalidrawRectangleElement)
-        .data as Polygon<Point>,
-    });
-  }
-
   return hit;
 };
 

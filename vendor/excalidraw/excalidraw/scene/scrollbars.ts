@@ -2,7 +2,6 @@ import { getCommonBounds } from "../element";
 import type { InteractiveCanvasAppState } from "../types";
 import type { ScrollBars } from "./types";
 import { getGlobalCSSVariable } from "../utils";
-import { getLanguage } from "../i18n";
 import type { ExcalidrawElement } from "../element/types";
 
 export const SCROLLBAR_MARGIN = 4;
@@ -39,7 +38,7 @@ export const getScrollBars = (
     right: parseInt(getGlobalCSSVariable("sar")) || 0,
   };
 
-  const isRTL = getLanguage().rtl;
+  const isRTL = false;
 
   // The viewport is the rectangle currently visible for the user
   const viewportMinX =

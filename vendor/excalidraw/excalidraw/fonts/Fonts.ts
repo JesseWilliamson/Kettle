@@ -1,27 +1,14 @@
-import {
-  FONT_FAMILY,
-  FONT_FAMILY_FALLBACKS,
-  CJK_HAND_DRAWN_FALLBACK_FONT,
-  WINDOWS_EMOJI_FALLBACK_FONT,
-  getFontFamilyFallbacks,
-} from "../constants";
+import { FONT_FAMILY, FONT_FAMILY_FALLBACKS } from "../constants";
 import { isTextElement } from "../element";
 import { getContainerElement } from "../element/textElement";
-import { containsCJK } from "../element/textWrapping";
 import { ShapeCache } from "../scene/ShapeCache";
-import { getFontString, PromisePool, promiseTry } from "../utils";
+import { getFontString, promiseTry } from "../utils";
 import { ExcalidrawFontFace } from "./ExcalidrawFontFace";
 
-import { CascadiaFontFaces } from "./Cascadia";
 import { ComicShannsFontFaces } from "./ComicShanns";
-import { EmojiFontFaces } from "./Emoji";
 import { ExcalifontFontFaces } from "./Excalifont";
-import { HelveticaFontFaces } from "./Helvetica";
-import { LiberationFontFaces } from "./Liberation";
 import { LilitaFontFaces } from "./Lilita";
 import { NunitoFontFaces } from "./Nunito";
-import { VirgilFontFaces } from "./Virgil";
-import { XiaolaiFontFaces } from "./Xiaolai";
 
 import { FONT_METADATA, type FontMetadata } from "./FontMetadata";
 import type {
@@ -159,46 +146,6 @@ export class Fonts {
     return Fonts.loadFontFaces(fontFamilies, charsPerFamily);
   };
 
-  /**
-   * Generate CSS @font-face declarations for the given elements.
-   */
-  public static async generateFontFaceDeclarations(
-    elements: readonly ExcalidrawElement[],
-  ) {
-    const families = Fonts.getUniqueFamilies(elements);
-    const charsPerFamily = Fonts.getCharsPerFamily(elements);
-
-    // for simplicity, assuming we have just one family with the CJK handdrawn fallback
-    const familyWithCJK = families.find((x) =>
-      getFontFamilyFallbacks(x).includes(CJK_HAND_DRAWN_FALLBACK_FONT),
-    );
-
-    if (familyWithCJK) {
-      const characters = Fonts.getCharacters(charsPerFamily, familyWithCJK);
-
-      if (containsCJK(characters)) {
-        const family = FONT_FAMILY_FALLBACKS[CJK_HAND_DRAWN_FALLBACK_FONT];
-
-        // adding the same characters to the CJK handrawn family
-        charsPerFamily[family] = new Set(characters);
-
-        // the order between the families and fallbacks is important, as fallbacks need to be defined first and in the reversed order
-        // so that they get overriden with the later defined font faces, i.e. in case they share some codepoints
-        families.unshift(FONT_FAMILY_FALLBACKS[CJK_HAND_DRAWN_FALLBACK_FONT]);
-      }
-    }
-
-    // don't trigger hundreds of concurrent requests (each performing fetch, creating a worker, etc.),
-    // instead go three requests at a time, in a controlled manner, without completely blocking the main thread
-    // and avoiding potential issues such as rate limits
-    const iterator = Fonts.fontFacesStylesGenerator(families, charsPerFamily);
-    const concurrency = 3;
-    const fontFaces = await new PromisePool(iterator, concurrency).all();
-
-    // dedup just in case (i.e. could be the same font faces with 0 glyphs)
-    return Array.from(new Set(fontFaces));
-  }
-
   private static async loadFontFaces(
     fontFamilies: Array<ExcalidrawTextElement["fontFamily"]>,
     charsPerFamily: Record<number, Set<string>>,
@@ -219,9 +166,8 @@ export class Fonts {
 
     // loading 10 font faces at a time, in a controlled manner
     const iterator = Fonts.fontFacesLoader(fontFamilies, charsPerFamily);
-    const concurrency = 10;
-    const fontFaces = await new PromisePool(iterator, concurrency).all();
-    return fontFaces.flat().filter(Boolean);
+    const fontFaces = await Promise.all(iterator);
+    return fontFaces.flatMap((loaded) => loaded?.[1] ?? []);
   }
 
   private static *fontFacesLoader(
@@ -253,52 +199,6 @@ export class Fonts {
                 .get(fontFamily)
                 ?.fontFaces.map((x) => x.urls)}"`,
               e,
-            );
-          }
-        });
-      }
-    }
-  }
-
-  private static *fontFacesStylesGenerator(
-    families: Array<number>,
-    charsPerFamily: Record<number, Set<string>>,
-  ): Generator<Promise<void | readonly [number, string]>> {
-    for (const [familyIndex, family] of families.entries()) {
-      const { fontFaces, metadata } = Fonts.registered.get(family) ?? {};
-
-      if (!Array.isArray(fontFaces)) {
-        console.error(
-          `Couldn't find registered fonts for font-family "${family}"`,
-          Fonts.registered,
-        );
-        continue;
-      }
-
-      if (metadata?.local) {
-        // don't inline local fonts
-        continue;
-      }
-
-      for (const [fontFaceIndex, fontFace] of fontFaces.entries()) {
-        yield promiseTry(async () => {
-          try {
-            const characters = Fonts.getCharacters(charsPerFamily, family);
-            const fontFaceCSS = await fontFace.toCSS(characters);
-
-            if (!fontFaceCSS) {
-              return;
-            }
-
-            // giving a buffer of 10K font faces per family
-            const fontFaceOrder = familyIndex * 10_000 + fontFaceIndex;
-            const fontFaceTuple = [fontFaceOrder, fontFaceCSS] as const;
-
-            return fontFaceTuple;
-          } catch (error) {
-            console.error(
-              `Couldn't transform font-face to css for family "${fontFace.fontFace.family}"`,
-              error,
             );
           }
         });
@@ -372,20 +272,13 @@ export class Fonts {
       Fonts.register.call(fonts, family, metadata, ...fontFacesDescriptors);
     };
 
-    init("Cascadia", ...CascadiaFontFaces);
     init("Comic Shanns", ...ComicShannsFontFaces);
     init("Excalifont", ...ExcalifontFontFaces);
-    // keeping for backwards compatibility reasons, uses system font (Helvetica on MacOS, Arial on Win)
-    init("Helvetica", ...HelveticaFontFaces);
-    // used for server-side pdf & png export instead of helvetica (technically does not need metrics, but kept in for consistency)
-    init("Liberation Sans", ...LiberationFontFaces);
     init("Lilita One", ...LilitaFontFaces);
     init("Nunito", ...NunitoFontFaces);
-    init("Virgil", ...VirgilFontFaces);
 
-    // fallback font faces
-    init(CJK_HAND_DRAWN_FALLBACK_FONT, ...XiaolaiFontFaces);
-    init(WINDOWS_EMOJI_FALLBACK_FONT, ...EmojiFontFaces);
+    // loaded by the page
+    init("Inter Variable");
 
     Fonts._initialized = true;
 
@@ -444,13 +337,6 @@ export class Fonts {
     return charsPerFamily[family]
       ? Array.from(charsPerFamily[family]).join("")
       : "";
-  }
-
-  /**
-   * Get all registered font families.
-   */
-  private static getAllFamilies() {
-    return Array.from(Fonts.registered.keys());
   }
 }
 

@@ -1,3 +1,4 @@
+import { fillName, strokeName } from "@/lib/draw/palette";
 import type {
   ExcalidrawArrowElement,
   ExcalidrawElbowArrowElement,
@@ -13,10 +14,9 @@ import type {
   PointBinding,
   StrokeRoundness,
 } from "../element/types";
-import type { AppState, BinaryFiles, LibraryItem } from "../types";
-import type { ImportedDataState, LegacyAppState } from "./types";
+import type { AppState } from "../types";
+import type { ImportedDataState } from "./types";
 import {
-  getNonDeletedElements,
   getNormalizedDimensions,
   isInvisiblySmallElement,
   refreshTextDimensions,
@@ -36,7 +36,6 @@ import {
   DEFAULT_VERTICAL_ALIGN,
   FONT_FAMILY,
   ROUNDNESS,
-  DEFAULT_SIDEBAR,
   DEFAULT_ELEMENT_PROPS,
   DEFAULT_GRID_SIZE,
   DEFAULT_GRID_STEP,
@@ -46,9 +45,8 @@ import { LinearElementEditor } from "../element/linearElementEditor";
 import { bumpVersion } from "../element/mutateElement";
 import { getUpdatedTimestamp, updateActiveTool } from "../utils";
 import { arrayToMap } from "../utils";
-import type { MarkOptional, Mutable } from "../utility-types";
+import type { Mutable } from "../utility-types";
 import { getContainerElement } from "../element/textElement";
-import { normalizeLink } from "./url";
 import { syncInvalidIndices } from "../fractionalIndex";
 import { getSizeFromPoints } from "../points";
 import { getLineHeight } from "../fonts";
@@ -81,22 +79,24 @@ export const AllowedExcalidrawActiveTools: Record<
   diamond: true,
   ellipse: true,
   line: true,
-  image: true,
   arrow: true,
   freedraw: true,
   eraser: false,
   custom: true,
-  frame: true,
-  embeddable: true,
   hand: true,
-  laser: false,
-  magicframe: false,
 };
 
 export type RestoredDataState = {
   elements: OrderedExcalidrawElement[];
   appState: RestoredAppState;
-  files: BinaryFiles;
+};
+
+/** Fonts upstream has given up, or that aren't on this site. */
+const KEPT_FONTS: Record<number, FontFamilyValues> = {
+  [FONT_FAMILY.Virgil]: FONT_FAMILY.Excalifont,
+  [FONT_FAMILY.Cascadia]: FONT_FAMILY["Comic Shanns"],
+  [FONT_FAMILY.Helvetica]: FONT_FAMILY["Inter Variable"],
+  [FONT_FAMILY["Liberation Sans"]]: FONT_FAMILY["Inter Variable"],
 };
 
 const getFontFamilyByName = (fontFamilyName: string): FontFamilyValues => {
@@ -179,9 +179,12 @@ const restoreElementWithProperties = <
     angle: element.angle || (0 as Radians),
     x: extra.x ?? element.x ?? 0,
     y: extra.y ?? element.y ?? 0,
-    strokeColor: element.strokeColor || DEFAULT_ELEMENT_PROPS.strokeColor,
-    backgroundColor:
+    strokeColor: strokeName(
+      element.strokeColor || DEFAULT_ELEMENT_PROPS.strokeColor,
+    ),
+    backgroundColor: fillName(
       element.backgroundColor || DEFAULT_ELEMENT_PROPS.backgroundColor,
+    ),
     width: element.width || 0,
     height: element.height || 0,
     seed: element.seed ?? 1,
@@ -190,19 +193,19 @@ const restoreElementWithProperties = <
     roundness: element.roundness
       ? element.roundness
       : element.strokeSharpness === "round"
-      ? {
-          // for old elements that would now use adaptive radius algo,
-          // use legacy algo instead
-          type: isUsingAdaptiveRadius(element.type)
-            ? ROUNDNESS.LEGACY
-            : ROUNDNESS.PROPORTIONAL_RADIUS,
-        }
-      : null,
+        ? {
+            // for old elements that would now use adaptive radius algo,
+            // use legacy algo instead
+            type: isUsingAdaptiveRadius(element.type)
+              ? ROUNDNESS.LEGACY
+              : ROUNDNESS.PROPORTIONAL_RADIUS,
+          }
+        : null,
     boundElements: element.boundElementIds
       ? element.boundElementIds.map((id) => ({ type: "arrow", id }))
-      : element.boundElements ?? [],
+      : (element.boundElements ?? []),
     updated: element.updated ?? getUpdatedTimestamp(),
-    link: element.link ? normalizeLink(element.link) : null,
+    link: null,
     locked: element.locked ?? false,
   };
 
@@ -242,6 +245,7 @@ const restoreElement = (
         fontSize = parseFloat(fontPx);
         fontFamily = getFontFamilyByName(_fontFamily);
       }
+      fontFamily = KEPT_FONTS[fontFamily] ?? fontFamily;
       const text = (typeof element.text === "string" && element.text) || "";
 
       // line-height might not be specified either when creating elements
@@ -285,13 +289,6 @@ const restoreElement = (
         pressures: element.pressures,
       });
     }
-    case "image":
-      return restoreElementWithProperties(element, {
-        status: element.status || "pending",
-        fileId: element.fileId,
-        scale: element.scale || [1, 1],
-        crop: element.crop ?? null,
-      });
     case "line":
     // @ts-ignore LEGACY type
     // eslint-disable-next-line no-fallthrough
@@ -368,14 +365,7 @@ const restoreElement = (
     case "ellipse":
     case "rectangle":
     case "diamond":
-    case "iframe":
-    case "embeddable":
       return restoreElementWithProperties(element, {});
-    case "magicframe":
-    case "frame":
-      return restoreElementWithProperties(element, {
-        name: element.name ?? null,
-      });
 
     // Don't use default case so as to catch a missing an element type case.
     // We also don't want to throw, but instead return void so we filter
@@ -637,37 +627,6 @@ export const restoreElements = (
   });
 };
 
-const coalesceAppStateValue = <
-  T extends keyof ReturnType<typeof getDefaultAppState>,
->(
-  key: T,
-  appState: Exclude<ImportedDataState["appState"], null | undefined>,
-  defaultAppState: ReturnType<typeof getDefaultAppState>,
-) => {
-  const value = appState[key];
-  // NOTE the value! assertion is needed in TS 4.5.5 (fixed in newer versions)
-  return value !== undefined ? value! : defaultAppState[key];
-};
-
-const LegacyAppStateMigrations: {
-  [K in keyof LegacyAppState]: (
-    ImportedDataState: Exclude<ImportedDataState["appState"], null | undefined>,
-    defaultAppState: ReturnType<typeof getDefaultAppState>,
-  ) => [LegacyAppState[K][1], AppState[LegacyAppState[K][1]]];
-} = {
-  isSidebarDocked: (appState, defaultAppState) => {
-    return [
-      "defaultSidebarDockedPreference",
-      appState.isSidebarDocked ??
-        coalesceAppStateValue(
-          "defaultSidebarDockedPreference",
-          appState,
-          defaultAppState,
-        ),
-    ];
-  },
-};
-
 export const restoreAppState = (
   appState: ImportedDataState["appState"],
   localAppState: Partial<AppState> | null | undefined,
@@ -675,21 +634,6 @@ export const restoreAppState = (
   appState = appState || {};
   const defaultAppState = getDefaultAppState();
   const nextAppState = {} as typeof defaultAppState;
-
-  // first, migrate all legacy AppState properties to new ones. We do it
-  // in one go before migrate the rest of the properties in case the new ones
-  // depend on checking any other key (i.e. they are coupled)
-  for (const legacyKey of Object.keys(
-    LegacyAppStateMigrations,
-  ) as (keyof typeof LegacyAppStateMigrations)[]) {
-    if (legacyKey in appState) {
-      const [nextKey, nextValue] = LegacyAppStateMigrations[legacyKey](
-        appState,
-        defaultAppState,
-      );
-      (nextAppState as any)[nextKey] = nextValue;
-    }
-  }
 
   for (const [key, defaultValue] of Object.entries(defaultAppState) as [
     keyof typeof defaultAppState,
@@ -704,8 +648,8 @@ export const restoreAppState = (
       suppliedValue !== undefined
         ? suppliedValue
         : localValue !== undefined
-        ? localValue
-        : defaultValue;
+          ? localValue
+          : defaultValue;
   }
 
   return {
@@ -714,7 +658,7 @@ export const restoreAppState = (
     // reset on fresh restore so as to hide the UI button if penMode not active
     penDetected:
       localAppState?.penDetected ??
-      (appState.penMode ? appState.penDetected ?? false : false),
+      (appState.penMode ? (appState.penDetected ?? false) : false),
     activeTool: {
       ...updateActiveTool(
         defaultAppState,
@@ -731,26 +675,20 @@ export const restoreAppState = (
       value: getNormalizedZoom(
         isFiniteNumber(appState.zoom)
           ? appState.zoom
-          : appState.zoom?.value ?? defaultAppState.zoom.value,
+          : (appState.zoom?.value ?? defaultAppState.zoom.value),
       ),
     },
-    openSidebar:
-      // string (legacy)
-      typeof (appState.openSidebar as any as string) === "string"
-        ? { name: DEFAULT_SIDEBAR.name }
-        : nextAppState.openSidebar,
     gridSize: getNormalizedGridSize(
       isFiniteNumber(appState.gridSize) ? appState.gridSize : DEFAULT_GRID_SIZE,
     ),
     gridStep: getNormalizedGridStep(
       isFiniteNumber(appState.gridStep) ? appState.gridStep : DEFAULT_GRID_STEP,
     ),
-    editingFrame: null,
   };
 };
 
 export const restore = (
-  data: Pick<ImportedDataState, "appState" | "elements" | "files"> | null,
+  data: Pick<ImportedDataState, "appState" | "elements"> | null,
   /**
    * Local AppState (`this.state` or initial state from localStorage) so that we
    * don't overwrite local state with default values (when values not
@@ -764,50 +702,5 @@ export const restore = (
   return {
     elements: restoreElements(data?.elements, localElements, elementsConfig),
     appState: restoreAppState(data?.appState, localAppState || null),
-    files: data?.files || {},
   };
-};
-
-const restoreLibraryItem = (libraryItem: LibraryItem) => {
-  const elements = restoreElements(
-    getNonDeletedElements(libraryItem.elements),
-    null,
-  );
-  return elements.length ? { ...libraryItem, elements } : null;
-};
-
-export const restoreLibraryItems = (
-  libraryItems: ImportedDataState["libraryItems"] = [],
-  defaultStatus: LibraryItem["status"],
-) => {
-  const restoredItems: LibraryItem[] = [];
-  for (const item of libraryItems) {
-    // migrate older libraries
-    if (Array.isArray(item)) {
-      const restoredItem = restoreLibraryItem({
-        status: defaultStatus,
-        elements: item,
-        id: randomId(),
-        created: Date.now(),
-      });
-      if (restoredItem) {
-        restoredItems.push(restoredItem);
-      }
-    } else {
-      const _item = item as MarkOptional<
-        LibraryItem,
-        "id" | "status" | "created"
-      >;
-      const restoredItem = restoreLibraryItem({
-        ..._item,
-        id: _item.id || randomId(),
-        status: _item.status || defaultStatus,
-        created: _item.created || Date.now(),
-      });
-      if (restoredItem) {
-        restoredItems.push(restoredItem);
-      }
-    }
-  }
-  return restoredItems;
 };

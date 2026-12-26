@@ -1,10 +1,8 @@
+import { paint } from "@/lib/draw/palette";
 import { pointFrom, type GlobalPoint, type LocalPoint } from "@excalidraw/math";
-import { THEME } from "../constants";
 import type { PointSnapLine, PointerSnapLine } from "../snapping";
 import type { InteractiveCanvasAppState } from "../types";
 
-const SNAP_COLOR_LIGHT = "#ff6b6b";
-const SNAP_COLOR_DARK = "#ff0000";
 const SNAP_WIDTH = 1;
 const SNAP_CROSS_SIZE = 2;
 
@@ -16,17 +14,8 @@ export const renderSnaps = (
     return;
   }
 
-  // in dark mode, we need to adjust the color to account for color inversion.
-  // Don't change if zen mode, because we draw only crosses, we want the
-  // colors to be more visible
-  const snapColor =
-    appState.theme === THEME.LIGHT || appState.zenModeEnabled
-      ? SNAP_COLOR_LIGHT
-      : SNAP_COLOR_DARK;
-  // in zen mode make the cross more visible since we don't draw the lines
-  const snapWidth =
-    (appState.zenModeEnabled ? SNAP_WIDTH * 1.5 : SNAP_WIDTH) /
-    appState.zoom.value;
+  const snapColor = paint("$select");
+  const snapWidth = SNAP_WIDTH / appState.zoom.value;
 
   context.save();
   context.translate(appState.scrollX, appState.scrollY);
@@ -63,7 +52,7 @@ const drawPointsSnapLine = (
   context: CanvasRenderingContext2D,
   appState: InteractiveCanvasAppState,
 ) => {
-  if (!appState.zenModeEnabled) {
+  {
     const firstPoint = pointSnapLine.points[0];
     const lastPoint = pointSnapLine.points[pointSnapLine.points.length - 1];
 
@@ -81,7 +70,7 @@ const drawPointerSnapLine = (
   appState: InteractiveCanvasAppState,
 ) => {
   drawCross(pointerSnapLine.points[0], appState, context);
-  if (!appState.zenModeEnabled) {
+  {
     drawLine(pointerSnapLine.points[0], pointerSnapLine.points[1], context);
   }
 };
@@ -92,9 +81,7 @@ const drawCross = <Point extends LocalPoint | GlobalPoint>(
   context: CanvasRenderingContext2D,
 ) => {
   context.save();
-  const size =
-    (appState.zenModeEnabled ? SNAP_CROSS_SIZE * 1.5 : SNAP_CROSS_SIZE) /
-    appState.zoom.value;
+  const size = SNAP_CROSS_SIZE / appState.zoom.value;
   context.beginPath();
 
   context.moveTo(x - size, y - size);
@@ -138,7 +125,7 @@ const drawGapLine = <Point extends LocalPoint | GlobalPoint>(
   if (direction === "horizontal") {
     const halfPoint = [(from[0] + to[0]) / 2, from[1]];
     // (1)
-    if (!appState.zenModeEnabled) {
+    {
       drawLine(
         pointFrom(from[0], from[1] - FULL),
         pointFrom(from[0], from[1] + FULL),
@@ -158,7 +145,7 @@ const drawGapLine = <Point extends LocalPoint | GlobalPoint>(
       context,
     );
 
-    if (!appState.zenModeEnabled) {
+    {
       // (4)
       drawLine(
         pointFrom(to[0], to[1] - FULL),
@@ -172,7 +159,7 @@ const drawGapLine = <Point extends LocalPoint | GlobalPoint>(
   } else {
     const halfPoint = [from[0], (from[1] + to[1]) / 2];
     // (1)
-    if (!appState.zenModeEnabled) {
+    {
       drawLine(
         pointFrom(from[0] - FULL, from[1]),
         pointFrom(from[0] + FULL, from[1]),
@@ -192,7 +179,7 @@ const drawGapLine = <Point extends LocalPoint | GlobalPoint>(
       context,
     );
 
-    if (!appState.zenModeEnabled) {
+    {
       // (4)
       drawLine(
         pointFrom(to[0] - FULL, to[1]),

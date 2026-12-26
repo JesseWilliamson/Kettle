@@ -1,10 +1,4 @@
-import type {
-  Degrees,
-  GlobalPoint,
-  LocalPoint,
-  PolarCoords,
-  Radians,
-} from "./types";
+import type { Degrees, Radians } from "./types";
 import { PRECISION } from "./utils";
 
 // TODO: Simplify with modulo and fix for angles beyond 4*Math.PI and - 4*Math.PI
@@ -17,19 +11,6 @@ export const normalizeRadians = (angle: Radians): Radians => {
   }
   return angle;
 };
-
-/**
- * Return the polar coordinates for the given cartesian point represented by
- * (x, y) for the center point 0,0 where the first number returned is the radius,
- * the second is the angle in radians.
- */
-export const cartesian2Polar = <P extends GlobalPoint | LocalPoint>([
-  x,
-  y,
-]: P): PolarCoords => [
-  Math.hypot(x, y),
-  normalizeRadians(Math.atan2(y, x) as Radians),
-];
 
 export function degreesToRadians(degrees: Degrees): Radians {
   return ((degrees * Math.PI) / 180) as Radians;

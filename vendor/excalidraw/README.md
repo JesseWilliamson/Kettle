@@ -1,0 +1,23 @@
+# The drawing engine
+
+The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT, see `LICENSE`) that the pad beside the chat uses, as source. The folders are upstream's `packages/{excalidraw,math,utils}` with the same paths, so a file here compares with the same file there. The app imports it through `excalidraw/index.ts`, which is ours and lists everything it uses. The controls are ours too, in `components/draw`.
+
+**Kept as it was:** the canvas and its rendering, elements, freehand strokes, arrows and binding, shapes, text editing, selection, eraser, snapping, groups, history, copy and paste, export to a canvas, touch and pen handling, restoring stored drawings.
+
+**Removed:** the interface (toolbar, menus, dialogs, colour and font pickers, sidebar, hints, styles), images, embeds, links, frames as a tool, collaboration, libraries, Mermaid, AI, charts, stats, search, command palette, laser pointer, image cropping, flowcharts, view and zen mode, SVG export, files and JSON, translations, analytics, and any function nothing here calls. The types of frames and embeds and the helpers for frames are still there: too much of the engine names them.
+
+**Changed:**
+
+- *Colours are names.* `$ink`, `$accent`, `$red-soft` and so on are stored, and `paint()` in `lib/draw/palette.ts` gives their colour in the current theme when they are drawn. The selection, handles, grid and snap lines use it too. There is no dark mode filter. `data/restore.ts` turns the colours of older drawings into names, and drops images, embeds and frames.
+- *Fonts.* Inter, the site's own, is the default. Excalifont, Nunito, Lilita One and Comic Shanns come from `public/excalidraw/fonts` for older drawings and nowhere else; retired fonts turn into the nearest of these.
+- *Clean lines* instead of sketchy ones (roughness 0), and a transparent canvas.
+- `components/App.tsx`: `render()` draws the canvases and then its children, our controls. `state.contextMenu` says where our menu opens. The page's pinch gestures are only taken on the canvas, and there is no `unload` listener.
+- `scene/export.ts` paints with the colours it is given.
+- `import.meta.env` became `process.env.NODE_ENV`, and `lodash.throttle`, `es6-promise-pool`, `open-color` and `clsx` aren't needed.
+
+**To compare with upstream:**
+
+    git clone --depth 1 --branch v0.18.1 https://github.com/excalidraw/excalidraw /tmp/excalidraw
+    for f in excalidraw math utils; do diff -rwu /tmp/excalidraw/packages/$f vendor/excalidraw/$f; done | grep -v '^Only in /tmp'
+
+The commit that added this folder has the files untouched; the one after it is the whole change.

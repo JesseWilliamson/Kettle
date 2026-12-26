@@ -26,11 +26,9 @@ import { getElementsWithinSelection, getSelectedElements } from "./scene";
 import { getElementsInGroup, selectGroupsFromGivenElements } from "./groups";
 import type { ExcalidrawElementsIncludingDeleted } from "./scene/Scene";
 import { getElementLineSegments } from "./element/bounds";
-import {
-  doLineSegmentsIntersect,
-  elementsOverlappingBBox,
-} from "@excalidraw/utils";
-import { isFrameElement, isFrameLikeElement } from "./element/typeChecks";
+import { doLineSegmentsIntersect } from "@excalidraw/utils/bbox";
+import { elementsOverlappingBBox } from "@excalidraw/utils/withinBounds";
+import { isFrameLikeElement } from "./element/typeChecks";
 import type { ReadonlySetLike } from "./utility-types";
 import { isPointWithinBounds, pointFrom } from "@excalidraw/math";
 
@@ -107,16 +105,6 @@ export const isElementContainingFrame = (
   );
 };
 
-export const getElementsIntersectingFrame = (
-  elements: readonly ExcalidrawElement[],
-  frame: ExcalidrawFrameLikeElement,
-) => {
-  const elementsMap = arrayToMap(elements);
-  return elements.filter((element) =>
-    isElementIntersectingFrame(element, frame, elementsMap),
-  );
-};
-
 export const elementsAreInFrameBounds = (
   elements: readonly ExcalidrawElement[],
   frame: ExcalidrawFrameLikeElement,
@@ -164,50 +152,6 @@ export const isCursorInFrame = (
     pointFrom(fx1, fy1),
     pointFrom(cursorCoords.x, cursorCoords.y),
     pointFrom(fx2, fy2),
-  );
-};
-
-export const groupsAreAtLeastIntersectingTheFrame = (
-  elements: readonly NonDeletedExcalidrawElement[],
-  groupIds: readonly string[],
-  frame: ExcalidrawFrameLikeElement,
-) => {
-  const elementsMap = arrayToMap(elements);
-  const elementsInGroup = groupIds.flatMap((groupId) =>
-    getElementsInGroup(elements, groupId),
-  );
-
-  if (elementsInGroup.length === 0) {
-    return true;
-  }
-
-  return !!elementsInGroup.find(
-    (element) =>
-      elementsAreInFrameBounds([element], frame, elementsMap) ||
-      isElementIntersectingFrame(element, frame, elementsMap),
-  );
-};
-
-export const groupsAreCompletelyOutOfFrame = (
-  elements: readonly NonDeletedExcalidrawElement[],
-  groupIds: readonly string[],
-  frame: ExcalidrawFrameLikeElement,
-) => {
-  const elementsMap = arrayToMap(elements);
-  const elementsInGroup = groupIds.flatMap((groupId) =>
-    getElementsInGroup(elements, groupId),
-  );
-
-  if (elementsInGroup.length === 0) {
-    return true;
-  }
-
-  return (
-    elementsInGroup.find(
-      (element) =>
-        elementsAreInFrameBounds([element], frame, elementsMap) ||
-        isElementIntersectingFrame(element, frame, elementsMap),
-    ) === undefined
   );
 };
 
@@ -913,15 +857,6 @@ export const shouldApplyFrameClip = (
   }
 
   return false;
-};
-
-export const getFrameLikeTitle = (element: ExcalidrawFrameLikeElement) => {
-  // TODO name frames "AI" only if specific to AI frames
-  return element.name === null
-    ? isFrameElement(element)
-      ? "Frame"
-      : "AI Frame"
-    : element.name;
 };
 
 export const getElementsOverlappingFrame = (

@@ -1,3 +1,4 @@
+import { onPaint } from "@/lib/draw/palette";
 import type { Drawable } from "roughjs/bin/core";
 import { RoughGenerator } from "roughjs/bin/generator";
 import type {
@@ -7,8 +8,6 @@ import type {
 import { elementWithCanvasCache } from "../renderer/renderElement";
 import { _generateElementShape } from "./Shape";
 import type { ElementShape, ElementShapes } from "./types";
-import { COLOR_PALETTE } from "../colors";
-import type { AppState, EmbedsValidationStatus } from "../types";
 
 export class ShapeCache {
   private static rg = new RoughGenerator();
@@ -40,6 +39,11 @@ export class ShapeCache {
     ShapeCache.cache = new WeakMap();
   };
 
+  static {
+    // the colours in the shapes have changed
+    onPaint(ShapeCache.destroy);
+  }
+
   /**
    * Generates & caches shape for element if not already cached, otherwise
    * returns cached shape.
@@ -48,11 +52,7 @@ export class ShapeCache {
     T extends Exclude<ExcalidrawElement, ExcalidrawSelectionElement>,
   >(
     element: T,
-    renderConfig: {
-      isExporting: boolean;
-      canvasBackgroundColor: AppState["viewBackgroundColor"];
-      embedsValidationStatus: EmbedsValidationStatus;
-    } | null,
+    renderConfig: { isExporting: boolean } | null,
   ) => {
     // when exporting, always regenerated to guarantee the latest shape
     const cachedShape = renderConfig?.isExporting
@@ -70,11 +70,6 @@ export class ShapeCache {
     const shape = _generateElementShape(
       element,
       ShapeCache.rg,
-      renderConfig || {
-        isExporting: false,
-        canvasBackgroundColor: COLOR_PALETTE.white,
-        embedsValidationStatus: null,
-      },
     ) as T["type"] extends keyof ElementShapes
       ? ElementShapes[T["type"]]
       : Drawable | null;

@@ -1,8 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Trail } from "../animated-trail";
 
-import "./SVGLayer.scss";
-
 type SVGLayerProps = {
   trails: Trail[];
 };

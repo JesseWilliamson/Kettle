@@ -14,7 +14,6 @@ import {
   polygonFromPoints,
   type GlobalPoint,
   type LocalPoint,
-  type Polygon,
 } from "@excalidraw/math";
 
 // check if the given point is considered on the given shape's border
@@ -67,14 +66,6 @@ export const isPointInShape = <Point extends GlobalPoint | LocalPoint>(
     default:
       throw Error(`shape ${shape} is not implemented`);
   }
-};
-
-// check if the given element is in the given bounds
-export const isPointInBounds = <Point extends GlobalPoint | LocalPoint>(
-  point: Point,
-  bounds: Polygon<Point>,
-) => {
-  return polygonIncludesPoint(point, bounds);
 };
 
 const pointOnPolycurve = <Point extends LocalPoint | GlobalPoint>(

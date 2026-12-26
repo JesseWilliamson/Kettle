@@ -1088,8 +1088,8 @@ const getNextMultipleWidthAndHeightFromPointer = (
     shouldMaintainAspectRatio?: boolean;
   } = {},
 ) => {
-  const originalElementsArray = selectedElements.map(
-    (el) => originalElementsMap.get(el.id)!,
+  const originalElementsArray = selectedElements.map((el) =>
+    originalElementsMap.get(el.id)!,
   );
 
   // getCommonBoundingBox() uses getBoundTextElement() which returns null for
@@ -1424,7 +1424,7 @@ export const resizeMultipleElements = (
         false,
       );
 
-      const update: typeof elementsAndUpdates[0]["update"] = {
+      const update: (typeof elementsAndUpdates)[0]["update"] = {
         x,
         y,
         width,

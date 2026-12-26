@@ -18,18 +18,6 @@ import {
   type GeometricShape,
 } from "@excalidraw/utils/geometry/shape";
 import {
-  ArrowIcon,
-  DiamondIcon,
-  EllipseIcon,
-  EraserIcon,
-  FreedrawIcon,
-  ImageIcon,
-  LineIcon,
-  RectangleIcon,
-  SelectionIcon,
-  TextIcon,
-} from "./components/icons";
-import {
   DEFAULT_ADAPTIVE_RADIUS,
   DEFAULT_PROPORTIONAL_RADIUS,
   LINE_CONFIRM_THRESHOLD,
@@ -53,70 +41,54 @@ import { invariant } from "./utils";
 
 export const SHAPES = [
   {
-    icon: SelectionIcon,
     value: "selection",
     key: KEYS.V,
     numericKey: KEYS["1"],
     fillable: true,
   },
   {
-    icon: RectangleIcon,
     value: "rectangle",
     key: KEYS.R,
     numericKey: KEYS["2"],
     fillable: true,
   },
   {
-    icon: DiamondIcon,
     value: "diamond",
     key: KEYS.D,
     numericKey: KEYS["3"],
     fillable: true,
   },
   {
-    icon: EllipseIcon,
     value: "ellipse",
     key: KEYS.O,
     numericKey: KEYS["4"],
     fillable: true,
   },
   {
-    icon: ArrowIcon,
     value: "arrow",
     key: KEYS.A,
     numericKey: KEYS["5"],
     fillable: true,
   },
   {
-    icon: LineIcon,
     value: "line",
     key: KEYS.L,
     numericKey: KEYS["6"],
     fillable: true,
   },
   {
-    icon: FreedrawIcon,
     value: "freedraw",
     key: [KEYS.P, KEYS.X],
     numericKey: KEYS["7"],
     fillable: false,
   },
   {
-    icon: TextIcon,
     value: "text",
     key: KEYS.T,
     numericKey: KEYS["8"],
     fillable: false,
   },
   {
-    icon: ImageIcon,
-    value: "image",
-    key: null,
-    numericKey: KEYS["9"],
-    fillable: false,
-  },
-  {
-    icon: EraserIcon,
     value: "eraser",
     key: KEYS.E,
     numericKey: KEYS["0"],
@@ -440,16 +412,6 @@ export const pointInsideBounds = <P extends GlobalPoint | LocalPoint>(
   bounds: Bounds,
 ): boolean =>
   p[0] > bounds[0] && p[0] < bounds[2] && p[1] > bounds[1] && p[1] < bounds[3];
-
-export const aabbsOverlapping = (a: Bounds, b: Bounds) =>
-  pointInsideBounds(pointFrom(a[0], a[1]), b) ||
-  pointInsideBounds(pointFrom(a[2], a[1]), b) ||
-  pointInsideBounds(pointFrom(a[2], a[3]), b) ||
-  pointInsideBounds(pointFrom(a[0], a[3]), b) ||
-  pointInsideBounds(pointFrom(b[0], b[1]), a) ||
-  pointInsideBounds(pointFrom(b[2], b[1]), a) ||
-  pointInsideBounds(pointFrom(b[2], b[3]), a) ||
-  pointInsideBounds(pointFrom(b[0], b[3]), a);
 
 export const getCornerRadius = (x: number, element: ExcalidrawElement) => {
   if (

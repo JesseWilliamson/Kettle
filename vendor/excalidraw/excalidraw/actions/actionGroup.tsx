@@ -1,10 +1,7 @@
 import { KEYS } from "../keys";
-import { t } from "../i18n";
-import { arrayToMap, getShortcutKey } from "../utils";
+import { arrayToMap } from "../utils";
 import { register } from "./register";
-import { UngroupIcon, GroupIcon } from "../components/icons";
 import { newElementWith } from "../element/mutateElement";
-import { isSomeElementSelected } from "../scene";
 import {
   getSelectedGroupIds,
   selectGroup,
@@ -16,7 +13,6 @@ import {
 } from "../groups";
 import { getNonDeletedElements } from "../element";
 import { randomId } from "../random";
-import { ToolButton } from "../components/ToolButton";
 import type {
   ExcalidrawElement,
   ExcalidrawTextElement,
@@ -72,9 +68,6 @@ const enableActionGroup = (
 
 export const actionGroup = register({
   name: "group",
-  label: "labels.group",
-  icon: (appState) => <GroupIcon theme={appState.theme} />,
-  trackEvent: { category: "element" },
   perform: (elements, appState, _, app) => {
     const selectedElements = getRootElements(
       app.scene.getSelectedElements({
@@ -185,24 +178,10 @@ export const actionGroup = register({
     enableActionGroup(elements, appState, app),
   keyTest: (event) =>
     !event.shiftKey && event[KEYS.CTRL_OR_CMD] && event.key === KEYS.G,
-  PanelComponent: ({ elements, appState, updateData, app }) => (
-    <ToolButton
-      hidden={!enableActionGroup(elements, appState, app)}
-      type="button"
-      icon={<GroupIcon theme={appState.theme} />}
-      onClick={() => updateData(null)}
-      title={`${t("labels.group")} — ${getShortcutKey("CtrlOrCmd+G")}`}
-      aria-label={t("labels.group")}
-      visible={isSomeElementSelected(getNonDeletedElements(elements), appState)}
-    ></ToolButton>
-  ),
 });
 
 export const actionUngroup = register({
   name: "ungroup",
-  label: "labels.ungroup",
-  icon: (appState) => <UngroupIcon theme={appState.theme} />,
-  trackEvent: { category: "element" },
   perform: (elements, appState, _, app) => {
     const groupIds = getSelectedGroupIds(appState);
     const elementsMap = arrayToMap(elements);
@@ -293,16 +272,4 @@ export const actionUngroup = register({
     event[KEYS.CTRL_OR_CMD] &&
     event.key === KEYS.G.toUpperCase(),
   predicate: (elements, appState) => getSelectedGroupIds(appState).length > 0,
-
-  PanelComponent: ({ elements, appState, updateData }) => (
-    <ToolButton
-      type="button"
-      hidden={getSelectedGroupIds(appState).length === 0}
-      icon={<UngroupIcon theme={appState.theme} />}
-      onClick={() => updateData(null)}
-      title={`${t("labels.ungroup")} — ${getShortcutKey("CtrlOrCmd+Shift+G")}`}
-      aria-label={t("labels.ungroup")}
-      visible={isSomeElementSelected(getNonDeletedElements(elements), appState)}
-    ></ToolButton>
-  ),
 });

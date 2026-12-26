@@ -43,35 +43,6 @@ export function vectorCross(a: Vector, b: Vector): number {
 }
 
 /**
- * Dot product is defined as the sum of the products of the
- * two vectors.
- *
- * @param a One of the vectors for which the sum of products is calculated
- * @param b The other vector for which the sum of products is calculated
- * @returns The sum of products of the two vectors
- */
-export function vectorDot(a: Vector, b: Vector) {
-  return a[0] * b[0] + a[1] * b[1];
-}
-
-/**
- * Determines if the value has the shape of a Vector.
- *
- * @param v The value to test
- * @returns TRUE if the value has the shape and components of a Vectors
- */
-export function isVector(v: unknown): v is Vector {
-  return (
-    Array.isArray(v) &&
-    v.length === 2 &&
-    typeof v[0] === "number" &&
-    !isNaN(v[0]) &&
-    typeof v[1] === "number" &&
-    !isNaN(v[1])
-  );
-}
-
-/**
  * Add two vectors by adding their coordinates.
  *
  * @param a One of the vectors to add
@@ -80,20 +51,6 @@ export function isVector(v: unknown): v is Vector {
  */
 export function vectorAdd(a: Readonly<Vector>, b: Readonly<Vector>): Vector {
   return [a[0] + b[0], a[1] + b[1]] as Vector;
-}
-
-/**
- * Add two vectors by adding their coordinates.
- *
- * @param start One of the vectors to add
- * @param end The other vector to add
- * @returns The sum vector of the two provided vectors
- */
-export function vectorSubtract(
-  start: Readonly<Vector>,
-  end: Readonly<Vector>,
-): Vector {
-  return [start[0] - end[0], start[1] - end[1]] as Vector;
 }
 
 /**

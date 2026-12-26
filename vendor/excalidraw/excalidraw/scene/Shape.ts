@@ -1,3 +1,4 @@
+import { paint } from "@/lib/draw/palette";
 import type { Point as RoughPoint } from "roughjs/bin/geometry";
 import type { Drawable, Options } from "roughjs/bin/core";
 import type { RoughGenerator } from "roughjs/bin/generator";
@@ -14,15 +15,8 @@ import { generateFreeDrawShape } from "../renderer/renderElement";
 import { isTransparent, assertNever } from "../utils";
 import { simplify } from "points-on-curve";
 import { ROUGHNESS } from "../constants";
-import {
-  isElbowArrow,
-  isEmbeddableElement,
-  isIframeElement,
-  isIframeLikeElement,
-  isLinearElement,
-} from "../element/typeChecks";
+import { isElbowArrow, isLinearElement } from "../element/typeChecks";
 import { canChangeRoundness } from "./comparisons";
-import type { EmbedsValidationStatus } from "../types";
 import { pointFrom, pointDistance, type LocalPoint } from "@excalidraw/math";
 import { getCornerRadius, isPathALoop } from "../shapes";
 import { headingForPointIsHorizontal } from "../element/heading";
@@ -64,8 +58,8 @@ export const generateRoughOptions = (
       element.strokeStyle === "dashed"
         ? getDashArrayDashed(element.strokeWidth)
         : element.strokeStyle === "dotted"
-        ? getDashArrayDotted(element.strokeWidth)
-        : undefined,
+          ? getDashArrayDotted(element.strokeWidth)
+          : undefined,
     // for non-solid strokes, disable multiStroke because it tends to make
     // dashes/dots overlay each other
     disableMultiStroke: element.strokeStyle !== "solid",
@@ -81,21 +75,19 @@ export const generateRoughOptions = (
     fillWeight: element.strokeWidth / 2,
     hachureGap: element.strokeWidth * 4,
     roughness: adjustRoughness(element),
-    stroke: element.strokeColor,
+    stroke: paint(element.strokeColor),
     preserveVertices:
       continuousPath || element.roughness < ROUGHNESS.cartoonist,
   };
 
   switch (element.type) {
     case "rectangle":
-    case "iframe":
-    case "embeddable":
     case "diamond":
     case "ellipse": {
       options.fillStyle = element.fillStyle;
       options.fill = isTransparent(element.backgroundColor)
         ? undefined
-        : element.backgroundColor;
+        : paint(element.backgroundColor);
       if (element.type === "ellipse") {
         options.curveFitting = 1;
       }
@@ -108,7 +100,7 @@ export const generateRoughOptions = (
         options.fill =
           element.backgroundColor === "transparent"
             ? undefined
-            : element.backgroundColor;
+            : paint(element.backgroundColor);
       }
       return options;
     }
@@ -120,39 +112,6 @@ export const generateRoughOptions = (
   }
 };
 
-const modifyIframeLikeForRoughOptions = (
-  element: NonDeletedExcalidrawElement,
-  isExporting: boolean,
-  embedsValidationStatus: EmbedsValidationStatus | null,
-) => {
-  if (
-    isIframeLikeElement(element) &&
-    (isExporting ||
-      (isEmbeddableElement(element) &&
-        embedsValidationStatus?.get(element.id) !== true)) &&
-    isTransparent(element.backgroundColor) &&
-    isTransparent(element.strokeColor)
-  ) {
-    return {
-      ...element,
-      roughness: 0,
-      backgroundColor: "#d3d3d3",
-      fillStyle: "solid",
-    } as const;
-  } else if (isIframeElement(element)) {
-    return {
-      ...element,
-      strokeColor: isTransparent(element.strokeColor)
-        ? "#000000"
-        : element.strokeColor,
-      backgroundColor: isTransparent(element.backgroundColor)
-        ? "#f4f4f6"
-        : element.backgroundColor,
-    };
-  }
-  return element;
-};
-
 const getArrowheadShapes = (
   element: ExcalidrawLinearElement,
   shape: Drawable[],
@@ -160,7 +119,6 @@ const getArrowheadShapes = (
   arrowhead: Arrowhead,
   generator: RoughGenerator,
   options: Options,
-  canvasBackgroundColor: string,
 ) => {
   const arrowheadPoints = getArrowheadPoints(
     element,
@@ -200,11 +158,11 @@ const getArrowheadShapes = (
           ...options,
           fill:
             arrowhead === "circle_outline"
-              ? canvasBackgroundColor
-              : element.strokeColor,
+              ? paint("$surface")
+              : paint(element.strokeColor),
 
           fillStyle: "solid",
-          stroke: element.strokeColor,
+          stroke: paint(element.strokeColor),
           roughness: Math.min(0.5, options.roughness || 0),
         }),
       ];
@@ -228,8 +186,8 @@ const getArrowheadShapes = (
             ...options,
             fill:
               arrowhead === "triangle_outline"
-                ? canvasBackgroundColor
-                : element.strokeColor,
+                ? paint("$surface")
+                : paint(element.strokeColor),
             fillStyle: "solid",
             roughness: Math.min(1, options.roughness || 0),
           },
@@ -256,8 +214,8 @@ const getArrowheadShapes = (
             ...options,
             fill:
               arrowhead === "diamond_outline"
-                ? canvasBackgroundColor
-                : element.strokeColor,
+                ? paint("$surface")
+                : paint(element.strokeColor),
             fillStyle: "solid",
             roughness: Math.min(1, options.roughness || 0),
           },
@@ -306,24 +264,10 @@ const getArrowheadShapes = (
 export const _generateElementShape = (
   element: Exclude<NonDeletedExcalidrawElement, ExcalidrawSelectionElement>,
   generator: RoughGenerator,
-  {
-    isExporting,
-    canvasBackgroundColor,
-    embedsValidationStatus,
-  }: {
-    isExporting: boolean;
-    canvasBackgroundColor: string;
-    embedsValidationStatus: EmbedsValidationStatus | null;
-  },
 ): Drawable | Drawable[] | null => {
   switch (element.type) {
-    case "rectangle":
-    case "iframe":
-    case "embeddable": {
+    case "rectangle": {
       let shape: ElementShapes[typeof element.type];
-      // this is for rendering the stroke/bg of the embeddable, especially
-      // when the src url is not set
-
       if (element.roundness) {
         const w = element.width;
         const h = element.height;
@@ -334,14 +278,7 @@ export const _generateElementShape = (
           } Q ${w} ${h}, ${w - r} ${h} L ${r} ${h} Q 0 ${h}, 0 ${
             h - r
           } L 0 ${r} Q 0 0, ${r} 0`,
-          generateRoughOptions(
-            modifyIframeLikeForRoughOptions(
-              element,
-              isExporting,
-              embedsValidationStatus,
-            ),
-            true,
-          ),
+          generateRoughOptions(element, true),
         );
       } else {
         shape = generator.rectangle(
@@ -349,14 +286,7 @@ export const _generateElementShape = (
           0,
           element.width,
           element.height,
-          generateRoughOptions(
-            modifyIframeLikeForRoughOptions(
-              element,
-              isExporting,
-              embedsValidationStatus,
-            ),
-            false,
-          ),
+          generateRoughOptions(element, false),
         );
       }
       return shape;
@@ -379,20 +309,20 @@ export const _generateElementShape = (
             rightX - verticalRadius
           } ${rightY - horizontalRadius}
             C ${rightX} ${rightY}, ${rightX} ${rightY}, ${
-            rightX - verticalRadius
-          } ${rightY + horizontalRadius}
+              rightX - verticalRadius
+            } ${rightY + horizontalRadius}
             L ${bottomX + verticalRadius} ${bottomY - horizontalRadius}
             C ${bottomX} ${bottomY}, ${bottomX} ${bottomY}, ${
-            bottomX - verticalRadius
-          } ${bottomY - horizontalRadius}
+              bottomX - verticalRadius
+            } ${bottomY - horizontalRadius}
             L ${leftX + verticalRadius} ${leftY + horizontalRadius}
             C ${leftX} ${leftY}, ${leftX} ${leftY}, ${leftX + verticalRadius} ${
-            leftY - horizontalRadius
-          }
+              leftY - horizontalRadius
+            }
             L ${topX - verticalRadius} ${topY + horizontalRadius}
             C ${topX} ${topY}, ${topX} ${topY}, ${topX + verticalRadius} ${
-            topY + horizontalRadius
-          }`,
+              topY + horizontalRadius
+            }`,
           generateRoughOptions(element, true),
         );
       } else {
@@ -478,7 +408,6 @@ export const _generateElementShape = (
             startArrowhead,
             generator,
             options,
-            canvasBackgroundColor,
           );
           shape.push(...shapes);
         }
@@ -495,7 +424,6 @@ export const _generateElementShape = (
             endArrowhead,
             generator,
             options,
-            canvasBackgroundColor,
           );
           shape.push(...shapes);
         }
@@ -520,8 +448,10 @@ export const _generateElementShape = (
     }
     case "frame":
     case "magicframe":
-    case "text":
-    case "image": {
+    case "iframe":
+    case "embeddable":
+    case "image":
+    case "text": {
       const shape: ElementShapes[typeof element.type] = null;
       // we return (and cache) `null` to make sure we don't regenerate
       // `element.canvas` on rerenders

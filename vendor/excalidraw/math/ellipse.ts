@@ -4,21 +4,8 @@ import {
   pointFromVector,
   pointsEqual,
 } from "./point";
-import type {
-  Ellipse,
-  GlobalPoint,
-  Line,
-  LineSegment,
-  LocalPoint,
-} from "./types";
-import { PRECISION } from "./utils";
-import {
-  vector,
-  vectorAdd,
-  vectorDot,
-  vectorFromPoint,
-  vectorScale,
-} from "./vector";
+import type { Ellipse, GlobalPoint, Line, LocalPoint } from "./types";
+import { vectorAdd, vectorFromPoint, vectorScale } from "./vector";
 
 /**
  * Construct an Ellipse object from the parameters
@@ -40,41 +27,6 @@ export function ellipse<Point extends GlobalPoint | LocalPoint>(
     halfHeight,
   } as Ellipse<Point>;
 }
-
-/**
- * Determines if a point is inside or on the ellipse outline
- *
- * @param p The point to test
- * @param ellipse The ellipse to compare against
- * @returns TRUE if the point is inside or on the outline of the ellipse
- */
-export const ellipseIncludesPoint = <Point extends GlobalPoint | LocalPoint>(
-  p: Point,
-  ellipse: Ellipse<Point>,
-) => {
-  const { center, halfWidth, halfHeight } = ellipse;
-  const normalizedX = (p[0] - center[0]) / halfWidth;
-  const normalizedY = (p[1] - center[1]) / halfHeight;
-
-  return normalizedX * normalizedX + normalizedY * normalizedY <= 1;
-};
-
-/**
- * Tests whether a point lies on the outline of the ellipse within a given
- * tolerance
- *
- * @param point The point to test
- * @param ellipse The ellipse to compare against
- * @param threshold The distance to consider a point close enough to be "on" the outline
- * @returns TRUE if the point is on the ellise outline
- */
-export const ellipseTouchesPoint = <Point extends GlobalPoint | LocalPoint>(
-  point: Point,
-  ellipse: Ellipse<Point>,
-  threshold = PRECISION,
-) => {
-  return ellipseDistanceFromPoint(point, ellipse) <= threshold;
-};
 
 /**
  * Determine the shortest euclidean distance from a point to the
@@ -134,64 +86,6 @@ export const ellipseDistanceFromPoint = <
 
   return pointDistance(pointFromVector(translatedPoint), pointFrom(minX, minY));
 };
-
-/**
- * Calculate a maximum of two intercept points for a line going throug an
- * ellipse.
- */
-export function ellipseSegmentInterceptPoints<
-  Point extends GlobalPoint | LocalPoint,
->(e: Readonly<Ellipse<Point>>, s: Readonly<LineSegment<Point>>): Point[] {
-  const rx = e.halfWidth;
-  const ry = e.halfHeight;
-
-  const dir = vectorFromPoint(s[1], s[0]);
-  const diff = vector(s[0][0] - e.center[0], s[0][1] - e.center[1]);
-  const mDir = vector(dir[0] / (rx * rx), dir[1] / (ry * ry));
-  const mDiff = vector(diff[0] / (rx * rx), diff[1] / (ry * ry));
-
-  const a = vectorDot(dir, mDir);
-  const b = vectorDot(dir, mDiff);
-  const c = vectorDot(diff, mDiff) - 1.0;
-  const d = b * b - a * c;
-
-  const intersections: Point[] = [];
-
-  if (d > 0) {
-    const t_a = (-b - Math.sqrt(d)) / a;
-    const t_b = (-b + Math.sqrt(d)) / a;
-
-    if (0 <= t_a && t_a <= 1) {
-      intersections.push(
-        pointFrom(
-          s[0][0] + (s[1][0] - s[0][0]) * t_a,
-          s[0][1] + (s[1][1] - s[0][1]) * t_a,
-        ),
-      );
-    }
-
-    if (0 <= t_b && t_b <= 1) {
-      intersections.push(
-        pointFrom(
-          s[0][0] + (s[1][0] - s[0][0]) * t_b,
-          s[0][1] + (s[1][1] - s[0][1]) * t_b,
-        ),
-      );
-    }
-  } else if (d === 0) {
-    const t = -b / a;
-    if (0 <= t && t <= 1) {
-      intersections.push(
-        pointFrom(
-          s[0][0] + (s[1][0] - s[0][0]) * t,
-          s[0][1] + (s[1][1] - s[0][1]) * t,
-        ),
-      );
-    }
-  }
-
-  return intersections;
-}
 
 export function ellipseLineIntersectionPoints<
   Point extends GlobalPoint | LocalPoint,

@@ -83,8 +83,6 @@ export const KEYS = {
   9: "9",
 } as const;
 
-export type Key = keyof typeof KEYS;
-
 // defines key code mapping for matching codes as fallback to respective keys on non-latin keyboard layouts
 export const KeyCodeMap = new Map<ValueOf<typeof KEYS>, ValueOf<typeof CODES>>([
   [KEYS.Z, CODES.Z],

@@ -20,7 +20,7 @@ import {
 import type { MaybeTransformHandleType } from "./transformHandles";
 import { isTextElement } from ".";
 import { wrapText } from "./textWrapping";
-import { isBoundToContainer, isArrowElement } from "./typeChecks";
+import { isArrowElement } from "./typeChecks";
 import { LinearElementEditor } from "./linearElementEditor";
 import type { AppState } from "../types";
 import {
@@ -376,53 +376,6 @@ export const getTextElementAngle = (
   return container.angle;
 };
 
-export const getBoundTextElementPosition = (
-  container: ExcalidrawElement,
-  boundTextElement: ExcalidrawTextElementWithContainer,
-  elementsMap: ElementsMap,
-) => {
-  if (isArrowElement(container)) {
-    return LinearElementEditor.getBoundTextElementPosition(
-      container,
-      boundTextElement,
-      elementsMap,
-    );
-  }
-};
-
-export const shouldAllowVerticalAlign = (
-  selectedElements: NonDeletedExcalidrawElement[],
-  elementsMap: ElementsMap,
-) => {
-  return selectedElements.some((element) => {
-    if (isBoundToContainer(element)) {
-      const container = getContainerElement(element, elementsMap);
-      if (isArrowElement(container)) {
-        return false;
-      }
-      return true;
-    }
-    return false;
-  });
-};
-
-export const suppportsHorizontalAlign = (
-  selectedElements: NonDeletedExcalidrawElement[],
-  elementsMap: ElementsMap,
-) => {
-  return selectedElements.some((element) => {
-    if (isBoundToContainer(element)) {
-      const container = getContainerElement(element, elementsMap);
-      if (isArrowElement(container)) {
-        return false;
-      }
-      return true;
-    }
-
-    return isTextElement(element);
-  });
-};
-
 const VALID_CONTAINER_TYPES = new Set([
   "rectangle",
   "ellipse",
@@ -502,20 +455,4 @@ export const getBoundTextMaxHeight = (
     return Math.round(height / 2) - BOUND_TEXT_PADDING * 2;
   }
   return height - BOUND_TEXT_PADDING * 2;
-};
-
-/** retrieves text from text elements and concatenates to a single string */
-export const getTextFromElements = (
-  elements: readonly ExcalidrawElement[],
-  separator = "\n\n",
-) => {
-  const text = elements
-    .reduce((acc: string[], element) => {
-      if (isTextElement(element)) {
-        acc.push(element.text);
-      }
-      return acc;
-    }, [])
-    .join(separator);
-  return text;
 };

@@ -5,14 +5,10 @@ import { getNonDeletedElements, isTextElement } from "../element";
 import type { ExcalidrawElement } from "../element/types";
 import { isLinearElement } from "../element/typeChecks";
 import { LinearElementEditor } from "../element/linearElementEditor";
-import { selectAllIcon } from "../components/icons";
 import { CaptureUpdateAction } from "../store";
 
 export const actionSelectAll = register({
   name: "selectAll",
-  label: "labels.selectAll",
-  icon: selectAllIcon,
-  trackEvent: { category: "canvas" },
   viewMode: false,
   perform: (elements, appState, value, app) => {
     if (appState.editingLinearElement) {

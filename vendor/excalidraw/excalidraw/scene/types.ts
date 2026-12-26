@@ -7,18 +7,13 @@ import type {
   NonDeletedSceneElementsMap,
 } from "../element/types";
 import type {
-  AppClassProperties,
   AppState,
-  EmbedsValidationStatus,
   ElementsPendingErasure,
   InteractiveCanvasAppState,
   StaticCanvasAppState,
-  SocketId,
   Device,
-  PendingExcalidrawElements,
 } from "../types";
 import type { MakeBrand } from "../utility-types";
-import type { UserIdleState } from "../constants";
 
 export type RenderableElementsMap = NonDeletedElementsMap &
   MakeBrand<"RenderableElementsMap">;
@@ -27,42 +22,14 @@ export type StaticCanvasRenderConfig = {
   canvasBackgroundColor: AppState["viewBackgroundColor"];
   // extra options passed to the renderer
   // ---------------------------------------------------------------------------
-  imageCache: AppClassProperties["imageCache"];
   renderGrid: boolean;
   /** when exporting the behavior is slightly different (e.g. we can't use
    CSS filters), and we disable render optimizations for best output */
   isExporting: boolean;
-  embedsValidationStatus: EmbedsValidationStatus;
   elementsPendingErasure: ElementsPendingErasure;
-  pendingFlowchartNodes: PendingExcalidrawElements | null;
-};
-
-export type SVGRenderConfig = {
-  offsetX: number;
-  offsetY: number;
-  isExporting: boolean;
-  exportWithDarkMode: boolean;
-  renderEmbeddables: boolean;
-  frameRendering: AppState["frameRendering"];
-  canvasBackgroundColor: AppState["viewBackgroundColor"];
-  embedsValidationStatus: EmbedsValidationStatus;
-  /**
-   * whether to attempt to reuse images as much as possible through symbols
-   * (reduces SVG size, but may be incompoatible with some SVG renderers)
-   *
-   * @default true
-   */
-  reuseImages: boolean;
 };
 
 export type InteractiveCanvasRenderConfig = {
-  // collab-related state
-  // ---------------------------------------------------------------------------
-  remoteSelectedElementIds: Map<ExcalidrawElement["id"], SocketId[]>;
-  remotePointerViewportCoords: Map<SocketId, { x: number; y: number }>;
-  remotePointerUserStates: Map<SocketId, UserIdleState>;
-  remotePointerUsernames: Map<SocketId, string>;
-  remotePointerButton: Map<SocketId, string | undefined>;
   selectionColor: string;
   // extra options passed to the renderer
   // ---------------------------------------------------------------------------
@@ -109,18 +76,6 @@ export type NewElementSceneRenderConfig = {
   appState: AppState;
   renderConfig: StaticCanvasRenderConfig;
 };
-
-export type SceneScroll = {
-  scrollX: number;
-  scrollY: number;
-};
-
-export type ExportType =
-  | "png"
-  | "clipboard"
-  | "clipboard-svg"
-  | "backend"
-  | "svg";
 
 export type ScrollBars = {
   horizontal: {

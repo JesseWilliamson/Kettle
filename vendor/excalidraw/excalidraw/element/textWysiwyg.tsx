@@ -1,3 +1,4 @@
+import { paint } from "@/lib/draw/palette";
 import { CODES, KEYS } from "../keys";
 import {
   isWritableElement,
@@ -266,9 +267,8 @@ export const textWysiwyg = ({
         ),
         textAlign,
         verticalAlign,
-        color: updatedTextElement.strokeColor,
+        color: paint(updatedTextElement.strokeColor),
         opacity: updatedTextElement.opacity / 100,
-        filter: "var(--theme-filter)",
         maxHeight: `${editorMaxHeight}px`,
       });
       editable.scrollTop = 0;

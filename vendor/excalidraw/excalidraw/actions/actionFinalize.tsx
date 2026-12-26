@@ -1,9 +1,6 @@
 import { KEYS } from "../keys";
 import { isInvisiblySmallElement } from "../element";
 import { arrayToMap, updateActiveTool } from "../utils";
-import { ToolButton } from "../components/ToolButton";
-import { done } from "../components/icons";
-import { t } from "../i18n";
 import { register } from "./register";
 import { mutateElement } from "../element/mutateElement";
 import { LinearElementEditor } from "../element/linearElementEditor";
@@ -20,8 +17,6 @@ import { isPathALoop } from "../shapes";
 
 export const actionFinalize = register({
   name: "finalize",
-  label: "",
-  trackEvent: false,
   perform: (elements, appState, _, app) => {
     const { interactiveCanvas, focusContainer, scene } = app;
 
@@ -59,14 +54,6 @@ export const actionFinalize = register({
 
     let newElements = elements;
 
-    const pendingImageElement =
-      appState.pendingImageElementId &&
-      scene.getElement(appState.pendingImageElementId);
-
-    if (pendingImageElement) {
-      mutateElement(pendingImageElement, { isDeleted: true }, false);
-    }
-
     if (window.document.activeElement instanceof HTMLElement) {
       focusContainer();
     }
@@ -74,8 +61,8 @@ export const actionFinalize = register({
     const multiPointElement = appState.multiElement
       ? appState.multiElement
       : appState.newElement?.type === "freedraw"
-      ? appState.newElement
-      : null;
+        ? appState.newElement
+        : null;
 
     if (multiPointElement) {
       // pen and mouse have hover
@@ -175,7 +162,6 @@ export const actionFinalize = register({
           multiPointElement
             ? appState.activeTool
             : activeTool,
-        activeEmbeddable: null,
         newElement: null,
         selectionElement: null,
         multiElement: null,
@@ -196,7 +182,6 @@ export const actionFinalize = register({
           multiPointElement && isLinearElement(multiPointElement)
             ? new LinearElementEditor(multiPointElement)
             : appState.selectedLinearElement,
-        pendingImageElementId: null,
       },
       // TODO: #7348 we should not capture everything, but if we don't, it leads to incosistencies -> revisit
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
@@ -208,16 +193,4 @@ export const actionFinalize = register({
         (!appState.newElement && appState.multiElement === null))) ||
     ((event.key === KEYS.ESCAPE || event.key === KEYS.ENTER) &&
       appState.multiElement !== null),
-  PanelComponent: ({ appState, updateData, data }) => (
-    <ToolButton
-      type="button"
-      icon={done}
-      title={t("buttons.done")}
-      aria-label={t("buttons.done")}
-      onClick={updateData}
-      visible={appState.multiElement != null}
-      size={data?.size || "medium"}
-      style={{ pointerEvents: "all" }}
-    />
-  ),
 });

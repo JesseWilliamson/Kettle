@@ -1,12 +1,7 @@
-import Pool from "es6-promise-pool";
 import { average } from "@excalidraw/math";
-import { COLOR_PALETTE } from "./colors";
-import type { EVENT } from "./constants";
 import {
-  DEFAULT_VERSION,
   FONT_FAMILY,
   getFontFamilyFallbacks,
-  isDarwin,
   WINDOWS_EMOJI_FALLBACK_FONT,
 } from "./constants";
 import type {
@@ -21,31 +16,7 @@ import type {
   UnsubscribeCallback,
   Zoom,
 } from "./types";
-import type { MaybePromise, ResolutionType } from "./utility-types";
-
-let mockDateTime: string | null = null;
-
-export const setDateTimeForTests = (dateTime: string) => {
-  mockDateTime = dateTime;
-};
-
-export const getDateTime = () => {
-  if (mockDateTime) {
-    return mockDateTime;
-  }
-
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const hr = `${date.getHours()}`.padStart(2, "0");
-  const min = `${date.getMinutes()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}-${hr}${min}`;
-};
-
-export const capitalizeString = (str: string) =>
-  str.charAt(0).toUpperCase() + str.slice(1);
+import type { ResolutionType } from "./utility-types";
 
 export const isToolIcon = (
   target: Element | EventTarget | null,
@@ -66,20 +37,10 @@ export const isInputLike = (
   target instanceof HTMLTextAreaElement ||
   target instanceof HTMLSelectElement;
 
-export const isInteractive = (target: Element | EventTarget | null) => {
-  return (
-    isInputLike(target) ||
-    (target instanceof Element && !!target.closest("label, button"))
-  );
-};
-
 export const isWritableElement = (
   target: Element | EventTarget | null,
 ): target is
-  | HTMLInputElement
-  | HTMLTextAreaElement
-  | HTMLBRElement
-  | HTMLDivElement =>
+  HTMLInputElement | HTMLTextAreaElement | HTMLBRElement | HTMLDivElement =>
   (target instanceof HTMLElement && target.dataset.type === "wysiwyg") ||
   target instanceof HTMLBRElement || // newline in wysiwyg
   target instanceof HTMLTextAreaElement ||
@@ -167,7 +128,7 @@ export const throttleRAF = <T extends any[]>(
   };
 
   const ret = (...args: T) => {
-    if (import.meta.env.MODE === "test") {
+    if (process.env.NODE_ENV === "test") {
       fn(...args);
       return;
     }
@@ -337,40 +298,6 @@ export const easeToValuesRAF = <
   };
 };
 
-// https://github.com/lodash/lodash/blob/es/chunk.js
-export const chunk = <T extends any>(
-  array: readonly T[],
-  size: number,
-): T[][] => {
-  if (!array.length || size < 1) {
-    return [];
-  }
-  let index = 0;
-  let resIndex = 0;
-  const result = Array(Math.ceil(array.length / size));
-  while (index < array.length) {
-    result[resIndex++] = array.slice(index, (index += size));
-  }
-  return result;
-};
-
-export const selectNode = (node: Element) => {
-  const selection = window.getSelection();
-  if (selection) {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  }
-};
-
-export const removeSelection = () => {
-  const selection = window.getSelection();
-  if (selection) {
-    selection.removeAllRanges();
-  }
-};
-
 export const distance = (x: number, y: number) => Math.abs(x - y);
 
 export const updateActiveTool = (
@@ -403,27 +330,6 @@ export const updateActiveTool = (
     customType: null,
     locked: data.locked ?? appState.activeTool.locked,
   };
-};
-
-export const isFullScreen = () =>
-  document.fullscreenElement?.nodeName === "HTML";
-
-export const allowFullScreen = () =>
-  document.documentElement.requestFullscreen();
-
-export const exitFullScreen = () => document.exitFullscreen();
-
-export const getShortcutKey = (shortcut: string): string => {
-  shortcut = shortcut
-    .replace(/\bAlt\b/i, "Alt")
-    .replace(/\bShift\b/i, "Shift")
-    .replace(/\b(Enter|Return)\b/i, "Enter");
-  if (isDarwin) {
-    return shortcut
-      .replace(/\bCtrlOrCmd\b/gi, "Cmd")
-      .replace(/\bAlt\b/i, "Option");
-  }
-  return shortcut.replace(/\bCtrlOrCmd\b/gi, "Ctrl");
 };
 
 export const viewportCoordsToSceneCoords = (
@@ -492,15 +398,6 @@ export const tupleToCoors = (
   return { x, y };
 };
 
-/** use as a rejectionHandler to mute filesystem Abort errors */
-export const muteFSAbortError = (error?: Error) => {
-  if (error?.name === "AbortError") {
-    console.warn(error);
-    return;
-  }
-  throw error;
-};
-
 export const findIndex = <T>(
   array: readonly T[],
   cb: (element: T, index: number, array: readonly T[]) => boolean,
@@ -540,77 +437,11 @@ export const findLastIndex = <T>(
 export const isTransparent = (color: string) => {
   const isRGBTransparent = color.length === 5 && color.substr(4, 1) === "0";
   const isRRGGBBTransparent = color.length === 9 && color.substr(7, 2) === "00";
-  return (
-    isRGBTransparent ||
-    isRRGGBBTransparent ||
-    color === COLOR_PALETTE.transparent
-  );
+  return isRGBTransparent || isRRGGBBTransparent || color === "transparent";
 };
 
 export const isBindingFallthroughEnabled = (el: ExcalidrawBindableElement) =>
   el.fillStyle !== "solid" || isTransparent(el.backgroundColor);
-
-export type ResolvablePromise<T> = Promise<T> & {
-  resolve: [T] extends [undefined]
-    ? (value?: MaybePromise<Awaited<T>>) => void
-    : (value: MaybePromise<Awaited<T>>) => void;
-  reject: (error: Error) => void;
-};
-export const resolvablePromise = <T>() => {
-  let resolve!: any;
-  let reject!: any;
-  const promise = new Promise((_resolve, _reject) => {
-    resolve = _resolve;
-    reject = _reject;
-  });
-  (promise as any).resolve = resolve;
-  (promise as any).reject = reject;
-  return promise as ResolvablePromise<T>;
-};
-
-//https://stackoverflow.com/a/9462382/8418
-export const nFormatter = (num: number, digits: number): string => {
-  const si = [
-    { value: 1, symbol: "b" },
-    { value: 1e3, symbol: "k" },
-    { value: 1e6, symbol: "M" },
-    { value: 1e9, symbol: "G" },
-  ];
-  const rx = /\.0+$|(\.[0-9]*[1-9])0+$/;
-  let index;
-  for (index = si.length - 1; index > 0; index--) {
-    if (num >= si[index].value) {
-      break;
-    }
-  }
-  return (
-    (num / si[index].value).toFixed(digits).replace(rx, "$1") + si[index].symbol
-  );
-};
-
-export const getVersion = () => {
-  return (
-    document.querySelector<HTMLMetaElement>('meta[name="version"]')?.content ||
-    DEFAULT_VERSION
-  );
-};
-
-// Adapted from https://github.com/Modernizr/Modernizr/blob/master/feature-detects/emoji.js
-export const supportsEmoji = () => {
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return false;
-  }
-  const offset = 12;
-  ctx.fillStyle = "#f00";
-  ctx.textBaseline = "top";
-  ctx.font = "32px Arial";
-  // Modernizr used 🐨, but it is sort of supported on Windows 7.
-  // Luckily 😀 isn't supported.
-  ctx.fillText("😀", 0, 0);
-  return ctx.getImageData(offset, offset, 1, 1).data[0] !== 0;
-};
 
 export const getNearestScrollableContainer = (
   element: HTMLElement,
@@ -633,29 +464,6 @@ export const getNearestScrollableContainer = (
     parent = parent.parentElement;
   }
   return document;
-};
-
-export const focusNearestParent = (element: HTMLInputElement) => {
-  let parent = element.parentElement;
-  while (parent) {
-    if (parent.tabIndex > -1) {
-      parent.focus();
-      return;
-    }
-    parent = parent.parentElement;
-  }
-};
-
-export const preventUnload = (event: BeforeUnloadEvent) => {
-  event.preventDefault();
-  // NOTE: modern browsers no longer allow showing a custom message here
-  event.returnValue = "";
-};
-
-export const bytesToHexString = (bytes: Uint8Array) => {
-  return Array.from(bytes)
-    .map((byte) => `0${byte.toString(16)}`.slice(-2))
-    .join("");
 };
 
 export const getUpdatedTimestamp = () => (isTestEnv() ? 1 : Date.now());
@@ -691,58 +499,15 @@ export const arrayToObject = <T>(
   array: readonly T[],
   groupBy?: (value: T) => string | number,
 ) =>
-  array.reduce((acc, value) => {
-    acc[groupBy ? groupBy(value) : String(value)] = value;
-    return acc;
-  }, {} as { [key: string]: T });
-
-/** Doubly linked node */
-export type Node<T> = T & {
-  prev: Node<T> | null;
-  next: Node<T> | null;
-};
-
-/**
- * Creates a circular doubly linked list by adding `prev` and `next` props to the existing array nodes.
- */
-export const arrayToList = <T>(array: readonly T[]): Node<T>[] =>
-  array.reduce((acc, curr, index) => {
-    const node: Node<T> = { ...curr, prev: null, next: null };
-
-    // no-op for first item, we don't want circular references on a single item
-    if (index !== 0) {
-      const prevNode = acc[index - 1];
-      node.prev = prevNode;
-      prevNode.next = node;
-
-      if (index === array.length - 1) {
-        // make the references circular and connect head & tail
-        const firstNode = acc[0];
-        node.next = firstNode;
-        firstNode.prev = node;
-      }
-    }
-
-    acc.push(node);
-
-    return acc;
-  }, [] as Node<T>[]);
-
-export const isTestEnv = () => import.meta.env.MODE === "test";
-
-export const isDevEnv = () => import.meta.env.MODE === "development";
-
-export const isServerEnv = () =>
-  typeof process !== "undefined" && !!process?.env?.NODE_ENV;
-
-export const wrapEvent = <T extends Event>(name: EVENT, nativeEvent: T) => {
-  return new CustomEvent(name, {
-    detail: {
-      nativeEvent,
+  array.reduce(
+    (acc, value) => {
+      acc[groupBy ? groupBy(value) : String(value)] = value;
+      return acc;
     },
-    cancelable: true,
-  });
-};
+    {} as { [key: string]: T },
+  );
+
+export const isTestEnv = () => process.env.NODE_ENV === "test";
 
 export const updateObject = <T extends Record<string, any>>(
   obj: T,
@@ -773,21 +538,6 @@ export const updateObject = <T extends Record<string, any>>(
   };
 };
 
-export const isPrimitive = (val: any) => {
-  const type = typeof val;
-  return val == null || (type !== "object" && type !== "function");
-};
-
-export const getFrame = () => {
-  try {
-    return window.self === window.top ? "top" : "iframe";
-  } catch (error) {
-    return "iframe";
-  }
-};
-
-export const isRunningInIframe = () => getFrame() === "iframe";
-
 export const isPromiseLike = (
   value: any,
 ): value is Promise<ResolutionType<typeof value>> => {
@@ -798,19 +548,6 @@ export const isPromiseLike = (
     "catch" in value &&
     "finally" in value
   );
-};
-
-export const queryFocusableElements = (container: HTMLElement | null) => {
-  const focusableElements = container?.querySelectorAll<HTMLElement>(
-    "button, a, input, select, textarea, div[tabindex], label[tabindex]",
-  );
-
-  return focusableElements
-    ? Array.from(focusableElements).filter(
-        (element) =>
-          element.tabIndex > -1 && !(element as HTMLInputElement).disabled,
-      )
-    : [];
 };
 
 /** use as a fallback after identity check (for perf reasons) */
@@ -905,25 +642,6 @@ export const isShallowEqual = <
   });
 };
 
-// taken from Radix UI
-// https://github.com/radix-ui/primitives/blob/main/packages/core/primitive/src/primitive.tsx
-export const composeEventHandlers = <E>(
-  originalEventHandler?: (event: E) => void,
-  ourEventHandler?: (event: E) => void,
-  { checkForDefaultPrevented = true } = {},
-) => {
-  return function handleEvent(event: E) {
-    originalEventHandler?.(event);
-
-    if (
-      !checkForDefaultPrevented ||
-      !(event as unknown as Event)?.defaultPrevented
-    ) {
-      return ourEventHandler?.(event);
-    }
-  };
-};
-
 /**
  * supply `null` as message if non-never value is valid, you just need to
  * typecheck against it
@@ -990,22 +708,6 @@ export const memoize = <T extends Record<string, any>, R extends any>(
 
   return ret as typeof func & { clear: () => void };
 };
-
-/** Checks if value is inside given collection. Useful for type-safety. */
-export const isMemberOf = <T extends string>(
-  /** Set/Map/Array/Object */
-  collection: Set<T> | readonly T[] | Record<T, any> | Map<T, any>,
-  /** value to look for */
-  value: string,
-): value is T => {
-  return collection instanceof Set || collection instanceof Map
-    ? collection.has(value as T)
-    : "includes" in collection
-    ? collection.includes(value as T)
-    : collection.hasOwnProperty(value);
-};
-
-export const cloneJSON = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
 
 export const updateStable = <T extends any[] | Record<string, any>>(
   prevValue: T,
@@ -1133,22 +835,24 @@ type HasBrand<T> = {
   [K in keyof T]: K extends `~brand${infer _}` ? true : never;
 }[keyof T];
 
-type RemoveAllBrands<T> = HasBrand<T> extends true
-  ? {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      [K in keyof T as K extends `~brand~${infer _}` ? never : K]: T[K];
-    }
-  : never;
+type RemoveAllBrands<T> =
+  HasBrand<T> extends true
+    ? {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        [K in keyof T as K extends `~brand~${infer _}` ? never : K]: T[K];
+      }
+    : never;
 
 // adapted from https://github.com/colinhacks/zod/discussions/1994#discussioncomment-6068940
 // currently does not cover all types (e.g. tuples, promises...)
-type Unbrand<T> = T extends Map<infer E, infer F>
-  ? Map<E, F>
-  : T extends Set<infer E>
-  ? Set<E>
-  : T extends Array<infer E>
-  ? Array<E>
-  : RemoveAllBrands<T>;
+type Unbrand<T> =
+  T extends Map<infer E, infer F>
+    ? Map<E, F>
+    : T extends Set<infer E>
+      ? Set<E>
+      : T extends Array<infer E>
+        ? Array<E>
+        : RemoveAllBrands<T>;
 
 /**
  * Makes type into a branded type, ensuring that value is assignable to
@@ -1176,70 +880,6 @@ export const promiseTry = async <TValue, TArgs extends unknown[]>(
 
 export const isAnyTrue = (...args: boolean[]): boolean =>
   Math.max(...args.map((arg) => (arg ? 1 : 0))) > 0;
-
-export const safelyParseJSON = (json: string): Record<string, any> | null => {
-  try {
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-};
-// extending the missing types
-// relying on the [Index, T] to keep a correct order
-type TPromisePool<T, Index = number> = Pool<[Index, T][]> & {
-  addEventListener: (
-    type: "fulfilled",
-    listener: (event: { data: { result: [Index, T] } }) => void,
-  ) => (event: { data: { result: [Index, T] } }) => void;
-  removeEventListener: (
-    type: "fulfilled",
-    listener: (event: { data: { result: [Index, T] } }) => void,
-  ) => void;
-};
-
-export class PromisePool<T> {
-  private readonly pool: TPromisePool<T>;
-  private readonly entries: Record<number, T> = {};
-
-  constructor(
-    source: IterableIterator<Promise<void | readonly [number, T]>>,
-    concurrency: number,
-  ) {
-    this.pool = new Pool(
-      source as unknown as () => void | PromiseLike<[number, T][]>,
-      concurrency,
-    ) as TPromisePool<T>;
-  }
-
-  public all() {
-    const listener = (event: { data: { result: void | [number, T] } }) => {
-      if (event.data.result) {
-        // by default pool does not return the results, so we are gathering them manually
-        // with the correct call order (represented by the index in the tuple)
-        const [index, value] = event.data.result;
-        this.entries[index] = value;
-      }
-    };
-
-    this.pool.addEventListener("fulfilled", listener);
-
-    return this.pool.start().then(() => {
-      setTimeout(() => {
-        this.pool.removeEventListener("fulfilled", listener);
-      });
-
-      return Object.values(this.entries);
-    });
-  }
-}
-
-/**
- * use when you need to render unsafe string as HTML attribute, but MAKE SURE
- * the attribute is double-quoted when constructing the HTML string
- */
-export const escapeDoubleQuotes = (str: string) => {
-  return str.replace(/"/g, "&quot;");
-};
 
 export const castArray = <T>(value: T | T[]): T[] =>
   Array.isArray(value) ? value : [value];

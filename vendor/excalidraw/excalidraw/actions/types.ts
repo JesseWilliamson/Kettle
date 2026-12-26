@@ -3,30 +3,18 @@ import type {
   ExcalidrawElement,
   OrderedExcalidrawElement,
 } from "../element/types";
-import type {
-  AppClassProperties,
-  AppState,
-  ExcalidrawProps,
-  BinaryFiles,
-  UIAppState,
-} from "../types";
+import type { AppClassProperties, AppState, ExcalidrawProps } from "../types";
 import type { CaptureUpdateActionType } from "../store";
 
 export type ActionSource =
-  | "ui"
-  | "keyboard"
-  | "contextMenu"
-  | "api"
-  | "commandPalette";
+  "ui" | "keyboard" | "contextMenu" | "api" | "commandPalette";
 
 /** if false, the action should be prevented */
 export type ActionResult =
   | {
       elements?: readonly ExcalidrawElement[] | null;
       appState?: Partial<AppState> | null;
-      files?: BinaryFiles | null;
       captureUpdate: CaptureUpdateActionType;
-      replaceFiles?: boolean;
     }
   | false;
 
@@ -38,7 +26,6 @@ type ActionFn = (
 ) => ActionResult | Promise<ActionResult>;
 
 export type UpdaterFn = (res: ActionResult) => void;
-export type ActionFilterFn = (action: Action) => void;
 
 export type ActionName =
   | "copy"
@@ -140,32 +127,8 @@ export type ActionName =
   | "cropEditor"
   | "wrapSelectionInFrame";
 
-export type PanelComponentProps = {
-  elements: readonly ExcalidrawElement[];
-  appState: AppState;
-  updateData: <T = any>(formData?: T) => void;
-  appProps: ExcalidrawProps;
-  data?: Record<string, any>;
-  app: AppClassProperties;
-};
-
 export interface Action {
   name: ActionName;
-  label:
-    | string
-    | ((
-        elements: readonly ExcalidrawElement[],
-        appState: Readonly<AppState>,
-        app: AppClassProperties,
-      ) => string);
-  keywords?: string[];
-  icon?:
-    | React.ReactNode
-    | ((
-        appState: UIAppState,
-        elements: readonly ExcalidrawElement[],
-      ) => React.ReactNode);
-  PanelComponent?: React.FC<PanelComponentProps>;
   perform: ActionFn;
   keyPriority?: number;
   keyTest?: (
@@ -181,26 +144,6 @@ export interface Action {
     app: AppClassProperties,
   ) => boolean;
   checked?: (appState: Readonly<AppState>) => boolean;
-  trackEvent:
-    | false
-    | {
-        category:
-          | "toolbar"
-          | "element"
-          | "canvas"
-          | "export"
-          | "history"
-          | "menu"
-          | "collab"
-          | "hyperlink"
-          | "search_menu";
-        action?: string;
-        predicate?: (
-          appState: Readonly<AppState>,
-          elements: readonly ExcalidrawElement[],
-          value: any,
-        ) => boolean;
-      };
   /** if set to `true`, allow action to be performed in viewMode.
    *  Defaults to `false` */
   viewMode?: boolean;

@@ -1,5 +1,5 @@
 import type { Bounds } from "../excalidraw/element/bounds";
-import { isPoint, pointDistance, pointFrom } from "./point";
+import { pointDistance, pointFrom } from "./point";
 import { rectangle, rectangleIntersectLineSegment } from "./rectangle";
 import type { Curve, GlobalPoint, LineSegment, LocalPoint } from "./types";
 
@@ -254,22 +254,6 @@ export function curvePointDistance<Point extends GlobalPoint | LocalPoint>(
   }
 
   return pointDistance(p, closest);
-}
-
-/**
- * Determines if the parameter is a Curve
- */
-export function isCurve<P extends GlobalPoint | LocalPoint>(
-  v: unknown,
-): v is Curve<P> {
-  return (
-    Array.isArray(v) &&
-    v.length === 4 &&
-    isPoint(v[0]) &&
-    isPoint(v[1]) &&
-    isPoint(v[2]) &&
-    isPoint(v[3])
-  );
 }
 
 function curveBounds<Point extends GlobalPoint | LocalPoint>(

@@ -23,14 +23,7 @@ import type { Radians } from "@excalidraw/math";
 import { pointFrom, pointRotateRads } from "@excalidraw/math";
 
 export type TransformHandleDirection =
-  | "n"
-  | "s"
-  | "w"
-  | "e"
-  | "nw"
-  | "ne"
-  | "sw"
-  | "se";
+  "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
 
 export type TransformHandleType = TransformHandleDirection | "rotation";
 
@@ -53,21 +46,6 @@ export const DEFAULT_OMIT_SIDES = {
   s: true,
   n: true,
   w: true,
-};
-
-export const OMIT_SIDES_FOR_MULTIPLE_ELEMENTS = {
-  e: true,
-  s: true,
-  n: true,
-  w: true,
-};
-
-export const OMIT_SIDES_FOR_FRAME = {
-  e: true,
-  s: true,
-  n: true,
-  w: true,
-  rotation: true,
 };
 
 const OMIT_SIDES_FOR_LINE_SLASH = {
@@ -305,8 +283,8 @@ export const getTransformHandles = (
   const margin = isLinearElement(element)
     ? DEFAULT_TRANSFORM_HANDLE_SPACING + 8
     : isImageElement(element)
-    ? 0
-    : DEFAULT_TRANSFORM_HANDLE_SPACING;
+      ? 0
+      : DEFAULT_TRANSFORM_HANDLE_SPACING;
   return getTransformHandlesFromCoords(
     getElementAbsoluteCoords(element, elementsMap, true),
     element.angle,

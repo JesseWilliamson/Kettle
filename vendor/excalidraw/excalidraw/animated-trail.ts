@@ -37,22 +37,6 @@ export class AnimatedTrail implements Trail {
     this.trailElement = document.createElementNS(SVG_NS, "path");
   }
 
-  get hasCurrentTrail() {
-    return !!this.currentTrail;
-  }
-
-  hasLastPoint(x: number, y: number) {
-    if (this.currentTrail) {
-      const len = this.currentTrail.originalPoints.length;
-      return (
-        this.currentTrail.originalPoints[len - 1][0] === x &&
-        this.currentTrail.originalPoints[len - 1][1] === y
-      );
-    }
-
-    return false;
-  }
-
   start(container?: SVGSVGElement) {
     if (container) {
       this.container = container;

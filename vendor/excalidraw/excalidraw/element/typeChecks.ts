@@ -1,55 +1,28 @@
-import { ROUNDNESS } from "../constants";
 import type { ElementOrToolType } from "../types";
 import type { MarkNonNullable } from "../utility-types";
 import { assertNever } from "../utils";
-import type { Bounds } from "./bounds";
 import type {
   ExcalidrawElement,
   ExcalidrawTextElement,
-  ExcalidrawEmbeddableElement,
   ExcalidrawLinearElement,
   ExcalidrawBindableElement,
   ExcalidrawFreeDrawElement,
-  InitializedExcalidrawImageElement,
   ExcalidrawImageElement,
   ExcalidrawTextElementWithContainer,
   ExcalidrawTextContainer,
-  ExcalidrawFrameElement,
-  RoundnessType,
   ExcalidrawFrameLikeElement,
   ExcalidrawElementType,
-  ExcalidrawIframeElement,
   ExcalidrawIframeLikeElement,
-  ExcalidrawMagicFrameElement,
   ExcalidrawArrowElement,
   ExcalidrawElbowArrowElement,
   PointBinding,
   FixedPointBinding,
-  ExcalidrawFlowchartNodeElement,
 } from "./types";
-
-export const isInitializedImageElement = (
-  element: ExcalidrawElement | null,
-): element is InitializedExcalidrawImageElement => {
-  return !!element && element.type === "image" && !!element.fileId;
-};
 
 export const isImageElement = (
   element: ExcalidrawElement | null,
 ): element is ExcalidrawImageElement => {
   return !!element && element.type === "image";
-};
-
-export const isEmbeddableElement = (
-  element: ExcalidrawElement | null | undefined,
-): element is ExcalidrawEmbeddableElement => {
-  return !!element && element.type === "embeddable";
-};
-
-export const isIframeElement = (
-  element: ExcalidrawElement | null,
-): element is ExcalidrawIframeElement => {
-  return !!element && element.type === "iframe";
 };
 
 export const isIframeLikeElement = (
@@ -64,18 +37,6 @@ export const isTextElement = (
   element: ExcalidrawElement | null,
 ): element is ExcalidrawTextElement => {
   return element != null && element.type === "text";
-};
-
-export const isFrameElement = (
-  element: ExcalidrawElement | null,
-): element is ExcalidrawFrameElement => {
-  return element != null && element.type === "frame";
-};
-
-export const isMagicFrameElement = (
-  element: ExcalidrawElement | null,
-): element is ExcalidrawMagicFrameElement => {
-  return element != null && element.type === "magicframe";
 };
 
 export const isFrameLikeElement = (
@@ -177,24 +138,6 @@ export const isRectanguloidElement = (
   );
 };
 
-// TODO: Remove this when proper distance calculation is introduced
-// @see binding.ts:distanceToBindableElement()
-export const isRectangularElement = (
-  element?: ExcalidrawElement | null,
-): element is ExcalidrawBindableElement => {
-  return (
-    element != null &&
-    (element.type === "rectangle" ||
-      element.type === "image" ||
-      element.type === "text" ||
-      element.type === "iframe" ||
-      element.type === "embeddable" ||
-      element.type === "frame" ||
-      element.type === "magicframe" ||
-      element.type === "freedraw")
-  );
-};
-
 export const isTextBindableContainer = (
   element: ExcalidrawElement | null,
   includeLocked = true,
@@ -239,16 +182,6 @@ export const isExcalidrawElement = (
   }
 };
 
-export const isFlowchartNodeElement = (
-  element: ExcalidrawElement,
-): element is ExcalidrawFlowchartNodeElement => {
-  return (
-    element.type === "rectangle" ||
-    element.type === "ellipse" ||
-    element.type === "diamond"
-  );
-};
-
 export const hasBoundTextElement = (
   element: ExcalidrawElement | null,
 ): element is MarkNonNullable<ExcalidrawBindableElement, "boundElements"> => {
@@ -275,50 +208,6 @@ export const isUsingAdaptiveRadius = (type: string) =>
   type === "iframe" ||
   type === "image";
 
-export const isUsingProportionalRadius = (type: string) =>
-  type === "line" || type === "arrow" || type === "diamond";
-
-export const canApplyRoundnessTypeToElement = (
-  roundnessType: RoundnessType,
-  element: ExcalidrawElement,
-) => {
-  if (
-    (roundnessType === ROUNDNESS.ADAPTIVE_RADIUS ||
-      // if legacy roundness, it can be applied to elements that currently
-      // use adaptive radius
-      roundnessType === ROUNDNESS.LEGACY) &&
-    isUsingAdaptiveRadius(element.type)
-  ) {
-    return true;
-  }
-  if (
-    roundnessType === ROUNDNESS.PROPORTIONAL_RADIUS &&
-    isUsingProportionalRadius(element.type)
-  ) {
-    return true;
-  }
-
-  return false;
-};
-
-export const getDefaultRoundnessTypeForElement = (
-  element: ExcalidrawElement,
-) => {
-  if (isUsingProportionalRadius(element.type)) {
-    return {
-      type: ROUNDNESS.PROPORTIONAL_RADIUS,
-    };
-  }
-
-  if (isUsingAdaptiveRadius(element.type)) {
-    return {
-      type: ROUNDNESS.ADAPTIVE_RADIUS,
-    };
-  }
-
-  return null;
-};
-
 export const isFixedPointBinding = (
   binding: PointBinding | FixedPointBinding,
 ): binding is FixedPointBinding => {
@@ -327,12 +216,3 @@ export const isFixedPointBinding = (
     (binding as FixedPointBinding).fixedPoint != null
   );
 };
-
-// TODO: Move this to @excalidraw/math
-export const isBounds = (box: unknown): box is Bounds =>
-  Array.isArray(box) &&
-  box.length === 4 &&
-  typeof box[0] === "number" &&
-  typeof box[1] === "number" &&
-  typeof box[2] === "number" &&
-  typeof box[3] === "number";

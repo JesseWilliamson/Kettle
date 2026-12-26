@@ -69,8 +69,6 @@ export const compareHeading = (a: Heading, b: Heading) =>
 export const headingIsHorizontal = (a: Heading) =>
   compareHeading(a, HEADING_RIGHT) || compareHeading(a, HEADING_LEFT);
 
-export const headingIsVertical = (a: Heading) => !headingIsHorizontal(a);
-
 // Gets the heading for the point by creating a bounding box around the rotated
 // close fitting bounding box, then creating 4 search cones around the center of
 // the external bbox.
@@ -183,16 +181,16 @@ export const headingForPointFromElement = <
   )
     ? HEADING_UP
     : triangleIncludesPoint<Point>(
-        [topRight, bottomRight, midPoint] as Triangle<Point>,
-        p,
-      )
-    ? HEADING_RIGHT
-    : triangleIncludesPoint<Point>(
-        [bottomRight, bottomLeft, midPoint] as Triangle<Point>,
-        p,
-      )
-    ? HEADING_DOWN
-    : HEADING_LEFT;
+          [topRight, bottomRight, midPoint] as Triangle<Point>,
+          p,
+        )
+      ? HEADING_RIGHT
+      : triangleIncludesPoint<Point>(
+            [bottomRight, bottomLeft, midPoint] as Triangle<Point>,
+            p,
+          )
+        ? HEADING_DOWN
+        : HEADING_LEFT;
 };
 
 export const flipHeading = (h: Heading): Heading =>
