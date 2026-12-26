@@ -9,7 +9,7 @@ import { createHearing, createOverhearing } from "./hearing";
 import type { Mic } from "./mic";
 import { RATE } from "./pcm";
 import { createPhrasing } from "./phrasing";
-import { type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
+import { refuses, type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
 import { isEcho, unfinished } from "./words";
 
 /** writing: what was said is becoming text. paused: that failed, and can be tried again. */
@@ -149,7 +149,7 @@ export function createConversation(
       trouble(code) {
         if (part !== mine) return;
         // It keeps what it had, which may be the whole of it.
-        if ((code === "service" || code === "long" || code === "down" || code === "limit") && words) endPart();
+        if ((code === "service" || code === "long" || refuses(code)) && words) endPart();
         else if (code === "long") listen();
         else if (mic && (code === "device" || code === "taken")) {
           // The browser couldn't share the microphone after all: go without the level.
@@ -227,7 +227,7 @@ export function createConversation(
         },
         (e) => {
           if (ended || started !== turn) return;
-          if (troubleOf(e) === "limit" || troubleOf(e) === "down") return end(troubleOf(e));
+          if (refuses(troubleOf(e))) return end(troubleOf(e));
           to("paused");
           on.trouble(troubleOf(e), () => {
             if (ended || started !== turn) return;

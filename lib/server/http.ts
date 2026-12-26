@@ -21,7 +21,7 @@ export const message = (status: number, error: string) => json(status, { error }
 export function explained(e: unknown) {
   if (e instanceof Conflict) return message(409, e.message);
   if (e instanceof Invalid) return message(400, e.message);
-  if (e instanceof LimitReached) return message(429, e.message);
+  if (e instanceof LimitReached) return json(429, { error: e.message, ...(e.limit && { limit: e.limit }) });
 }
 
 export type Input = Record<string, any>;

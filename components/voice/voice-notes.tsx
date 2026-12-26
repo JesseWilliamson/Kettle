@@ -17,7 +17,8 @@ const troubles = (): Record<Trouble, string> => ({
     : "Couldn’t reach your browser’s speech service. Check your connection, then try again.",
   language: "Your browser can’t turn speech into text in this language.",
   cut: "Recording stopped because the connection was lost. What you said until then is written down.",
-  limit: voice.canFallBack ? "Today’s limit for voice is reached, so your browser listens from now on." : "Today’s limit for voice is reached. You can go on by typing.",
+  limit: voice.canFallBack ? "Today’s limit for voice is reached, so your browser takes over for now." : "Today’s limit for voice is reached. You can go on by typing.",
+  budget: voice.canFallBack ? "This month’s AI budget is used up, so your browser listens and reads aloud until it resets." : "This month’s AI budget is used up. Voice comes back when it resets.",
   long: "Recording stopped because it was long. Start again to go on.",
   silence: "Recording stopped because nothing was said for a minute.",
   unheard: "No words were heard. Check that the right microphone is on.",
@@ -28,7 +29,7 @@ const troubles = (): Record<Trouble, string> => ({
   voice: "The usual voice isn’t available, so your browser reads aloud for now.",
 });
 /** Nothing went wrong; it only needs saying. */
-const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken", "cut", "limit", "long", "silence", "down", "voice"]);
+const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken", "cut", "limit", "budget", "long", "silence", "down", "voice"]);
 
 function Note({ className, role, icon, children }: { className?: string; role: "alert" | "note" | "status"; icon: ReactNode; children: ReactNode }) {
   return (

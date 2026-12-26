@@ -1,9 +1,12 @@
 // Per-account monthly usage and limits. Counters live in one small S3 object
 // per account and month, updated with compare-and-swap so concurrent Lambda
 // invocations never lose an increment.
+import { randomBytes } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import type { Usage } from "@/lib/schema/usage";
+import type { VoiceUsed } from "@/lib/schema/voice";
 import type { Storage } from "./clients";
+import type { VoiceUse } from "./elevenlabs";
 import { LimitReached } from "./errors";
 
 export type Limits = ReturnType<typeof limitsFromEnv>;
@@ -21,13 +24,38 @@ type UsageDoc = {
   month: string;
   ai: Rate & { usd: number; turns: number; days: Record<string, number> };
   mcp: { calls: number; days: Record<string, number> };
-  /** Passes for the speech service. Absent until the first of the month. */
-  voice?: { days: Record<string, number> };
+  /** The speech service. Absent until the first pass of the month; before
+      26 December 2026 only `days` was kept. */
+  voice?: VoiceDoc;
 };
+type VoiceDoc = {
+  /** Passes given, by day. */
+  days: Record<string, number>;
+  usd?: number;
+  /** Sound heard (s) and characters read. */
+  seconds?: number;
+  characters?: number;
+  /** Passes nobody has said yet what they were used for. `at`: when given (ms). */
+  open?: Record<string, { use: VoiceUse; at: number }>;
+  /** Passes this month of which nobody ever said it. */
+  lost?: number;
+};
+/** What the page says it used, as far as it makes sense. */
+export const voiceUsed = (value: unknown): VoiceUsed[] =>
+  (Array.isArray(value) ? value.slice(0, 100) : []).filter((v) => typeof v?.id === "string" && Number.isFinite(v.amount) && v.amount >= 0);
 
 /** Passes for the speech service in a day: one for each dictation, and for a turn
     of a conversation one to hear it and one to read the reply. */
 export const VOICE_PASSES = 500;
+/** The most one connection is charged for: a pass to hear ends after 600 s, and
+    the longest reply is read in far fewer characters. */
+const MOST = { hear: 600, speak: 20_000 };
+/** When nobody has said it by then, the connection is over and the page is gone:
+    15 minutes to open it, and the longest reply. */
+const SETTLES_MS = 45 * 60_000;
+/** What such a pass is charged for. A few a month are crashes and dead batteries,
+    and cost what a turn does. More are a page that keeps silent. */
+const LOST = { some: 10, usual: { hear: 30, speak: 500 }, more: { hear: 600, speak: 2_000 } };
 
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);
@@ -64,6 +92,9 @@ const HIGHEST = Object.fromEntries(
   (["input", "output", "cacheRead", "cacheWrite"] as const).map((k) => [k, Math.max(...Object.values(RATES).map((r) => r[k]))]),
 ) as Rate;
 export const ratesFor = (model?: string | null) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
+// USD at ElevenLabs, from elevenlabs.io/pricing/api (checked 2026-12-26): Scribe v3
+// Live $0.22 an hour, and Eleven v4 Turbo $0.04 per 1,000 characters.
+export const VOICE_RATES = { hear: 0.22 / 3600, speak: 0.04 / 1000 };
 /** USD per web search, on top of the tokens its results take. */
 const SEARCH = 0.01;
 const price = (u: TokenUsage, rate: Rate) =>
@@ -98,6 +129,8 @@ function tokens(usage?: ModelUsage | null) {
   };
 }
 
+const round = (usd: number) => Math.round(usd * 10000) / 10000;
+
 export function createUsage({
   s3,
   bucket,
@@ -126,7 +159,9 @@ export function createUsage({
     const { month } = period();
     try {
       const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key(account, month) }));
-      return { doc: { ...empty(month), ...JSON.parse(await r.Body!.transformToString()) }, etag: r.ETag };
+      const doc: UsageDoc = { ...empty(month), ...JSON.parse(await r.Body!.transformToString()) };
+      closeLost(doc);
+      return { doc, etag: r.ETag };
     } catch (e: any) {
       if (e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404) return { doc: empty(month), etag: undefined };
       throw e;
@@ -155,11 +190,14 @@ export function createUsage({
   }
 
   const budgetUsed = () =>
-    new LimitReached("The monthly AI budget of $" + limits.aiMonthlyUsd.toFixed(2) + " is used up. It resets on the 1st (UTC).");
+    new LimitReached("The monthly AI budget of $" + limits.aiMonthlyUsd.toFixed(2) + " is used up. It resets on the 1st (UTC).", "budget");
+  /** The model and the voice share one budget. */
+  const spent = (doc: UsageDoc) => doc.ai.usd + (doc.voice?.usd ?? 0);
+  const isSpent = (doc: UsageDoc) => spent(doc) >= limits.aiMonthlyUsd;
   // Reserves one chat turn, refusing it when either AI limit is reached.
   function startTurn(account: string) {
     return update(account, (doc, { day }) => {
-      if (doc.ai.usd >= limits.aiMonthlyUsd) throw budgetUsed();
+      if (isSpent(doc)) throw budgetUsed();
       if ((doc.ai.days[day] || 0) >= limits.aiDailyTurns)
         throw new LimitReached("Today's limit of " + limits.aiDailyTurns + " AI requests is reached. It resets at midnight UTC.");
       doc.ai.turns++;
@@ -169,7 +207,7 @@ export function createUsage({
   // Background work (extraction) spends the same budget without using turns.
   async function checkBudget(account: string) {
     const { doc } = await load(account);
-    if (doc.ai.usd >= limits.aiMonthlyUsd) throw budgetUsed();
+    if (isSpent(doc)) throw budgetUsed();
   }
   // Records one model response of the requested model. Returns whether the
   // budget still has room.
@@ -182,7 +220,7 @@ export function createUsage({
       doc.ai.output += used.output;
       doc.ai.cacheRead += used.cacheRead;
       doc.ai.cacheWrite += used.cacheWrite;
-      return doc.ai.usd < limits.aiMonthlyUsd;
+      return !isSpent(doc);
     });
   }
   function countMcp(account: string) {
@@ -193,13 +231,44 @@ export function createUsage({
       doc.mcp.days[day] = (doc.mcp.days[day] || 0) + 1;
     });
   }
-  function countVoice(account: string) {
-    return update(account, (doc, { day }) => {
-      const { days } = (doc.voice ??= { days: {} });
-      if ((days[day] || 0) >= VOICE_PASSES) throw new LimitReached("Today's limit for voice is reached. It resets at midnight UTC.");
-      days[day] = (days[day] || 0) + 1;
-    });
+  // The page talks to the speech service by itself, so only it knows how much of
+  // a pass was used (cloud/VOICE.md). Each pass is in `open` until the page says
+  // it, which counts once, or until SETTLES_MS are over. One that is still open
+  // when the month ends isn't charged.
+  function charge(voice: VoiceDoc, id: string, amount: number) {
+    const { use } = voice.open![id];
+    delete voice.open![id];
+    const used = Math.min(amount, MOST[use]);
+    voice.usd = (voice.usd ?? 0) + used * VOICE_RATES[use];
+    const total = use === "hear" ? "seconds" : "characters";
+    voice[total] = (voice[total] ?? 0) + used;
   }
+  function closeLost({ voice }: UsageDoc) {
+    for (const [id, { use, at }] of Object.entries(voice?.open ?? {})) {
+      if (now().getTime() - at < SETTLES_MS) continue;
+      voice!.lost = (voice!.lost ?? 0) + 1;
+      charge(voice!, id, (voice!.lost > LOST.some ? LOST.more : LOST.usual)[use]);
+    }
+  }
+  function settle({ voice }: UsageDoc, used: VoiceUsed[]) {
+    for (const { id, amount } of used) if (voice?.open && Object.hasOwn(voice.open, id)) charge(voice, id, amount);
+  }
+  // Gives a pass its id, and takes what the ones before it used in the same write.
+  async function startVoice(account: string, use: VoiceUse, used: VoiceUsed[] = []) {
+    const id = randomBytes(9).toString("base64url");
+    const refused = await update(account, (doc, { day }) => {
+      settle(doc, used);
+      if (isSpent(doc)) return budgetUsed();
+      const voice = (doc.voice ??= { days: {} });
+      if ((voice.days[day] || 0) >= VOICE_PASSES) return new LimitReached("Today's limit for voice is reached. It resets at midnight UTC.");
+      voice.days[day] = (voice.days[day] || 0) + 1;
+      (voice.open ??= {})[id] = { use, at: now().getTime() };
+    });
+    // Not thrown inside, so that what was used is written down.
+    if (refused) throw refused;
+    return id;
+  }
+  const settleVoice = (account: string, used: VoiceUsed[]) => update(account, (doc) => settle(doc, used));
   async function summary(
     account: string,
     { manifest, agents }: { manifest: { files: Record<string, { s: number }> }; agents: number },
@@ -210,13 +279,14 @@ export function createUsage({
     return {
       month: doc.month,
       ai: {
-        usd: Math.round(doc.ai.usd * 10000) / 10000,
+        usd: round(spent(doc)),
         budgetUsd: limits.aiMonthlyUsd,
         today: doc.ai.days[day] || 0,
         dailyTurns: limits.aiDailyTurns,
         turns: doc.ai.turns,
         tokens: { input: doc.ai.input, output: doc.ai.output, cacheRead: doc.ai.cacheRead, cacheWrite: doc.ai.cacheWrite },
       },
+      voice: { usd: round(doc.voice?.usd ?? 0), seconds: Math.round(doc.voice?.seconds ?? 0), characters: doc.voice?.characters ?? 0 },
       mcp: { today: doc.mcp.days[day] || 0, daily: limits.mcpDailyCalls, month: doc.mcp.calls },
       storage: {
         bytes: files.reduce((n, f) => n + f.s, 0),
@@ -227,5 +297,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, recordModel, countMcp, countVoice, summary, limits };
+  return { load, startTurn, checkBudget, recordModel, countMcp, startVoice, settleVoice, summary, limits };
 }

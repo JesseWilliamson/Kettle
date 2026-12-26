@@ -285,13 +285,18 @@ test("a service of ours: words show quietly while they are said, then go in the 
   await expect(ui.message).toHaveValue("the period goes with the root of the length");
   await released(page);
   expect(service.state).toMatchObject({ broken: [], open: 0, passes: 1 });
+  expect(db.voiceUsed, "said with the next pass, or later").toEqual({});
+  await v.mic.click();
+  await expect.poll(() => service.state.connections.length).toBe(2);
+  expect(db.voiceUsed["id-1"]).toBeCloseTo(service.state.amounts["id-1"], 5);
+  await v.cancel.click();
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "manual", language_code: "en" });
   expect(db.turns).toEqual([]);
 });
 
 test("the service's connection ends with dictation: cancelled, left or closed", async ({ open }) => {
   const service = elevenService({ sentences: ["one", "two", "three"] });
-  const { page, ui } = await open({ ...primes, speech: "ok", service });
+  const { page, ui, db } = await open({ ...primes, speech: "ok", service });
   const v = voice(page);
   const start = async (n: number) => {
     await v.mic.click();
@@ -313,6 +318,7 @@ test("the service's connection ends with dictation: cancelled, left or closed", 
   await page.goto("about:blank");
   await expect.poll(() => service.state.open).toBe(0);
   expect(service.state.broken).toEqual([]);
+  await expect.poll(() => Object.keys(db.voiceUsed), "also of the one that the page closed on").toEqual(["id-1", "id-2", "id-3"]);
 });
 
 test("without a network the sound waits for another try", async ({ open }) => {
@@ -359,7 +365,7 @@ test("a used-up day goes on with the browser too", async ({ open }) => {
   const { page, db } = await open({ ...primes, speech: "ok", service, allowErrors: [/429/] });
   db.fail["/v2/voice"] = { status: 429, error: "Today's limit for voice is reached." };
   await voice(page).mic.click();
-  await expect(page.getByRole("status").filter({ hasText: "Today’s limit for voice is reached, so your browser listens" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Today’s limit for voice is reached, so your browser takes over" })).toBeVisible();
   await expect.poll(() => running(page)).toBe(1);
   await voice(page).cancel.click();
   await released(page);

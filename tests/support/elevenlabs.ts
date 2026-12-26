@@ -41,14 +41,18 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     cutAfter: undefined as number | undefined,
     /** What it was asked to read, connection by connection. */
     read: [] as string[][],
+    /** What each pass was really used for, by its id: seconds of sound or characters. */
+    amounts: {} as Record<string, number>,
     /** The voice of each connection that speaks. */
     voices: [] as string[],
     /** Refuses the next connections that speak, with this error each. */
     mute: [] as string[],
     pass(use: string = "hear") {
-      const token = "pass-" + ++state.passes;
+      const id = "id-" + ++state.passes;
+      const token = "pass-" + state.passes;
       passes.set(token, use);
-      return token;
+      state.amounts[id] = 0;
+      return { token, id };
     },
   };
   const wrong = (what: string) => state.broken.push(what);
@@ -74,7 +78,9 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
         wire.close(code);
       },
     };
-    const take = speaks ? voice(query, line) : ear(query, line);
+    const id = token?.replace("pass-", "id-");
+    const spend = (amount: number) => void (state.amounts[id] += amount);
+    const take = speaks ? voice(query, line, spend) : ear(query, line, spend);
     return {
       message(data: string | ArrayBufferView) {
         if (ended) return wrong("a message after the end");
@@ -86,7 +92,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     };
   }
 
-  function ear(query: Record<string, string>, { send, close }: Line) {
+  function ear(query: Record<string, string>, { send, close }: Line, spend: (amount: number) => void) {
     const turns = query.commit_strategy === "turn_prediction";
     if (query.model_id !== "scribe_v3_live" || query.audio_format !== "pcm_16000") wrong("settings");
     if (turns ? !(between(query.end_of_turn_threshold, 0.7, 0.95) && between(query.vad_silence_threshold_secs, 0.192, 3) && between(query.end_of_turn_silence_ms, 100, 2500) && +query.end_of_turn_silence_ms < +query.vad_silence_threshold_secs * 1000) : query.commit_strategy !== "manual" || query.end_of_turn_threshold) wrong("commit strategy");
@@ -133,6 +139,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
       // Its own silence tells it that it was sent, at the beginning and at the end.
       if (!length || samples.some(Boolean) || quiet) state.seconds[index] += length / 1000;
       ms += length;
+      spend(length / 1000);
       const isLoud = length && Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length) > 330;
       if (isLoud) [loud, quiet] = [loud + length, 0];
       else quiet += length;
@@ -149,7 +156,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     };
   }
 
-  function voice(query: Record<string, string>, { send, close }: Line) {
+  function voice(query: Record<string, string>, { send, close }: Line, spend: (amount: number) => void) {
     if (query.model_id !== "eleven_v4_turbo" || query.output_format !== "pcm_24000") wrong("settings of the voice");
     const read: string[] = [];
     state.read.push(read);
@@ -168,6 +175,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
       for (const { text, voice_id } of message.inputs) {
         if (voice_id !== id || !text.trim() || /[[\]/<>]/.test(text)) wrong("input " + text);
         read.push(text.trim());
+        spend(text.length);
         if (refusal) continue;
         // In two pieces, the first with half a sample.
         const size = Math.round(([...text].length * pace * 24_000) / 1000) * 2;

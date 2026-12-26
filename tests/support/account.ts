@@ -180,6 +180,8 @@ export function seed({ empty = false } = {}) {
     /** How a sentence with maths is said, by how it is written. */
     spokenMaths: {},
     usd: 1.23,
+    /** What was reported of each pass, the first time (lib/voice/used.ts). */
+    voiceUsed: {},
     seq: 0,
     log: [],
     turns: [],
@@ -198,6 +200,7 @@ export function seed({ empty = false } = {}) {
   };
 }
 
+export const settleVoice = (db, used = []) => used.forEach(({ id, amount }) => (db.voiceUsed[id] ??= amount));
 const usage = (db) => ({
   month: iso().slice(0, 7),
   ai: {
@@ -208,6 +211,7 @@ const usage = (db) => ({
     turns: 30 + db.turns.length,
     tokens: { input: 120000, output: 30000, cacheRead: 0, cacheWrite: 0 },
   },
+  voice: { usd: 0.18, seconds: 560, characters: 3640 },
   mcp: { today: 0, daily: 1000, month: 4 },
   storage: { bytes: 2.5e6, limitBytes: 1e9, files: 3, fileLimit: 10000 },
   agents: { count: 0, limit: 5 },
@@ -477,6 +481,7 @@ const routes = {
   },
   "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
   "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
+  "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   // Half a second of silence.
   "/v2/voice/sample": () => {
     const size = Buffer.alloc(4);

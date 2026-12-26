@@ -16,7 +16,11 @@ export type VoiceSettings = {
 /** Opens one connection to the speech service. */
 export type VoicePass = {
   token: string;
+  /** What the server knows it by. */
+  id: string;
   /** For reading: the voice, and the one to try when that won't. */
   voice?: string;
   spare?: string;
 };
+/** What was used of a pass: seconds of sound sent, or characters read. */
+export type VoiceUsed = { id: string; amount: number };

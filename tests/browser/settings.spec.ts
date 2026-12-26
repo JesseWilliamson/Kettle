@@ -14,6 +14,7 @@ test("settings show account, usage, agents and appearance", async ({ open }) => 
   await page.getByRole("heading", { level: 2, name: "Usage & limits" }).waitFor();
   await page.locator("meter").first().waitFor();
   await page.getByText("It includes reading your files and answers for your graph.").waitFor();
+  await page.getByText("Of this, voice: $0.18 · 9 minutes heard · 3,640 characters read aloud").waitFor();
   await sections.getByRole("link", { name: "Agent access" }).click();
   await page.getByText(/connect over MCP/).waitFor();
   await page.getByRole("button", { name: "Create token" }).waitFor();

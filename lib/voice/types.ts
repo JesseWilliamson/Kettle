@@ -6,17 +6,19 @@
  *  service: speech to text can't be reached or failed. language: not offered.
  *  down: it was reached and won't do it, such as when its quota is used up.
  *  cut: it failed, but what was said until then is text.
- *  limit: that was all for today. long: too long for one go.
+ *  limit: that was all for today. budget: and for this month. long: too long for one go.
  *  unheard: no words in it. quiet: a conversation ended by itself. silence:
  *  dictation did.
  *  away: the phone hid the page. mute: this browser can't read aloud.
  *  voice: the browser reads aloud, as the service won't. */
-export type Trouble = "blocked" | "device" | "busy" | "taken" | "elsewhere" | "service" | "down" | "cut" | "language" | "limit" | "long" | "unheard" | "quiet" | "silence" | "away" | "mute" | "voice";
+export type Trouble = "blocked" | "device" | "busy" | "taken" | "elsewhere" | "service" | "down" | "cut" | "language" | "limit" | "budget" | "long" | "unheard" | "quiet" | "silence" | "away" | "mute" | "voice";
 export class VoiceTrouble extends Error {
   constructor(readonly code: Trouble, message: string = code) {
     super(message);
   }
 }
+/** The service won't do it for now, whatever the connection is like. */
+export const refuses = (code?: Trouble) => code === "down" || code === "limit" || code === "budget";
 export const troubleOf = (e: unknown): Trouble => (e instanceof VoiceTrouble ? e.code : "service");
 
 /** One stretch of speech on its way to becoming text. */
@@ -37,6 +39,8 @@ export type Transcriber = {
   turns: boolean;
   /** Speech may begin soon: gets ready what takes a moment and costs nothing. */
   prepare?(): void;
+  /** What is ready won't be used: the page closes. */
+  drop?(): void;
   start(on: {
     /** It hears now (with a microphone of its own). */
     open?: () => void;
@@ -60,6 +64,8 @@ export type Speaker = {
   // it sounds like one, and are paid by the letter, so they get little ahead.
   /** A reply is coming: gets ready what takes a moment and costs nothing. */
   prepare?(): void;
+  /** What is ready won't be used: the page closes. */
+  drop?(): void;
   /** What will be read after the sentence being read now. */
   next?(text: string): void;
   /** That was the whole reply. */

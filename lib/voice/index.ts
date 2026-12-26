@@ -14,7 +14,8 @@ import { elevenTranscriber } from "./elevenlabs-speech";
 import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
 import { canOpenMic, canShareMic, openMic } from "./mic";
 import { openSound } from "./sound";
-import { type Speaker, type Transcriber, type Trouble, VoiceTrouble } from "./types";
+import { refuses, type Speaker, type Transcriber, type Trouble, VoiceTrouble } from "./types";
+import { createUsed } from "./used";
 
 export type { Partner } from "./conversation";
 export type { Trouble } from "./types";
@@ -39,20 +40,23 @@ const agent = navigator.userAgent;
 /** Phones and tablets suspend a page, and its microphone, when it's out of sight. */
 const suspends = matchMedia("(pointer: coarse)").matches;
 
+const used = createUsed(api.voiceUsed);
 /** Asks our server for a pass to the speech service. */
 const pass = (use: "hear" | "speak") => () =>
-  api.voicePass(use).catch((e) => {
-    const status = e instanceof ApiError ? e.status : 0;
-    throw new VoiceTrouble(status === 429 ? "limit" : status ? "down" : "service");
+  used.along((list) => api.voicePass(use, list)).catch((e) => {
+    const { status = 0, data = undefined } = e instanceof ApiError ? e : {};
+    throw new VoiceTrouble(status === 429 ? (data?.limit === "budget" ? "budget" : "limit") : status ? "down" : "service");
   });
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
 const Recognition = SpeechRecognition || webkitSpeechRecognition;
 /** What turns speech into text: the service this deployment has, or the browser. */
-const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: async () => (await pass("hear")()).token }) : undefined;
+const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear"), used: used.add }) : undefined;
 const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
 /** Until then the service isn't asked: it wouldn't do it. */
 let downUntil = 0;
 const DOWN_MS = 10 * 60_000;
+/** A limit isn't raised as soon. */
+const SPENT_MS = 60 * 60_000;
 const usesService = () => !!service && (!browsers || Date.now() > downUntil);
 function environment(): VoiceEnvironment | undefined {
   const transcriber: Transcriber | undefined = usesService() ? service : browsers;
@@ -60,16 +64,16 @@ function environment(): VoiceEnvironment | undefined {
 }
 /** The service won't do it, and the browser can. True when that is new. */
 function fallBack(trouble?: Trouble) {
-  if ((trouble !== "down" && trouble !== "limit") || !browsers || !usesService()) return false;
-  downUntil = Date.now() + DOWN_MS;
+  if (!refuses(trouble) || !browsers || !usesService()) return false;
+  downUntil = Date.now() + (trouble === "down" ? DOWN_MS : SPENT_MS);
   return true;
 }
 /** What reads aloud. */
 function findSpeaker(): Speaker | undefined {
   const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
   if (!voiceHost || typeof AudioContext === "undefined") return browsers;
-  const speaker = elevenSpeaker({ host: voiceHost, pass: pass("speak"), sound: openSound() });
-  return browsers ? speakerWithFallback(speaker, browsers, () => set({ trouble: { code: "voice" } })) : speaker;
+  const speaker = elevenSpeaker({ host: voiceHost, pass: pass("speak"), used: used.add, sound: openSound() });
+  return browsers ? speakerWithFallback(speaker, browsers, (why) => set({ trouble: { code: why === "budget" || why === "limit" ? why : "voice" } })) : speaker;
 }
 const speaker = findSpeaker();
 
@@ -260,9 +264,19 @@ const away = () => {
   voice.finish();
   conversation?.fail("away");
 };
-document.addEventListener("visibilitychange", () => document.hidden && suspends && away());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  if (suspends) away();
+  // Phones may close it without another word.
+  used.leave();
+});
 document.addEventListener("freeze", away);
-window.addEventListener("pagehide", () => voice.stop());
+window.addEventListener("pagehide", () => {
+  voice.stop();
+  service?.drop?.();
+  speaker?.drop?.();
+  used.leave();
+});
 window.addEventListener("online", () => get().trouble?.again?.());
 
 const apple = /Mac|iPhone|iPad/.test(agent);

@@ -53,6 +53,7 @@ note says so quietly. Where there is neither, the buttons aren't there.
 - **Passes.** `POST /v2/voice` gives the page a pass for one connection, for
   hearing or for reading, 500 a day for each account. The page then talks to
   `wss://api.elevenlabs.io` directly, which `proxy.ts` allows only with a key.
+- **What it costs** counts towards the account's monthly AI budget; see below.
 - **What it gets**: sound while someone dictates or talks, and the words that are
   read aloud. No names, notes or ids. Fillament never keeps the sound.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
@@ -70,6 +71,35 @@ note says so quietly. Where there is neither, the buttons aren't there.
 `Transcriber` and `Speaker` in `types.ts` are all the rest knows, so another service
 is one file each. `tests/support/elevenlabs.ts` is a strict script of both
 protocols. Tests blank the key, and a test that would reach ElevenLabs fails.
+
+## What it costs
+
+Sound is $0.22 an hour and reading $0.04 per 1,000 characters (`VOICE_RATES` in
+`lib/server/usage.ts`). Both go into the same monthly budget as the model
+(`AI_MONTHLY_USD`), and Settings → Usage & limits shows the voice's part. When the
+budget is used up there is no pass: the browser listens and reads from the next
+sentence on, and a note says why. A connection that is open is never cut for it.
+
+The server doesn't see the sound or the text, so the page says what each pass was
+used for (`lib/voice/used.ts`): seconds of sound or characters sent, also when the
+connection broke off, was interrupted or was tried again. It says so with the next
+pass it asks for, so that this takes no write of its own, or alone after a minute
+(`/v2/voice/used`), and at once when the page is hidden or closes. The account's
+usage document keeps each pass (`voice.open`) until then:
+
+- A report counts once, only for a pass this account was given, and at most for
+  what one connection can use (600 s, 20,000 characters).
+- A pass that was made ahead and not used is reported as 0.
+- A pass nobody accounts for within 45 minutes is charged: the first ten in a
+  month as an ordinary turn (30 s, 500 characters), any more as a page that keeps
+  silent (600 s, 2,000 characters; at most $0.08).
+
+**What this can't prevent.** A changed page can report less than it used, even 0,
+and the server can't tell. ElevenLabs has no figure to check it with: their
+request log lists a connection and how long it was open, but not its sound or
+characters, and minutes later. The 500 passes a day bound the hearing (at most
+$18 a day), but nothing bounds how much is read on one pass except the credit limit
+of the key, so set one. Passes that are open when a month ends aren't charged.
 
 ## The voice
 

@@ -4,6 +4,7 @@
 // a connection for each stretch of speech and it always closes.
 // Text comes in segments: "partial" while it may change, then "committed".
 // https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
+import type { VoicePass } from "@/lib/schema/voice";
 import { createPasses } from "./passes";
 import { loudness, RATE, toPcm } from "./pcm";
 import { type Transcriber, type Trouble, troubleOf, VoiceTrouble } from "./types";
@@ -47,24 +48,27 @@ function base64(samples: Int16Array) {
 export function elevenTranscriber({
   host,
   pass,
+  used,
   language = "",
   Socket = WebSocket,
 }: {
   /** Such as "wss://api.elevenlabs.io" (lib/server/site.ts). */
   host: string;
   /** Asks our server for a pass; it opens one connection. */
-  pass: () => Promise<string>;
+  pass: () => Promise<VoicePass>;
+  /** Told once for each pass: how much sound it was sent, in seconds. */
+  used: (id: string, seconds: number) => void;
   /** The browser's, such as "en-AU". */
   language?: string;
   Socket?: typeof WebSocket;
 }): Transcriber {
   const code = language.toLowerCase().split("-")[0].replace(/^n[bn]$/, "no");
-  const passes = createPasses(pass);
-  const address = (pass: string, turns: boolean) =>
+  const passes = createPasses(pass, ({ id }) => used(id, 0));
+  const address = (token: string, turns: boolean) =>
     host +
     "/v1/speech-to-text/realtime?" +
     new URLSearchParams({
-      token: pass,
+      token,
       model_id: MODEL,
       audio_format: "pcm_16000",
       // Dictation has no turns: it ends when the person says so. An "um" there
@@ -77,6 +81,7 @@ export function elevenTranscriber({
     ownMic: false,
     turns: true,
     prepare: passes.prepare,
+    drop: passes.drop,
     start({ words, turn, trouble }) {
       /** All of its sound until it is text, for another try. */
       let sound: Int16Array[] = [];
@@ -94,6 +99,8 @@ export function elevenTranscriber({
       /** The last segment had words and nothing came after it. */
       let settled = false;
       let socket: WebSocket | undefined;
+      /** The pass it was opened with. */
+      let id = "";
       let open = false;
       let over = false;
       let ending: { resolve: () => void; reject: (e: unknown) => void } | undefined;
@@ -115,6 +122,8 @@ export function elevenTranscriber({
         if (!mine) return;
         mine.onmessage = mine.onclose = null;
         mine.close();
+        used(id, samples / RATE);
+        samples = 0;
       }
       function stop() {
         clearTimeout(longest);
@@ -176,8 +185,9 @@ export function elevenTranscriber({
         const mine = (attempt = {});
         passes.take().then(
           (pass) => {
-            if (over || attempt !== mine) return;
-            const ws = (socket = new Socket(address(pass, !!turn)));
+            if (over || attempt !== mine) return used(pass.id, 0);
+            id = pass.id;
+            const ws = (socket = new Socket(address(pass.token, !!turn)));
             timer = setTimeout(broke, OPENS_MS);
             ws.onmessage = ({ data }) => {
               let answer: Answer;
