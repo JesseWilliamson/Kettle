@@ -16,6 +16,9 @@ export function originFor(host: string | null) {
   return host === null || host === new URL(APP_ORIGIN).host ? APP_ORIGIN : null;
 }
 
+/** The address people use the app on. */
+export const siteOrigin = () => (process.env.SITE_DOMAIN ? "https://" + process.env.SITE_DOMAIN : process.env.APP_ORIGIN || "");
+
 export const chatEnabled = () => !!process.env.CHAT_URL;
 /** Where the page streams replies from: another origin, except in local dev. */
 export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT_URL).origin : "");

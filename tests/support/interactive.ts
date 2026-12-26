@@ -59,8 +59,16 @@ export async function frameOf(page: Page, n = 0): Promise<Frame> {
 /** Moves the mouse onto the nth page. While someone writes in the app, that is
     what makes a page take clicks again. */
 export async function reach(page: Page, n = 0) {
-  await page.locator(".ia-frame").nth(n).hover();
-  await expect(page.locator(".ia-frame iframe").nth(n)).not.toHaveAttribute("inert");
+  await page.locator(".ia-frame[data-ready]").nth(n).waitFor();
+  let x = 0;
+  await expect(async () => {
+    // The message box takes the focus back when a reply ends.
+    const frame = page.locator(".ia-frame").nth(n);
+    await frame.hover();
+    const box = (await frame.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2 + (++x % 9), box.y + box.height / 2);
+    await expect(page.locator(".ia-frame iframe").nth(n)).not.toHaveAttribute("inert", { timeout: 200 });
+  }).toPass({ timeout: 15_000 });
   return page.frameLocator(".ia-frame iframe >> nth=" + n);
 }
 /** Whether the app answers within the time given. */

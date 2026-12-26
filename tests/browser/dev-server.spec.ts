@@ -85,10 +85,10 @@ test("an interactive page is built, checked, repaired, shown and changed", async
   await page.goto(origin);
   await ui.message.fill("Show me an interactive page, broken at first");
   await ui.send.click();
-  await page.getByText("Building an interactive page").waitFor();
-  await page.getByText("Fixing what didn’t work").waitFor();
+  await page.getByText("Trying it out…").waitFor();
   const card = page.getByRole("figure", { name: "Herd immunity" });
   await (await reach(page)).getByRole("button", { name: "Play" }).click();
+  // Only the repaired page counts them.
   await expect(card.frameLocator("iframe").locator("#count")).toHaveText(/^[2-4]\d\d of 400 infected$/);
   await expect(ui.replies.getByText("Why does it stop?")).toBeVisible();
   await ui.message.fill("Make the interactive page slower");

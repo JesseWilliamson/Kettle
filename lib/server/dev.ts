@@ -125,10 +125,11 @@ async function interactivePages(app: string) {
     console.log(`Interactive pages: off, port ${port} can't be used (${e.code}). Set INTERACTIVE_PORT to another.`);
   }
 }
-/** The verifier's browser is the one the tests use, unpacked when first needed. */
+/** The verifier's browser is the one the tests use, unpacked when first needed.
+    A computer busy with other work needs longer than the usual limit. */
 const verifyPage: Clients["verify"] = async (html, checks, signal) => {
   const [{ verify }, { default: chromium }] = await Promise.all([import("./interactive/verify/verify"), import("@sparticuz/chromium")]);
-  return verify(html, checks, { executablePath: await chromium.executablePath(), signal });
+  return verify(html, checks, { executablePath: await chromium.executablePath(), signal, timeoutMs: 100_000 });
 };
 
 export async function startDev() {

@@ -17,6 +17,19 @@ variable "neon_auth_url" {
   }
 }
 
+variable "interactive_domain" {
+  type        = string
+  default     = ""
+  description = "Host that interactive pages open on, such as pages.example.net. It must not be under the app's own domain. Empty leaves them off."
+  validation {
+    condition = var.interactive_domain == "" || (
+      can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.interactive_domain)) &&
+      !endswith(".${var.interactive_domain}", ".${local.domain}")
+    )
+    error_message = "Use a lowercase host name outside the app's own domain."
+  }
+}
+
 variable "allowed_accounts" {
   description = "Approved email to existing Neon user ID. Keep in the ignored terraform.tfvars file."
   type        = map(string)
