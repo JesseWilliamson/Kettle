@@ -14,7 +14,7 @@ teacher and the user work through. A narrow or factual request gets none.
 | `app/v2/pathway/mark/route.ts` | Marks a piece known or skipped, or takes that back |
 | `lib/pathway.ts` | States and prerequisites in words, for the app |
 | `lib/pathway-map.ts` | The map as Mermaid source, and drawing it |
-| `components/pathway/` | The strip, panel, map, list, and `chat-pathway.tsx`, which puts them in the chat |
+| `components/pathway/` | The strip, window, map, list, and `chat-pathway.tsx`, which puts them in the chat |
 
 ## Data
 
@@ -63,10 +63,14 @@ stored on the reply as `map`. A question about a piece is stored with `piece`.
 
 - `PathwayStrip`: always under the chat header. Opens the map, or starts the next
   piece when none is current.
-- `MessageMap`: the one live map in the conversation, on the latest message with
-  `map`. Earlier ones become a line that opens the panel.
-- `PathwayPanel`: the full map or list with the chosen piece, beside the chat, or
-  in a sheet when there is no room.
+- `PathwayWindow`: the map in a floating window beside the conversation. It opens
+  by itself with the chat's map unless the person closed it, and fits its map
+  until they resize it. `lib/pathway-window.ts` works out its place and the room
+  the conversation leaves for it, and remembers both.
+- Where a window doesn't fit (under 900 px for the chat), the strip opens a sheet.
+- `PathwayBody`: the map or list with the chosen piece under it, in either.
+- `MessageMap`: the line in the conversation that says the map was made or
+  changed. It opens the map.
 - `PathwayProgress`: "3 of 8" in the chat list.
 - `PieceList`: the same information as text, shown while Mermaid loads or if it
   can't.
