@@ -53,28 +53,16 @@ test("a filter keeps the notes of what it finds, and colouring by recall has wor
   await expect(legend.getByRole("listitem")).toHaveText(["Likely to recall", "Fading", "Probably forgotten", "Not tested yet"]);
 });
 
-test("a proposition says where it came from, whether it was tested, and what is disputed", async ({ open }) => {
+test("a proposition's card says how well it is known", async ({ open }) => {
   const { page, ui } = await open({ db: known(), at: "/graph/n_PrimeFactor1" });
-  const both = ui.details("Every number has a prime factor");
-  await both.getByText("You’d likely recall this 82 %").waitFor();
-  await both.getByText(/You got it right when last tested, (yesterday|today)/).waitFor();
-  await both.getByText("This is in your notes, and you’ve shown you know it in chats.").waitFor();
-  await expect(both.getByRole("list", { name: "Notes" }).getByRole("link")).toHaveText(["Maths/Primes.md", "Why I like primes"]);
-  await expect(both.getByRole("list", { name: "Answers" }).getByRole("link")).toHaveText(["Prime numbers"]);
+  await ui.details("Every number has a prime factor").getByText("82 % likely to recall").waitFor();
   await go(page, "/graph/n_Factoring001");
-  const one = ui.details("Products of primes");
-  await one.getByText("Not tested yet").waitFor();
-  await expect(one).not.toContainText("%");
-  await one.getByText("This came from your notes.").waitFor();
-  await one.getByText("A fact check disputes this").waitFor();
-  await one.getByText("1 isn’t a product of primes, and neither is 0.").waitFor();
-  await one.getByRole("link", { name: "See it in the note" }).click();
-  await at(page, "/note/" + id);
+  const untested = ui.details("Products of primes");
+  await untested.getByText("Not tested yet").waitFor();
+  await expect(untested).not.toContainText("%");
   // Shown in a chat before answers were graded.
   await go(page, "/graph/n_TwinPrimes01");
-  const old = ui.details("Twin primes");
-  await old.getByText("No estimate yet").waitFor();
-  await expect(old).not.toContainText("Not tested yet");
+  await ui.details("Twin primes").getByText("No estimate yet").waitFor();
 });
 
 test("a disputed claim offers a correction to use or dismiss, and the note is never changed without asking", async ({ open }) => {
@@ -161,12 +149,14 @@ test("hostile text from a note or the web stays text", async ({ open }) => {
     claim({ quote: atoms, reason: bad, correction: bad, evidence: [{ title: bad, url: "javascript:window.bad=1" }] }),
   ]);
   db.notes[0].title = bad;
+  db.nodes.find((n) => n.id === "n_Factoring001")!.statement = bad;
   const { page, ui } = await open({ db, at: "/note/" + id });
   const check = page.getByRole("region", { name: "Fact check" });
   await check.getByText(bad).first().waitFor();
   await expect(check.locator("img, a[href^=javascript]")).toHaveCount(0);
   await go(page, "/graph/n_Factoring001");
-  await ui.details().getByRole("link", { name: bad }).waitFor();
+  await ui.details("Products of primes").getByText(bad).waitFor();
+  await expect(ui.details().locator("img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).bad)).toBeUndefined();
 });
 
@@ -204,7 +194,6 @@ test("on a phone, a note and a proposition say the same", async ({ open }) => {
   expect(box!.height, "big enough to tap").toBeGreaterThanOrEqual(40);
   await page.getByRole("region", { name: "In your graph" }).getByRole("link", { name: /Products of primes/ }).click();
   expect(await place(page)).toBe("/graph/n_Factoring001");
-  await page.getByText("Not tested yet").waitFor();
-  await page.getByText("A fact check disputes this").waitFor();
+  await ui.details("Products of primes").getByText("Not tested yet").waitFor();
   await noOverflow(page);
 });

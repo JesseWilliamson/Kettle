@@ -12,14 +12,19 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await page.getByText("6 propositions · 3 chains · 1 note", { exact: true }).waitFor();
   await atRest(page, canvas);
   await ui.legend.getByText("Primes.md").waitFor();
-  // Click a proposition on the canvas.
+  // A click on a proposition starts a chat about it, and about nothing clicked before.
   const point = await nodePoint(canvas);
   expect(point, "found a proposition on the canvas").toBeTruthy();
-  await canvas.click({ position: point });
-  await at(page, /^\/graph\/n_/);
-  await ui.details().getByRole("heading", { level: 2 }).waitFor();
-  await page.keyboard.press("Escape");
-  await at(page, "/graph");
+  const attached = ui.composer.getByRole("list", { name: "Attached propositions" }).getByRole("listitem");
+  for (let i = 0; i < 2; i++) {
+    await canvas.click({ position: point });
+    await at(page, "/");
+    await expect(attached).toHaveCount(1);
+    await expect(ui.message).toBeFocused();
+    await page.goBack();
+    await at(page, "/graph");
+    await atRest(page, canvas);
+  }
   // Search.
   const search = page.getByRole("combobox", { name: "Search propositions" });
   await search.fill("twin");
@@ -27,10 +32,12 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await search.press("Enter");
   await at(page, "/graph/n_TwinPrimes01");
   const detail = ui.details("Twin primes");
-  await detail.getByText("Nothing in your graph supports this yet.").waitFor();
-  await detail.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await detail.waitFor();
+  await atRest(page, canvas);
   // Delete with a confirmation.
-  await detail.getByRole("button", { name: "Delete" }).click();
+  const twin = await canvas.boundingBox();
+  await page.mouse.click(twin!.x + twin!.width / 2, twin!.y + twin!.height / 2, { button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const dialog = page.getByRole("alertdialog", {
     name: "Delete this proposition?",
   });
@@ -127,11 +134,7 @@ test("a large graph lays out in a worker and stays interactive", async ({ open }
   await page.mouse.up();
   expect(await place(page), "a drag doesn’t open the proposition").toBe("/graph");
   await settled();
-  // A click still selects, and regrouping only changes colours.
-  const again = await nodePoint(canvas);
-  await canvas.click({ position: again });
-  await at(page, /^\/graph\/n_/);
-  await page.keyboard.press("Escape");
+  // Regrouping only changes colours.
   await page.getByRole("button", { name: "Group by source" }).click();
   await settled();
   expect(page.workers().length, "one layout worker for the view").toBe(1);
@@ -186,35 +189,47 @@ test("the selected proposition and what it is linked to stand out, and nothing g
   await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "it still does without the search");
 });
 
-test("a proposition opens in a card over the graph, with its maths typeset", async ({ open }) => {
+test("a proposition's card says what it states and how well it is known", async ({ open }) => {
   const db = graph(["Alpha", "Beta"], ["Alpha > Beta"]);
   db.nodes[0].statement = "The hypotenuse is the opposite side divided by $\\sin\\theta$.";
-  const { page, ui, canvas, box, soon, rest, moveTo, run } = await openGraph(open, db, { settings: { arrows: true } });
-  const accent = await canvas.evaluate((el) => {
-    el.style.setProperty("--graph-accent", "#0099ff");
-    return "#0099ff";
-  });
-  // Resting on it shows what it says.
-  await moveTo(locate(await rest(), "Alpha"));
+  db.nodes[0].aliases = ["First letter"];
+  const { page, ui, canvas, box, soon, rest, moveTo, run, trace } = await openGraph(open, db, { settings: { arrows: true } });
+  const accent = "#0099ff";
+  await canvas.evaluate((el, c) => el.style.setProperty("--graph-accent", c), accent);
+  const alpha = locate(await rest(), "Alpha");
+  await moveTo(alpha);
   await run(1250);
-  const tip = page.getByRole("tooltip");
-  await expect(tip.locator(".katex")).toHaveCount(1);
-  await expect(tip).not.toContainText("$");
-  await soon((f) => f.tipColors.length > 0 && f.tipColors.every((c: string) => c === accent), "its arrow has the colour of its line");
-  // Opening it leaves the page as it is.
-  await page.mouse.down();
-  await page.mouse.up();
   const card = ui.details("Alpha");
-  await card.waitFor();
-  await run(600);
-  await expect(tip).toHaveCount(0);
   await expect(card.locator(".katex")).toHaveCount(1);
-  expect(await canvas.boundingBox()).toEqual(box);
-  const at = (await card.boundingBox())!;
-  expect(at.x).toBeGreaterThan(box.x);
-  expect(at.x + at.width).toBeLessThan(box.x + box.width);
-  // The settings take the same corner, one at a time.
-  await page.getByRole("button", { name: "Graph settings" }).click();
+  await expect(card).not.toContainText("$");
+  await expect(card.locator("p"), "nothing else").toHaveCount(2);
+  await expect(card.locator("p").nth(1)).toHaveText("Not tested yet");
+  await soon((f) => f.tipColors.length > 0 && f.tipColors.every((c: string) => c === accent), "its arrow has the colour of its line");
+  const beside = (await card.boundingBox())!;
+  expect(beside.x, "it is to the right of the dot").toBeGreaterThan(box.x + alpha.x + alpha.r);
+  expect(Math.abs(beside.y + beside.height / 2 - box.y - alpha.y), "and level with it").toBeLessThan(40);
+  // Opened by its address, the card stays without the pointer and follows its dot.
+  await page.mouse.move(1, 1);
+  await run(100);
   await expect(card).toHaveCount(0);
-  await page.getByRole("region", { name: "Graph settings" }).waitFor();
+  await go(page, "/graph/" + db.nodes[0].id);
+  await rest();
+  await canvas.focus();
+  const [dot, was] = [locate(await trace(), "Alpha"), (await card.boundingBox())!];
+  await page.keyboard.press("ArrowRight");
+  await run(100);
+  const [moved, is] = [locate(await trace(), "Alpha"), (await card.boundingBox())!];
+  expect(Math.abs(is.x - was.x - (moved.x - dot.x))).toBeLessThan(2);
+  expect(await canvas.boundingBox()).toEqual(box);
+  await page.keyboard.press("Escape");
+  await at(page, "/graph");
+  await rest();
+  await expect(card).toHaveCount(0);
+});
+
+test("a link to a deleted proposition says so", async ({ open }) => {
+  const { page, ui } = await open({ at: "/graph/n_Gone00000001", allowErrors: [/status of 404/] });
+  await page.getByText("That proposition was deleted.").waitFor();
+  await at(page, "/graph");
+  await ui.graph.waitFor();
 });

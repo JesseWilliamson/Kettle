@@ -170,9 +170,7 @@ test("an imported file is read, not edited, beside what the graph has from it", 
   await expect(card.getByRole("link")).toHaveCount(5);
   await card.getByRole("link", { name: /^Infinitely many primes/ }).click();
   await at(page, "/graph/n_InfPrimes001");
-  // And back from the proposition to its source.
-  await ui.details("Infinitely many primes").getByRole("link", { name: "Maths/Primes.md" }).click();
-  await at(page, "/note/" + sourceId("Maths/Primes.md"));
+  await ui.details("Infinitely many primes").waitFor();
 });
 
 test("a reply goes on streaming while a note is written", async ({ open }) => {

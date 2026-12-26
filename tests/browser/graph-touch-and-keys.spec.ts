@@ -125,6 +125,7 @@ test("touch: pinch, drag, coast, long press and sheets", async ({ open }) => {
   await touch("touchEnd");
   const actions = page.getByRole("dialog", { name: "Index" });
   await actions.getByRole("button", { name: "Ask about this" }).waitFor();
+  await actions.getByText("Not tested yet").waitFor();
   await expect(page.getByRole("menu"), "one menu, not two").toHaveCount(0);
   await actions.getByRole("button", { name: "Close graph actions" }).tap();
   expect(await place(page), "letting go of a long press opens nothing").toBe("/graph");
@@ -152,8 +153,6 @@ test("touch: pinch, drag, coast, long press and sheets", async ({ open }) => {
   await run(150);
   const tapped = await hub();
   await page.touchscreen.tap(box.x + tapped.x, box.y + tapped.y);
-  await page.getByRole("heading", { name: "Index" }).waitFor();
-  await run(700);
-  expect((await hub()).y, "it isn't left under the sheet").toBeLessThan((await ui.details().boundingBox()).y - box.y);
-  await expect(canvas).toBeVisible();
+  // A tap starts a chat about it.
+  await ui.composer.getByRole("list", { name: "Attached propositions" }).getByText("Index").waitFor();
 });

@@ -67,28 +67,8 @@ test("a message streams a reply whose citation chip opens the graph", async ({ o
   await at(page, "/graph/n_InfPrimes001");
   const detail = ui.details("Infinitely many primes");
   await detail.getByText("There are infinitely many prime numbers.").waitFor();
-  await detail.getByText("Euclid’s theorem").waitFor();
-  await detail.getByText("Together", { exact: true }).waitFor();
-  await detail.getByRole("button", { name: "Finite list assumption" }).waitFor();
-  await detail.getByRole("button", { name: "An unlisted prime exists" }).waitFor();
-  await detail.getByRole("link", { name: "Maths/Primes.md" }).waitFor();
-  await detail.getByRole("link", { name: "Prime numbers" }).waitFor();
-  // Premises open in the same panel.
-  await detail.getByRole("button", { name: "Finite list assumption" }).click();
-  await at(page, "/graph/n_FiniteList01");
-  const premise = ui.details("Finite list assumption");
-  await premise.getByRole("heading", { name: /^Supports/ }).waitFor();
-  await expect(
-    premise
-      .getByRole("heading", { name: /^Supports/ })
-      .locator("..")
-      .getByRole("list")
-      .first()
-      .locator(":scope > li"),
-  ).toHaveCount(2);
-  await premise.getByText("Together with").waitFor();
   // Back returns to the chat as it was.
-  await page.evaluate(() => history.go(-2));
+  await page.evaluate(() => history.back());
   await at(page, "/c/" + chatId);
   await replies.nth(1).waitFor();
   await expect(replies).toHaveCount(2);

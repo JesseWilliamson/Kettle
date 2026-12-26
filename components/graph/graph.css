@@ -45,16 +45,14 @@
   border: 0;
   border-radius: 50%;
 }
-@keyframes graph-panel {
-  from {
-    opacity: 0;
-    transform: translateX(12px);
-  }
+.graph-card {
+  /* The short wait keeps cards from flashing up as the pointer crosses dots. */
+  animation: graph-card 110ms 50ms var(--ease) backwards;
 }
-@keyframes graph-panel-up {
+@keyframes graph-card {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(5px);
   }
 }
 @keyframes graph-sheet {

@@ -1,4 +1,4 @@
-import { expect, place, test } from "../support/app";
+import { expect, go, place, test } from "../support/app";
 import { chain, distance, graph, id, locate, big, node, small } from "../support/graph";
 import { openGraph } from "../support/graph-view";
 
@@ -53,7 +53,7 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
 });
 
 test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }) => {
-  const { page, run, canvas, box, button, trace, moveTo, rest, count } = await openGraph(open, small(), {
+  const { page, ui, run, canvas, box, button, trace, moveTo, rest, count } = await openGraph(open, small(), {
     settings: { arrows: false },
   });
   await count(4, 3);
@@ -74,7 +74,7 @@ test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }
   const label = hovered.labels.find((l) => l.name === "Hub");
   expect(Math.abs(label.y - pointed.y - pointed.r - 5 * label.scale - 15), "the label drops by 15px").toBeLessThan(0.1);
   expect(label.font).toMatch(/16px/);
-  await expect(page.getByRole("tooltip")).toHaveText("Hub, stated in full.");
+  await expect(ui.details("Hub")).toContainText("Hub, stated in full.");
   // Between 1x and 0.5x labels fade out; at the square root of a half, by half.
   await page.mouse.move(box.x + 25, box.y + 80);
   await page.mouse.wheel(0, (120 * Math.log(Math.SQRT2)) / Math.log(1.5));
@@ -144,7 +144,7 @@ test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }
 
 test("each premise has its own arrow to the conclusion", async ({ open }) => {
   const db = graph(["Ay", "Bee", "Sea", "Dee"], ["Ay + Bee > Sea", "Ay > Sea", "Sea > Dee"]);
-  const { ui, page, run, moveTo, rest, trace } = await openGraph(open, db);
+  const { run, moveTo, rest, trace } = await openGraph(open, db);
   const frame = await rest();
   expect(frame.dots.length, "a dot for each proposition and no others").toBe(4);
   expect(frame.tips, "one arrow for a pair, however many chains share it").toBe(3);
@@ -153,10 +153,6 @@ test("each premise has its own arrow to the conclusion", async ({ open }) => {
   const lit = await trace();
   expect(locate(lit, "Sea").alpha).toBe(1);
   for (const name of ["Bee", "Dee"]) expect(locate(lit, name).alpha, name + " isn't linked to it").toBeLessThan(0.22);
-  // The details still say which hold together.
-  await page.mouse.down();
-  await page.mouse.up();
-  await ui.details("Ay").getByText("Together with").waitFor();
 });
 
 test("arrivals grow beside what they link to, and nothing else resets", async ({ open }) => {
@@ -261,22 +257,22 @@ test("search fades the rest, sources colour nodes, and links centre a propositio
     settings: { sources: true },
     at: "/graph/" + id("Node 07"),
   });
-  await page.getByRole("heading", { name: "Node 07" }).waitFor();
   const linked = await rest();
-  // The middle of what the card leaves free.
-  const width = (await canvas.boundingBox()).width - 384;
+  await ui.details("Node 07").waitFor();
+  const width = (await canvas.boundingBox()).width;
   const at = locate(linked, "Node 07");
   expect(Math.abs(at.x - width / 2) < 2 && Math.abs(at.y - box.height / 2) < 2, "it opens in the middle").toBeTruthy();
   expect(at.color, "the open proposition is marked").toBe("#339cff");
   const colours = new Set(big(linked.dots).map((d) => d.color));
   expect([...colours].sort(), "each source has a colour").toEqual(["#339cff", "#e07b77", "#ecae68"]);
-  await expect(ui.legend, "the card has the legend's corner").toHaveCount(0);
-  // Another one picked in the panel eases into the middle too.
-  await ui.details().getByRole("button", { name: "Node 02" }).click();
-  await page.getByRole("heading", { name: "Node 02" }).waitFor();
-  await soon((frame) => Math.abs(locate(frame, "Node 02").x - width / 2) < 2, "the chosen one is in the middle");
-  await page.keyboard.press("Escape");
   await ui.legend.getByText("Source two").waitFor();
+  // Another one opened from elsewhere eases into the middle too.
+  await go(page, "/graph/" + id("Node 02"));
+  await soon((frame) => Math.abs(locate(frame, "Node 02").x - width / 2) < 2, "the chosen one is in the middle");
+  await ui.details("Node 02").waitFor();
+  await page.keyboard.press("Escape");
+  await rest();
+  await expect(ui.details()).toHaveCount(0);
   await page.getByRole("combobox", { name: "Search propositions" }).fill("node 1");
   await soon(
     ({ labels }) => labels.length > 0 && labels.every((l) => l.alpha > 0.9 === l.name.startsWith("Node 1")),

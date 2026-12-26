@@ -313,8 +313,8 @@ state("small graph", async ({ open, options, shot, phone }) => {
   await shot(page, "graph-settings");
   await button("Close graph settings").click();
   await go(page, "/graph/n_InfPrimes001");
-  await ui.details("Infinitely many primes").getByText("Provenance").waitFor();
-  if (!phone) await rest();
+  await rest();
+  await ui.details("Infinitely many primes").waitFor();
   await shot(page, "graph-details");
 });
 state("200 propositions", async ({ open, options, shot }) => {
@@ -439,12 +439,12 @@ state("knowledge", async ({ open, options, shot, phone }) => {
   await rest();
   await shot(page, "graph-recall");
   await go(page, "/graph/n_Factoring001");
-  await ui.details("Products of primes").getByText("A fact check disputes this").waitFor();
-  if (!phone) await rest();
+  await rest();
+  await ui.details("Products of primes").waitFor();
   await shot(page, "graph-disputed");
   await go(page, "/graph/n_PrimeFactor1");
-  await ui.details("Every number has a prime factor").getByText("You’d likely recall this").waitFor();
-  if (!phone) await rest();
+  await rest();
+  await ui.details("Every number has a prime factor").getByText("82 % likely to recall").waitFor();
   await shot(page, "graph-tested");
   const note = await open({ db: data, at: "/note/" + noteId });
   await note.page.getByRole("group", { name: "Disputed claim" }).waitFor();

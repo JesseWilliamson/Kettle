@@ -409,7 +409,10 @@ export function sessionFor(chatId?: string): Session {
 }
 /** Starts a new chat, optionally with propositions attached. */
 export function startChat(attachments: Proposition[] = []) {
-  if (!fresh || fresh.view.messages.length) fresh = new Session();
+  // Words not sent yet are kept, and what is attached joins them. Without any,
+  // what an earlier click attached makes way.
+  const unsent = fresh && !fresh.view.messages.length && (!attachments.length || fresh.view.draft.trim());
+  if (!fresh || !unsent) fresh = new Session();
   for (const a of attachments) fresh.attach(a);
   navigate({ view: "chat" });
   return fresh;

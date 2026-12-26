@@ -25,7 +25,7 @@ export function controls(page: Page) {
     graph: page.getByRole("img", { name: /^Knowledge graph with/ }),
     legend: page.getByRole("list", { name: "Sources", exact: true }),
     /** The panel of one proposition. */
-    details: (name?: string) => page.getByRole("complementary", name ? { name } : {}),
+    details: (name?: string) => page.getByRole("tooltip", name ? { name } : {}),
     /** A row in the Library, by its whole name. */
     row: (name: string) =>
       page

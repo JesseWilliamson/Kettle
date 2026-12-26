@@ -2,7 +2,7 @@
 // graph-layout.ts.
 //
 // Every premise of a chain has its own link to the conclusion. Which premises
-// hold together is told by the proposition's details, not drawn.
+// hold together is not drawn.
 import { preferences } from "./account";
 import { defaults, matcher, palette, type GraphItem, type GraphSettings, type Network } from "./graph-data";
 import { pageLayout, workerLayout, type Layout } from "./graph-layout";
@@ -22,6 +22,8 @@ type Particle = GraphItem & {
   color?: string;
 };
 type Edge = { source: Particle; target: Particle };
+/** Where a node is drawn: its middle and radius, half its name's width and where that ends. */
+export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number };
 const scaleKey = "fillament:graph:scale";
 /** From this many nodes, the physics runs in a worker. */
 const WORKER_FROM = 1000;
@@ -86,8 +88,8 @@ export function graphEngine(
   activate: (key: string | undefined, tab: boolean) => void,
   /** A long touch. */
   hold: (key: string | undefined) => void,
-  /** What the pointer is over changed. */
-  over: (key: string | undefined) => void,
+  /** After each drawing: where the node that stands out is, unless it's being dragged. */
+  stands: (spot: Spot | undefined) => void,
 ) {
   const ctx = el.getContext("2d")!,
     reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -106,10 +108,9 @@ export function graphEngine(
     signature = "",
     limit = Infinity,
     matches: Set<string> | null = null;
-  // What the camera is easing towards: a node to centre, or to bring out from
-  // under a panel. Any other move of the camera drops it.
-  let aim: { key: string; centre: boolean; now: boolean; until: number } | undefined;
-  let inset = { right: 0, bottom: 0 };
+  // What the camera is easing towards: a node to centre. Any other move of
+  // the camera drops it.
+  let aim: { key: string; now: boolean; until: number } | undefined;
   let startingScale = 1,
     restoredZoom = false;
   try {
@@ -517,12 +518,8 @@ export function graphEngine(
   function track(dt: number) {
     const n = byKey.get(aim!.key);
     if (!n) return void (aim = undefined);
-    const right = w - inset.right,
-      bottom = h - inset.bottom;
-    const dx =
-        (aim!.centre ? right / 2 : clamp(px(n), Math.min(48, right / 2), Math.max(right - 48, right / 2))) - px(n),
-      dy =
-        (aim!.centre ? bottom / 2 : clamp(py(n), Math.min(48, bottom / 2), Math.max(bottom - 48, bottom / 2))) - py(n);
+    const dx = w / 2 - px(n),
+      dy = h / 2 - py(n);
     const near = Math.abs(dx) + Math.abs(dy) < 0.5;
     const f = near || aim!.now || reduced.matches ? 1 : 1 - Math.pow(0.85, dt);
     x += dx * f;
@@ -531,9 +528,9 @@ export function graphEngine(
       fitAuto = false;
       schedule();
     }
-    // Hold on for a moment: a panel may only now be opening beside the canvas.
+    // Hold on for a moment, and while the graph still moves.
     if (!near || zoomTarget !== z || performance.now() < aim!.until) request();
-    else if (!aim!.centre || !layout.active()) aim = undefined;
+    else if (!layout.active()) aim = undefined;
   }
   function paint() {
     const style = getComputedStyle(el);
@@ -621,6 +618,8 @@ export function graphEngine(
       }
     }
     const labels: Particle[] = [];
+    let side = 0,
+      bottom = 0;
     const labelAlpha = clamp(Math.log2(z) + 1 - opt.fade, 0, 1);
 
     for (const n of ranked) {
@@ -669,16 +668,23 @@ export function graphEngine(
       const ratio = (selected ? Math.max(1, scale) : scale) / 2;
       const sprite = getLabel(n.label, 14 + (n.r * opt.size) / 4, text);
       const width = sprite.width * ratio;
+      const top = py(n) + (n.r * opt.size + 5) * scale + offset;
+      if (selected) {
+        side = width / 2;
+        bottom = top + sprite.height * ratio;
+      }
       ctx.globalAlpha = selected ? 1 : labelAlpha * emphasis.get(n)!.bright;
       ctx.drawImage(
         sprite,
         px(n) - width / 2,
-        py(n) + (n.r * opt.size + 5) * scale + offset,
+        top,
         width,
         sprite.height * ratio,
       );
     }
     ctx.globalAlpha = 1;
+    const shown = focus && visible(focus) && !(drag?.moving && drag.node);
+    stands(shown ? { key: focus.key, x: px(focus), y: py(focus), r: radius(focus), side, bottom } : undefined);
   }
   function point(e: MouseEvent) {
     const rect = el.getBoundingClientRect();
@@ -687,7 +693,6 @@ export function graphEngine(
   function cursor(n?: Particle) {
     hover = n;
     el.style.cursor = drag ? "grabbing" : n ? "pointer" : "grab";
-    over(drag ? undefined : n?.key);
     schedule();
   }
   function stopDrag() {
@@ -928,23 +933,14 @@ export function graphEngine(
     centre(key: string, now = false) {
       fitAuto = false;
       vx = vy = 0;
-      aim = { key, centre: true, now: now || reduced.matches, until: performance.now() + 400 };
+      aim = { key, now: now || reduced.matches, until: performance.now() + 400 };
       if (zoomTarget < 1) {
         zoomTarget = 1;
-        anchorX = (w - inset.right) / 2;
-        anchorY = (h - inset.bottom) / 2;
+        anchorX = w / 2;
+        anchorY = h / 2;
         if (aim.now) zoom(1, anchorX, anchorY);
       }
       schedule();
-    },
-    /** Pans only as far as it takes to bring a node into the open. */
-    reveal(key: string) {
-      aim = { key, centre: false, now: false, until: performance.now() + 400 };
-      schedule();
-    },
-    /** How much of the canvas panels cover. */
-    cover(right: number, bottom: number) {
-      inset = { right, bottom };
     },
     /** Fades everything but these propositions; null shows all alike. */
     match(keys: Set<string> | null) {

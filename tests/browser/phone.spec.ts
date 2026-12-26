@@ -22,14 +22,10 @@ test("on a phone the sidebar is a drawer and nothing scrolls sideways", async ({
   await atRest(page, ui.graph);
   await noOverflow(page);
   await go(page, "/graph/n_InfPrimes001");
-  const sheet = ui.details();
-  await sheet.getByRole("heading", { name: "Infinitely many primes" }).waitFor();
-  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const box = await sheet.boundingBox();
-  expect(
-    Math.abs(box.y + box.height - phoneSize.height) < 2 && box.width >= phoneSize.width - 1,
-    "details open as a bottom sheet",
-  ).toBeTruthy();
+  await ui.details("Infinitely many primes").waitFor();
+  await atRest(page, ui.graph);
+  const card = (await ui.details().boundingBox())!;
+  expect(card.x >= 0 && card.x + card.width <= phoneSize.width, "the card fits").toBeTruthy();
   for (const [view, title] of [
     ["/library", "Library"],
     ["/settings/account", "Settings"],

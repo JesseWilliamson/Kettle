@@ -19,12 +19,14 @@ import {
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { ViewHeader } from "@/components/shell/view-header";
+import { Confirm } from "@/components/confirm";
 import { Spinner } from "@/components/spinner";
 import { Statement } from "@/components/statement";
+import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { ViewLink } from "@/components/view-link";
-import { parseOrigin } from "@/lib/api";
+import { api, parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
 import {
@@ -41,17 +43,16 @@ import {
   withNotes,
   type GraphSettings as Options,
 } from "@/lib/graph-data";
-import { graphEngine, narrowQuery, type GraphEngine } from "@/lib/graph-engine";
+import { graphEngine, narrowQuery, type GraphEngine, type Spot } from "@/lib/graph-engine";
 import { href, navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { linkToNote } from "@/lib/library";
-import { ensureGraph, loadGraph, useApp, watchGraph, working } from "@/lib/store";
+import { deleteNode, ensureGraph, loadGraph, useApp, watchGraph, working } from "@/lib/store";
 import { GraphButton } from "./graph-button";
 import { GraphSearch } from "./graph-search";
 import { GraphSettings } from "./graph-settings";
 import { GraphSheet } from "./graph-sheet";
-import { HoverCard } from "./hover-card";
-import { NodeDetail } from "./node-detail";
+import { NodeCard, known, placeCard } from "./node-card";
 import { useMedia } from "./use-media";
 import "./graph.css";
 
@@ -124,7 +125,6 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
         )}
         {graph && !empty && <GraphCanvas nodeId={nodeId} matches={matches} search={search} />}
       </div>
-      {nodeId && <NodeDetail id={nodeId} onClose={() => navigate({ view: "graph" }, { replace: true })} />}
     </section>
   );
 }
@@ -152,22 +152,19 @@ function GraphCanvas({
   const [menuOpen, setMenuOpen] = useState(false);
   const [held, setHeld] = useState<Held>();
   const [over, setOver] = useState<string>();
-  const pointer = useRef({ x: 0, y: 0 });
+  const spot = useRef<Spot>(undefined);
+  const card = useRef<HTMLDivElement>(null);
+  const [deleting, setDeleting] = useState<string>();
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(1);
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<GraphEngine>(null);
   const mounted = useRef(false);
   const order = useRef<string[]>([]);
-  // The proposition the camera has already gone to, or one picked on the
-  // canvas, which needn't move.
+  // The proposition the camera has already gone to.
   const seen = useRef<string>(undefined);
   const hint = useId();
-  const open = (key: string | undefined) => {
-    seen.current = key;
-    navigate(key ? { view: "graph", nodeId: key } : { view: "graph" }, { replace: !key });
-    if (key) engine.current?.reveal(key);
-  };
+  const deselect = () => navigate({ view: "graph" }, { replace: true });
   const { all, sources } = useMemo(() => {
     const name = (key: string) => {
       const origin = parseOrigin(key);
@@ -190,9 +187,11 @@ function GraphCanvas({
 
   const activate = useRef<(key: string | undefined, tab: boolean) => void>(null);
   activate.current = (key, tab) => {
-    if (key && tab) window.open(href(isNote(key) ? linkToNote(key) : { view: "graph", nodeId: key }), "_blank", "noopener");
+    const node = key && index?.nodes.get(key);
+    if (isNote(key) && tab) window.open(href(linkToNote(key!)), "_blank", "noopener");
     else if (isNote(key)) navigate(linkToNote(key!));
-    else if (key || nodeId) open(key);
+    else if (node) startChat([node]);
+    else if (nodeId) deselect();
   };
   useEffect(() => {
     // In development React runs this, its cleanup and this again. The engine
@@ -205,7 +204,12 @@ function GraphCanvas({
         setHeld({ key });
         setPlaying(false);
       },
-      setOver,
+      (at) => {
+        spot.current = at;
+        setOver(at?.key);
+        // Follows its dot without a render for every frame.
+        placeCard(card.current, at);
+      },
     );
     return () => {
       mounted.current = false;
@@ -216,9 +220,39 @@ function GraphCanvas({
       });
     };
   }, []);
+  // An address can name a proposition that's gone, or newer than this graph.
+  const missing = !!nodeId && !!index && !index.nodes.has(nodeId);
+  // One deleted here is on its way out of the address already.
+  const deleted = useRef<string>(undefined);
   useEffect(() => {
-    engine.current?.cover(nodeId && !phone ? 384 : 0, nodeId && phone ? innerHeight * 0.55 : 0);
-  }, [nodeId, phone]);
+    if (!nodeId) deleted.current = undefined;
+    if (!missing || deleted.current === nodeId) return;
+    let live = true;
+    api.node(nodeId!).then(
+      (found) => {
+        if (!live) return;
+        if (found) return void loadGraph();
+        toast("That proposition was deleted.");
+        navigate({ view: "graph" }, { replace: true });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [missing, nodeId]);
+  // Escape lets go of the selection wherever the focus is, unless something
+  // open or a field has a use for it.
+  useEffect(() => {
+    if (!nodeId) return;
+    const escape = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (e.key !== "Escape" || e.defaultPrevented || at.closest("input, [role=menu], [role=dialog], [role=alertdialog]")) return;
+      deselect();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [nodeId]);
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
@@ -234,10 +268,6 @@ function GraphCanvas({
   useEffect(() => engine.current?.match(matches), [matches]);
   useEffect(() => engine.current?.show(progress < 1 ? count : Infinity), [count, progress]);
   useEffect(() => saveSettings(o), [o]);
-  useEffect(() => {
-    // The settings and the details take the same corner.
-    if (nodeId && !compact) setPanel(false);
-  }, [nodeId, compact]);
   useEffect(() => {
     if (!playing) return;
     const duration = Math.max(3000, Math.min(55000, data.items.length * 135)),
@@ -259,10 +289,6 @@ function GraphCanvas({
     chosen.current();
     chosen.current = undefined;
   };
-  const showSettings = (show: boolean) => {
-    if (show && nodeId && !compact) open(undefined);
-    setPanel(show);
-  };
   const patch = (changes: Partial<Options>) => setSettings((s) => ({ ...s, ...changes }));
   const animate = () => {
     if (progress === 1) setProgress(0);
@@ -279,13 +305,13 @@ function GraphCanvas({
     if (isNote(key)) return [["Open note", () => navigate(linkToNote(key!))]];
     return node
       ? [
-          ["Open", () => open(node.id)],
           ["Ask about this", () => startChat([node])],
+          ["Delete", () => setDeleting(node.id)],
         ]
       : [
           ["Search propositions", browse],
           ["Fit graph to view", () => engine.current?.fit()],
-          ["Graph settings", () => showSettings(true)],
+          ["Graph settings", () => setPanel(true)],
         ];
   };
   const icon = compact ? "size-[19px]" : "size-6 w-[17px]";
@@ -328,6 +354,17 @@ function GraphCanvas({
   );
   const noteName = (key: string) => index?.sources.get(key)?.name ?? graph.notes?.find((n) => n.id === key)?.name;
   const player = playing || progress < 1;
+  // Kept while the dialog closes over a proposition that is already gone.
+  const doomed = useRef<{ name: string; chains: number }>(undefined);
+  const target = deleting && index?.nodes.get(deleting);
+  if (target)
+    doomed.current = {
+      name: target.name,
+      chains: (index!.supportedBy.get(target.id)?.length ?? 0) + (index!.supports.get(target.id)?.length ?? 0),
+    };
+  const pointed = over ? index?.nodes.get(over) : undefined;
+  const heldNode = held?.key ? index?.nodes.get(held.key) : undefined;
+  const selected = nodeId ? index?.nodes.get(nodeId) : undefined;
   return (
     <div className="graph-surface @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
       <ContextMenu onOpenChange={setMenuOpen}>
@@ -355,11 +392,7 @@ function GraphCanvas({
               if (e.key === "Enter" || e.key === "/") {
                 e.preventDefault();
                 browse();
-              } else if (e.key === "Escape" && nodeId) open(undefined);
-            }}
-            onPointerMove={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+              }
             }}
             onContextMenuCapture={(e) => {
               if ((e.nativeEvent as unknown as PointerEvent).pointerType === "touch" || held) {
@@ -374,13 +407,16 @@ function GraphCanvas({
         </ContextMenuTrigger>
         <ContextMenuContent onCloseAutoFocus={runChosen}>
           {actions(menu).map(([name, run]) => (
-            <ContextMenuItem key={name} onSelect={() => (chosen.current = run)}>
+            <ContextMenuItem key={name} variant={name === "Delete" ? "destructive" : "default"} onSelect={() => (chosen.current = run)}>
               {name}
             </ContextMenuItem>
           ))}
         </ContextMenuContent>
       </ContextMenu>
-      <HoverCard text={over && over !== nodeId && !menuOpen ? index?.nodes.get(over)?.statement : undefined} at={pointer.current} />
+      {pointed && !menuOpen && !held && !player && <NodeCard node={pointed} recall={graph.recall?.[pointed.id]} card={card} spot={spot} />}
+      <p className="sr-only" aria-live="polite">
+        {selected && `${selected.name}. ${selected.statement} ${known(selected, graph.recall?.[selected.id])}.`}
+      </p>
       <p id={hint} className="sr-only">
         Search to find a proposition or a note. With the graph focused, arrow keys pan, plus and minus zoom, and 0 fits everything
         in view.
@@ -442,7 +478,7 @@ function GraphCanvas({
           {groupButton}
         </div>
       )}
-      {compact && !player && !(nodeId && phone) && (
+      {compact && !player && (
         <div
           className={cn(
             compactBar,
@@ -463,7 +499,7 @@ function GraphCanvas({
             className={cornerButton}
             title="Graph settings"
             aria-label="Graph settings"
-            onClick={() => showSettings(!panel)}
+            onClick={() => setPanel(!panel)}
           >
             <Settings className={cornerIcon} />
           </GraphButton>
@@ -491,7 +527,7 @@ function GraphCanvas({
           )}
         </div>
       )}
-      {legend.length > 0 && !phone && !nodeId && (
+      {legend.length > 0 && !phone && (
         <ul
           className="absolute right-3 bottom-3 grid max-w-[calc(50%-130px)] gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
           aria-label="Sources"
@@ -502,7 +538,7 @@ function GraphCanvas({
           {sources.length > legend.length && <LegendRow name={plural(sources.length - legend.length, "more source")} />}
         </ul>
       )}
-      {o.recall && !phone && !nodeId && (
+      {o.recall && !phone && (
         <ul
           className="absolute right-3 bottom-3 grid gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
           aria-label="How well you know it"
@@ -561,6 +597,29 @@ function GraphCanvas({
       ) : (
         settings
       )}
+      <Confirm
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(undefined)}
+        title="Delete this proposition?"
+        action="Delete proposition"
+        run={async () => {
+          const selected = deleting === nodeId;
+          if (selected) deleted.current = nodeId;
+          try {
+            await deleteNode(deleting!);
+          } catch (e) {
+            deleted.current = undefined;
+            throw e;
+          }
+          if (selected) deselect();
+          toast("Proposition deleted.");
+        }}
+      >
+        <p>
+          “{doomed.current?.name}” will be removed from your graph
+          {doomed.current?.chains ? ", along with " + plural(doomed.current.chains, "chain") + " that use it" : ""}. This can’t be undone.
+        </p>
+      </Confirm>
       {held && (
         <GraphSheet
           title={(held.key && (index?.nodes.get(held.key)?.name ?? noteName(held.key))) || "Graph"}
@@ -569,15 +628,19 @@ function GraphCanvas({
           closed={runChosen}
         >
           <div className="overflow-auto overscroll-contain">
-            {held.key && (
+            {heldNode && (
               <p className="mb-2.5 wrap-anywhere text-(--graph-muted)">
-                <Statement text={index?.nodes.get(held.key)?.statement ?? ""} />
+                <Statement text={heldNode.statement} />
+                <span className="mt-1.5 block text-[13px]">{known(heldNode, graph.recall?.[heldNode.id])}</span>
               </p>
             )}
             {actions(held.key).map(([name, run]) => (
               <GraphButton
                 key={name}
-                className="min-h-11 w-full touch-manipulation justify-start rounded-none border-t border-(--graph-hair) px-1.5 text-[15px] text-(--graph-ink)"
+                className={cn(
+                  "min-h-11 w-full touch-manipulation justify-start rounded-none border-t border-(--graph-hair) px-1.5 text-[15px]",
+                  name === "Delete" ? "text-danger" : "text-(--graph-ink)",
+                )}
                 onClick={() => {
                   chosen.current = run;
                   setHeld(undefined);
