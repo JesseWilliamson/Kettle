@@ -96,6 +96,9 @@ function Voices() {
           ))}
         </Card>
       </RadioGroup.Root>
+      <p className="mx-1 mt-3.5 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">
+        ElevenLabs gets the sound while you talk, the replies it reads aloud, and the technical terms of the chat, to hear them right.
+      </p>
     </>
   );
 }

@@ -15,14 +15,16 @@ function setUp(sentences: string[], { turns = false, language = "en-AU", opens =
   let refused: Trouble | undefined;
   /** What was reported must be what it was sent, and each pass once. */
   const reported: Record<string, number> = {};
+  const at = { chat: "a", terms: undefined as string[] | undefined };
   const transcriber = elevenTranscriber({
     host: HOST,
     language,
     Socket: fakeSocket(service),
     used: (id, seconds) => (expect(reported).not.toHaveProperty(id), void (reported[id] = seconds)),
+    chat: () => at.chat,
     pass: async () => {
       if (refused) throw new VoiceTrouble(refused);
-      return service.state.pass();
+      return { ...service.state.pass(), terms: at.terms };
     },
   });
   const t = { words: [] as string[], turns: 0, troubles: [] as Trouble[] };
@@ -32,7 +34,7 @@ function setUp(sentences: string[], { turns = false, language = "en-AU", opens =
       trouble: (code) => t.troubles.push(code),
       ...(turns && { turn: () => void t.turns++ }),
     });
-  return { state: Object.assign(service.state, { reported }), transcriber, t, start, refuse: (code?: Trouble) => (refused = code) };
+  return { state: Object.assign(service.state, { reported }), transcriber, t, at, start, refuse: (code?: Trouble) => (refused = code) };
 }
 type Utterance = ReturnType<ReturnType<typeof setUp>["start"]>;
 async function speak(utterance: Utterance, ms: number, volume = 0.3) {
@@ -257,4 +259,40 @@ test("it never stays open: neither after a long time nor in silence", async () =
   expect(words).toEqual(["one", "one two"]);
   expect(ends).toEqual([{ text: "one two", trouble: "silence" }]);
   clean(state);
+});
+
+test("the terms of the chat go with the connection, never in its address, and only for that chat", async () => {
+  const { at, state, transcriber, start } = setUp(["one", "one", "one"]);
+  at.terms = ["eigenvector", "Krebs cycle"];
+  const first = start();
+  await speak(first, 300);
+  first.cancel();
+  expect(state.terms).toEqual([["eigenvector", "Krebs cycle"]]);
+  expect(JSON.stringify(state.connections)).not.toMatch(/eigen|Krebs/);
+  // A pass made ahead in another chat still opens a connection.
+  transcriber.prepare!();
+  await wait(10);
+  at.chat = "b";
+  const second = start();
+  await speak(second, 300);
+  second.cancel();
+  expect(state.terms[1]).toEqual([]);
+  expect(state.passes).toBe(2);
+  clean(state);
+});
+
+test("a list it refuses costs nothing but the list, and not even a connection that ends for it", async () => {
+  for (const dislikes of ["reject", "end"] as const) {
+    const { at, state, t, start } = setUp(["one two", "one two"]);
+    at.terms = ["bad"];
+    state.dislikes = dislikes;
+    const utterance = start();
+    await speak(utterance, 400);
+    const text = utterance.finish();
+    await wait(200);
+    expect(await text).toBe("one two");
+    expect(t.troubles).toEqual([]);
+    expect(state.terms).toEqual(dislikes === "end" ? [["bad"], []] : [["bad"]]);
+    clean(state);
+  }
 });

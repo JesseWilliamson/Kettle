@@ -127,6 +127,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                     key={m.question.id}
                     question={m.question}
                     padKey={chatPad(view.chatId)}
+                    chatId={view.chatId}
                     answered={next?.answer}
                     drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     said={next?.spoken}

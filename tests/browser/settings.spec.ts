@@ -111,6 +111,11 @@ test("the voice that reads is chosen by ear, and the server keeps it", async ({ 
   await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
 });
 
+test("settings say what the speech service gets", async ({ open }) => {
+  const { page } = await open({ at: "/settings/voice", service: elevenService() });
+  await page.getByText("and the technical terms of the chat, to hear them right").waitFor();
+});
+
 test("without the speech service, settings say whose voice reads", async ({ open }) => {
   const { page, db } = await open({ at: "/settings/voice" });
   await page.getByText("your browser’s own voice reads the replies").waitFor();

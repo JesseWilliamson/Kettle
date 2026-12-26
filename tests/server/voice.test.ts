@@ -179,6 +179,20 @@ test("a pass nobody accounts for costs a turn, and more when it happens often", 
   expect((await usage()).voice.usd, "charged once").toBe(0.36);
 });
 
+test("a pass to hear comes with the terms of the chat, which cost a little more", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  const { chats } = services();
+  const chat = await chats.create(account, "Leaves");
+  await chats.append(account, chat.id, { role: "assistant", text: "The thylakoid holds chlorophyll." });
+  const ask = async (chat: unknown, use = "hear", as = account) => JSON.parse((await notesRequest("/v2/voice", as, { use, chat })).body);
+  const { id, terms } = await ask(chat.id);
+  expect(terms).toEqual(["thylakoid", "chlorophyll"]);
+  expect(JSON.stringify(asked.mock.calls), "our server doesn't send them on").not.toContain("thylakoid");
+  for (const [other, use, as] of [[chat.id, "speak"], [chat.id, "hear", "cd".repeat(32)], ["c_000000000000"], [{}], [undefined]] as const) expect(await ask(other, use, as)).not.toHaveProperty("terms");
+  await settle([{ id, amount: 600 }]);
+  expect((await usage()).voice).toEqual({ usd: 0.045, seconds: 600, characters: 0 });
+});
+
 test("a pass that ElevenLabs didn't give costs nothing", async () => {
   vi.stubEnv("ELEVENLABS_API_KEY", key);
   answer = () => new Response("", { status: 500 });

@@ -22,6 +22,7 @@ export function useBox(box: Box) {
         main: box.main,
         root: () => latest.current.root(),
         enabled: () => latest.current.enabled(),
+        chat: () => latest.current.chat?.(),
         put: (text) => latest.current.put(text),
       }),
     [box.id, box.main],

@@ -197,8 +197,8 @@ export const api = {
     }).catch(() => {}),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
-  /** Opens one connection to the speech service: to hear someone, or to read a reply. */
-  voicePass: (use: "hear" | "speak", used: VoiceUsed[]) => call<VoicePass>("/v2/voice", { use, used }),
+  /** Opens one connection to the speech service: to hear someone (in a chat), or to read a reply. */
+  voicePass: (use: "hear" | "speak", used: VoiceUsed[], chat?: string) => call<VoicePass>("/v2/voice", { use, used, chat }),
   /** `/v2/voice/used` — what was used of passes from before. `leaving`: the page may be closing. */
   voiceUsed: async (used: VoiceUsed[], leaving?: boolean) => void (leaving ? api.leaving("/v2/voice/used", { used }) : await call("/v2/voice/used", { used })),
   /** `/v2/voice/settings` — the voices to choose from, after choosing one when it is given. */

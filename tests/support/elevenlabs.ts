@@ -5,6 +5,7 @@
 // in Playwright's routeWebSocket (app.ts).
 import { RATE } from "../../lib/voice/pcm";
 
+const CROSSES_MS = 100;
 export const HOST = "wss://api.elevenlabs.io";
 const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs"]);
 const speaking = new Set(["model_id", "output_format", "single_use_token"]);
@@ -41,6 +42,10 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     cutAfter: undefined as number | undefined,
     /** What it was asked to read, connection by connection. */
     read: [] as string[][],
+    /** The words each connection that hears was told to listen for. */
+    terms: [] as string[][],
+    /** What it does with those: "reject" keeps the connection, "end" doesn't. */
+    dislikes: undefined as "reject" | "end" | undefined,
     /** What each pass was really used for, by its id: seconds of sound or characters. */
     amounts: {} as Record<string, number>,
     /** The voice of each connection that speaks. */
@@ -69,11 +74,13 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     passes.delete(token);
     state.open++;
     let ended = false;
+    let endedAt = 0;
     const line: Line = {
       send: (message: object) => void (ended || wire.send(JSON.stringify(message))),
       close(code: number) {
         if (ended) return;
         ended = true;
+        endedAt = Date.now();
         state.open--;
         wire.close(code);
       },
@@ -83,7 +90,8 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     const take = speaks ? voice(query, line, spend) : ear(query, line, spend);
     return {
       message(data: string | ArrayBufferView) {
-        if (ended) return wrong("a message after the end");
+        // One that was on its way when the service hung up is nobody's mistake.
+        if (ended) return void (Date.now() - endedAt < CROSSES_MS || wrong("a message after the end"));
         if (typeof data !== "string") return wrong("not text");
         take(JSON.parse(data));
       },
@@ -100,6 +108,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     const index = state.connections.push(query) - 1;
     state.seconds.push(0);
     state.commits.push(0);
+    state.terms.push([]);
     const words = (sentences[index] ?? "").split(" ").filter(Boolean);
     let begun = false;
     let ms = 0;
@@ -124,6 +133,14 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     }, opens);
     return (message: any) => {
       if (!begun) return wrong("a message before the session started");
+      if (message.message_type === "update_keyterms") {
+        const { keyterms } = message;
+        if (ms || !keyterms?.length || keyterms.length > 100 || keyterms.join("").length > 1000 || keyterms.some((t: unknown) => typeof t !== "string" || !t.trim() || t.length > 50)) wrong("terms " + JSON.stringify(message));
+        state.terms[index] = keyterms;
+        // It takes a moment to say so.
+        if (state.dislikes === "end") return void setTimeout(() => fail("invalid_request"), 20);
+        return send(state.dislikes ? { message_type: "keyterms_update_rejected", reason: "invalid_keyterm" } : { message_type: "keyterms_updated", keyterm_count: keyterms.length });
+      }
       const { message_type, audio_base_64, commit, sample_rate, ...more } = message;
       if (message_type !== "input_audio_chunk" || sample_rate !== RATE || typeof commit !== "boolean" || Object.keys(more).length) {
         wrong("message " + JSON.stringify(message).slice(0, 200));

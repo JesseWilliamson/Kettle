@@ -42,15 +42,17 @@ const suspends = matchMedia("(pointer: coarse)").matches;
 
 const used = createUsed(api.voiceUsed);
 /** Asks our server for a pass to the speech service. */
-const pass = (use: "hear" | "speak") => () =>
-  used.along((list) => api.voicePass(use, list)).catch((e) => {
+const pass = (use: "hear" | "speak") => (chat?: string) =>
+  used.along((list) => api.voicePass(use, list, chat)).catch((e) => {
     const { status = 0, data = undefined } = e instanceof ApiError ? e : {};
     throw new VoiceTrouble(status === 429 ? (data?.limit === "budget" ? "budget" : "limit") : status ? "down" : "service");
   });
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
 const Recognition = SpeechRecognition || webkitSpeechRecognition;
+/** The chat that is being talked in. */
+let chatNow: () => string | undefined = () => undefined;
 /** What turns speech into text: the service this deployment has, or the browser. */
-const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear"), used: used.add }) : undefined;
+const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear"), chat: () => chatNow(), used: used.add }) : undefined;
 const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
 /** Until then the service isn't asked: it wouldn't do it. */
 let downUntil = 0;
@@ -72,7 +74,7 @@ function fallBack(trouble?: Trouble) {
 function findSpeaker(): Speaker | undefined {
   const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
   if (!voiceHost || typeof AudioContext === "undefined") return browsers;
-  const speaker = elevenSpeaker({ host: voiceHost, pass: pass("speak"), used: used.add, sound: openSound() });
+  const speaker = elevenSpeaker({ host: voiceHost, pass: () => pass("speak")(), used: used.add, sound: openSound() });
   return browsers ? speakerWithFallback(speaker, browsers, (why) => set({ trouble: { code: why === "budget" || why === "limit" ? why : "voice" } })) : speaker;
 }
 const speaker = findSpeaker();
@@ -100,6 +102,8 @@ export type Box = {
   /** The one the shortcut uses when the focus is nowhere in particular. */
   main?: boolean;
   put: (text: string) => void;
+  /** The chat it belongs to, for the words that are likely in it. */
+  chat?: () => string | undefined;
 };
 const boxes = new Map<string, Box>();
 let dictation: Dictation | undefined;
@@ -140,6 +144,7 @@ export const voice = {
     if (!parts || get().dictating || get().talking || !box.enabled()) return;
     begin();
     finishing = false;
+    chatNow = () => box.chat?.();
     // The box may be gone when the words arrive, but it still knows its text.
     const mine: Dictation = createDictation(parts, {
       phase(phase) {
@@ -182,6 +187,7 @@ export const voice = {
     const parts = environment();
     if (!parts || !speaker || get().dictating || get().talking) return;
     begin();
+    chatNow = partner.chat;
     conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
       phase(phase) {
         set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false } }));

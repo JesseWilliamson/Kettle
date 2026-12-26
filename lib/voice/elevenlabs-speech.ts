@@ -48,6 +48,7 @@ function base64(samples: Int16Array) {
 export function elevenTranscriber({
   host,
   pass,
+  chat = () => undefined,
   used,
   language = "",
   Socket = WebSocket,
@@ -55,7 +56,9 @@ export function elevenTranscriber({
   /** Such as "wss://api.elevenlabs.io" (lib/server/site.ts). */
   host: string;
   /** Asks our server for a pass; it opens one connection. */
-  pass: () => Promise<VoicePass>;
+  pass: (chat?: string) => Promise<VoicePass>;
+  /** The chat that is being talked in: a pass made ahead may be from another. */
+  chat?: () => string | undefined;
   /** Told once for each pass: how much sound it was sent, in seconds. */
   used: (id: string, seconds: number) => void;
   /** The browser's, such as "en-AU". */
@@ -63,7 +66,13 @@ export function elevenTranscriber({
   Socket?: typeof WebSocket;
 }): Transcriber {
   const code = language.toLowerCase().split("-")[0].replace(/^n[bn]$/, "no");
-  const passes = createPasses(pass, ({ id }) => used(id, 0));
+  const passes = createPasses(
+    async () => {
+      const from = chat();
+      return { ...(await pass(from)), from };
+    },
+    ({ id }) => used(id, 0),
+  );
   const address = (token: string, turns: boolean) =>
     host +
     "/v1/speech-to-text/realtime?" +
@@ -101,6 +110,9 @@ export function elevenTranscriber({
       let socket: WebSocket | undefined;
       /** The pass it was opened with. */
       let id = "";
+      /** Words to listen for. Without them once it has complained about anything sent. */
+      let terms: string[] = [];
+      let plain = false;
       let open = false;
       let over = false;
       let ending: { resolve: () => void; reject: (e: unknown) => void } | undefined;
@@ -187,6 +199,7 @@ export function elevenTranscriber({
           (pass) => {
             if (over || attempt !== mine) return used(pass.id, 0);
             id = pass.id;
+            terms = (!plain && pass.from === chat() && pass.terms) || [];
             const ws = (socket = new Socket(address(pass.token, !!turn)));
             timer = setTimeout(broke, OPENS_MS);
             ws.onmessage = ({ data }) => {
@@ -214,6 +227,9 @@ export function elevenTranscriber({
         if (type === "session_started") {
           clearTimeout(timer);
           open = true;
+          // Before any sound, so they count from the first word. Not in the
+          // address, which ends up in logs; and a list it refuses ends nothing.
+          if (terms.length) socket!.send(JSON.stringify({ message_type: "update_keyterms", keyterms: terms }));
           return flush();
         }
         if (type === "partial_transcript") {
@@ -241,6 +257,7 @@ export function elevenTranscriber({
         if (BUSY.has(type)) return lost("down", ++failures <= 3 ? 1_000 * 2 ** failures : undefined);
         if (ENDED.has(type)) return lost("service", 0);
         if (BROKEN.has(type)) return lost("down", ++failures <= 1 ? 0 : undefined);
+        if (terms.length && /^(input_error|invalid_request)$/.test(type)) return (plain = true), lost("service", 0);
         if (/^(auth_error|quota_exceeded|unaccepted_terms|input_error|invalid_request|chunk_size_exceeded|commit_throttled)$/.test(type)) lost("down");
       }
       connect();

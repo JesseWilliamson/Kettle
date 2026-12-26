@@ -76,7 +76,7 @@ export function VoiceNotes() {
       <Note role="note" icon={<ShieldCheck aria-hidden="true" />}>
         <p>
           {voice.service()
-            ? "While you talk, the sound goes to ElevenLabs, which turns it into text. In a conversation it reads the replies aloud too. Fillament never keeps the sound."
+            ? "While you talk, the sound goes to ElevenLabs, which turns it into text. In a conversation it reads the replies aloud too. It also gets the chat’s technical terms, to hear them right. Fillament never keeps the sound."
             : "While you talk, your browser may send the sound to its maker (Google, in Chrome), which turns it into text. Fillament gets the text and never keeps the sound."}
         </p>
         <Button type="button" variant="link" className={action} onClick={voice.closeNote}>

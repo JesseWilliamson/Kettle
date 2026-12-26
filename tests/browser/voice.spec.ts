@@ -270,7 +270,7 @@ test("a service of ours: words show quietly while they are said, then go in the 
   const before = await ui.composer.boundingBox();
   await v.mic.click();
   await v.finish.waitFor();
-  await expect(page.getByRole("note")).toContainText("the sound goes to ElevenLabs");
+  await expect(page.getByRole("note")).toContainText("It also gets the chat’s technical terms");
   await page.getByRole("button", { name: "Got it" }).click();
   expect(await page.evaluate(() => window.__speech.starts), "the browser's own isn't used").toBe(0);
   await talk(page, true);
@@ -291,6 +291,7 @@ test("a service of ours: words show quietly while they are said, then go in the 
   expect(db.voiceUsed["id-1"]).toBeCloseTo(service.state.amounts["id-1"], 5);
   await v.cancel.click();
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "manual", language_code: "en" });
+  expect(service.state.terms[0], "of this chat").toEqual(["Euclid", "Prime"]);
   expect(db.turns).toEqual([]);
 });
 
@@ -315,10 +316,18 @@ test("the service's connection ends with dictation: cancelled, left or closed", 
   await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).click();
   await expect(ui.message).toHaveValue("two");
   await start(3);
+  // Some requests of a page that is going away pass Playwright by, so the page notes them.
+  await page.evaluate(() => {
+    const { fetch } = window;
+    window.fetch = (url, init) => (init?.keepalive && localStorage.setItem("test-left", url + " " + init.body), fetch(url, init));
+  });
+  const { origin } = new URL(page.url());
   await page.goto("about:blank");
   await expect.poll(() => service.state.open).toBe(0);
   expect(service.state.broken).toEqual([]);
-  await expect.poll(() => Object.keys(db.voiceUsed), "also of the one that the page closed on").toEqual(["id-1", "id-2", "id-3"]);
+  expect(Object.keys(db.voiceUsed)).toEqual(expect.arrayContaining(["id-1", "id-2"]));
+  await page.goto(origin + "/icon.svg");
+  expect(await page.evaluate(() => localStorage.getItem("test-left")), "it says what it used as it closes").toMatch(/^\/v2\/voice\/used .*"id-3"/);
 });
 
 test("without a network the sound waits for another try", async ({ open }) => {

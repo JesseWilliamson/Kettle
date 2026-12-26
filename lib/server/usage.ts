@@ -35,8 +35,9 @@ type VoiceDoc = {
   /** Sound heard (s) and characters read. */
   seconds?: number;
   characters?: number;
-  /** Passes nobody has said yet what they were used for. `at`: when given (ms). */
-  open?: Record<string, { use: VoiceUse; at: number }>;
+  /** Passes nobody has said yet what they were used for. `at`: when given (ms).
+      `terms`: with key terms, which cost extra. */
+  open?: Record<string, { use: VoiceUse; at: number; terms?: true }>;
   /** Passes this month of which nobody ever said it. */
   lost?: number;
 };
@@ -93,8 +94,9 @@ const HIGHEST = Object.fromEntries(
 ) as Rate;
 export const ratesFor = (model?: string | null) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
 // USD at ElevenLabs, from elevenlabs.io/pricing/api (checked 2026-12-26): Scribe v3
-// Live $0.22 an hour, and Eleven v4 Turbo $0.04 per 1,000 characters.
-export const VOICE_RATES = { hear: 0.22 / 3600, speak: 0.04 / 1000 };
+// Live $0.22 an hour and $0.05 more with key terms, and Eleven v4 Turbo $0.04 per
+// 1,000 characters.
+export const VOICE_RATES = { hear: 0.22 / 3600, terms: 0.05 / 3600, speak: 0.04 / 1000 };
 /** USD per web search, on top of the tokens its results take. */
 const SEARCH = 0.01;
 const price = (u: TokenUsage, rate: Rate) =>
@@ -236,10 +238,10 @@ export function createUsage({
   // it, which counts once, or until SETTLES_MS are over. One that is still open
   // when the month ends isn't charged.
   function charge(voice: VoiceDoc, id: string, amount: number) {
-    const { use } = voice.open![id];
+    const { use, terms } = voice.open![id];
     delete voice.open![id];
     const used = Math.min(amount, MOST[use]);
-    voice.usd = (voice.usd ?? 0) + used * VOICE_RATES[use];
+    voice.usd = (voice.usd ?? 0) + used * (VOICE_RATES[use] + (terms ? VOICE_RATES.terms : 0));
     const total = use === "hear" ? "seconds" : "characters";
     voice[total] = (voice[total] ?? 0) + used;
   }
@@ -254,7 +256,7 @@ export function createUsage({
     for (const { id, amount } of used) if (voice?.open && Object.hasOwn(voice.open, id)) charge(voice, id, amount);
   }
   // Gives a pass its id, and takes what the ones before it used in the same write.
-  async function startVoice(account: string, use: VoiceUse, used: VoiceUsed[] = []) {
+  async function startVoice(account: string, use: VoiceUse, used: VoiceUsed[] = [], terms = false) {
     const id = randomBytes(9).toString("base64url");
     const refused = await update(account, (doc, { day }) => {
       settle(doc, used);
@@ -262,7 +264,7 @@ export function createUsage({
       const voice = (doc.voice ??= { days: {} });
       if ((voice.days[day] || 0) >= VOICE_PASSES) return new LimitReached("Today's limit for voice is reached. It resets at midnight UTC.");
       voice.days[day] = (voice.days[day] || 0) + 1;
-      (voice.open ??= {})[id] = { use, at: now().getTime() };
+      (voice.open ??= {})[id] = { use, at: now().getTime(), ...(terms && { terms }) };
     });
     // Not thrown inside, so that what was used is written down.
     if (refused) throw refused;

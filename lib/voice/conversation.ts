@@ -25,6 +25,8 @@ export type Reply = {
   question?: Question;
 };
 export type Partner = {
+  /** The chat's id, once it has one. */
+  chat(): string | undefined;
   /** The reply at the end of the chat, if this page asked for it. */
   reply(): Reply | undefined;
   busy(): boolean;

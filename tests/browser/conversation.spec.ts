@@ -292,6 +292,7 @@ test("the service hears and reads: connected only while someone talks", async ({
   await expect.poll(() => service.state.open).toBe(0);
   expect(service.state.broken).toEqual([]);
   expect(service.state.connections).toHaveLength(2);
+  expect(service.state.terms).toEqual([["Euclid", "Prime"], ["Euclid", "Prime"]]);
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "turn_prediction", vad_silence_threshold_secs: "3" });
 });
 

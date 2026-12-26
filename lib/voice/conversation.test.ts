@@ -67,6 +67,7 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
   };
   let stop: (() => void) | undefined;
   const partner: Partner = {
+    chat: () => undefined,
     reply: () => t.reply,
     busy: () => t.busy,
     subscribe: (changed) => ((t.changed = changed), () => (t.changed = () => {})),
