@@ -3,9 +3,10 @@
 // The pathway where the chat shows it: the strip under the header, the map in
 // the reply that started it, and the large map in a dialog, or a sheet on a
 // phone. The strip, the map and the lines about changes all open that one.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { useMedia } from "@/components/graph/use-media";
+import { KeepsEnd } from "@/components/keeps-end";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -102,7 +103,7 @@ export function ChatPathway({ session, children }: { session: Session; children:
       ) : (
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
-            className="flex h-[min(780px,calc(100dvh-64px))] flex-col gap-0 overflow-hidden rounded-xl p-0 motion-reduce:animate-none sm:max-w-[min(1180px,calc(100%-64px))]"
+            className="flex h-[min(780px,calc(100dvh-48px))] flex-col gap-0 overflow-hidden rounded-[14px] p-0 shadow-pop motion-reduce:animate-none sm:max-w-[min(1200px,calc(100%-48px))]"
             {...content}
           >
             {body}
@@ -138,9 +139,7 @@ export function MessageMap({ message, session }: { message: LocalMessage; sessio
   );
 }
 
-/** Says whether the column is narrow: the window can be wide and the column not.
-    Its content can change height, as when the map is drawn, without moving a
-    conversation away from its end. */
+/** Says whether the column is narrow: the window can be wide and the column not. */
 function MapFrame({ children }: { children: (narrow: boolean) => ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState<boolean>();
@@ -152,33 +151,11 @@ function MapFrame({ children }: { children: (narrow: boolean) => ReactNode }) {
     watch.observe(box);
     return () => watch.disconnect();
   }, []);
-  useEffect(() => {
-    const scroller = frame.current?.closest<HTMLElement>("[data-scroller]");
-    if (!scroller) return;
-    const box = frame.current!;
-    let gap = 0;
-    let height = 0;
-    const measure = () => {
-      gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-      height = box.offsetHeight;
-    };
-    // Scrolling that a change of height caused comes before the observer.
-    const scrolled = () => void (box.offsetHeight === height && measure());
-    measure();
-    const watch = new ResizeObserver(() => {
-      if (gap < 80) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
-      measure();
-    });
-    watch.observe(box);
-    scroller.addEventListener("scroll", scrolled);
-    return () => {
-      watch.disconnect();
-      scroller.removeEventListener("scroll", scrolled);
-    };
-  }, []);
   return (
-    <div ref={frame} className="my-1 rounded-xl border bg-sidebar/60">
-      {narrow !== undefined && children(narrow)}
-    </div>
+    <KeepsEnd className="my-1.5 rounded-[14px] border bg-sidebar/60">
+      <div ref={frame} className="rounded-[inherit]">
+        {narrow !== undefined && children(narrow)}
+      </div>
+    </KeepsEnd>
   );
 }
