@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/newsreader/index.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

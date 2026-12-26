@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, AtSign, Square, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, Plus, Square, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,8 +11,10 @@ import { useWaiting } from "@/components/voice/spoken-words";
 import { VoiceRow } from "@/components/voice/voice-row";
 import { chatAvailable } from "@/lib/account";
 import { chatPad, clearDraft, goesAlong, takeDrawing, usePad } from "@/lib/draw/pads";
+import { openPad } from "@/lib/draw/panel";
 import type { Session, SessionView } from "@/lib/sessions";
-import { PropositionPicker } from "./proposition-picker";
+import { useApp } from "@/lib/store";
+import { AttachMenu, mentionAt, offers, type MenuKeys } from "./attach-menu";
 
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 const sendButton =
@@ -33,12 +35,40 @@ export function Composer({
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [picking, setPicking] = useState(false);
+  // Where the caret is, and the @ whose menu was closed.
+  const [caret, setCaret] = useState(0);
+  const [refused, setRefused] = useState<number>();
+  const keys = useRef<MenuKeys>(null);
+  const [active, setActiveRow] = useState<{ list: string; row?: string }>();
+  const setActive = useCallback((list: string, row?: string) => setActiveRow({ list, row }), []);
+  const nodes = useApp((s) => s.graph?.nodes);
+  const at = picking ? undefined : mentionAt(view.draft, caret);
+  const mention = at && at.start !== refused && offers(nodes, view.attachments, at.query) ? at : undefined;
+  useEffect(() => {
+    if (!at) setRefused(undefined);
+  }, [!at]);
+  const open = picking || !!mention;
+  const place = useRef<number>(undefined);
+  /** Closes the menu; an @ that opened it, and what followed, goes. */
+  const closeMenu = () => {
+    if (mention) {
+      place.current = mention.start;
+      setCaret(mention.start);
+      session.setDraft(view.draft.slice(0, mention.start) + view.draft.slice(mention.end));
+    }
+    setPicking(false);
+  };
   const disabled = !chatAvailable || view.status === "loading";
   // Words said aloud and drawings are sent too, also on their own.
   const spoken = useWaiting(session.uid);
   const pad = chatPad(view.chatId);
   const drawing = goesAlong(usePad(pad));
   const canSend = !!(view.draft.trim() || spoken || drawing) && !view.busy && !disabled;
+  useLayoutEffect(() => {
+    if (place.current === undefined) return;
+    box.current?.setSelectionRange(place.current, place.current);
+    place.current = undefined;
+  }, [view.draft]);
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
@@ -62,7 +92,13 @@ export function Composer({
     box.current?.focus();
   };
   return (
-    <Popover open={picking} onOpenChange={setPicking}>
+    <Popover
+      open={open}
+      onOpenChange={(to) => {
+        if (!to && mention) setRefused(mention.start);
+        setPicking(to);
+      }}
+    >
       <PopoverAnchor asChild>
         <form
           className={cn(
@@ -111,9 +147,21 @@ export function Composer({
             value={view.draft}
             disabled={disabled}
             placeholder={chatAvailable ? placeholder : "Chat isn’t available right now"}
-            onChange={(e) => session.setDraft(e.target.value)}
+            aria-autocomplete="list"
+            aria-controls={mention && active?.list}
+            aria-activedescendant={mention && active?.row}
+            onChange={(e) => {
+              setCaret(e.target.selectionStart);
+              session.setDraft(e.target.value);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onBlur={() => mention && setRefused(mention.start)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
+              if (mention && keys.current?.onKey(e)) e.preventDefault();
+              else if (mention && e.key === "Escape") {
+                e.preventDefault();
+                setRefused(mention.start);
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
                 e.preventDefault();
                 void send();
               } else if (e.key === "Escape" && view.busy) {
@@ -126,13 +174,12 @@ export function Composer({
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-full border pr-3 pl-2.5 text-[13px] font-[550] text-muted-foreground transition-[background-color,color] duration-120 hover:not-disabled:bg-accent hover:not-disabled:text-foreground disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-foreground max-sm:h-[38px]"
-                disabled={disabled || view.attachments.length >= 10}
-                aria-label="Attach propositions"
-                title="Attach propositions from your graph"
+                className="grid size-[34px] flex-none place-items-center rounded-full border text-muted-foreground transition-[background-color,color] duration-120 hover:not-disabled:bg-accent hover:not-disabled:text-foreground disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-foreground max-sm:size-[38px]"
+                disabled={disabled}
+                aria-label="Attach"
+                title="Attach (type @)"
               >
-                <AtSign className="size-4" />
-                <span>Attach</span>
+                <Plus className="size-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <DrawButton
@@ -171,21 +218,35 @@ export function Composer({
       </PopoverAnchor>
       <VoiceRow disabled={disabled} className="mt-2 px-1" />
       <PopoverContent
-        className="w-[min(440px,calc(100vw-20px))] p-1.5"
-        side="top"
+        className="w-auto p-0"
+        side="bottom"
         align="start"
-        sideOffset={8}
+        sideOffset={6}
         collisionPadding={10}
+        onOpenAutoFocus={(e) => !picking && e.preventDefault()}
+        onInteractOutside={(e) => {
+          // A click in the box moves the caret, which decides by itself.
+          if (mention && e.target === box.current) e.preventDefault();
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           box.current?.focus();
         }}
       >
-        <PropositionPicker
+        <AttachMenu
+          // Closing, it must not pass for one its button opened: that takes the focus.
+          key={picking ? "button" : "typed"}
+          keys={keys}
+          typed={picking ? undefined : (mention?.query ?? "")}
           attached={view.attachments}
+          onActive={setActive}
           onPick={(node) => {
             session.attach(node);
-            setPicking(false);
+            closeMenu();
+          }}
+          onDraw={() => {
+            closeMenu();
+            openPad();
           }}
         />
       </PopoverContent>

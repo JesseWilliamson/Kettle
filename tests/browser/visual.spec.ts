@@ -123,8 +123,9 @@ state("reply on its way", async ({ open, shot }) => {
 
 state("attaching propositions", async ({ open, shot }) => {
   const { page, ui } = await open();
-  await page.getByRole("button", { name: "Attach propositions" }).click();
-  await page.getByText("Recently added").waitFor();
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await page.getByRole("option", { name: "Propositions" }).click();
+  await page.getByRole("option", { name: "Twin primes" }).waitFor();
   await shot(page, "attach");
   await page.getByRole("option", { name: /Twin primes/ }).click();
   await ui.message.fill("Tell me more");

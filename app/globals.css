@@ -85,6 +85,7 @@
 
 @theme inline {
   --font-sans: var(--font);
+  --font-serif: "Newsreader Variable", Georgia, serif;
   --font-mono: var(--mono);
   /* Tailwind's named sizes, with the app's line height instead of their own. */
   --text-xs--line-height: 1.45;

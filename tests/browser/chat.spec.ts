@@ -1,10 +1,9 @@
 import { seed } from "../support/account";
 import { at, expect, fitsWindow, go, graphLink, place, test } from "../support/app";
 
-test("start state is a blank composer under a question", async ({ open }) => {
+test("start state is a blank composer under a greeting", async ({ open }) => {
   const { page, ui } = await open();
-  await page.getByRole("heading", { name: "What are you curious about?" }).waitFor();
-  await page.getByText("Learn by answering questions. What you show you understand goes in your graph.").waitFor();
+  await page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ada$/ }).waitFor();
   const box = ui.message;
   await expect(box).toHaveValue("");
   await expect(box, "the composer has focus").toBeFocused();
@@ -76,14 +75,15 @@ test("a message streams a reply whose citation chip opens the graph", async ({ o
 
 test("propositions attach as context, and a chat without answers adds nothing to the graph", async ({ open }) => {
   const { page, ui, db } = await open();
-  await page.getByRole("button", { name: "Attach propositions" }).click();
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await page.getByRole("option", { name: "Propositions" }).click();
   const search = page.getByRole("combobox", {
     name: "Search propositions to attach",
   });
   await search.waitFor();
-  await page.getByText("Recently added").waitFor();
+  await expect(page.getByRole("option", { name: "Twin primes", exact: true }), "only its name").toHaveText("Twin primes");
   await search.fill("twin");
-  await page.getByRole("option", { name: /Twin primes/ }).click();
+  await page.getByRole("option", { name: "Twin primes" }).click();
   const composer = ui.composer;
   await composer.getByRole("list", { name: "Attached propositions" }).getByText("Twin primes").waitFor();
   await expect(ui.message, "focus returns to the composer").toBeFocused();
@@ -96,6 +96,41 @@ test("propositions attach as context, and a chat without answers adds nothing to
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
   await page.getByText("Nothing new to add. Answer questions in this chat to show what you understand.").waitFor();
   expect(db.jobs).toEqual([]);
+});
+
+test("typing @ attaches, from the keyboard alone", async ({ open }) => {
+  const { page, ui, db } = await open();
+  const box = ui.message;
+  const options = page.getByRole("option");
+  const attached = ui.composer.getByRole("list", { name: "Attached propositions" }).getByRole("listitem");
+  // What can go along, and the propositions one step in.
+  await box.pressSequentially("Compare @");
+  await expect(options).toHaveText(["Propositions", "Drawing"]);
+  await expect(box, "the box keeps the keyboard").toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("listbox", { name: "Propositions" }).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await expect(options).toHaveText(["Propositions", "Drawing"]);
+  // Typing on finds them at once.
+  await box.pressSequentially("twin");
+  await expect(options.first()).toHaveText("Twin primes");
+  await page.keyboard.press("Enter");
+  await expect(attached).toHaveText(["Twin primes"]);
+  await expect(box, "what was typed after the @ is gone").toHaveValue("Compare ");
+  expect(db.turns, "Enter chose, it didn't send").toEqual([]);
+  // An address, words that find nothing and an @ that was refused are just text.
+  await box.pressSequentially("with a@twin @zzzz it");
+  await expect(options).toHaveCount(0);
+  await expect(box, "no letter is lost").toHaveValue("Compare with a@twin @zzzz it");
+  await box.pressSequentially(" @");
+  await expect(options).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(options).toHaveCount(0);
+  await box.pressSequentially("twin");
+  await expect(options).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await ui.replies.getByText("Euclid proved").waitFor();
+  expect(db.turns[0]).toMatchObject({ text: "Compare with a@twin @zzzz it @twin", attachments: ["n_TwinPrimes01"] });
 });
 
 test("chat views are nameless and faceless", async ({ open }) => {

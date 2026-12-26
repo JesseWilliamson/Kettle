@@ -341,7 +341,8 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 
 - Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
   or Chats (the full chat history), and the account.
-- Main window: a chat. A new chat is a blank composer centred in the window.
+- Main window: a chat. A new chat is a greeting over a blank composer. Its +
+  button, or typing @, attaches propositions or a drawing.
 - Graph: canvas of propositions and chains (each premise has its own arrow to
   the conclusion) and search. The proposition under the pointer, or the selected
   one, has a small card with its statement and how well it is known. A click on
