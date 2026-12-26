@@ -172,10 +172,11 @@ state("thinking aloud", async ({ open, shot }) => {
   await shot(page, "voice-words");
 });
 state("answering aloud", async ({ open, options, shot }) => {
-  const { page, ui, summary, submit } = await ask(open as any, pendulum, options);
+  const { page, ui, summary, submit, slider } = await ask(open as any, pendulum, options);
   await voice(page).start.click();
   await page.getByRole("button", { name: "Got it" }).click();
   await ui.option("It doubles").click();
+  await slider.fill("70");
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
   await page.clock.runFor(1000);
   await shot(page, "voice-question");
