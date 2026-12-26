@@ -2,8 +2,8 @@
 const FRESH_MS = 14 * 60_000;
 
 /** Passes for a service: each opens one connection, and one can be made ahead. */
-export function createPasses(pass: () => Promise<string>) {
-  let ready: { pass: Promise<string>; at: number } | undefined;
+export function createPasses<Pass>(pass: () => Promise<Pass>) {
+  let ready: { pass: Promise<Pass>; at: number } | undefined;
   function prepare() {
     if (ready && Date.now() - ready.at < FRESH_MS) return;
     const mine = (ready = { pass: pass(), at: Date.now() });

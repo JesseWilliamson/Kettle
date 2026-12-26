@@ -224,7 +224,7 @@ export function sayMaths(tex: string): string {
   return until();
 }
 
-const relationEnd = (said: string) => /\b(plus|minus|times|over|equals|than|most|least|to|of|approximately)$/.test(said);
+const relationEnd = (said: string) => /\b(plus|minus|times|over|equals|than|most|least|to|of|approximately|implies|if|and|or|for all|exists|therefore|because)$/.test(said);
 function fraction(top: string, bottom: string) {
   if (/^[1-9]$/.test(top) && ordinals[bottom]) {
     if (top === "1") return "one " + ordinals[bottom];

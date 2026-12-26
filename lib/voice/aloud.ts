@@ -3,6 +3,11 @@
 // is cut into sentences as it streams in, never inside a formula or a code block.
 import type { Question } from "@/lib/schema/chat";
 import { sayMaths } from "./maths";
+import { sayNumbers } from "./numbers";
+
+/** What is read in one go. `maths`: how it is written, where it holds maths that
+    a model can put in better words than the rules here (spoken-maths.ts). */
+export type Sentence = { said: string; maths?: string };
 
 /** The name of what a [[…]] stands for: a proposition, a page or a diagram. */
 export type NameOf = (id: string) => string | undefined;
@@ -12,13 +17,23 @@ const REFERENCE = /\[\[([nid]_[A-Za-z0-9]{4,40})(?:\|([^\]\n]{0,200}))?\]\]/g;
 /** Words a sentence can't stop after, so what follows has to be said. */
 const LEADS_ON = /(?:^|\s)(?:a|an|the|of|from|by|see|with|on|in|to|is|are|so|and|or|that|this|than|like|as|use|using|called)\s*$/i;
 
-/** One line or sentence of Markdown as it is said. */
-export function sayText(source: string, nameOf: NameOf = () => undefined): string {
+/** Maths outside a formula. */
+const SIGNS = /[²³¹⁰⁴-⁹⁺⁻ⁿ₀-₉√∫∑∏∂∞∈∉⊂∪∩∀∃∴∵≈≡≠≤≥±×÷→⇒⇔↔]|[\p{L}\d)]\^[\p{L}\d({]/u;
+/** Nothing to phrase: a letter or a number. */
+const PLAIN = /^\s*(?:[a-zA-Z]|-?\d[\d.,]*|\\[a-zA-Z]{2,7})\s*$/;
+export function holdsMaths(source: string) {
+  const formulas = [...source.matchAll(MATHS)].map(([, a, b, c, d]) => a ?? b ?? c ?? d);
+  return formulas.some((tex) => !PLAIN.test(tex)) || SIGNS.test(source.replace(MATHS, " "));
+}
+
+/** One line or sentence of Markdown as it is said, or with `written` only
+    without its Markdown. */
+export function sayText(source: string, nameOf: NameOf = () => undefined, written = false): string {
   let text = source;
   // Formulas and code are put aside, so that nothing below changes them.
   const kept: string[] = [];
-  const keep = (said: string) => " \u0001" + (kept.push(said) - 1) + "\u0001 ";
-  text = text.replace(MATHS, (_, a, b, c, d) => keep(sayMaths(a ?? b ?? c ?? d)));
+  const keep = (said: string) => " " + String.fromCharCode(0xe000 + kept.push(said) - 1) + " ";
+  text = text.replace(MATHS, (whole, a, b, c, d) => keep(written ? whole : sayNumbers(sayMaths(a ?? b ?? c ?? d))));
   text = text.replace(/(`+)(.+?)\1/g, (_, __, code: string) => keep(code.replace(/[_{}()[\];]+/g, " ").trim()));
   let before = 0;
   text = text.replace(REFERENCE, (whole, id: string, label: string | undefined, at: number) => {
@@ -41,26 +56,24 @@ export function sayText(source: string, nameOf: NameOf = () => undefined): strin
     .replace(/<\/?[a-zA-Z][^>]*>/g, "")
     .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
     .replace(/(^|[^\w*])[*_](\S(?:.*?\S)?)[*_](?!\w)/g, "$1$2")
-    .replace(/\\([\\`*_{}[\]()#+\-.!$])/g, "$1")
-    .replace(/\$(\d[\d.,]*\d|\d)/g, "$1 dollars")
-    .replace(/\be\.g\.,?/gi, "for example,")
-    .replace(/\bi\.e\.,?/gi, "that is,")
-    .replace(/\bvs\.?(?=\s)/gi, "versus")
+    .replace(/\\([\\`*_{}[\]()#+\-.!$])/g, "$1");
+  if (!written)
+    text = sayNumbers(text)
     .replace(/(\S)²/g, "$1 squared")
     .replace(/(\S)³/g, "$1 cubed")
     .replace(/\s*[—–]\s*(?=\D)/g, ", ")
-    .replace(/(\d)\s*–\s*(\d)/g, "$1 to $2")
     .replace(/\s*(→|⇒)\s*/g, " to ")
+    .replace(/\s*∴\s*/g, " therefore ")
+    .replace(/\s*∵\s*/g, " because ")
     .replace(/\s*×\s*/g, " times ")
     .replace(/\s*≈\s*/g, " is approximately ")
     .replace(/\s*≤\s*/g, " is at most ")
     .replace(/\s*≥\s*/g, " is at least ")
     .replace(/\s=\s/g, " equals ")
-    .replace(/(\d)\s*°/g, "$1 degrees")
     .replace(/\p{Extended_Pictographic}️?/gu, "")
-    .replace(/[*`#|]+/g, " ")
-    .replace(/\u0001(\d+)\u0001/g, (_, i) => kept[Number(i)]);
-  text = text
+    .replace(/[*`#|]+/g, " ");
+  const whole = (text: string) => text.replace(/[\ue000-\uf8ff]/g, (mark) => kept[mark.charCodeAt(0) - 0xe000] ?? "");
+  text = (written ? text : whole(text))
     .replace(/\s+/g, " ")
     .replace(/\(\s*\)/g, "")
     .replace(/\s+([,.;:!?)])/g, "$1")
@@ -68,6 +81,7 @@ export function sayText(source: string, nameOf: NameOf = () => undefined): strin
     .replace(/,(\s*,)+/g, ",")
     .replace(/^[\s,.;:]+/, "")
     .trim();
+  if (written) text = whole(text);
   return /[\p{L}\p{N}]/u.test(text) ? text : "";
 }
 
@@ -102,19 +116,20 @@ export const onScreen = {
 export function createReader(nameOf: NameOf = () => undefined) {
   let at = 0;
   const mentioned = new Set<string>();
-  function mention(id: string) {
+  function mention(id: string): Sentence[] {
     if (mentioned.has(id)) return [];
     mentioned.add(id);
-    return [id[0] === "i" ? onScreen.page(nameOf(id)) : onScreen.diagram(nameOf(id))];
+    return [{ said: id[0] === "i" ? onScreen.page(nameOf(id)) : onScreen.diagram(nameOf(id)) }];
   }
   /** A piece without line breaks inside, and the pages placed in it. */
-  function say(piece: string): string[] {
+  function say(piece: string): Sentence[] {
     const placed = [...piece.matchAll(REFERENCE)].map((m) => m[1]).filter((id) => id[0] !== "n");
     const said = sayText(piece, nameOf);
-    return [...(said ? [said] : []), ...placed.flatMap(mention)];
+    const maths = holdsMaths(piece) ? sayText(piece, nameOf, true) : undefined;
+    return [...(said ? [{ said, ...(maths && { maths }) }] : []), ...placed.flatMap(mention)];
   }
-  function read(text: string, done = false): string[] {
-    const out: string[] = [];
+  function read(text: string, done = false): Sentence[] {
+    const out: Sentence[] = [];
     while (at < text.length) {
       const rest = text.slice(at);
       const gap = /^\s+/.exec(rest);
@@ -133,14 +148,14 @@ export function createReader(nameOf: NameOf = () => undefined) {
           const end = new RegExp("\\n {0,3}" + fence[0] + "{" + fence.length + ",} *(?=\\n|$)").exec(rest);
           if (!end && !done) break;
           at += end ? end.index + end[0].length : rest.length;
-          out.push(onScreen.code);
+          out.push({ said: onScreen.code });
           continue;
         }
         if (line.startsWith("|")) {
           const table = /^(?:\|[^\n]*(?:\n|$))+/.exec(rest)![0];
           if (table.length === rest.length && !done) break;
           at += table.length;
-          out.push(onScreen.table);
+          out.push({ said: onScreen.table });
           continue;
         }
       }
@@ -153,8 +168,9 @@ export function createReader(nameOf: NameOf = () => undefined) {
           continue;
         }
         at += close + 2;
-        const said = sayMaths(rest.slice(2, close));
-        if (said) out.push(said + ".");
+        const tex = rest.slice(2, close).trim();
+        const said = sayNumbers(sayMaths(tex));
+        if (said) out.push({ said: said.replace(/,$/, "") + ".", ...(!PLAIN.test(tex) && { maths: "$$" + tex + "$$" }) });
         continue;
       }
       // A display formula further along the line is a piece of its own.
@@ -179,13 +195,13 @@ export function createReader(nameOf: NameOf = () => undefined) {
 }
 
 /** A question as it is asked aloud. It gets only what is on the card. */
-export function sayQuestion(question: Question, nameOf?: NameOf): string[] {
+export function sayQuestion(question: Question, nameOf?: NameOf): Sentence[] {
   const out = createReader(nameOf).read(question.question, true);
   if (question.kind === "choice")
     question.options.forEach((option, i) => {
-      const said = createReader(nameOf).read(option, true).join(" ").replace(/[.]$/, "");
-      const letter = String.fromCharCode(65 + i);
-      out.push((i === question.options.length - 1 && i ? "Or " : "") + letter + ": " + said + ".");
+      const parts = createReader(nameOf).read(option, true);
+      const whole = (part: (s: Sentence) => string) => (i === question.options.length - 1 && i ? "Or " : "") + String.fromCharCode(65 + i) + ": " + parts.map(part).join(" ").replace(/[.]$/, "") + ".";
+      out.push({ said: whole((s) => s.said), ...(parts.some((s) => s.maths) && { maths: whole((s) => s.maths ?? s.said) }) });
     });
   return out;
 }

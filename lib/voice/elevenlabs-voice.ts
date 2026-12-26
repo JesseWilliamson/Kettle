@@ -1,15 +1,16 @@
 // Reading aloud by ElevenLabs. Each reply is one connection, opened with a pass
-// of its own (app/v2/voice), so that its sentences sound as one piece. A sentence
-// is sent only when the one before it is being read: every letter sent is paid.
+// of its own (app/v2/voice), so that its sentences sound as one piece. It is
+// opened when the reply is asked for: then the voice is loaded by the time there
+// is something to read, and starts 0.2 s after it instead of 0.6 s. A sentence is
+// sent only when the one before it is being read: every letter sent is paid.
 // To interrupt it, the connection is closed.
 // https://elevenlabs.io/docs/api-reference/text-to-dialogue/ttd-websocket
 import { createPasses } from "./passes";
 import { type Sound, SOUND_RATE } from "./sound";
+import type { VoicePass } from "@/lib/schema/voice";
 import { type Speaker, type Trouble, troubleOf, VoiceTrouble } from "./types";
 
-/** The voice that reads: "Talia, warm soft guide", one that ElevenLabs keeps for
-    good ("Infinity"). Such voices need a paid plan. */
-export const VOICE = "OZ0L6eISlOejga3XjDFt";
+/** It phrases long formulas better than Flash v2.5, for the same price. */
 const MODEL = "eleven_v4_turbo";
 /** An even voice: it explains. */
 const SETTINGS = { stability: 0.6, similarity: 0.75 };
@@ -28,6 +29,7 @@ type Sentence = { text: string; end?: number };
 type Line = {
   socket?: WebSocket;
   open: boolean;
+  voice?: string;
   /** Sentences that are not read yet. */
   sentences: Sentence[];
   /** When the last sound came, and when it ends. */
@@ -42,7 +44,7 @@ type Line = {
     angles tags (<break>). In a reply they never do. */
 const plain = (text: string) => text.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[/<>]+/g, " ");
 
-export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host: string; pass: () => Promise<string>; sound: Sound; Socket?: typeof WebSocket }): Speaker {
+export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host: string; pass: () => Promise<VoicePass>; sound: Sound; Socket?: typeof WebSocket }): Speaker {
   const passes = createPasses(pass);
   let line: Line | undefined;
   let current: { sentence: Sentence; since: number; settle: (read: boolean) => void; fail: (e: unknown) => void } | undefined;
@@ -62,12 +64,14 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
     const mine: Line = (line = { open: false, sentences: [], soundAt: 0, until: 0, usedAt: Date.now() });
     ticking = setInterval(tick, TICK_MS);
     passes.take().then(
-      (token) => {
+      ({ token, voice, spare }) => {
         if (line !== mine) return;
+        // A voice that gave no sound may have been withdrawn.
+        mine.voice = (again && spare) || voice;
         const query = new URLSearchParams({ model_id: MODEL, output_format: "pcm_" + SOUND_RATE, single_use_token: token });
         const ws = (mine.socket = new Socket(host + "/v1/text-to-dialogue/stream-input?" + query));
         ws.onopen = () => {
-          ws.send(JSON.stringify({ voices: [VOICE], voice_settings: SETTINGS }));
+          ws.send(JSON.stringify({ voices: [mine.voice], voice_settings: SETTINGS }));
           mine.open = true;
           mine.sentences.forEach(({ text }) => request(mine, text));
         };
@@ -84,7 +88,7 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
     );
     return mine;
   }
-  const request = (line: Line, text: string) => line.socket!.send(JSON.stringify({ inputs: [{ text: plain(text) + " ", voice_id: VOICE, new_turn: false }], flush: true }));
+  const request = (line: Line, text: string) => line.socket!.send(JSON.stringify({ inputs: [{ text: plain(text) + " ", voice_id: line.voice, new_turn: false }], flush: true }));
   function add(text: string): Sentence {
     const mine = line ?? call();
     mine.usedAt = Date.now();
@@ -150,11 +154,11 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
   }
   return {
     unlock: () => sound.unlock(),
-    prepare: () => void (line || passes.prepare()),
+    prepare: () => void (line || call()),
     say(text) {
       const first = line?.sentences[0];
-      const sentence = first?.text === text ? first : add(text);
       again = false;
+      const sentence = first?.text === text ? first : add(text);
       return new Promise((resolve, reject) => {
         const over = (end: () => void) => {
           current = undefined;

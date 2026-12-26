@@ -41,6 +41,8 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     cutAfter: undefined as number | undefined,
     /** What it was asked to read, connection by connection. */
     read: [] as string[][],
+    /** The voice of each connection that speaks. */
+    voices: [] as string[],
     /** Refuses the next connections that speak, with this error each. */
     mute: [] as string[],
     pass(use: string = "hear") {
@@ -158,12 +160,13 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
       if (!id) {
         if (message.voices?.length !== 1 || !between(message.voice_settings?.stability, 0, 1)) wrong("the first message");
         id = message.voices?.[0] ?? "none";
+        state.voices.push(id!);
         return;
       }
       if (message.keep_alive) return;
       if (!Array.isArray(message.inputs) || !message.flush) return void wrong("message " + JSON.stringify(message));
       for (const { text, voice_id } of message.inputs) {
-        if (voice_id !== id || !text.trim() || /[[\]]/.test(text)) wrong("input " + text);
+        if (voice_id !== id || !text.trim() || /[[\]/<>]/.test(text)) wrong("input " + text);
         read.push(text.trim());
         if (refusal) continue;
         // In two pieces, the first with half a sample.

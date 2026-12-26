@@ -3,11 +3,12 @@
 // (partner.ts) and sound only through the parts in types.ts, so it runs in
 // tests without a browser. See cloud/VOICE.md.
 import type { Question } from "@/lib/schema/chat";
-import { createReader, type NameOf, sayQuestion } from "./aloud";
+import { createReader, type NameOf, sayQuestion, type Sentence } from "./aloud";
 import type { VoiceEnvironment } from "./dictation";
 import { createHearing, createOverhearing } from "./hearing";
 import type { Mic } from "./mic";
 import { RATE } from "./pcm";
+import { createPhrasing } from "./phrasing";
 import { type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
 import { isEcho, unfinished } from "./words";
 
@@ -49,11 +50,13 @@ const WORDLESS_MS = 12_000;
 const BEFORE_MS = 700;
 /** Quiet after its own voice, before it listens. */
 const BREATH_MS = 250;
+/** Sentences whose maths is put in words before they are due. */
+const AHEAD = 3;
 /** Nobody said anything for this long: it ends. */
 export const FORGOTTEN_MS = 10 * 60_000;
 
 export function createConversation(
-  { transcriber, openMic, shares, speaker }: VoiceEnvironment & { speaker: Speaker },
+  { transcriber, openMic, shares, speaker, sayMaths }: VoiceEnvironment & { speaker: Speaker; sayMaths: (maths: string) => Promise<string | null> },
   partner: Partner,
   on: {
     phase: (phase: ConversationPhase) => void;
@@ -90,7 +93,8 @@ export function createConversation(
   let seen = partner.reply()?.key;
   let reader: ReturnType<typeof createReader> | undefined;
   let finished = false;
-  let queue: string[] = [];
+  let queue: Sentence[] = [];
+  const phrasing = createPhrasing(sayMaths, () => ended || readOn());
   let reading: string | undefined;
   /** The last things read, to know its own voice by. */
   let readAloud: string[] = [];
@@ -283,18 +287,27 @@ export function createConversation(
     if (!reply.streaming && !finished) {
       finished = true;
       queue.push(...reader.unplaced(reply.shown));
-      if (reply.failed) queue.push("That reply couldn’t be finished.");
+      if (reply.failed) queue.push({ said: "That reply couldn’t be finished." });
       else if (reply.question) queue.push(...sayQuestion(reply.question, partner.nameOf));
     }
     readOn();
   }
   function readOn() {
     if (ended || held) return;
+    if (!silent) phrasing.ahead(queue.slice(0, AHEAD));
     // Only the next one: what is asked for and not heard is paid all the same.
-    if (reading !== undefined) return void (queue.length && speaker.next?.(queue[0]));
+    if (reading !== undefined) {
+      const words = queue.length ? phrasing.words(queue[0], true) : undefined;
+      if (words === undefined) return;
+      queue[0] = { said: words };
+      return void speaker.next?.(words);
+    }
     if (phase === "listening" || phase === "writing" || phase === "paused") return;
     if (silent) queue = [];
-    const next = queue.shift();
+    const next = queue.length ? phrasing.words(queue[0]) : undefined;
+    // Its words are on their way.
+    if (queue.length && next === undefined) return;
+    queue.shift();
     if (next === undefined) {
       if (!finished || !reader) return to("thinking");
       const mine = ++turn;
@@ -336,7 +349,7 @@ export function createConversation(
       queue = [];
       return listen();
     }
-    if (cut !== undefined) queue.unshift(cut);
+    if (cut !== undefined) queue.unshift({ said: cut });
     held = true;
     hearing.again();
     hearing.begin(now());

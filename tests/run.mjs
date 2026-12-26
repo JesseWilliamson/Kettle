@@ -47,7 +47,7 @@ const areas = {
     pictures: ["library", "sidebar"],
   },
   notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes", "knowledge"] },
-  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
+  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };

@@ -1,4 +1,5 @@
 // Small decisions about words that were heard.
+import { sayNumbers } from "./numbers";
 
 /** Puts dictated words where the caret is, or in place of what is selected. */
 export function insert(text: string, start: number, end: number, said: string) {
@@ -18,7 +19,7 @@ export function unfinished(text: string) {
   return /(^|\s)(and|but|or|so|because|if|when|then|the|a|an|of|to|is|are|with|which|by|from|um+|uh+|er+m?|hm+|well|like|maybe|let me think|let me see|let's see|wait|plus|minus|equals)$/.test(end);
 }
 
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter(Boolean);
+const plain = (text: string) => sayNumbers(text).toLowerCase().replace(/-/g, " ").replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter(Boolean);
 /** Whether what was heard is the page's own voice, coming back through the
     microphone: most of its pairs of words were just read aloud. */
 export function isEcho(heard: string, read: string) {

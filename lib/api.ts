@@ -10,6 +10,7 @@ import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
 import type { Note, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
+import type { VoicePass, VoiceSettings } from "./schema/voice";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -17,6 +18,7 @@ export type * from "./schema/graph";
 export type * from "./schema/knowledge";
 export type * from "./schema/notes";
 export type * from "./schema/usage";
+export type * from "./schema/voice";
 
 /** The longest text one import accepts (cloud/GRAPH.md: ≤ 2 MB). */
 export const importLimit = 2 * 1024 * 1024;
@@ -196,7 +198,17 @@ export const api = {
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
   /** Opens one connection to the speech service: to hear someone, or to read a reply. */
-  voicePass: (use: "hear" | "speak") => call<{ token: string }>("/v2/voice", { use }),
+  voicePass: (use: "hear" | "speak") => call<VoicePass>("/v2/voice", { use }),
+  /** `/v2/voice/settings` — the voices to choose from, after choosing one when it is given. */
+  voiceSettings: (voice?: string) => call<VoiceSettings>("/v2/voice/settings", { voice }),
+  /** `/v2/voice/sample` — a few seconds of a voice (MP3). */
+  async voiceSample(voice: string) {
+    const r = await accountFetch("/v2/voice/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice }), signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new ApiError(fallback(r.status), r.status);
+    return r.arrayBuffer();
+  },
+  /** `/v2/voice/maths` — a sentence with maths as it is said, or null. */
+  spokenMaths: (text: string) => call<{ said: string | null }>("/v2/voice/maths", { text }, 6_000),
   /** `/v2/agents` */
   agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
   /** `/v2/agents` — the token is only ever sent here. */

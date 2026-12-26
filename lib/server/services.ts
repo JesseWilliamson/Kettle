@@ -31,7 +31,9 @@ import { s3Files } from "./interactive/s3";
 import { createStore as createInteractiveStore } from "./interactive/store";
 import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
+import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
+import { createVoices } from "./voices";
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 // A queued or running job not heard from in this long has died.
@@ -179,6 +181,8 @@ function build(clients: Clients) {
       usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output },
     }),
   });
+  const voices = createVoices({ s3, bucket });
+  const spokenMaths = createSpokenMaths({ client, usage });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
   const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), createDiagrams({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
@@ -197,6 +201,8 @@ function build(clients: Clients) {
     knowledge,
     reader,
     checker,
+    voices,
+    spokenMaths,
     upkeep,
     forgetNote,
     extraction,

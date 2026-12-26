@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, go, test } from "../support/app";
+import { elevenService } from "../support/elevenlabs";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
@@ -88,4 +89,29 @@ test("the arrow keys move between themes", async ({ open }) => {
   await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => background(page)).toBe("rgb(255, 255, 255)");
+});
+
+test("the voice that reads is chosen by ear, and the server keeps it", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/voice", service: elevenService(), allowErrors: [/400/] });
+  const voices = page.getByRole("radiogroup", { name: "Voice" });
+  await expect(voices.getByRole("radio", { name: "Adam Tyler" })).toBeChecked();
+  await expect(page.getByRole("button", { name: /sample of Talia/ }), "there is none").toHaveCount(0);
+  await page.getByRole("button", { name: "Play a sample of Alex Wright" }).click();
+  await page.getByRole("button", { name: "Stop the sample of Alex Wright" }).waitFor();
+  await page.getByRole("button", { name: "Play a sample of Alex Wright" }).waitFor();
+  await expect(voices.getByRole("radio", { name: "Adam Tyler" }), "listening chooses nothing").toBeChecked();
+  await voices.getByRole("radio", { name: "Talia" }).check();
+  await expect.poll(() => db.voices.voice).toBe("v_talia");
+  await page.reload();
+  await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
+  db.fail["/v2/voice/settings"] = { status: 400, error: "That voice isn’t available any more. Choose another." };
+  await voices.getByRole("radio", { name: "Alex Wright" }).click();
+  await page.getByText(/isn’t available any more/).waitFor();
+  await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
+});
+
+test("without the speech service, settings say whose voice reads", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/voice" });
+  await page.getByText("your browser’s own voice reads the replies").waitFor();
+  expect(db.log).not.toContain("/v2/voice/settings");
 });

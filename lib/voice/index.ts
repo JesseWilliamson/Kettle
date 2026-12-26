@@ -41,17 +41,14 @@ const suspends = matchMedia("(pointer: coarse)").matches;
 
 /** Asks our server for a pass to the speech service. */
 const pass = (use: "hear" | "speak") => () =>
-  api.voicePass(use).then(
-    ({ token }) => token,
-    (e) => {
-      const status = e instanceof ApiError ? e.status : 0;
-      throw new VoiceTrouble(status === 429 ? "limit" : status ? "down" : "service");
-    },
-  );
+  api.voicePass(use).catch((e) => {
+    const status = e instanceof ApiError ? e.status : 0;
+    throw new VoiceTrouble(status === 429 ? "limit" : status ? "down" : "service");
+  });
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
 const Recognition = SpeechRecognition || webkitSpeechRecognition;
 /** What turns speech into text: the service this deployment has, or the browser. */
-const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear") }) : undefined;
+const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: async () => (await pass("hear")()).token }) : undefined;
 const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
 /** Until then the service isn't asked: it wouldn't do it. */
 let downUntil = 0;
@@ -75,6 +72,19 @@ function findSpeaker(): Speaker | undefined {
   return browsers ? speakerWithFallback(speaker, browsers, () => set({ trouble: { code: "voice" } })) : speaker;
 }
 const speaker = findSpeaker();
+
+let mathsAfter = 0;
+/** Better words for a sentence with maths, or null. */
+async function sayMaths(maths: string) {
+  if (Date.now() < mathsAfter) return null;
+  try {
+    return (await api.spokenMaths(maths)).said;
+  } catch (e) {
+    // Such as the month's budget being used up.
+    if (e instanceof ApiError && e.status === 429) mathsAfter = Date.now() + DOWN_MS;
+    return null;
+  }
+}
 
 // The one thing under way --------------------------------------------------------
 /** A text box that takes dictation. */
@@ -118,6 +128,8 @@ export const voice = {
   canFallBack: !!browsers,
   canDictate: !!environment(),
   canTalk: !!environment() && !!speaker,
+  /** Whether a voice of the service reads, which can be chosen. */
+  hasVoices: !!voiceHost && !!speaker,
   /** Records for a text box. Needs the person's own action: browsers insist. */
   dictate(box: Box) {
     const parts = environment();
@@ -166,7 +178,7 @@ export const voice = {
     const parts = environment();
     if (!parts || !speaker || get().dictating || get().talking) return;
     begin();
-    conversation = createConversation({ ...parts, speaker }, partner, {
+    conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
       phase(phase) {
         set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false } }));
         tellOnce(phase);

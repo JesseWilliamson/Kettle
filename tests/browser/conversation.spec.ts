@@ -36,7 +36,7 @@ test("a whole conversation: heard, sent, read aloud, heard again", async ({ open
   await v.says("Listening…").waitFor();
   const read = await readAloud(page);
   expect(read[0]).toBe("Euclid proved it by contradiction.");
-  expect(read.join(" ")).toContain("N equals p sub 1 p sub 2 and so on p sub n plus 1.");
+  expect(read.join(" ")).toContain("N equals p sub one p sub two and so on p sub n plus one.");
   expect(read.join(" "), "nothing that only the eye can use").not.toMatch(/[$\\*[\]_]|n_[A-Z]/);
   expect(await page.evaluate(() => window.__speech.finished)).toEqual(read);
   expect(db.turns[0]).toEqual({ chatId: "c_PrimeSeed001", text: "why are there infinitely many primes", attachments: [], aloud: "spoken" });
@@ -44,7 +44,7 @@ test("a whole conversation: heard, sent, read aloud, heard again", async ({ open
   await say(page, "and is the new number prime");
   await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(2);
   await v.says("Listening…").waitFor();
-  expect((await readAloud(page)).at(-1)).toMatch(/^Not directly|^Reply 2/);
+  expect((await readAloud(page)).at(-1)).toMatch(/^Not directly|^Reply two/);
   await v.stop.click();
   await released(page);
   await expect(v.talk).toBeVisible();
@@ -260,7 +260,9 @@ for (const width of [320, 390])
 // With ElevenLabs, a scripted one; its protocols are tested in lib/voice/elevenlabs-*.test.ts.
 test("the service hears and reads: connected only while someone talks", async ({ open }) => {
   const service = elevenService({ sentences: ["why are there infinitely many primes", "and is it prime"], pace: 5 });
-  const { page, ui, db } = await open({ ...primes, speech: "ok", service });
+  const asked: string[] = [];
+  const spoken = (_: unknown, { text }: { text: string }) => (asked.push(text), [200, { said: "N is the product of all of them, plus one." }]);
+  const { page, ui, db } = await open({ ...primes, speech: "ok", service, routes: { "/v2/voice/maths": spoken } });
   const v = voice(page);
   await v.talk.click();
   await v.says("Listening…").waitFor();
@@ -275,7 +277,9 @@ test("the service hears and reads: connected only while someone talks", async ({
   await v.says("Listening…").waitFor();
   expect(service.state.open).toBe(0);
   expect(service.state.read).toHaveLength(1);
-  expect(service.state.read[0].length).toBeGreaterThan(0);
+  expect(service.state.read[0], "maths in the words of a model").toContain("N is the product of all of them, plus one.");
+  expect(asked, "only what holds maths").toEqual([expect.stringContaining("\\cdots")]);
+  expect(service.state.voices, "the voice the account chose").toEqual(["v_adam"]);
   expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
   await talk(page, true);
   await page.waitForTimeout(1000);
@@ -315,7 +319,7 @@ test("interrupted, the service isn't asked for the rest", async ({ open }) => {
 test("when the service won't, the conversation goes on with the browser's ears and voice", async ({ open }) => {
   const service = elevenService();
   service.state.refuse.push("quota_exceeded");
-  service.state.mute.push("quota_exceeded", "quota_exceeded");
+  service.state.mute.push("quota_exceeded", "quota_exceeded", "quota_exceeded");
   const { page, ui } = await open({ ...primes, speech: "ok", service });
   const v = voice(page);
   await v.talk.click();

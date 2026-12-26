@@ -109,7 +109,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       await mock(context, db, {
         origin: site.origin,
         closed,
-        routes: { ...(o.service && { "/v2/voice": (_: any, { use }: any) => [200, { token: o.service!.state.pass(use) }] }), ...o.routes },
+        routes: { ...(o.service && { "/v2/voice": (_: any, { use }: any) => [200, { token: o.service!.state.pass(use), ...(use === "speak" && { voice: db.voices.voice, spare: "v_spare" }) }] }), ...o.routes },
         reply: o.reply,
       });
       const allowed = o.allowErrors ?? [];

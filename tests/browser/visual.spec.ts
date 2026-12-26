@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
+import { elevenService } from "../support/elevenlabs";
 import { graph } from "../support/graph";
 import { drawn, withDiagrams } from "../support/diagram";
 import { circle, market, mast } from "../../lib/diagram/examples";
@@ -458,6 +459,9 @@ state("settings", async ({ open, shot }) => {
     await (section === "appearance" ? page.getByRole("radio", { name: ready }) : page.getByText(ready).first()).waitFor();
     await shot(page, "settings-" + section);
   }
+  const voices = await open({ at: "/settings/voice", service: elevenService() });
+  await voices.page.getByRole("radio", { name: "Adam Tyler" }).waitFor();
+  await shot(voices.page, "settings-voice");
 });
 
 state("account and usage", async ({ open, shot, phone }) => {

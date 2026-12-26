@@ -37,6 +37,10 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     busy: false,
     changed: () => {},
     speaker: undefined as undefined | Error,
+    /** Sentences a model was asked to put in words, what it says and how long that takes. */
+    asked: [] as string[],
+    phrased: null as string | null | Error,
+    phrasing: 400,
   };
   const transcriber: Transcriber = {
     ownMic: live,
@@ -98,6 +102,10 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
           });
         },
         stop: () => stop?.(),
+      },
+      sayMaths(maths) {
+        t.asked.push(maths);
+        return new Promise((resolve, reject) => setTimeout(() => (t.phrased instanceof Error ? reject(t.phrased) : resolve(t.phrased)), t.phrasing));
       },
     },
     partner,
@@ -310,8 +318,8 @@ test("a streaming service: its own end of the turn counts, but nobody ends on 'b
   expect(state.seconds, "nothing is sent while it reads").toHaveLength(1);
   expect(phase()).toBe("listening");
   await pass(1000, VOICE);
-  await pass(SURE_MS + 200);
-  expect(SURE_MS + 200, "sooner than the page would").toBeLessThan(PAUSE_MS);
+  await pass(SURE_MS + 150);
+  expect(SURE_MS + 150, "sooner than the page would").toBeLessThan(PAUSE_MS);
   expect(t.sent[1]).toBe("no it does not");
   expect(state).toMatchObject({ broken: [], open: 0 });
 });
@@ -347,7 +355,7 @@ test("a streaming service that fails keeps the sound for another try", async () 
   const { t, pass, phase } = setUp({ service: transcriber });
   await pass(500);
   await pass(800, VOICE);
-  await pass(SURE_MS + 200);
+  await pass(SURE_MS + 150);
   expect(phase()).toBe("paused");
   t.troubles[0].again!();
   await pass(200);
@@ -418,4 +426,34 @@ test("dictation: words, none, a failure that can be tried again, and cancelling"
   cancelled.dictation.finish();
   await vi.advanceTimersByTimeAsync(10);
   expect(cancelled.ends).toEqual([{}]);
+});
+
+test("maths is put in better words while something else is read, and nobody waits for them for long", async () => {
+  const { t, pass, answer } = setUp();
+  await pass(500);
+  t.phrased = "x squared is four.";
+  answer({ text: "First this. So $x^2 = 4$. Then that. And $y^2 = 9$. Then $z^2 = 1$. Go $w^2$." });
+  expect(t.asked, "a few sentences ahead, only those with maths").toEqual(["So $x^2 = 4$.", "And $y^2 = 9$."]);
+  await pass(1100);
+  expect(t.said.at(-1)).toBe("x squared is four.");
+  // The next answers take too long, or never come.
+  t.phrasing = 20_000;
+  t.phrased = new Error("down");
+  await pass(4000);
+  expect(t.said).toEqual(["First this.", "x squared is four.", "Then that.", "x squared is four.", "Then z squared equals one."]);
+  expect(t.asked).toEqual(["So $x^2 = 4$.", "And $y^2 = 9$.", "Then $z^2 = 1$."]);
+});
+
+test("a first sentence with maths waits for its words for a moment, then uses the rules'", async () => {
+  const { t, pass, answer, phase } = setUp();
+  await pass(500);
+  t.phrasing = 60_000;
+  answer({ text: "So $x^2 = 4$. Right?", streaming: false });
+  await pass(1000);
+  expect([t.said, phase()]).toEqual([[], "thinking"]);
+  await pass(700);
+  expect(t.said).toEqual(["So x squared equals four."]);
+  await pass(2500);
+  expect(t.spoke).toEqual(["So x squared equals four.", "Right?"]);
+  expect(phase()).toBe("listening");
 });

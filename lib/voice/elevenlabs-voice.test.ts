@@ -25,7 +25,7 @@ function setUp(script: Script = {}) {
     },
     stop: () => ((end = 0), void t.stops++),
   };
-  const speaker = elevenSpeaker({ host: HOST, sound, pass: async () => service.state.pass("speak"), Socket: fakeSocket(service) });
+  const speaker = elevenSpeaker({ host: HOST, sound, pass: async () => ({ token: service.state.pass("speak"), voice: "chosen", spare: "spare" }), Socket: fakeSocket(service) });
   return { state: service.state, speaker, t };
 }
 /** Whether a promise is settled, and how. */
@@ -38,6 +38,8 @@ function watch(said: Promise<boolean>) {
 test("a reply is one connection, each sentence ends with its sound, and one is asked for ahead", async () => {
   const { state, speaker, t } = setUp();
   speaker.prepare!();
+  await wait(1000);
+  expect(state, "it is open before there is something to read").toMatchObject({ open: 1, read: [[]] });
   const first = watch(speaker.say("One is no prime."));
   speaker.next!("It has one divisor.");
   speaker.next!("It has one divisor.");
@@ -99,6 +101,7 @@ test("a refusal is tried once more, then it can't read", async () => {
   const said = watch(speaker.say("At last."));
   await wait(1000);
   expect(said.is).toBe(true);
+  expect(state.voices, "with the other voice").toEqual(["chosen", "spare"]);
   speaker.done!();
   state.mute.push("quota_exceeded", "quota_exceeded");
   const never = watch(speaker.say("Never."));

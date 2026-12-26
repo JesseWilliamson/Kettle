@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/schema/chat";
-import { createReader, onScreen, sayQuestion, sayText, shortPieces } from "./aloud";
+import { createReader as reading, holdsMaths, onScreen, sayQuestion, sayText, shortPieces } from "./aloud";
 import { sayMaths } from "./maths";
+
+/** Only what is said. */
+const createReader: (...names: Parameters<typeof reading>) => { read: (text: string, done?: boolean) => string[]; unplaced: (ids: string[]) => string[] } = (...names) => {
+  const { read, unplaced } = reading(...names);
+  return { read: (text, done) => read(text, done).map((s) => s.said), unplaced: (ids) => unplaced(ids).map((s) => s.said) };
+};
 
 test.each([
   ["x^2 + 1", "x squared plus 1"],
@@ -31,6 +37,7 @@ test.each([
   ["f'(x)", "f prime of x"],
   ["|x| < 1", "the absolute value of x is less than 1"],
   ["30^\\circ", "30 degrees"],
+  ["|a| < d \\implies |b| < e", "the absolute value of a is less than d implies the absolute value of b is less than e"],
   ["x \\in \\mathbb{R}", "x is in the real numbers"],
   ["v = 3 \\text{ metres per second}", "v equals 3 metres per second"],
   ["\\vec{F} = m\\vec{a}", "vector F equals m vector a"],
@@ -52,19 +59,21 @@ const names = (id: string) => ({ n_InfPrimes001: "Infinitely many primes", i_Pag
 test.each([
   ["## The **main** idea", "The main idea"],
   ["- A list *item* with `code_name`", "A list item with code name"],
-  ["1. First", "1, First"],
+  ["1. First", "one, First"],
   ["> Quoted __text__", "Quoted text"],
   ["See [the proof](https://example.com/a_b).", "See the proof."],
   ["Look at https://example.com/x now", "Look at the link on the screen now"],
-  ["It costs $5 or $10.50.", "It costs 5 dollars or 10.50 dollars."],
+  ["It costs $5 or $10.50.", "It costs five dollars or ten dollars and fifty cents."],
   ["So $x^2$ doubles, i.e. it grows.", "So x squared doubles, that is, it grows."],
   ["Every integer has one [[n_InfPrimes001]].", "Every integer has one."],
   ["so [[n_InfPrimes001]].", "so Infinitely many primes."],
-  ["Pages 3–5 — the hard part", "Pages 3 to 5, the hard part"],
+  ["Pages 3–5 — the hard part", "Pages three to five, the hard part"],
   ["Well done! 🎉", "Well done!"],
   ["---", ""],
   ["snake_case_name stays", "snake_case_name stays"],
-  ["2 × 3 ≤ 7", "2 times 3 is at most 7"],
+  ["2 × 3 ≤ 7", "two times three is at most seven"],
+  ["∴ water, H₂O, boils at 100 °C", "therefore water, H two O, boils at one hundred degrees Celsius"],
+  ["Use sine and/or cosine", "Use sine and or cosine"],
 ])("Markdown as it is said: %s", (source, said) => expect(sayText(source, names)).toBe(said));
 
 /** Feeds a reply a few characters at a time, as it streams. */
@@ -97,8 +106,8 @@ const a = 1. ;
 What do you think?`;
 const said = [
   "Right!",
-  "The period is T equals 2 pi the square root of L over g,, for example, 2.5 seconds.".replace(",,", ","),
-  "Dr. Euler agrees.",
+  "The period is T equals two pi the square root of L over g,, for example, two point five seconds.".replace(",,", ","),
+  "Doctor Euler agrees.",
   "E equals m c squared.",
   onScreen.code,
   onScreen.table,
@@ -129,8 +138,8 @@ test("what the text never placed is mentioned once at the end", () => {
 
 test("a question is read with its options, and nothing that isn't on its card", () => {
   const question = { id: "q", kind: "choice", question: "Is $4$ prime?", options: ["Yes", "No, $4 = 2^2$."], confidence: true, correct: 1, explanation: "SECRET" } as Question;
-  expect(sayQuestion(question)).toEqual(["Is 4 prime?", "A: Yes.", "Or B: No, 4 equals 2 squared."]);
-  expect(sayQuestion({ id: "q", kind: "open", question: "Why?", confidence: true, placeholder: "Not said" })).toEqual(["Why?"]);
+  expect(sayQuestion(question)).toEqual([{ said: "Is four prime?" }, { said: "A: Yes." }, { said: "Or B: No, four equals two squared.", maths: "Or B: No, $4 = 2^2$." }]);
+  expect(sayQuestion({ id: "q", kind: "open", question: "Why?", confidence: true, placeholder: "Not said" })).toEqual([{ said: "Why?" }]);
 });
 
 test("long sentences become pieces a voice can finish", () => {
@@ -139,4 +148,14 @@ test("long sentences become pieces a voice can finish", () => {
   expect(pieces.every((p) => p.length <= 181)).toBe(true);
   expect(pieces.join(" ")).toBe(long);
   expect(shortPieces("x".repeat(400)).join("")).toBe("x".repeat(400));
+});
+
+test("a sentence with maths comes with how it is written, without Markdown", () => {
+  expect(reading(names).read("So **here** $x^2 = 4$, see [[n_InfPrimes001]]. The rest is *plain* with $x$ and $5.\n\n$$\nE = mc^2\n$$", true)).toEqual([
+    { said: "So here x squared equals four, see Infinitely many primes.", maths: "So here $x^2 = 4$, see Infinitely many primes." },
+    { said: "The rest is plain with x and five dollars." },
+    { said: "E equals m c squared.", maths: "$$E = mc^2$$" },
+  ]);
+  expect(["$n$ and $\\pi$", "costs $5 or $6", "a -> b", "word"].filter(holdsMaths)).toEqual([]);
+  expect(["$2x$", "x² + 1", "H₂O", "A → B", "∴ so", "x^2"].filter((s) => !holdsMaths(s))).toEqual([]);
 });
