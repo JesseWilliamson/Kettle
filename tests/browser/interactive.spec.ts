@@ -183,12 +183,12 @@ test("a card in a conversation of 420 px keeps its controls", async ({ open }) =
 });
 
 test("on a phone the card fits, in light", async ({ open }) => {
-  const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), phone: true, theme: "light", allowErrors: [/localStorage.*sandboxed/] });
+  const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), phone: true, scale: 1, theme: "light", allowErrors: [/localStorage.*sandboxed/] });
   const frame = await frameOf(page);
   expect(await frame.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
   const play = page.frameLocator("iframe").getByRole("button", { name: "Play" });
   // The test Chromium (138) puts taps in the wrong place in a frame with its own
-  // process. Chrome 159 doesn't, so the tap is tested there.
+  // process. Chrome 159 doesn't at a scale of 1, so the tap is tested there.
   await (process.env.TEST_BROWSER ? play.tap() : play.click());
   await expect.poll(() => frame.evaluate(() => kit.state().steps)).toBeGreaterThan(0);
   expect((await page.locator(".ia-head").boundingBox())!.height, "the header stays on one line").toBeLessThan(60);
