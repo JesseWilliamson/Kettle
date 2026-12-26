@@ -21,6 +21,8 @@ import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { dismiss, toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
+import { VoiceButton, VoiceDot } from "@/components/voice/voice-button";
+import { useVoice, voice } from "@/lib/voice";
 import { resolvedTheme, useAppearance } from "@/lib/appearance";
 import { closePad, discardDraft, openPad, shotsToSend, useOpenPad, usePad, useSteps } from "@/lib/thinkpad/pads";
 import { describe, GoingOut, StepsSwitch } from "./drawing";
@@ -168,6 +170,16 @@ class Fallback extends Component<{ children: ReactNode; failed: ReactNode }, { f
   }
 }
 
+function VoiceSwitch() {
+  const on = useVoice((s) => s.status !== "off");
+  return (
+    <>
+      {on && <VoiceDot className="mr-1" />}
+      <VoiceButton compact />
+    </>
+  );
+}
+
 type ThinkpadProps = {
   padKey: string;
   /** "answer" on a question card, "message" in the message box. */
@@ -221,6 +233,8 @@ function Surface({ padKey, goesWith, question }: ThinkpadProps) {
           <Trash2 className={cn(!draft && "opacity-40")} />
         </Button>
         <i className="flex-1" />
+        {/* The chat's own switch is under here. */}
+        {!side && voice.supported && <VoiceSwitch />}
         <Button className="pointer-coarse:h-11" onClick={closePad}>
           Done
         </Button>

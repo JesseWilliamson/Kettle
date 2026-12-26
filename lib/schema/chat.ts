@@ -58,6 +58,10 @@ export const Answer = z.object({
 });
 export type Answer = z.infer<typeof Answer>;
 
+/** The most of what was said aloud that goes with one message, in characters:
+    about half an hour. Longer speech keeps its most recent words. */
+export const maxSpoken = 24_000;
+
 /** A tool Claude used on the way to a reply. */
 export const Step = z.object({ tool: z.string(), label: z.string(), detail: z.string().optional() });
 export type Step = z.infer<typeof Step>;
@@ -78,6 +82,8 @@ export const ChatMessage = z.object({
   answer: Answer.optional(),
   /** User messages: a drawing, as or with the answer or text. */
   drawing: Drawing.optional(),
+  /** User messages: what they said aloud since their last one, as heard. */
+  spoken: z.string().optional(),
   /** Replies: the pathway piece the question is about. */
   piece: z.string().optional(),
   /** Replies: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
@@ -100,11 +106,13 @@ export type ChatSummary = Omit<Chat, "messages" | "pathway"> & { messages: numbe
 
 /**
  * One line of a streamed reply (NDJSON), in this order: chat (its id, new or
- * existing), text and tool events, a question if the reply ends with one, an
+ * existing), heard if the message had speech with it, text and tool events, a question if the reply ends with one, an
  * error if it failed, and done.
  */
 export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat"), id: z.string(), title: z.string() }),
+  /** Speech was sent and is stored with the message, whatever comes of the reply. */
+  z.object({ type: z.literal("heard") }),
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("tool"), name: z.string(), label: z.string().optional(), detail: z.string().optional() }),
   z.object({ type: z.literal("question"), question: Question }),
@@ -124,9 +132,10 @@ export type DrawingTurn = {
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
-export type ChatTurn = { chatId?: string; drawing?: DrawingTurn } & (
+export type ChatTurn = { chatId?: string; spoken?: string; drawing?: DrawingTurn } & (
   /** `jump`: the pathway piece the person chose on the map. */
-  { text: string; attachments?: string[]; jump?: string } | { answer: Answer }
+  | { text: string; attachments?: string[]; jump?: string }
+  | { answer: Answer }
 );
 
 /** A short-lived pass to the chat endpoint, which can't see the session cookie. */

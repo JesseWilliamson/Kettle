@@ -47,7 +47,7 @@ const SHOWN = {
 export const START_TOOL = {
   name: START,
   description:
-    "Break a broad topic into a pathway: 5 to 12 pieces with their prerequisites (3 or 4 for a small topic). The app draws it as a map in the chat, which the user can click to move between pieces, and keeps track of what they have shown. Call it before you write anything, in the turn after you've found out where they stand. Not for a single idea, a factual question or a practical request.",
+    "Break a broad topic into a pathway: 5 to 12 pieces with their prerequisites (3 or 4 for a small topic). The app draws it as a map in the chat, which the user can click to move between pieces, and keeps track of what they have shown. Call it in your first turn on the topic, before you write anything. Not for a single idea, a factual question or a practical request.",
   strict: true,
   inputSchema: {
     type: "object",
@@ -146,8 +146,10 @@ export const PATHWAY_PROMPT = `Pathways
 When the user wants to learn something with several parts to it ("trigonometry", "teach me X", "I want to understand how Y works"), work through it on a pathway: a map of the pieces and what each one builds on. They see the map in the chat, with the current piece and what they've shown, and can click a piece to go to it. Don't make one for a single idea, a factual question, homework or anything practical; if one explanation and a check would cover it, just teach it.
 
 Starting one
-- First find out where they stand, as under "Starting a topic": search the graph, then ask your one question. You can say in a few words that you'll map out the topic from their answer. If the graph or the chat already shows enough to place them, skip the question and make the map now.
-- In your next turn, whatever they answered, call start_pathway before you write anything. Then respond to their answer, say in a sentence or two where you're starting and why, teach the first step and check it, all in that turn. Don't wait for them to approve the map, and don't list the pieces in your reply: they can see them.
+- Make the map in your first turn, whatever you know about them: search the graph, then call start_pathway before you write anything. This comes before the question under "Starting a topic", never after it. It is your best first guess, and they should see the whole topic at once.
+- Then, in the same turn, say in a sentence or two where you'd start and that the map will adjust to what they know, and ask your one question to find out where they stand. Give it the id of the piece it tests. If the graph already places them, teach the first step and check it instead.
+- When they answer, correct the map if the answer calls for it: mark what it showed, add a foundation they lack, drop what they don't need, or move to a different piece. Leave it alone if it already fits. Then teach.
+- Don't wait for them to approve the map, and don't list the pieces in your reply: they can see them. If a chat about a broad topic has no map yet, make it in your next turn.
 
 Designing it
 - Work back from what they want to be able to do or understand. What does that rest on, and what does that rest on, until you reach ground they already stand on? Those are the pieces. Leave out whatever isn't on the way there, however interesting, and whatever they've shown they know. Keep a known piece only where later pieces visibly rest on it, and mark it known.

@@ -92,7 +92,7 @@ export function neon(headers: Headers, { only }: { only?: (cookie: string) => bo
   return { auth, cookies };
 }
 
-export type Account = { account: string; email: string; cookies: string[] };
+export type Account = { account: string; email: string; name?: string; cookies: string[] };
 /** Signed-in local dev: no sign-in exists there. Compiled out of a build. */
 const devAccount = (): Account | undefined =>
   process.env.NODE_ENV === "development"
@@ -111,6 +111,11 @@ export async function authenticate(headers: Headers): Promise<Account | { refuse
   const user = session.data?.user;
   if (!user?.id || user.emailVerified !== true) return { refused: 401 };
   if (!allowedUser(user)) return { refused: 403 };
-  return { account: accountOf(user.id), email: user.email, cookies };
+  return { account: accountOf(user.id), email: user.email, name: user.name, cookies };
+}
+/** What to call the person: the name they signed up with, or their mailbox. */
+export function displayName({ name, email }: { name?: string; email: string }) {
+  const given = name?.trim();
+  return (given && !given.includes("@") ? given : email.split("@")[0]).slice(0, 80);
 }
 export const requestCookies = cookiesOf;

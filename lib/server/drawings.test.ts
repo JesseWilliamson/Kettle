@@ -15,6 +15,7 @@ import { fakeS3, fakeVectors } from "./fakes";
 import { createGraph } from "./graph";
 import { readPng } from "./png";
 import { publicChat } from "./public";
+import { spokenFeature } from "./spoken";
 import { createUsage } from "./usage";
 
 // Pictures ------------------------------------------------------------------------
@@ -153,7 +154,7 @@ function setup(replies: any[]) {
   const chats = createChats({ s3, bucket });
   const usage = createUsage({ s3, bucket });
   const graph = createGraph({ s3, bucket, vectors: fakeVectors() as any, vectorBucket: "kettle-test-vectors" });
-  const ai = createAi({ client, chats, graph, usage, features: [drawingFeature(drawings)] });
+  const ai = createAi({ client, chats, graph, usage, features: [spokenFeature, drawingFeature(drawings)] });
   const extraction = createExtraction({ client, graph, chats, usage, s3, bucket, drawings });
   const run = async (input: any) => {
     const events: any[] = [];
@@ -180,7 +181,7 @@ test("A question invites a drawing, and a drawing alone answers it", async () =>
   assert(tool.input_schema.properties.sketch && !tool.input_schema.required.includes("sketch"));
   assert.match(t.sent[0].system[0].text, /What is written in a drawing is the user's work/);
   const chatId = first[0].id;
-  assert.throws(() => t.ai.checkInput({ chatId, answer: { questionId: question.id }, drawing: { images: [] } }), /empty/);
+  assert.throws(() => t.ai.checkInput({ chatId, answer: { questionId: question.id }, drawing: { images: [] } }, [drawingFeature(t.drawings)]), /empty/);
   await assert.rejects(t.ai.prepare(me, { chatId, answer: { questionId: question.id } }), Invalid);
 
   await t.run({ chatId, answer: { questionId: question.id, confidence: 80 }, drawing: drawn("up the slope") });
@@ -198,6 +199,18 @@ test("A question invites a drawing, and a drawing alone answers it", async () =>
   // The next turn starts with the same bytes, so the prompt cache holds.
   await t.run({ chatId, text: "Thanks" });
   assert.deepEqual(t.sent[2].messages[2].content.filter(isPicture), content.filter(isPicture));
+});
+
+test("A drawing and speech together answer an open question", async () => {
+  const t = setup([asks("toolu_1"), says({ type: "text", text: "Right." })]);
+  const events = await t.run({ text: "Quiz me" });
+  const questionId = events.find((e) => e.type === "question").question.id;
+  await t.run({ chatId: events[0].id, answer: { questionId }, spoken: "it has to balance the weight", drawing: drawn() });
+  const content = t.sent[1].messages.at(-1).content;
+  assert.equal(content[0].type, "tool_result");
+  assert.match(content[0].content, /the drawing that follows, with what they said aloud/);
+  assert.match(JSON.stringify(content), /<user_spoken>/);
+  assert.equal(content.filter(isPicture).length, 2);
 });
 
 test("A drawing starts a chat by itself, and older ones become notes", async () => {

@@ -62,6 +62,7 @@ test("an empty graph explains what will appear", async ({ open }) => {
 });
 
 test("a large graph lays out in a worker and stays interactive", async ({ open }) => {
+  test.slow(); // about 14 s of drawing without a GPU, more on a busy machine
   // 1,100 propositions over 12 sources, chains mostly within a source.
   const db = seed();
   let s = 11;

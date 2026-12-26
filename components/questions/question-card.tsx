@@ -15,15 +15,12 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DraftDrawing, ThinkpadButton } from "@/components/thinkpad/thinkpad";
-import { MicButton } from "@/components/voice/mic-button";
-import { useVoiceBox } from "@/components/voice/use-voice-box";
-import { VoiceControls, voiceRow } from "@/components/voice/voice-controls";
-import { VoiceNote } from "@/components/voice/voice-note";
-import { VoiceWords } from "@/components/voice/voice-words";
-import { appendText, useDictation } from "@/lib/dictation";
+import { useVoice, voice } from "@/lib/voice";
+import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { finishDraft, padInUse, usePad, type PadDraft } from "@/lib/thinkpad/pads";
 import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
@@ -38,6 +35,11 @@ export type QuestionCardProps = {
   answered?: Answer;
   /** The drawing sent with the answer. */
   drawing?: ReactNode;
+  /** What was said aloud with the answer. */
+  said?: string;
+  /** Words said aloud are waiting to go with the answer, so an open question
+   *  needs nothing written. */
+  spoken?: boolean;
   /** Read-only, e.g. while a reply streams. */
   disabled?: boolean;
   /** The user typed a message in the chat instead, which may or may not be an
@@ -57,6 +59,8 @@ export function QuestionCard({
   padKey,
   answered,
   drawing,
+  said,
+  spoken = false,
   disabled = false,
   skipped = false,
   onSubmit,
@@ -66,41 +70,12 @@ export function QuestionCard({
   const [confidence, setConfidence] = useState(50);
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
-  const [dictated, setDictated] = useState(false);
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const tools = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
-  const dictation = useDictation({
-    onText(words) {
-      setText((t) => appendText(t, words, MAX_ANSWER_TEXT));
-      setDictated(true);
-      setNudge("");
-    },
-    room: () => MAX_ANSWER_TEXT - text.length,
-  });
-  const { take, active: recording, words } = dictation;
-  const focusBox = useVoiceBox(dictation, root, box, disabled);
-  useEffect(() => {
-    if (answered || skipped) take();
-  }, [answered, skipped, take]);
-  // Starting, and as the words grow the box, keep its controls on screen,
-  // unless you scrolled away from them, say to reread the question.
-  useLayoutEffect(() => {
-    const scroller = tools.current?.closest("[data-scroller]");
-    if (!recording || !tools.current || !scroller) {
-      follow.current = true;
-      return;
-    }
-    const edge = scroller.getBoundingClientRect().bottom - 12;
-    const over = tools.current.getBoundingClientRect().bottom - edge;
-    if (over > 0 && follow.current) scroller.scrollTop += over;
-    follow.current = tools.current.getBoundingClientRect().bottom <= edge + 1;
-  }, [recording, words]);
   // A second Enter before the chat has taken the answer is ignored; once the
   // card is answered, reopened or re-enabled, sending works again.
   useEffect(() => {
@@ -116,10 +91,9 @@ export function QuestionCard({
   }, [answered]);
 
   const open = question.kind === "open";
-  // Words still being recognised count: they're sent with the answer.
   const { draft, marked } = usePad(padKey);
   const drawn = !!draft || !!marked;
-  const valid = open ? !!(text.trim() || words || drawn) : choice !== null;
+  const valid = open ? !!text.trim() || spoken || drawn : choice !== null;
   const unknown = choice === "unknown";
 
   const choose = (to: number | "unknown") => {
@@ -131,31 +105,22 @@ export function QuestionCard({
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
     if (!valid) {
-      setNudge(open ? "Write or draw an answer first." : "Choose an answer first.");
+      setNudge(!open ? "Choose an answer first." : voice.supported ? "Write, say or draw an answer first." : "Write or draw an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
       return;
     }
     lastSent.current = Date.now();
     const sketch = padInUse(padKey) ? await finishDraft(padKey) : undefined;
-    const spoken = take();
-    const said = appendText(text, spoken, MAX_ANSWER_TEXT).trim();
-    const fromMic = dictated || !!spoken;
-    // Kept here too, in case the answer isn't taken and the card reopens.
-    if (spoken) {
-      setText(said);
-      setDictated(true);
-    }
+    const written = text.trim();
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
       if (question.confidence && !unknown) answer.confidence = confidence;
-      if (said) answer.thinking = said;
-      if (said && fromMic) answer.dictated = true;
+      if (written) answer.thinking = written;
     } else {
-      if (said) answer.text = said;
+      if (written) answer.text = written;
       if (question.confidence) answer.confidence = confidence;
-      if (fromMic) answer.dictated = true;
     }
     refocus.current = true;
     onSubmit(answer, sketch);
@@ -171,7 +136,8 @@ export function QuestionCard({
     void submit();
   }
 
-  if (answered || skipped) return <QuestionSummary question={question} answer={answered} drawing={drawing} root={root} />;
+  if (answered || skipped)
+    return <QuestionSummary question={question} answer={answered} drawing={drawing} said={said} root={root} />;
 
   const labelId = id + "label";
   const questionId = id + "question";
@@ -199,13 +165,10 @@ export function QuestionCard({
       <div
         className={cn(
           "rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] pt-[9px] pr-2 pb-2 pl-3 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
-          recording && "border-brand-line shadow-[0_0_0_3px_var(--brand-soft)]",
         )}
       >
-        {recording && <VoiceWords dictation={dictation} text={text} className={writing} />}
         <textarea
           ref={box}
-          hidden={recording}
           id={textId}
           className={cn(writing, "resize-none placeholder:text-faint")}
           rows={3}
@@ -216,33 +179,21 @@ export function QuestionCard({
           aria-describedby={open ? questionId : undefined}
           onChange={(e) => {
             setText(e.target.value);
-            if (!e.target.value) setDictated(false);
             setNudge("");
           }}
         />
         <DraftDrawing padKey={padKey} className="my-1 -ml-1" />
-        <div className={cn(voiceRow, "mt-1 -ml-1 min-h-10 pointer-coarse:min-h-[46px]")} ref={tools}>
-          {recording ? (
-            <VoiceControls dictation={dictation} className="mr-0 @max-[440px]/voice:mr-0" />
-          ) : (
-            <>
-              <MicButton dictation={dictation} disabled={disabled} label="Think aloud" />
-              <ThinkpadButton
-                padKey={padKey}
-                disabled={disabled}
-                className={cn(
-                  "ml-1.5 h-10 gap-2 border-input pr-4 pl-3.5 text-sm font-semibold first:ml-0 hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:h-[46px] pointer-coarse:text-[15px]",
-                  question.sketch && "border-brand-line bg-brand-soft [&_svg]:text-brand-ink",
-                )}
-              />
-              <span className="ml-3 min-w-0 text-[13px] text-faint @max-[540px]/voice:hidden">
-                {text || drawn ? "to add more" : "or type. Half-formed thoughts are fine."}
-              </span>
-            </>
-          )}
-        </div>
+        <Invitation more={!!text || drawn} disabled={disabled} box={box}>
+          <ThinkpadButton
+            padKey={padKey}
+            disabled={disabled}
+            className={cn(
+              "h-10 gap-2 border-input pr-4 pl-3.5 text-sm font-semibold hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:h-[46px] pointer-coarse:text-[15px]",
+              question.sketch && "border-brand-line bg-brand-soft [&_svg]:text-brand-ink",
+            )}
+          />
+        </Invitation>
       </div>
-      <VoiceNote dictation={dictation} refocus={focusBox} className="mt-2" />
     </div>
   );
 
@@ -349,7 +300,53 @@ export function QuestionCard({
   );
 }
 
-/** The text area, and the words that stand in for it while recording. */
+/** Other ways to answer than typing: aloud, or with what `children` offers. */
+function Invitation({
+  more,
+  disabled,
+  box,
+  children,
+}: {
+  /** The answer has something in it already. */
+  more: boolean;
+  disabled: boolean;
+  box: RefObject<HTMLTextAreaElement | null>;
+  children: ReactNode;
+}) {
+  const status = useVoice((s) => s.status);
+  return (
+    <div className="@container mt-1 -ml-1 flex min-h-10 flex-wrap items-center gap-x-1.5 gap-y-1 pointer-coarse:min-h-[46px]">
+      {voice.supported && status === "off" && (
+        <button
+          type="button"
+          className="inline-flex h-10 flex-none items-center justify-center gap-2 rounded-full border border-brand-line bg-brand-soft pr-[18px] pl-3.5 text-sm font-semibold transition-[background-color,border-color,scale] duration-120 hover:not-disabled:border-brand hover:not-disabled:bg-[color-mix(in_srgb,var(--brand)_24%,transparent)] active:not-disabled:scale-98 disabled:opacity-45 pointer-coarse:h-[46px] pointer-coarse:text-[15px]"
+          aria-label="Think aloud"
+          disabled={disabled}
+          onClick={() => {
+            voice.start();
+            // The button goes away: carry on in the box, but bring up no keyboard.
+            if (!onTouch()) box.current?.focus();
+          }}
+        >
+          <Mic aria-hidden="true" className="size-[18px] text-brand-ink [stroke-width:2.1]" />
+          Think aloud
+        </button>
+      )}
+      {children}
+      {status === "off" ? (
+        <span className="ml-1.5 min-w-0 text-[13px] text-faint @max-[500px]:hidden">
+          {more ? "to add more" : "or type. Half-formed thoughts are fine."}
+        </span>
+      ) : (
+        <p className="ml-1 flex min-w-0 items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">
+          <VoiceDot />
+          {status === "paused" ? "Voice is paused. You can type instead." : "Think aloud. What you say goes with your answer."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const writing =
   "block max-h-[min(280px,40dvh)] min-h-[66px] w-full field-sizing-content py-[3px] pr-1.5 text-[14.5px] leading-normal outline-none";
 

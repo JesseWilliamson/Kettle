@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, failure } from "@/lib/api";
 import { setApp, useApp } from "@/lib/store";
+import { money, resetDay } from "@/lib/usage";
 import "./meter.css";
 import { Panel, Problem } from "./panel";
 
@@ -12,10 +13,6 @@ const size = (bytes: number) =>
       ? (bytes / 1024 ** 2).toFixed(1) + " MB"
       : Math.ceil(bytes / 1024) + " KB";
 const count = (n: number) => n.toLocaleString();
-const resetDay = (month: string) => {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 1)).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" });
-};
 
 type MeterProps = { name: string; used: number; limit: number; text: string; detail?: string };
 function Meter({ name, used, limit, text, detail }: MeterProps) {
@@ -66,7 +63,7 @@ export function UsageMeters() {
               name="AI budget this month"
               used={usage.ai.usd}
               limit={usage.ai.budgetUsd}
-              text={"$" + usage.ai.usd.toFixed(2) + " of $" + usage.ai.budgetUsd.toFixed(2)}
+              text={money(usage.ai.usd) + " of " + money(usage.ai.budgetUsd)}
               detail={
                 count(usage.ai.turns) +
                 (usage.ai.turns === 1 ? " request · " : " requests · ") +

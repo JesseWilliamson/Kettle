@@ -3,10 +3,13 @@ import type { Page } from "@playwright/test";
 import { checkDrawing } from "@/lib/server/drawings";
 import { at, expect, go, noOverflow, test } from "../support/app";
 import { ask, pendulum } from "../support/questions";
+import { say } from "../support/speech";
 import { block, thinkpad } from "../support/thinkpad";
 
 // The app being replaced has no thinkpad.
 test.skip(process.env.TEST_APP === "old");
+// The editor is large, and drawing goes at a person's pace.
+test.describe.configure({ timeout: 90_000 });
 
 /** Everything the page asks for, to see that nothing leaves our origin. */
 function requests(page: Page) {
@@ -18,7 +21,6 @@ const elsewhere = (urls: string[], page: Page) =>
   urls.filter((u) => /^https?:/.test(u) && new URL(u).origin !== new URL(page.url()).origin);
 
 test("draw in the message box, see what goes, send it, and open it large", async ({ open }) => {
-  test.slow();
   const { page, ui, db } = await open({ clock: "flow" });
   const urls = requests(page);
   const pad = thinkpad(page);
@@ -193,7 +195,7 @@ test("a failed load says so and can be tried again", async ({ open }) => {
   }
 });
 
-test("what doesn't belong is hidden, and the app's own keys get through", async ({ open }) => {
+test("what doesn't belong is hidden", async ({ open }) => {
   const { page } = await open();
   const pad = thinkpad(page);
   await pad.open();
@@ -202,11 +204,27 @@ test("what doesn't belong is hidden, and the app's own keys get through", async 
   await expect(pad.surface.locator(".Modal, .sidebar")).toHaveCount(0);
   for (const name of [".main-menu-trigger", ".sidebar-trigger", ".App-toolbar__extra-tools-trigger", ".help-icon", 'a[href^="http"]'])
     await expect(pad.surface.locator(name).filter({ visible: true }), name).toHaveCount(0);
-  // The microphone's shortcut is the app's, wherever the focus is.
-  await page.evaluate(() => addEventListener("keydown", (e) => e.code === "KeyM" && ((window as any).__mic = e.defaultPrevented)));
-  await page.keyboard.press("Control+Shift+M");
-  expect(await page.evaluate(() => (window as any).__mic)).toBe(false);
 });
+
+for (const phone of [false, true])
+  test(`voice can be switched while drawing, and what is said goes along, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
+    const { page, form, submit, db } = await ask(open, block, { phone, speech: "ok" });
+    const pad = thinkpad(page, { touch: phone });
+    await pad.open(form.getByRole("button", { name: "Thinkpad" }));
+    await pad.block();
+    // The switch is in view, and its shortcut works with the focus on the canvas.
+    await page.keyboard.press("Control+Shift+M");
+    const stop = (phone ? pad.surface : page).getByRole("button", { name: "Stop listening" });
+    await stop.click({ trial: true });
+    await say(page, "friction has to point up the slope");
+    await pad.stroke([[0.35, 0.5], [0.12, 0.5]]);
+    await expect(pad.going.last()).toBeVisible();
+    await stop.click();
+    if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+    await submit.click();
+    await expect.poll(() => db.turns.at(-1)?.spoken).toBe("friction has to point up the slope");
+    expect(db.turns.at(-1).drawing.images.length).toBeGreaterThan(0);
+  });
 
 for (const width of [390, 320])
   test(`on a ${width} px phone it covers the chat, keeps the question and takes touch`, async ({ open }) => {

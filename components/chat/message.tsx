@@ -11,6 +11,7 @@ import type { LocalMessage, Session } from "@/lib/sessions";
 import { lookup, requestNodes, useApp } from "@/lib/store";
 import { SentDrawing } from "@/components/thinkpad/drawing";
 import { continueDrawing } from "@/lib/thinkpad/reopen";
+import { SaidAloud } from "@/components/voice/said-aloud";
 import { Markdown } from "./markdown";
 import { shimmer, Steps } from "./steps";
 
@@ -95,7 +96,7 @@ export function Message({
   highlight?: boolean;
   /** The last message in the chat: only its reply can be retried. */
   latest?: boolean;
-  /** The message answers a question, so there is no text to edit. */
+  /** The message answers a question or was only spoken: no text to edit. */
   answering?: boolean;
   /** Extra content under an assistant reply's text: a question card, a map. */
   children?: ReactNode;
@@ -107,19 +108,18 @@ export function Message({
       <article className={cn(frame, "flex max-w-[min(85%,620px)] flex-col items-end gap-1.5 self-end max-sm:max-w-[90%]")} id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
         {!!message.attachments?.length && <Attached ids={message.attachments} known={message.attached} />}
         <MessageDrawing message={message} chatId={session.view.chatId} />
-        {!!message.text && (
-          <div className="rounded-[20px_20px_6px_20px] bg-secondary px-4 py-2.5 text-[15px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">
-            {message.text}
-          </div>
+        {!!message.text.trim() && (
+          <div className="rounded-[20px_20px_6px_20px] bg-secondary px-4 py-2.5 text-[15px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">{message.text}</div>
         )}
-        <div className={cn(actions, !message.text && "hidden")}>
+        {!!message.spoken && <SaidAloud text={message.spoken} alone={!message.text.trim()} />}
+        <div className={cn(actions, !(message.text || message.spoken) && "hidden")}>
           <Button
             variant="ghost"
             size="icon"
             className={smallIcon}
             aria-label="Copy message"
             title="Copy"
-            onClick={() => copy(message.text)}
+            onClick={() => copy(message.text.trim() ? message.text : (message.spoken ?? ""))}
           >
             {copied ? <Check /> : <Copy />}
           </Button>

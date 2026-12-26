@@ -418,7 +418,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     const id = "c_" + ("Test" + ++db.seq).padEnd(12, "0");
     chat = {
       id,
-      title: input.text.replace(/[?.!]+$/, "").slice(0, 60) || "Drawing",
+      title: (input.text || input.spoken || "Drawing").replace(/[?.!]+$/, "").slice(0, 60),
       createdAt: iso(),
       updatedAt: iso(),
       messages: [],
@@ -433,8 +433,12 @@ async function chatStream(route, db, { closed, reply: custom }) {
     at: iso(),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     ...drawn(db, input.drawing),
+    ...(input.spoken ? { spoken: input.spoken } : {}),
   });
-  const events: any[] = [{ type: "chat", id: chat.id, title: chat.title }];
+  const events: any[] = [
+    { type: "chat", id: chat.id, title: chat.title },
+    ...(input.spoken ? [{ type: "heard" }] : []),
+  ];
   const scripted = custom?.(input, { db, chat });
   if (scripted) return send(200, [...events, ...scripted]);
   events.push({
@@ -496,7 +500,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
 }
 
 // An answer is stored before the reply, and only while its question is open.
-function answerStream(send, db, { chatId, answer, drawing }) {
+function answerStream(send, db, { chatId, answer, spoken, drawing }) {
   const chat = db.chats.find((c) => c.id === chatId);
   if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
     return send(400, [{ type: "error", message: "That question is no longer open." }]);
@@ -516,6 +520,7 @@ function answerStream(send, db, { chatId, answer, drawing }) {
     at: iso(),
     answer,
     ...drawn(db, drawing),
+    ...(spoken ? { spoken } : {}),
   });
   const messageId = "m_a" + ++db.seq;
   const error = mode === "fail" ? "Replies are busy right now. Try again in a moment." : undefined;

@@ -46,7 +46,7 @@ const newQuestionId = () => "q_" + Array.from({ length: 12 }, () => BASE62[rando
 const isObject = (value: unknown): value is Record<string, any> => value !== null && typeof value === "object" && !Array.isArray(value);
 // Keeps line breaks and tabs, drops other control characters and replaces
 // unpaired surrogates with U+FFFD.
-function cleanText(value: unknown) {
+export function cleanText(value: unknown) {
   if (typeof value !== "string") return "";
   return value
     .toWellFormed()
@@ -268,7 +268,8 @@ export function pendingQuestion(messages: StoredMessage[]) {
 // Validates the user's Answer to `question` and returns it normalised: control
 // characters removed, confidence rounded and dropped where it has no meaning.
 // Throws Invalid with a message for the user. With `alone`, something else in
-// the turn, such as a drawing, can be the whole answer to an open question.
+// the turn, such as speech or a drawing, can be the whole answer to an open
+// question; it is stored beside the answer.
 export function checkAnswer(question: Question, answer: unknown, alone = false): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
@@ -309,9 +310,9 @@ export function checkAnswer(question: Question, answer: unknown, alone = false):
 
 // The readable text stored on the user message that carries an answer, e.g.
 // "B · 70 % confident". The model never sees it: it gets answerText().
-export function answerSummary(question: Question, answer: Answer) {
+export function answerSummary(question: Question, answer: Answer, instead = "Answered aloud") {
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
-  if (question.kind !== "choice") return [answer.text || "Drawing", ...confident].join(" · ");
+  if (question.kind !== "choice") return [answer.text || instead, ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
   return [LETTERS[answer.choice as number], ...confident].join(" · ");
 }
@@ -331,13 +332,16 @@ const typedText = (question: Question) =>
   "If it answers the question, assess it as you would any answer and tell them first whether they were right (there is no confidence rating or separate thinking). " +
   "Otherwise respond to what they wrote and don't press them to answer. You can come back to the idea later if it still matters.";
 
+/** What a message carried beside its text or answer. */
+type With = Pick<StoredMessage, "spoken" | "drawing">;
+
 // What the model sees for the user's answer: the content of the tool_result
 // that answers the question's tool_use. The server's facts (which option,
 // whether it is the correct one, confidence) come first; the user's own words
 // follow, quoted as data that cannot change those facts. With answer null or
 // undefined: the user typed an ordinary message instead, which may or may not
 // be an answer; that message follows the tool_result as their own text.
-export function answerText(question: Question, hidden: Hidden | undefined, answer?: Answer | null) {
+export function answerText(question: Question, hidden: Hidden | undefined, answer?: Answer | null, { spoken, drawing }: With = {}) {
   if (!answer) return typedText(question);
   const lines: string[] = [];
   if (question.kind === "choice") {
@@ -354,12 +358,21 @@ export function answerText(question: Question, hidden: Hidden | undefined, answe
     else lines.push(`They chose ${option(question, answer.choice as number)}, which is not the correct option. ${correctOption}`);
     if (question.confidence && answer.choice !== "unknown") lines.push(confidenceLine(answer.confidence));
   } else {
-    lines.push(`The user answered your open question ${question.id}. ${answer.text ? "Their answer is quoted below." : "Their answer is the drawing that follows."}`);
+    lines.push(
+      `The user answered your open question ${question.id}. ` +
+        (answer.text
+          ? "Their answer is quoted below."
+          : drawing && spoken
+            ? "They typed nothing: their answer is the drawing that follows, with what they said aloud, quoted in <user_spoken> below."
+            : drawing
+              ? "Their answer is the drawing that follows."
+              : "They wrote nothing down: their answer is what they said aloud, quoted in <user_spoken> below."),
+    );
     if (question.confidence) lines.push(confidenceLine(answer.confidence));
   }
   if (!answer.thinking) lines.push("They did not write down their thinking.");
   const quoted: string[] = [];
-  if (answer.text) quoted.push(quote("user_answer", answer.text));
+  if (question.kind !== "choice" && answer.text) quoted.push(quote("user_answer", answer.text));
   if (answer.thinking) quoted.push(quote("user_thinking", answer.thinking));
   if (!quoted.length) return lines.join("\n");
   const note =
@@ -373,11 +386,11 @@ export function answerText(question: Question, hidden: Hidden | undefined, answe
 // The tool_result block that answers a stored question: its answer, or the
 // typed-reply note when answer is null. It must open the user message that
 // follows the question's tool_use; any text goes after it.
-export function toolResultFor(question: Question, hidden: Hidden | undefined, answer?: Answer | null): ToolResult {
+export function toolResultFor(question: Question, hidden: Hidden | undefined, answer?: Answer | null, sent?: With): ToolResult {
   return {
     type: "tool_result",
     tool_use_id: toolUseFor(question, hidden).id,
-    content: answerText(question, hidden, answer),
+    content: answerText(question, hidden, answer, sent),
   };
 }
 
@@ -407,7 +420,7 @@ export function replay(messages: StoredMessage[]): { role: "user" | "assistant";
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
-    const content: Block[] = [toolResultFor(asked.question, hiddenOf(asked), answer)];
+    const content: Block[] = [toolResultFor(asked.question, hiddenOf(asked), answer, message)];
     if (!answer && typeof message.text === "string" && message.text.trim())
       content.push({ type: "text", text: message.text });
     return { role: "user", content };
@@ -425,6 +438,8 @@ export type Exchange = {
   answer: Answer | null;
   typed?: string;
   drawing?: Drawing;
+  /** What they said aloud along with it. */
+  spoken?: string;
   before: StoredMessage | null;
   reply: StoredMessage | null;
 };
@@ -434,13 +449,14 @@ export function answeredExchanges(messages: StoredMessage[]) {
     const asked = messages[i - 1];
     if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
-    if (!answer && !message.text?.trim() && !message.drawing) return;
+    if (!answer && !message.text?.trim() && !message.spoken && !message.drawing) return;
     const before = messages[i - 2];
     out.push({
       asked: asked as Exchange["asked"],
       answer,
       ...(answer ? {} : { typed: message.text }),
       ...(message.drawing ? { drawing: message.drawing } : {}),
+      ...(message.spoken ? { spoken: message.spoken } : {}),
       before: before?.role === "user" && !before.answer ? before : null,
       reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,
     });

@@ -22,12 +22,18 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
   await expect(map(page).getByRole("button", { name: "Similar triangles. Working on it." })).toHaveAttribute("aria-current", "step");
   await expect(strip(page)).toHaveText(/Now Similar triangles 0 of 9 shown/);
   await expect(ui.nav.getByRole("link", { name: /trigonometry/i })).toBeVisible();
+  // It is also open beside the chat, and stays closed once closed.
+  await expect(panel(page).getByRole("group", { name: "Map of Trigonometry" })).toBeVisible();
+  await expect(ui.message).toBeFocused();
+  await strip(page).click();
+  await expect(panel(page)).toBeHidden();
   // Progress changes the states without drawing the map again.
   const drawing = await map(page).locator("svg").first().elementHandle();
   await stream(page, { type: "pathway", pathway: publicPathway(underWay()) });
   await expect(map(page).getByRole("button", { name: "Similar triangles. Shown." })).toBeVisible();
   await expect(map(page).getByRole("button", { name: /^Laws of sines and cosines\. Skipped\. Builds on Finding angles and/ })).toBeVisible();
   expect(await drawing!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(panel(page)).toBeHidden();
   // A split changes its shape.
   await stream(page, { type: "pathway", pathway: publicPathway(splitRatios(underWay())) }, { type: "done", messageId: "m_1" }, null);
   await expect(map(page).getByRole("button")).toHaveCount(10);

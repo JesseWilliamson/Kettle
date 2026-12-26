@@ -16,6 +16,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
 import { assessesAnswer } from "./extract";
+import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
@@ -343,9 +344,10 @@ export function createAi({
       if (!chat) throw new Invalid("This chat no longer exists. Start a new chat.");
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
+    const spoken = spokenIn(input);
     await usage.startTurn(account);
     if (!chat) {
-      chat = await chats.create(account, titleFrom(text.trim() || features.map((f) => f.title?.(input)).find(Boolean)));
+      chat = await chats.create(account, titleFrom(text.trim() || spoken || features.map((f) => f.title?.(input)).find(Boolean)));
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const contexts = [await context(account, attachments)];
@@ -365,7 +367,7 @@ export function createAi({
     try {
       if (given) {
         const { open, answer: checked } = checkOpenAnswer(chat, given, alone);
-        asked = { role: "user", text: answerSummary(open.question, checked), answer: checked, ...about };
+        asked = { role: "user", text: answerSummary(open.question, checked, spoken ? undefined : "Drawing"), answer: checked, ...about };
         // Checked again inside the write, so two answers can't both land.
         stored = await chats.append(account, chat.id, asked, (current) => checkOpenAnswer(current, given, alone));
       } else {
@@ -376,6 +378,8 @@ export function createAi({
       for (const run of undo) await run().catch((e) => console.error("chat undo", e?.message));
       throw e;
     }
+    // Lets the browser forget the words: from here on they are in the chat.
+    if (spoken) emit({ type: "heard" });
     const past = [...chat.messages, stored];
     const extra = new Map<string, Block[]>();
     for (const feature of features)
@@ -536,5 +540,5 @@ export function createAi({
       console.error("chat extraction", e?.name, e?.message);
     }
   }
-  return { run, prepare, checkInput: (input: unknown) => checkInput(input, features), runTool, SYSTEM: prompt };
+  return { run, prepare, checkInput, runTool, SYSTEM: prompt };
 }
