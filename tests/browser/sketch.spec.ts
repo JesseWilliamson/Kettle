@@ -57,6 +57,20 @@ test("it is there after a reload, the same to the pixel, and says what it shows"
   expect(await picture()).toBe(before);
 });
 
+test("it stands in the middle of the reply, with space above and below", async ({ open }) => {
+  const { page, ui } = await open({ live: true });
+  await ui.message.fill("A ladder on a wall");
+  await ui.send.click();
+  await stream(page, { type: "chat", id: chatId, title: "Ladder" }, { type: "sketch", ref: await sketched("triangle") }, { type: "text", text: "Here it is.\n\n[[s_000000000001]]\n\nHow high?" }, { type: "done", messageId: "m_1" }, null);
+  await expect(ui.stop).toHaveCount(0);
+  await expect(canvas(page)).toBeVisible();
+  const [reply, above, sketch, below] = (await Promise.all([ui.replies, ui.replies.getByText("Here it is."), canvas(page), ui.replies.getByText("How high?")].map((l) => l.boundingBox()))).map((b) => b!);
+  expect(sketch.width).toBeLessThan(reply.width - 20);
+  expect(Math.abs(sketch.x + sketch.width / 2 - (reply.x + reply.width / 2))).toBeLessThan(1);
+  expect(sketch.y - (above.y + above.height)).toBeGreaterThanOrEqual(24);
+  expect(below.y - (sketch.y + sketch.height)).toBeGreaterThanOrEqual(24);
+});
+
 test("it follows the theme without a reload", async ({ open }) => {
   const { page } = await open({ ...withSketches(await sketched("abc")), theme: "system" });
   await page.emulateMedia({ colorScheme: "light" });

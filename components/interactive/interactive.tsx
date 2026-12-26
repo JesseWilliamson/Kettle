@@ -29,11 +29,11 @@ export function ReplyWithPages({ text, entries, diagrams, sketches, streaming, s
     p.type === "text" ? (
       <div key={p.key}>{markdown(p.text, streaming && p === last)}</div>
     ) : p.type === "diagram" ? (
-      <KeepsEnd key={p.key}>
+      <KeepsEnd key={p.key} className="my-4">
         <DiagramCard key={p.diagram.version} data={p.diagram} session={session} />
       </KeepsEnd>
     ) : p.type === "sketch" ? (
-      <KeepsEnd key={p.key}>
+      <KeepsEnd key={p.key} className="my-4">
         <SketchFigure key={p.sketch.version} data={p.sketch} />
       </KeepsEnd>
     ) : p.entry.state === "ready" && p.entry.version ? (
