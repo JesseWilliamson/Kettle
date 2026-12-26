@@ -156,6 +156,7 @@ type Drawing = {               // on the user message, beside `answer` or `text`
   text?: string;               // typed on the canvas
   scene?: boolean;             // it can be opened on the pad again
   accent?: string;             // the accent colour in the picture
+  custom?: string[];           // its colours that aren't of the app's list
 };
 ```
 
@@ -217,7 +218,7 @@ the pad always opens with the pen.
   card show it as a thumbnail. Sending empties the pad, and Undo brings the
   drawing back. An empty pad sends nothing. A question with `sketch: true` says
   a drawing would help; it never requires one.
-- **Request**: the turn's `drawing: { images: [{ data }], text?, scene?, accent? }`,
+- **Request**: the turn's `drawing: { images: [{ data }], text?, scene?, accent?, custom? }`,
   base64: one PNG of the drawing as it is, the text typed on it, and the drawing
   itself so it can be continued. The server accepts only a sound PNG it can fully
   decode, drops its metadata, and limits size and sides (`LIMITS` in
@@ -234,8 +235,10 @@ the pad always opens with the pen.
   sent is always dark ink on white, which a model reads best. Wherever the app
   shows it, `recolor.ts` gives its colours to those of the theme and its paper to
   the surface behind it, older drawings included. There are thirteen colours in
-  five shades, a shade being a share of the colour over the paper, and no custom
-  ones: `recolor.ts` could not follow those to the other theme.
+  five shades, a shade being a share of the colour over the paper. A colour of the
+  person's own is stored as `$#rrggbb`, what it is on white; a dark theme turns
+  its lightness round and keeps its hue. A picture goes with a list of those
+  (`custom`), so that `recolor.ts` can follow them to the other theme.
 - **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared.
 
 ## Thinking aloud (voice)

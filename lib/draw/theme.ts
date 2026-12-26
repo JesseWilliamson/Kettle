@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { resolvedTheme, useAppearance } from "@/lib/appearance";
 import { colors, DARK_SURFACE, LIGHT_SURFACE, rgb, setColors, type Look } from "./palette";
-import { recolor } from "./recolor";
+import { recolor, type Made } from "./recolor";
 
 /** A variable in app/globals.css that drawings sit on. */
 export type Surface = "--background" | "--raised" | "--secondary";
@@ -24,7 +24,7 @@ export function usePaint() {
 /** The short side of a thumbnail, in pixels of a sharp screen. */
 const THUMBNAIL = 128;
 
-async function inTheme(src: string, accent: string | undefined, surface: Surface, look: Look, tiny: boolean) {
+async function inTheme(src: string, made: Made, surface: Surface, look: Look, tiny: boolean) {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -39,7 +39,7 @@ async function inTheme(src: string, accent: string | undefined, surface: Surface
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
   const under = getComputedStyle(document.documentElement).getPropertyValue(surface).trim();
   // Lines get too faint to see when they are made this small, so they are laid down twice.
-  recolor(pixels.data, accent, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!, tiny ? 2 : 1);
+  recolor(pixels.data, made, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!, tiny ? 2 : 1);
   context.putImageData(pixels, 0, 0);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
   if (!blob) throw Error("The picture couldn’t be drawn.");
@@ -49,22 +49,23 @@ async function inTheme(src: string, accent: string | undefined, surface: Surface
 /**
  * A drawing's picture as the page's own ink on the page's own surface. It is
  * a real picture of what is seen, so copying or saving it gives the same.
- * `accent` is the accent colour the drawing was made with, if it's known. `tiny` is for thumbnails.
+ * `made` is what the drawing was painted with, as far as it's known. `tiny` is for thumbnails.
  */
-export function useThemed(src: string | undefined, accent: string | undefined, surface: Surface, tiny = false) {
+export function useThemed(src: string | undefined, { accent, custom }: Made, surface: Surface, tiny = false) {
   const look = useLook();
   const [shown, setShown] = useState<string>();
+  const own = custom?.join(" ");
   useEffect(() => {
     if (!src) return setShown(undefined);
     let current = true;
-    inTheme(src, accent, surface, look, tiny).then(
+    inTheme(src, { accent, custom: own?.split(" ") }, surface, look, tiny).then(
       (url) => (current ? setShown(url) : URL.revokeObjectURL(url)),
       (e) => console.error("drawing", e),
     );
     return () => {
       current = false;
     };
-  }, [src, accent, surface, look, tiny]);
+  }, [src, accent, own, surface, look, tiny]);
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown)), [shown]);
   return shown;
 }

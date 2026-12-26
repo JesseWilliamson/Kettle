@@ -176,7 +176,7 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await pad.still();
   await shot(page, "draw-empty");
   await pad.block();
-  await (await pad.options("Colour")).getByRole("button", { name: "Red", exact: true }).click();
+  await (await pad.options("Colour")).getByRole("button", { name: "Red", exact: true }).last().click();
   await page.mouse.move(1, 1);
   await shot(page, "draw-colours");
   await page.keyboard.press("Escape");

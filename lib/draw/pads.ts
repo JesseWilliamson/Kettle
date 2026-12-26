@@ -26,6 +26,8 @@ export type PadDraft = {
   packed?: string;
   /** The accent colour in the picture. Drawings from before colours followed the theme have none. */
   accent?: string;
+  /** Its colours that aren't of the list, as "$#rrggbb". */
+  custom?: string[];
 };
 export type PadState = {
   /** False while the pad is being read from the browser's storage. */
@@ -204,9 +206,10 @@ export function setLive(pad?: LivePad) {
   live = pad;
 }
 
-export const drawingTurn = ({ picture, text, packed, accent }: PadDraft): DrawingTurn => ({
+export const drawingTurn = ({ picture, text, packed, accent, custom }: PadDraft): DrawingTurn => ({
   images: [{ data: picture.src.slice(picture.src.indexOf(",") + 1) }],
   ...(text ? { text } : {}),
   ...(packed ? { scene: packed } : {}),
   ...(accent ? { accent } : {}),
+  ...(custom ? { custom } : {}),
 });

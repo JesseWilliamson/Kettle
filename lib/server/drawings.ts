@@ -5,7 +5,7 @@
 import { randomInt } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
-import type { Drawing } from "@/lib/schema/chat";
+import { MAX_CUSTOM, type Drawing } from "@/lib/schema/chat";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
 import { readPng } from "./png";
@@ -23,7 +23,7 @@ export const LIMITS = Object.freeze({
 export const MAX_BODY = 5 * 1024 * 1024;
 
 export type StoredImage = Drawing["images"][number];
-export type CheckedDrawing = { images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string };
+export type CheckedDrawing = { images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string; custom?: string[] };
 
 const ACCOUNT = /^[a-f0-9]{64}$/;
 const CHAT = /^c_[0-9A-Za-z]{12}$/;
@@ -43,13 +43,15 @@ function base64(value: unknown, max: number, what: string): Buffer {
 export function checkDrawing(input: unknown): CheckedDrawing | null {
   if (input === undefined || input === null) return null;
   if (typeof input !== "object" || Array.isArray(input)) throw new Invalid("The drawing couldn’t be read.");
-  const { images, text, scene, accent } = input as Record<string, unknown>;
+  const { images, text, scene, accent, custom } = input as Record<string, unknown>;
   if (!Array.isArray(images) || !images.length) throw new Invalid("The drawing is empty.");
   if (images.length > LIMITS.images) throw new Invalid(`Send at most ${LIMITS.images} pictures of a drawing.`);
   const { data } = (images.at(-1) ?? {}) as Record<string, unknown>;
   const picture = readPng(base64(data, LIMITS.imageBytes, "The drawing"), LIMITS.side);
   if (!picture) throw new Invalid("The drawing couldn’t be read.");
   if (accent !== undefined && !(typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent))) throw new Invalid("The drawing couldn’t be read.");
+  if (custom !== undefined && !(Array.isArray(custom) && custom.length <= MAX_CUSTOM && custom.every((c) => typeof c === "string" && /^\$#[0-9a-f]{6}$/.test(c))))
+    throw new Invalid("The drawing couldn’t be read.");
   if (text !== undefined && typeof text !== "string") throw new Invalid("The drawing’s text couldn’t be read.");
   const typed = (text ?? "")
     .toWellFormed()
@@ -66,7 +68,7 @@ export function checkDrawing(input: unknown): CheckedDrawing | null {
       throw new Invalid("The drawing couldn’t be read.");
     }
   }
-  return { images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}) };
+  return { images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}) };
 }
 
 export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) {
@@ -119,6 +121,7 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
         ...(drawing.text ? { text: drawing.text } : {}),
         ...(drawing.scene ? { scene: true } : {}),
         ...(drawing.accent ? { accent: drawing.accent } : {}),
+        ...(drawing.custom ? { custom: drawing.custom } : {}),
       };
     },
     /** One picture by position, or the editable drawing. Null when it isn't this account's or isn't there. */

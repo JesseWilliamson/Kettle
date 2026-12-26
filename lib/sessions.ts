@@ -390,8 +390,8 @@ const turnDrawing = (drawn?: PadDraft) => (drawn ? { drawing: drawingTurn(drawn)
 /** The drawing as the message shows it until the chat is loaded again. */
 function sentDrawing(drawn?: PadDraft): Pick<LocalMessage, "drawing" | "drawn"> {
   if (!drawn) return {};
-  const { picture: { w, h }, text, accent } = drawn;
-  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}) } };
+  const { picture: { w, h }, text, accent, custom } = drawn;
+  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}), ...(custom ? { custom } : {}) } };
 }
 
 /** The propositions a user message was sent with, as far as they are known. */
