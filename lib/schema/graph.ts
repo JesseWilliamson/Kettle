@@ -6,8 +6,16 @@ import type { NoteSummary } from "./notes";
 
 /** Where something came from: `chat:<id>` (an answer; `messageId` holds its
     question), `note:<id>` (a note written here) or `src:<id>` (an imported one).
-    `part` is the fingerprint of the passage it was read from. */
-export const Provenance = z.object({ source: z.string(), messageId: z.string().optional(), part: z.string().optional() });
+    `part` is the fingerprint of the passage it was read from. `how` marks a
+    chat in which the person did not show that they understand it, with when:
+    it came up as a gap in what they know, or it was explained to them. */
+export const Provenance = z.object({
+  source: z.string(),
+  messageId: z.string().optional(),
+  part: z.string().optional(),
+  how: z.enum(["gap", "told"]).optional(),
+  at: z.string().optional(),
+});
 export type Provenance = z.infer<typeof Provenance>;
 
 export const Proposition = z.object({

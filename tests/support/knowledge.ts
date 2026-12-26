@@ -33,3 +33,24 @@ export function known(claims = [claim()]) {
   db.still = true;
   return db;
 }
+/** The same, with a gap an answer showed (support/questions.ts asks it) and an idea that was explained. */
+export function learning() {
+  const db = known();
+  const at = iso(server.now() - 60_000);
+  db.nodes.push(
+    proposition(
+      "n_Cancelling01",
+      "Cancelling in fractions",
+      "A common factor of a fraction's numerator and denominator cancels, but a number added to both does not.",
+      [{ source: "chat:c_Pendulum0001", messageId: "m_ask2", how: "gap", at }],
+    ),
+    proposition("n_Reciprocal01", "Equal reciprocals", "If two nonzero numbers are equal, their reciprocals are equal.", [
+      { source: "chat:c_Pendulum0001", messageId: "m_other", how: "told", at },
+    ]),
+  );
+  Object.assign(db.recall, {
+    n_Cancelling01: { now: 0, unshown: "gap", testedAt: at, last: 1, answers: 1 },
+    n_Reciprocal01: { now: 0.3, unshown: "told", answers: 0 },
+  });
+  return db;
+}

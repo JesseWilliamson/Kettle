@@ -62,7 +62,7 @@ test("the graph draws, searches, opens details and deletes a proposition", async
 test("an empty graph explains what will appear", async ({ open }) => {
   const { page, ui } = await open({ db: seed({ empty: true }), at: "/graph" });
   await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
-  await page.getByText(/the ideas you show you understand appear here\. So do your notes/).waitFor();
+  await page.getByText(/the ideas you show you understand appear here, along with ones still to learn/).waitFor();
   await page.getByRole("main").getByRole("link", { name: "Open Library" }).waitFor();
   await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
   await at(page, "/");

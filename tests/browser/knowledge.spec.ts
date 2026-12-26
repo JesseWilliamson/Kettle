@@ -3,7 +3,8 @@ import { iso, sourceId } from "../support/account";
 import { at, expect, go, noOverflow, place, test } from "../support/app";
 import { locate } from "../support/graph";
 import { openGraph } from "../support/graph-view";
-import { atoms, claim, id, known } from "../support/knowledge";
+import { atoms, claim, id, known, learning } from "../support/knowledge";
+import { ask, pendulum } from "../support/questions";
 
 const file = sourceId("Maths/Primes.md");
 
@@ -50,7 +51,7 @@ test("a filter keeps the notes of what it finds, and colouring by recall has wor
   await expect(legend, "off until asked for").toHaveCount(0);
   await ui.button("Groups").click();
   await page.getByRole("switch", { name: "Colour by recall" }).click();
-  await expect(legend.getByRole("listitem")).toHaveText(["Likely to recall", "Fading", "Probably forgotten", "Not tested yet"]);
+  await expect(legend.getByRole("listitem")).toHaveText(["Likely to recall", "Fading", "Probably forgotten", "Still to learn", "Not tested yet"]);
 });
 
 test("a proposition's card says how well it is known", async ({ open }) => {
@@ -183,6 +184,57 @@ test("the keyboard finds a note from the graph", async ({ open }) => {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await at(page, "/note/" + id);
+});
+
+test("a card tells a gap and an explained idea from one that was never tested", async ({ open }) => {
+  const { page, ui } = await open({ db: learning(), at: "/graph/n_Cancelling01" });
+  await ui.details("Cancelling in fractions").getByText("0 %, still to learn").waitFor();
+  await go(page, "/graph/n_Reciprocal01");
+  await ui.details("Equal reciprocals").getByText("30 %, explained but not tested yet").waitFor();
+});
+
+test("a reply shows what Claude added, opens it, and takes it out again", async ({ open }) => {
+  const added = { id: "n_Reciprocal01", name: "Equal reciprocals", how: "told" };
+  const old = { id: "n_TwinPrimes01", name: "Twin primes", how: "told", had: true };
+  const { page, ui, db } = await open({
+    reply: (_: unknown, { db, chat }: any) => {
+      const full = learning();
+      db.nodes.push(full.nodes.find((n) => n.id === added.id));
+      Object.assign(db.recall, { [added.id]: full.recall[added.id] });
+      chat.messages.push({ id: "m_added", role: "assistant", text: "Done.", at: iso(), usd: 0.01, added: [added, old] });
+      return [{ type: "added", added }, { type: "added", added: old }, { type: "text", text: "Done." }, { type: "done", messageId: "m_added", usd: 0.01 }];
+    },
+  });
+  await ui.message.fill("That makes sense. Make it a proposition");
+  await ui.send.click();
+  const list = page.getByRole("list", { name: "In your graph" });
+  await expect(list.getByRole("listitem")).toHaveText([/^Added to your graph:\s*Equal reciprocals\s*Remove$/, /^Already in your graph:\s*Twin primes$/]);
+  await page.reload();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await list.getByRole("button", { name: "Remove Equal reciprocals from your graph" }).click();
+  await page.getByText("Removed from your graph.").waitFor();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(db.deletes).toEqual([{ nodeId: added.id }]);
+  await list.getByRole("button", { name: "Twin primes" }).click();
+  await at(page, "/graph/n_TwinPrimes01");
+});
+
+test("under the reply to an answer stands the idea it was missing, until it is removed", async ({ open }) => {
+  const db = learning();
+  const { page } = await ask(open, pendulum, { db, answer: { choice: 2, confidence: 80, thinking: "they cancel" } });
+  const list = page.getByRole("list", { name: "In your graph" });
+  await expect(list.getByRole("listitem")).toHaveText([/^Still to learn, in your graph:\s*Cancelling in fractions\s*Remove$/]);
+  await expect(page.getByRole("article", { name: "Reply" }).last()).toContainText("Cancelling in fractions");
+  await list.getByRole("button", { name: /^Remove/ }).click();
+  await expect(list).toHaveCount(0);
+  expect(db.deletes).toEqual([{ nodeId: "n_Cancelling01" }]);
+});
+
+test("a gap that an answer has closed since is no longer called one", async ({ open }) => {
+  const db = learning();
+  db.recall.n_Cancelling01 = { now: 0.99, testedAt: iso(), last: 3, answers: 2 };
+  const { page } = await ask(open, pendulum, { db, answer: { choice: 2, confidence: 80, thinking: "they cancel" } });
+  await expect(page.getByRole("list", { name: "In your graph" }).getByRole("listitem")).toHaveText([/^In your graph:\s*Cancelling in fractions$/]);
 });
 
 test("on a phone, a note and a proposition say the same", async ({ open }) => {

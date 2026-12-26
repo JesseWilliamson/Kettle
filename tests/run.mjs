@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 const areas = {
   chat: {
     files: /^(components\/chat|lib\/(sessions|chat-stream|markdown|schema\/chat))/,
-    tests: ["chat", "chat-history"],
+    tests: ["chat", "chat-history", "knowledge"],
     pictures: ["start", "chat", "reply on its way", "attaching propositions"],
   },
   graph: {

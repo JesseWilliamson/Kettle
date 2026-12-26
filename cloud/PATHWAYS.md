@@ -39,7 +39,8 @@ A prerequisite already implied by another is dropped.
   "I don't know", not a wrong pick, not an unsure pick without reasoning.
 - A reopened piece needs a new answer.
 - At the start a piece may be shown already, from a proposition that came from a
-  chat (one from a document isn't evidence) or from the opening question. One
+  chat (one from a document, a gap or one only explained isn't evidence) or from
+  the opening question. One
   answer shows one piece.
 - **You said you know this** and **skipped** are the user's word, kept apart from
   shown. Both let later pieces open. Skipped pieces leave the total.

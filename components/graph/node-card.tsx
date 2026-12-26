@@ -8,7 +8,9 @@ import { fromAnswers } from "@/lib/schema/knowledge";
 /** How well it is known, in a few words. */
 export function known({ provenance }: Proposition, recall?: Recall) {
   if (!recall || bandOf(recall) === "untested") return provenance.some(fromAnswers) ? "No estimate yet" : "Not tested yet";
-  return `${Math.round(recall.now * 100)} % likely to recall`;
+  const percent = Math.round(recall.now * 100) + " %";
+  if (recall.unshown) return percent + (recall.unshown === "gap" ? ", still to learn" : ", explained but not tested yet");
+  return percent + " likely to recall";
 }
 
 /** Puts the card to the right of its dot and the dot's name. Without room there

@@ -5,9 +5,10 @@ import type { Answer, Question } from "../../lib/schema/chat";
 import type { Job, Knowledge } from "../../lib/schema/graph";
 import { originOf } from "../../lib/schema/knowledge";
 import { fakeS3, fakeSign, fakeVectors } from "../../lib/server/fakes";
-import { checkClaims, locate } from "../../lib/server/fact-check";
+import { checkClaims } from "../../lib/server/fact-check";
 import { facts } from "../../lib/server/knowledge";
 import { gradeShown } from "../../lib/server/memory";
+import { locate } from "../../lib/server/quotes";
 import { notePassages, passagesText } from "../../lib/server/note-reader";
 import { services, useClients } from "../../lib/server/services";
 import { cost } from "../../lib/server/usage";
@@ -217,7 +218,8 @@ test("a wrong pick counts at once for what the question tested, and only once", 
   const { chat } = await answered({ choice: "unknown" }, { tests: [node.id, "n_000000000000"] });
   const stored = (await services().chats.get(account, chat))!;
   for (let i = 0; i < 2; i++) await services().knowledge.feature.answered!(account, stored);
-  expect(await known("Mitosis")).toMatchObject({ last: 1, answers: 1 });
+  // Never shown, so it is no estimate from a forgetting curve.
+  expect(await known("Mitosis")).toMatchObject({ last: 1, answers: 1, now: 0, unshown: "gap" });
   // It has been tested, not shown: the note is still its only origin.
   expect(originOf((await named("Mitosis")).provenance)).toBe("notes");
   expect(facts(node, await services().knowledge.read(account)).lastTested).toMatch(/got it wrong/);
@@ -239,6 +241,29 @@ test("a wrong open answer counts for what the extractor says it missed, among wh
   await work();
   expect(await known("Mitosis")).toMatchObject({ last: 1 });
   expect(await known("Meiosis")).toBeUndefined();
+});
+
+test("a gap an answer shows reads 0 % for everyone who asks, until a right answer", async () => {
+  const { chat, asked } = await answered({ choice: 1, confidence: 80, thinking: "Every division halves the cell twice" });
+  const lacking = [{ id: "p1", name: "Mitosis", statement: MITOSIS, aliases: [], messageId: asked, quote: "halves the cell twice", stated: true }];
+  script = [tool("submit_findings", { propositions: [], chains: [], missed: [], lacking })];
+  await post("/v2/graph/extract", { chatId: chat });
+  await work();
+  const node = await named("Mitosis");
+  expect(originOf(node.provenance)).toBe("chat");
+  expect(await known("Mitosis")).toMatchObject({ now: 0, unshown: "gap", last: 1, answers: 1 });
+  expect(facts(node, await services().knowledge.read(account))).toMatchObject({ provenance: expect.stringMatching(/haven't shown/), recall: expect.stringMatching(/^0 %: a gap/) });
+  const inGraph = async () => (await services().knowledge.recall(account)).recall[node.id].unshown;
+  expect(await inGraph()).toBe("gap");
+
+  const right = await answered({ choice: 0, confidence: 80 }, { tests: [node.id] });
+  script = [found([right.asked, "Mitosis", MITOSIS])];
+  script.push(links([{ id: "p1", linkTo: node.id }]));
+  await post("/v2/graph/extract", { chatId: right.chat });
+  await work();
+  expect(await inGraph()).toBeUndefined();
+  expect(await known("Mitosis")).toMatchObject({ last: 3, answers: 2 });
+  expect(originOf((await named("Mitosis")).provenance)).toBe("answers");
 });
 
 test("recall falls with time, is worked out when it is read, and lasts longer after more answers", async () => {

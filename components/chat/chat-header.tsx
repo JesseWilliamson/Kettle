@@ -84,10 +84,10 @@ export function ChatMenu({ id, session }: { id: string; session: Session }) {
             onSelect={async () => {
               try {
                 const { job } = await api.extractChat(id);
-                if (!job) return void toast("Nothing new to add. Answer questions in this chat to show what you understand.");
+                if (!job) return void toast("Nothing new to add. Answer a question in this chat, or ask for an idea to be added.");
                 const g = getApp().graph;
                 if (g) setGraph({ ...g, jobs: [job, ...g.jobs.filter((j) => j.id !== job.id)] });
-                toast("Checking your answers for what you’ve shown you understand. Follow along in Library.");
+                toast("Checking your answers for what you understand and what’s still to learn. Follow along in Library.");
               } catch (e) {
                 toast(failure(e, "Couldn’t check your answers. Try again."), { tone: "error" });
               }

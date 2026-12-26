@@ -2,9 +2,11 @@
 // answer that tested one, and the memory state FSRS works out from it. The log
 // is the record; the state can always be worked out again. What is shown, the
 // chance that they would recall it now, falls with time, so it is never stored.
+// Until an answer has shown that they understand a proposition there is nothing
+// to recall: it is a gap, at 0, or was explained to them, which counts for little.
 import { DefaultScheduler } from "ts-fsrs";
 import type { Proposition } from "@/lib/schema/graph";
-import type { Grade, Recall } from "@/lib/schema/knowledge";
+import { fromAnswers, type Grade, type Recall } from "../schema/knowledge";
 import type { createChats, StoredChat } from "./chats";
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
@@ -69,8 +71,8 @@ export function gradeShown({ asked, answer, drawing }: Exchange, at: string): Gr
 /**
  * Every answer in a chat that tested a proposition. A right one counts for what
  * the graph says it showed; a wrong pick or "I don't know" for what its
- * question was written to test. `missed` adds what a wrong open answer missed,
- * by question, which takes reading it.
+ * question was written to test, and any answer for a gap it showed. `missed`
+ * adds what a wrong open answer missed, by question, which takes reading it.
  */
 export function testedIn(
   chat: Pick<StoredChat, "id" | "messages">,
@@ -78,15 +80,25 @@ export function testedIn(
   missed: { node: string; message: string }[] = [],
 ): Tested[] {
   const shown = new Map<string, string[]>();
+  const gaps = new Map<string, string[]>();
+  const add = (to: typeof shown, key: string, node: string) => to.set(key, [...(to.get(key) ?? []), node]);
   for (const [node, { provenance }] of Object.entries(nodes))
-    for (const p of provenance)
-      if (p.source === "chat:" + chat.id && p.messageId) shown.set(p.messageId, [...(shown.get(p.messageId) ?? []), node]);
+    for (const p of provenance) {
+      if (p.source !== "chat:" + chat.id || !p.messageId) continue;
+      if (!p.how) add(shown, p.messageId, node);
+      else if (p.how === "gap") add(gaps, p.messageId + " " + p.at, node);
+    }
   const out: Tested[] = [];
   for (const x of answeredExchanges(chat.messages)) {
     const { answer, asked } = x;
     const right = failed(x) ? [] : (shown.get(asked.id) ?? []);
-    const wrong = [...(failed(x) ? (asked.tests ?? []) : []), ...missed.filter((m) => m.message === asked.id).map((m) => m.node)];
     const { at } = chat.messages[chat.messages.indexOf(asked) + 1];
+    const wrong = [
+      ...(failed(x) ? (asked.tests ?? []) : []),
+      ...missed.filter((m) => m.message === asked.id).map((m) => m.node),
+      // By time too: the reply that asked may have noted a gap of its own.
+      ...(gaps.get(asked.id + " " + at) ?? []),
+    ];
     const confidence = stated(answer?.confidence, at);
     const review = (grade: Grade): Review => ({
       chat: chat.id,
@@ -122,6 +134,22 @@ function recallOf({ reviews, state }: Entry, now: number, fsrs: Scheduler): Reca
   return { now: Math.min(0.99, Math.max(0.01, chance)), testedAt: last.at, last: last.grade, answers: reviews.length };
 }
 
+/** What following an explanation is worth: a guess, so it doesn't fall with time. */
+const TOLD = 0.3;
+/** Whether an answer has ever shown that they understand it. */
+export const demonstrated = (node?: Pick<Proposition, "provenance">, reviews: Review[] = []) =>
+  reviews.some((r) => r.grade !== AGAIN) || !!node?.provenance.some(fromAnswers);
+/** Where someone stands on what they haven't shown: the latest of what happened counts. */
+function unshown(node: Pick<Proposition, "provenance"> | undefined, reviews: Review[]): Recall["unshown"] {
+  if (demonstrated(node, reviews)) return;
+  return [
+    ...reviews.map(({ at }) => ({ how: "gap" as const, at })),
+    ...(node?.provenance ?? []).flatMap(({ how, at = "" }) => (how ? [{ how, at }] : [])),
+  ]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .at(-1)?.how;
+}
+
 export function createMemory({ s3, bucket, now = () => new Date() }: { s3: Storage; bucket: string; now?: () => Date | number }) {
   const document = createDocument<MemoryDoc>({
     s3,
@@ -151,12 +179,20 @@ export function createMemory({ s3, bucket, now = () => new Date() }: { s3: Stora
       return { ...doc, nodes, ...(backfilled ? { backfilled } : {}) };
     });
   }
-  /** What the person would recall now, by proposition. One that was never tested isn't there. */
-  async function recall(account: string): Promise<{ recall: Record<string, Recall>; backfilled: boolean }> {
+  /** What the person would recall now, by proposition. One that nothing is known about isn't there. */
+  async function recall(
+    account: string,
+    propositions: Record<string, Pick<Proposition, "provenance">> = {},
+  ): Promise<{ recall: Record<string, Recall>; backfilled: boolean }> {
     const [doc, fsrs] = await Promise.all([document.read(account), scheduler()]);
     const at = new Date(now()).getTime();
+    const known = Object.fromEntries(Object.entries(doc.nodes).map(([id, entry]) => [id, recallOf(entry, at, fsrs)]));
+    for (const id of new Set([...Object.keys(doc.nodes), ...Object.keys(propositions)])) {
+      const how = unshown(propositions[id], doc.nodes[id]?.reviews ?? []);
+      if (how) known[id] = { ...(known[id] ?? { answers: 0 }), now: how === "gap" ? 0 : TOLD, unshown: how };
+    }
     return {
-      recall: Object.fromEntries(Object.entries(doc.nodes).map(([id, entry]) => [id, recallOf(entry, at, fsrs)])),
+      recall: known,
       backfilled: Boolean(doc.backfilled),
     };
   }
