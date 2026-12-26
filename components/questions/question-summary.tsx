@@ -11,12 +11,15 @@ import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, Questio
 export function QuestionSummary({
   question,
   answer,
+  drawing,
   said,
   root,
 }: {
   question: Question;
   /** Missing when the user replied in the chat instead. */
   answer?: Answer;
+  /** The drawing sent with it. */
+  drawing?: ReactNode;
   /** What was said aloud with the answer. */
   said?: string;
   root: RefObject<HTMLElement | null>;
@@ -85,6 +88,11 @@ export function QuestionSummary({
             }
           >
             <Expandable text={answer.text ?? ""} lines={4} />
+          </Said>
+        )}
+        {drawing && (
+          <Said label="Your drawing" about={null}>
+            {drawing}
           </Said>
         )}
         {thinking && (

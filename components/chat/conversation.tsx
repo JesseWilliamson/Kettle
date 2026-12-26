@@ -3,13 +3,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { MessageMap } from "@/components/pathway/chat-pathway";
+import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
+import { Thinkpad } from "@/components/thinkpad/thinkpad";
 import { SpokenWords, useWaiting } from "@/components/voice/spoken-words";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
+import { questionPad } from "@/lib/thinkpad/pads";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
-import { Message } from "./message";
+import { Message, MessageDrawing } from "./message";
 
 /** The messages and the composer. Replies stream in at the bottom. */
 export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
@@ -125,12 +128,21 @@ export function Conversation({ session, messageId }: { session: Session; message
                   <QuestionCard
                     key={m.question.id}
                     question={m.question}
+                    padKey={questionPad(view.chatId, m.question.id)}
                     answered={next?.answer}
+                    drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     said={next?.spoken}
                     spoken={spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer) => session.answer(answer)}
+                    onSubmit={(answer, drawn) => session.answer(answer, drawn)}
+                  />
+                )}
+                {m.question && !next && (
+                  <Thinkpad
+                    padKey={questionPad(view.chatId, m.question.id)}
+                    goesWith="answer"
+                    question={<QuestionText text={m.question.question} />}
                   />
                 )}
               </Message>

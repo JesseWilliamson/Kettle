@@ -129,8 +129,9 @@ export function UsageMeters() {
         )}
       </Panel>
       <p className="mx-1 mt-3.5 max-w-[64ch] text-[13px] leading-[1.55] text-muted-foreground">
-        Replies come from Claude, an AI model made by Anthropic. Your messages, the chat so far, and any propositions or
-        notes a reply draws on are sent to Anthropic to write them. Files you import are sent there too, to be read.
+        Replies come from Claude, an AI model made by Anthropic. Your messages and drawings, the chat so far, and any
+        propositions or notes a reply draws on are sent to Anthropic to write them. A drawing goes with a few earlier
+        versions of it unless you turn them off on the thinkpad. Files you import are sent there too, to be read.
       </p>
     </>
   );

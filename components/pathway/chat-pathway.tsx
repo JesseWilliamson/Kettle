@@ -14,6 +14,7 @@ import type { Piece } from "@/lib/schema/pathway";
 import { navigate } from "@/lib/route";
 import { useSession, type LocalMessage, type Session } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
+import { closePad, useOpenPad } from "@/lib/thinkpad/pads";
 import { ListButton, PathwayBody } from "./pathway-body";
 import { PathwayStrip } from "./pathway-strip";
 import { PathwayWindow } from "./pathway-window";
@@ -44,8 +45,14 @@ export function ChatPathway({ session, children }: { session: Session; children:
 
   const floats = !!area && fits(area);
   // The window opens by itself with the chat's map, until the person closes it.
-  const open = floats ? !saved.closed : sheet;
-  const setOpen = (open: boolean) => (floats ? setMapWindow({ closed: !open }) : setSheet(open));
+  // It would lie over the thinkpad, so it makes way while that is open.
+  const padOpen = useOpenPad() !== undefined;
+  const open = floats ? !saved.closed && !padOpen : sheet;
+  const setOpen = (open: boolean) => {
+    if (open && padOpen) closePad();
+    if (floats) setMapWindow({ closed: !open });
+    else setSheet(open);
+  };
   const show = () => {
     setOpen(true);
     if (floats) setMapWindow({ folded: false });

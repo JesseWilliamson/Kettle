@@ -192,7 +192,7 @@ test("a proposition the person has shown they know outlives the note it came fro
 
 test("answers are graded from correctness, confidence and reasoning", () => {
   const question = { kind: "choice" } as Question;
-  const grade = (answer: Partial<Answer> | null, asked = question, at = "2027-01-01T00:00:00.000Z") => gradeShown({ asked: { question: asked }, answer } as any, at);
+  const grade = (answer: Partial<Answer> | null, asked = question, at = "2027-01-01T00:00:00.000Z", more = {}) => gradeShown({ asked: { question: asked }, answer, ...more } as any, at);
   expect(grade({ choice: 0, confidence: 30, thinking: "Because…" })).toBe(2);
   expect(grade({ choice: 0, confidence: 50 })).toBe(2);
   // The slider used to start at 50 %, so then it may not have been chosen.
@@ -202,6 +202,12 @@ test("answers are graded from correctness, confidence and reasoning", () => {
   expect(grade({ choice: 0, confidence: 90, thinking: "Because…" })).toBe(4);
   expect(grade({ text: "Two", confidence: 95 }, { kind: "open" } as Question)).toBe(4);
   expect(grade({ text: "Two" }, { kind: "open" } as Question)).toBe(3);
+  // A drawing alone is an open answer, and beside a pick it shows why.
+  const drew = { drawing: { id: "d_1", images: [] } };
+  const now = "2027-01-01T00:00:00.000Z";
+  const open = { kind: "open" } as Question;
+  expect([40, 70, 95].map((confidence) => grade({ confidence }, open, now, drew))).toEqual([2, 3, 4]);
+  expect(grade({ choice: 0, confidence: 95 }, question, now, drew)).toBe(4);
   expect(grade(null)).toBe(3);
 });
 

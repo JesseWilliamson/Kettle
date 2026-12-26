@@ -56,14 +56,14 @@ export function failed({ asked, answer }: Exchange) {
  * reason (mayShow in extract.ts, and its prompt). What is left to tell is how
  * easily it came. Good is the ordinary case. Unsure means it was hard to
  * recall. Easy lengthens the memory a lot, so being sure isn't enough: they
- * must also have shown why, which an answer in their own words does. What an
+ * must also have shown why, which an answer in their own words or a drawing does. What an
  * open microphone picked up is too loose to count as that.
  */
-export function gradeShown({ asked, answer }: Exchange, at: string): Grade {
+export function gradeShown({ asked, answer, drawing }: Exchange, at: string): Grade {
   const confidence = stated(answer?.confidence, at);
   if (!answer || confidence === undefined) return GOOD;
   if (confidence <= UNSURE) return HARD;
-  return confidence >= SURE && (answer.thinking || asked.question.kind === "open") ? EASY : GOOD;
+  return confidence >= SURE && (answer.thinking || drawing || asked.question.kind === "open") ? EASY : GOOD;
 }
 
 /**
@@ -94,7 +94,7 @@ export function testedIn(
       at,
       grade,
       ...(confidence === undefined ? {} : { confidence }),
-      ...(answer?.thinking || answer?.text ? { reasoned: true as const } : {}),
+      ...(answer?.thinking || answer?.text || x.drawing ? { reasoned: true as const } : {}),
     });
     for (const node of right) out.push({ node, review: review(gradeShown(x, at)) });
     for (const node of new Set(wrong)) if (Object.hasOwn(nodes, node) && !right.includes(node)) out.push({ node, review: review(AGAIN) });

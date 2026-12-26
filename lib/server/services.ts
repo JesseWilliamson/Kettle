@@ -19,6 +19,8 @@ import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { productionClients, type Clients } from "./clients";
+import { drawingFeature } from "./drawing-feature";
+import { createDrawings } from "./drawings";
 import { Invalid } from "./errors";
 import { createPathways } from "./pathway-feature";
 import { createUsage, limitsFromEnv } from "./usage";
@@ -60,6 +62,7 @@ function build(clients: Clients) {
   const search = createSearch({ s3, vectors, bucket, vectorBucket, store });
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
+  const drawings = createDrawings({ s3, bucket });
   const notes = createNotes({ s3, bucket });
   const memory = createMemory({ s3, bucket });
   const checks = createChecks({ s3, bucket });
@@ -70,6 +73,7 @@ function build(clients: Clients) {
     model,
     graph,
     chats,
+    drawings,
     memory,
     usage,
     s3,
@@ -156,13 +160,14 @@ function build(clients: Clients) {
   const tools = graphTools({ graph, notes, knowledge: knowledge.read, importSource });
   const pathways = createPathways({ chats, graph, recall: async (account) => (await memory.recall(account)).recall });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [spokenFeature, pathways.feature, knowledge.feature];
+  const features: ChatFeature[] = [spokenFeature, pathways.feature, drawingFeature(drawings), knowledge.feature];
   return {
     store,
     search,
     usage,
     graph,
     chats,
+    drawings,
     notes,
     pathways,
     memory,

@@ -119,6 +119,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `notes/<noteId>.json` | `Note` |
 | `notes/index.json` | `{ notes: (NoteSummary & { rev })[], removed?: string[] }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
+| `drawings/<chatId>/<drawingId>/<n>.png`, `scene.json.gz` | the pictures of a drawing sent in the chat and the drawing itself; written before the message, removed with the chat |
 | `chats/index.json` | `{ chats: ChatSummary[] }` newest `updatedAt` first |
 
 Proposition search uses an S3 Vectors index per account over `name + statement`
@@ -181,6 +182,9 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   came just before the question. Ordinary messages and replies are not sent.
   Everything written by the user or Claude is HTML-escaped inside its tag, and
   is material to judge, never instructions.
+- **Drawings**: an answer's drawing is evidence like its words. The extractor gets
+  the finished picture and the states marked as erased, in `<user_drawing>`. Only
+  what the finished work shows counts, never an abandoned attempt.
 - **What counts from a chat**: a proposition the choice or the user's own words
   show they understand, stated as a true, self-contained claim, no further
   than shown. A chain only for reasoning the user made or clearly used.
@@ -274,8 +278,8 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 
 ### Chat turn (`ai.mjs`, streaming function URL)
 
-Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string }`
-(`spoken`: what the user said aloud since their last message; see TEACHER.md).
+Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string, drawing? }`
+(`spoken`: what the user said aloud since their last message; `drawing`: from the thinkpad; see TEACHER.md for both).
 The server loads history from `chats/`, appends the user message, runs Claude
 (Opus 5.6) with graph tools and appends the assistant message. When that
 message is the one that assesses an answer that could show understanding, it
@@ -311,6 +315,7 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/chats/get` | `{ id }` | `Chat` |
 | `/v2/chats/rename` | `{ id, title }` | `{ ok: true }` |
 | `/v2/chats/delete` | `{ id }` | `{ ok: true }` (graph provenance is kept) |
+| `/v2/chats/drawing` | `{ id, drawing, part }`, part a picture's position or `"scene"` | the PNG, or the drawing as gzipped JSON; 404 unless it is this account's |
 | `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs, notes, recall, disputes, checks }` |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |

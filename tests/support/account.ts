@@ -273,6 +273,18 @@ function removeSource(db, id) {
   db.chains = db.chains.filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
 }
 
+/** What a message keeps of the drawing sent with it; `db.drawings` has the pictures. */
+function drawn(db, drawing) {
+  if (!drawing) return {};
+  const id = "d_" + ("Test" + ++db.seq).padEnd(12, "0");
+  const images = drawing.images.map(({ data, at, change }) => {
+    const png = Buffer.from(data, "base64");
+    return { w: png.readUInt32BE(16), h: png.readUInt32BE(20), at, ...(change ? { change } : {}) };
+  });
+  (db.drawings ??= {})[id] = drawing;
+  return { drawing: { id, images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene } };
+}
+
 const noteList = (db) =>
   db.notes
     .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
@@ -293,8 +305,12 @@ function knownOf(db) {
   return { checks, disputes };
 }
 
-/** Each route is (db, input, { origin }) => [status, JSON]. */
+/** Each route is (db, input, { origin }) => [status, JSON or bytes]. */
 const routes = {
+  "/v2/chats/drawing": (db, { drawing, part }) => {
+    const data = part === "scene" ? db.drawings?.[drawing]?.scene : db.drawings?.[drawing]?.images[part]?.data;
+    return data ? [200, Buffer.from(data, "base64")] : [404, { error: "No such drawing." }];
+  },
   "/v2/chats": (db) => [
     200,
     {
@@ -507,7 +523,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     const id = "c_" + ("Test" + ++db.seq).padEnd(12, "0");
     chat = {
       id,
-      title: (input.text || input.spoken).replace(/[?.!]+$/, "").slice(0, 60),
+      title: (input.text || input.spoken || "Drawing").replace(/[?.!]+$/, "").slice(0, 60),
       createdAt: iso(),
       updatedAt: iso(),
       messages: [],
@@ -521,6 +537,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     text: input.text,
     at: iso(),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+    ...drawn(db, input.drawing),
     ...(input.spoken ? { spoken: input.spoken } : {}),
   });
   const events: any[] = [
@@ -588,7 +605,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
 }
 
 // An answer is stored before the reply, and only while its question is open.
-function answerStream(send, db, { chatId, answer, spoken }) {
+function answerStream(send, db, { chatId, answer, spoken, drawing }) {
   const chat = db.chats.find((c) => c.id === chatId);
   if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
     return send(400, [{ type: "error", message: "That question is no longer open." }]);
@@ -607,6 +624,7 @@ function answerStream(send, db, { chatId, answer, spoken }) {
     text: "B · 80 % confident",
     at: iso(),
     answer,
+    ...drawn(db, drawing),
     ...(spoken ? { spoken } : {}),
   });
   const messageId = "m_a" + ++db.seq;
@@ -657,8 +675,8 @@ export async function mock(
         route
           .fulfill({
             status,
-            contentType: "application/json",
-            body: JSON.stringify(data),
+            contentType: Buffer.isBuffer(data) ? "application/octet-stream" : "application/json",
+            body: Buffer.isBuffer(data) ? data : JSON.stringify(data),
           })
           .catch(() => {});
       if (path === "/chat") return chatStream(route, db, { closed, reply });
