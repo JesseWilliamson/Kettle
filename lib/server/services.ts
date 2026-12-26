@@ -8,6 +8,7 @@ import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
 import { createNotes } from "./notes";
 import { createSearch } from "./search";
+import { spokenFeature } from "./spoken";
 import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
@@ -116,7 +117,7 @@ function build(clients: Clients) {
   const tools = graphTools({ graph, notes, importSource });
   const pathways = createPathways({ chats, graph });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [pathways.feature];
+  const features: ChatFeature[] = [spokenFeature, pathways.feature];
   return {
     store,
     search,

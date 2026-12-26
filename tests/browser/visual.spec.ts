@@ -135,7 +135,7 @@ state("questions", async ({ open, options, shot }) => {
   await shot(choice.page, "question-filled");
   const open_ = await asked(heavier);
   await open_.submit.click({ force: true });
-  await open_.page.getByText("Write an answer first.").waitFor();
+  await open_.page.getByText("Write or say an answer first.").waitFor();
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
@@ -151,33 +151,52 @@ state("answered questions", async ({ open, options, shot }) => {
   await shot((await asked(pendulum, { typed: "Just show me" })).page, "question-replied");
 });
 
-state("recording a message", async ({ open, shot }) => {
-  const { page } = await open();
+state("thinking aloud", async ({ open, shot }) => {
+  const { page, ui } = await open();
   const v = voice(page);
-  await v.mic.click();
+  await v.start.click();
   await page.getByRole("note").waitFor();
-  await shot(page, "recording-first-time");
+  await shot(page, "voice-first-time");
   await page.getByRole("button", { name: "Got it" }).click();
   await say(page, "so um the thing I don't get is why you add one", maybe("at the end"));
   await page.clock.runFor(1000);
-  await shot(page, "recording");
-  await page.clock.runFor(6000);
-  await v.quiet.waitFor();
-  await shot(page, "recording-quiet");
+  await shot(page, "voice-start");
+  await ui.send.click();
+  await ui.replies.getByText("Euclid proved").waitFor();
   await say(page, ramble, maybe("so that's it"));
-  await shot(page, "recording-long");
-  await speechCall(page, "fail", "network");
-  await page.getByRole("alert").waitFor();
-  await shot(page, "recording-error");
+  await page.clock.runFor(1000);
+  await shot(page, "voice-chat");
+  await v.line.click();
+  await v.panel.waitFor();
+  await page.clock.runFor(1000);
+  await shot(page, "voice-words");
 });
-state("recording an answer", async ({ open, options, shot }) => {
-  const { page, form, ui } = await ask(open as any, pendulum, options);
-  await ui.option("It doubles").click();
-  const v = voice(page, form);
-  await v.mic.click();
+state("answering aloud", async ({ open, options, shot }) => {
+  const { page, ui, summary, submit } = await ask(open as any, pendulum, options);
+  await voice(page).start.click();
   await page.getByRole("button", { name: "Got it" }).click();
+  await ui.option("It doubles").click();
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
-  await shot(page, "question-recording");
+  await page.clock.runFor(1000);
+  await shot(page, "voice-question");
+  await submit.click();
+  await summary.getByText("Said aloud").waitFor();
+  await page.getByText("Right, and your reason holds").waitFor();
+  await page.clock.runFor(1000);
+  await shot(page, "voice-answered");
+});
+state("voice in trouble", async ({ open, shot }) => {
+  const { page } = await open({ at: "/c/c_PrimeSeed001" });
+  await voice(page).start.click();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await say(page, "the first half of my thought");
+  await speechCall(page, "fail", "network");
+  await page.getByRole("button", { name: "Try now" }).waitFor();
+  await shot(page, "voice-paused");
+  const { page: refused } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });
+  await voice(refused).start.click();
+  await refused.getByRole("alert").waitFor();
+  await shot(refused, "voice-blocked");
 });
 
 state("pathway", async ({ open, shot, phone }) => {

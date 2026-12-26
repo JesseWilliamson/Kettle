@@ -169,7 +169,8 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   `CHAT_EXTRACTOR`).
 - **Chat evidence**: each exchange is given with its message id as the
   question (options and private explanation), the facts of the answer (choice,
-  confidence), the user's own words, Claude's assessment, and a little of what
+  confidence), the user's own words, what they said aloud (`<user_spoken>`, raw
+  and on the same terms as their thinking), Claude's assessment, and a little of what
   came just before the question. Ordinary messages and replies are not sent.
   Everything written by the user or Claude is HTML-escaped inside its tag, and
   is material to judge, never instructions.
@@ -181,7 +182,7 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   right answer for a wrong reason; a lucky guess. A later correct answer about a corrected idea counts.
 - Settled without a model call, because they can't show anything: "I don't
   know", a wrong choice, and a right choice below 50 % confidence with no
-  thinking. These are never counted as uncovered.
+  thinking or speech. These are never counted as uncovered.
 - A message typed in the chat while a question is open is evidence too, since it
   may be the answer. The app doesn't guess: `<result>` says it was typed instead
   of using the card, with no choice or confidence, the teacher's note names the
@@ -208,7 +209,8 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 
 ### Chat turn (`ai.mjs`, streaming function URL)
 
-Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */ }`.
+Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string }`
+(`spoken`: what the user said aloud since their last message; see TEACHER.md).
 The server loads history from `chats/`, appends the user message, runs Claude
 (Opus 5.6) with graph tools and appends the assistant message. When that
 message is the one that assesses an answer that could show understanding, it
@@ -220,6 +222,7 @@ Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_sources()`,
 
 NDJSON events, in order:
 `{type:"chat", id, title}` (first; the chat id, new or existing) →
+`{type:"heard"}` (the request's `spoken` is stored)? →
 `{type:"text", text}` / `{type:"tool", name, label, detail?}` … →
 `{type:"error", message}`? → `{type:"done", messageId, usd}`.
 
