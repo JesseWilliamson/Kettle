@@ -26,7 +26,7 @@ const areas = {
     pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
   },
   draw: {
-    files: /^(components\/draw|lib\/draw|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
+    files: /^(components\/draw|lib\/(draw|maths)|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
     tests: ["draw"],
     pictures: ["drawing"],
   },
@@ -42,7 +42,7 @@ const areas = {
     pictures: ["diagram"],
   },
   sketch: {
-    files: /^(components\/(sketch|interactive\/enlarge)|lib\/(sketch|draw\/palette|server\/(sketch|mermaid)|schema\/sketch)|vendor\/excalidraw)/,
+    files: /^(components\/(sketch|interactive\/enlarge)|lib\/(sketch|maths|draw\/palette|server\/(sketch|mermaid)|schema\/sketch)|vendor\/excalidraw)/,
     tests: ["sketch"],
     pictures: ["sketch"],
   },
