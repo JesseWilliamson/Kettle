@@ -184,3 +184,36 @@ test("the selected proposition and what it is linked to stand out, and nothing g
   await page.getByRole("button", { name: "Clear search" }).click();
   await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "it still does without the search");
 });
+
+test("a proposition opens in a card over the graph, with its maths typeset", async ({ open }) => {
+  const db = graph(["Alpha", "Beta"], ["Alpha > Beta"]);
+  db.nodes[0].statement = "The hypotenuse is the opposite side divided by $\\sin\\theta$.";
+  const { page, ui, canvas, box, soon, rest, moveTo, run } = await openGraph(open, db, { settings: { arrows: true } });
+  const accent = await canvas.evaluate((el) => {
+    el.style.setProperty("--graph-accent", "#0099ff");
+    return "#0099ff";
+  });
+  // Resting on it shows what it says.
+  await moveTo(locate(await rest(), "Alpha"));
+  await run(1250);
+  const tip = page.getByRole("tooltip");
+  await expect(tip.locator(".katex")).toHaveCount(1);
+  await expect(tip).not.toContainText("$");
+  await soon((f) => f.tipColors.length > 0 && f.tipColors.every((c: string) => c === accent), "its arrow has the colour of its line");
+  // Opening it leaves the page as it is.
+  await page.mouse.down();
+  await page.mouse.up();
+  const card = ui.details("Alpha");
+  await card.waitFor();
+  await run(600);
+  await expect(tip).toHaveCount(0);
+  await expect(card.locator(".katex")).toHaveCount(1);
+  expect(await canvas.boundingBox()).toEqual(box);
+  const at = (await card.boundingBox())!;
+  expect(at.x).toBeGreaterThan(box.x);
+  expect(at.x + at.width).toBeLessThan(box.x + box.width);
+  // The settings take the same corner, one at a time.
+  await page.getByRole("button", { name: "Graph settings" }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("region", { name: "Graph settings" }).waitFor();
+});

@@ -74,7 +74,7 @@ test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }
   const label = hovered.labels.find((l) => l.name === "Hub");
   expect(Math.abs(label.y - pointed.y - pointed.r - 5 * label.scale - 15), "the label drops by 15px").toBeLessThan(0.1);
   expect(label.font).toMatch(/16px/);
-  await expect(canvas).toHaveAttribute("title", "Hub, stated in full.");
+  await expect(page.getByRole("tooltip")).toHaveText("Hub, stated in full.");
   // Between 1x and 0.5x labels fade out; at the square root of a half, by half.
   await page.mouse.move(box.x + 25, box.y + 80);
   await page.mouse.wheel(0, (120 * Math.log(Math.SQRT2)) / Math.log(1.5));
@@ -272,18 +272,20 @@ test("search fades the rest, sources colour nodes, and links centre a propositio
   });
   await page.getByRole("heading", { name: "Node 07" }).waitFor();
   const linked = await rest();
-  const width = (await canvas.boundingBox()).width;
+  // The middle of what the card leaves free.
+  const width = (await canvas.boundingBox()).width - 384;
   const at = locate(linked, "Node 07");
   expect(Math.abs(at.x - width / 2) < 2 && Math.abs(at.y - box.height / 2) < 2, "it opens in the middle").toBeTruthy();
   expect(at.color, "the open proposition is marked").toBe("#339cff");
   const colours = new Set(big(linked.dots).map((d) => d.color));
   expect([...colours].sort(), "each source has a colour").toEqual(["#339cff", "#e07b77", "#ecae68"]);
-  await ui.legend.getByText("Source two").waitFor();
+  await expect(ui.legend, "the card has the legend's corner").toHaveCount(0);
   // Another one picked in the panel eases into the middle too.
   await ui.details().getByRole("button", { name: "Node 02" }).click();
   await page.getByRole("heading", { name: "Node 02" }).waitFor();
   await soon((frame) => Math.abs(locate(frame, "Node 02").x - width / 2) < 2, "the chosen one is in the middle");
   await page.keyboard.press("Escape");
+  await ui.legend.getByText("Source two").waitFor();
   await page.getByRole("combobox", { name: "Search propositions" }).fill("node 1");
   await soon(
     ({ labels }) => labels.length > 0 && labels.every((l) => l.alpha > 0.9 === l.name.startsWith("Node 1")),

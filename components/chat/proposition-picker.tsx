@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Spinner } from "@/components/spinner";
+import { Statement } from "@/components/statement";
 import { api, failure, type Proposition } from "@/lib/api";
 import { getApp, rememberAll, useApp } from "@/lib/store";
 
@@ -105,7 +106,7 @@ export function PropositionPicker({ attached, onPick }: { attached: Proposition[
             onClick={() => pick(n)}
           >
             <strong className="text-[13.5px] font-semibold">{n.name}</strong>
-            <span className="line-clamp-2 text-[12.5px] text-muted-foreground">{n.statement}</span>
+            <span className="line-clamp-2 text-[12.5px] text-muted-foreground"><Statement text={n.statement} /></span>
           </li>
         ))}
       </ul>
