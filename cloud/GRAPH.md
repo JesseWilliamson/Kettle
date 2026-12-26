@@ -285,6 +285,11 @@ when read and never stored, kept within 1–99 %, and is not the `confidence` th
 user gave on a card. Someone who was never tested has no entry, which reads as
 "Not tested yet".
 
+FSRS takes a wrong answer for the start of learning it again, so its curve alone
+would read 99 % right after one. Each wrong answer since the last right one
+therefore halves what the chance was just before them (96 %, then 48 %, then
+24 %), and it goes on falling with time. A right answer hands back to FSRS.
+
 Until an answer has shown that they understand a proposition, a forgetting curve
 means nothing: it would put a first wrong answer at 99 %. So `recall` then says
 `unshown`, by the latest thing that happened: "gap" (a wrong answer or a gap) with

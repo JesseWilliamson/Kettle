@@ -127,10 +127,23 @@ function stateAfter(reviews: Review[], fsrs: Scheduler): State {
   return { stability, stabilityFast, difficulty };
 }
 const DAY = 24 * 60 * 60 * 1000;
+const daysTo = (now: number, { at }: Review) => Math.max(0, now - Date.parse(at)) / DAY;
+/**
+ * FSRS takes a wrong answer for the start of learning it again, with the right
+ * one just seen, so its curve is back at the top. But they have only shown that
+ * they couldn't do it: each wrong answer since the last right one halves what
+ * the chance was just before them. A right answer ends that.
+ */
+function afterWrong(reviews: Review[], fsrs: Scheduler) {
+  const right = reviews.findLastIndex((r) => r.grade !== AGAIN);
+  const wrong = reviews.length - 1 - right;
+  if (!wrong) return 1;
+  const before = right < 0 ? 1 : fsrs.model.forgettingCurve(stateAfter(reviews.slice(0, right + 1), fsrs), daysTo(Date.parse(reviews[right + 1].at), reviews[right]));
+  return before * 0.5 ** wrong;
+}
 function recallOf({ reviews, state }: Entry, now: number, fsrs: Scheduler): Recall {
   const last = reviews.at(-1)!;
-  const days = Math.max(0, now - Date.parse(last.at)) / DAY;
-  const chance = fsrs.model.forgettingCurve(state, days);
+  const chance = fsrs.model.forgettingCurve(state, daysTo(now, last)) * afterWrong(reviews, fsrs);
   return { now: Math.min(0.99, Math.max(0.01, chance)), testedAt: last.at, last: last.grade, answers: reviews.length };
 }
 
