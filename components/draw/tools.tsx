@@ -4,47 +4,47 @@
 // bottom: options at the left, zoom and undo in one bottom corner, the menu in the other.
 // They run the engine's own actions and read its state.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import {
-  ChevronsRight,
-  Circle,
-  Diamond,
-  Eraser,
-  Hand,
-  Lock,
-  LockOpen,
-  Minus,
-  MousePointer2,
-  MoveRight,
-  Pencil,
-  Plus,
-  Redo2,
-  Square,
-  Type,
-  Undo2,
-  type LucideIcon,
-} from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { layout, type ToolName } from "@/lib/draw/layout";
 import { levelOf, WIDTHS } from "@/lib/draw/options";
 import { actionFinalize, actionResetZoom, actionZoomIn, actionZoomOut } from "@excalidraw/excalidraw";
+import {
+  ArrowIcon,
+  DiamondIcon,
+  DotsHorizontalIcon,
+  EllipseIcon,
+  EraserIcon,
+  FreedrawIcon,
+  HandIcon,
+  LineIcon,
+  LockedIcon,
+  RectangleIcon,
+  RedoIcon,
+  SelectionIcon,
+  TextIcon,
+  UndoIcon,
+  UnlockedIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "./excalidraw-icons";
 import { Help } from "./help";
 import { Context, copyAsImage, MainMenu } from "./menus";
 import { Act, bar, Item, mod, Popups, Tap, useActions, useBack, useTouch, type Panel } from "./parts";
 import { hasOptions, PropertiesPanel, PropertiesStrip } from "./properties";
 
-const tools: Record<Exclude<ToolName, "lock">, { name: string; letter: string; digit?: string; icon: LucideIcon }> = {
-  hand: { name: "Hand", letter: "H", icon: Hand },
-  selection: { name: "Select", letter: "V", digit: "1", icon: MousePointer2 },
-  rectangle: { name: "Rectangle", letter: "R", digit: "2", icon: Square },
-  diamond: { name: "Diamond", letter: "D", digit: "3", icon: Diamond },
-  ellipse: { name: "Ellipse", letter: "O", digit: "4", icon: Circle },
-  arrow: { name: "Arrow", letter: "A", digit: "5", icon: MoveRight },
-  line: { name: "Line", letter: "L", digit: "6", icon: Minus },
-  freedraw: { name: "Pen", letter: "P", digit: "7", icon: Pencil },
-  text: { name: "Text", letter: "T", digit: "8", icon: Type },
-  eraser: { name: "Eraser", letter: "E", digit: "0", icon: Eraser },
+const tools: Record<Exclude<ToolName, "lock">, { name: string; letter: string; digit?: string; icon: ReactNode; filled?: boolean }> = {
+  hand: { name: "Hand", letter: "H", icon: HandIcon },
+  selection: { name: "Select", letter: "V", digit: "1", icon: SelectionIcon, filled: true },
+  rectangle: { name: "Rectangle", letter: "R", digit: "2", icon: RectangleIcon, filled: true },
+  diamond: { name: "Diamond", letter: "D", digit: "3", icon: DiamondIcon, filled: true },
+  ellipse: { name: "Ellipse", letter: "O", digit: "4", icon: EllipseIcon, filled: true },
+  arrow: { name: "Arrow", letter: "A", digit: "5", icon: ArrowIcon },
+  line: { name: "Line", letter: "L", digit: "6", icon: LineIcon },
+  freedraw: { name: "Pen", letter: "P", digit: "7", icon: FreedrawIcon },
+  text: { name: "Text", letter: "T", digit: "8", icon: TextIcon },
+  eraser: { name: "Eraser", letter: "E", digit: "0", icon: EraserIcon },
 };
 type Drawing = keyof typeof tools;
 const LOCK = "Keep the tool after drawing";
@@ -103,10 +103,10 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   const undo = (
     <div className="flex gap-0.5" role="group" aria-label="History">
       <Act name="Undo" hint={mod + "Z"} disabled={app.history.isUndoStackEmpty} onClick={() => run(app.actionManager.actions.undo)}>
-        <Undo2 />
+        {UndoIcon}
       </Act>
       <Act name="Redo" hint={mod + "Shift+Z"} disabled={app.history.isRedoStackEmpty} onClick={() => run(app.actionManager.actions.redo)}>
-        <Redo2 />
+        {RedoIcon}
       </Act>
     </div>
   );
@@ -115,13 +115,13 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
     <div className="flex gap-2">
       <div className={cn(bar, "flex gap-0.5 p-0.5")} role="group" aria-label="Zoom">
         <Act name="Zoom out" hint={mod + "−"} onClick={() => run(actionZoomOut)}>
-          <Minus />
+          {ZoomOutIcon}
         </Act>
         <Act name={`${percent} %, back to actual size`} hint={mod + "0"} className="w-12 text-xs tabular-nums pointer-coarse:w-13" onClick={() => run(actionResetZoom)}>
           {percent}%
         </Act>
         <Act name="Zoom in" hint={mod + "+"} onClick={() => run(actionZoomIn)}>
-          <Plus />
+          {ZoomInIcon}
         </Act>
       </div>
       <div className={cn(bar, "p-0.5")}>{undo}</div>
@@ -200,11 +200,12 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
     all[(to + all.length) % all.length].focus();
   };
   const button = (type: Drawing): ReactNode => {
-    const { name, letter, digit, icon: Icon } = tools[type];
+    const { name, letter, digit, icon, filled } = tools[type];
     return (
       <Tap
         key={type}
         style={size}
+        className={filled ? "aria-pressed:[&_svg]:fill-current" : undefined}
         tabIndex={stop === type ? 0 : -1}
         aria-label={name}
         aria-keyshortcuts={digit ? `${letter} ${digit}` : letter}
@@ -215,7 +216,7 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
           back(e);
         }}
       >
-        <Icon className={type === "selection" ? "fill-current" : undefined} />
+        {icon}
         {digit && (
           <span className="absolute right-[3px] bottom-px text-[9px] leading-[1.2] font-normal text-muted-foreground opacity-80 pointer-coarse:hidden" aria-hidden="true">
             {digit}
@@ -229,7 +230,7 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
       {list.includes("lock") && (
         <>
           <Act name={LOCK} hint="Q" style={size} tabIndex={-1} aria-pressed={locked} onClick={() => app.toggleLock()}>
-            {locked ? <Lock /> : <LockOpen />}
+            {locked ? LockedIcon : UnlockedIcon}
           </Act>
           <i className="mx-[3px] h-[15px] w-px flex-none bg-border" />
         </>
@@ -243,12 +244,12 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
 /** The tools that don't fit. It shows the one in use. */
 function More({ more, hidden, locked, size, tabIndex }: { more: ToolName[]; hidden?: Drawing; locked: boolean; size: object; tabIndex: number }) {
   const { app } = useActions();
-  const Icon = hidden ? tools[hidden].icon : ChevronsRight;
+  const icon = hidden ? tools[hidden].icon : DotsHorizontalIcon;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Tap style={size} tabIndex={tabIndex} aria-label={hidden ? `More tools, ${tools[hidden].name} in use` : "More tools"} title="More tools" aria-pressed={!!hidden}>
-          <Icon />
+          {icon}
         </Tap>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -264,13 +265,13 @@ function More({ more, hidden, locked, size, tabIndex }: { more: ToolName[]; hidd
         {more.map((t) => {
           if (t === "lock")
             return (
-              <Item key={t} icon={locked ? <Lock /> : <LockOpen />} shortcut="Q" onSelect={() => app.toggleLock()}>
+              <Item key={t} icon={locked ? LockedIcon : UnlockedIcon} shortcut="Q" onSelect={() => app.toggleLock()}>
                 {locked ? "Put the tool down after drawing" : LOCK}
               </Item>
             );
-          const { name, letter, digit, icon: ToolIcon } = tools[t];
+          const { name, letter, digit, icon: tool } = tools[t];
           return (
-            <Item key={t} icon={<ToolIcon />} shortcut={digit ? `${letter} or ${digit}` : letter} onSelect={() => app.setActiveTool({ type: t })}>
+            <Item key={t} icon={tool} shortcut={digit ? `${letter} or ${digit}` : letter} onSelect={() => app.setActiveTool({ type: t })}>
               {name}
             </Item>
           );

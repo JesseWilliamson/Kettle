@@ -2,7 +2,7 @@
 
 // The main menu of the pad and the one at the pointer.
 import { useContext, type CSSProperties } from "react";
-import { ClipboardCopy, Download, Keyboard, Maximize, PanelRightClose, Settings, Trash } from "lucide-react";
+import { PanelRightClose, Settings } from "lucide-react";
 import { toast } from "@/components/toaster";
 import {
   DropdownMenu,
@@ -43,6 +43,13 @@ import {
   actionZoomToFitSelection,
   copiedStyles,
 } from "@excalidraw/excalidraw";
+import {
+  ExportImageIcon,
+  HelpIcon,
+  PngIcon,
+  TrashIcon,
+  ZoomAreaIcon,
+} from "./excalidraw-icons";
 import { Check, Item, mod, Popups, Tap, useActions, type Engine } from "./parts";
 
 const refused = (e: unknown) => {
@@ -83,14 +90,14 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
           app.focusContainer();
         }}
       >
-        <Item icon={<Download />} disabled={empty} onSelect={() => void saveImage(chosen(app)).catch(refused)}>
+        <Item icon={ExportImageIcon} disabled={empty} onSelect={() => void saveImage(chosen(app)).catch(refused)}>
           {some ? "Save selection as image" : "Save as image"}
         </Item>
-        <Item icon={<ClipboardCopy />} shortcut="Shift+Alt+C" disabled={empty} onSelect={() => copyAsImage(app)}>
+        <Item icon={PngIcon} shortcut="Shift+Alt+C" disabled={empty} onSelect={() => copyAsImage(app)}>
           {some ? "Copy selection as image" : "Copy as image"}
         </Item>
         <DropdownMenuSeparator />
-        <Item icon={<Maximize />} shortcut="Shift+1" disabled={empty} onSelect={() => run(actionZoomToFit)}>
+        <Item icon={ZoomAreaIcon} shortcut="Shift+1" disabled={empty} onSelect={() => run(actionZoomToFit)}>
           Show the whole drawing
         </Item>
         {some && (
@@ -114,10 +121,10 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
           </Check>
         )}
         <DropdownMenuSeparator />
-        <Item icon={<Keyboard />} shortcut="?" onSelect={onHelp}>
+        <Item icon={HelpIcon} shortcut="?" onSelect={onHelp}>
           Shortcuts
         </Item>
-        <Item icon={<Trash />} disabled={empty} onSelect={onClear}>
+        <Item icon={TrashIcon} disabled={empty} onSelect={onClear}>
           Clear
         </Item>
         <Item icon={<PanelRightClose />} onSelect={closePad}>

@@ -209,7 +209,8 @@ starts closed, and covers the chat, where there isn't room for both: under
 with the toolbar at the bottom, and with its keys. `lib/draw/layout.ts` places
 them by the width of the pad: the options are a panel from 700 px, a strip of
 icons under that, and a row over the toolbar on a phone. The menu is the cog at
-the bottom right. The options chosen are remembered for the account (`lib/draw/options.ts`);
+the bottom right. Its icons are Excalidraw's (`excalidraw-icons.tsx`, from
+upstream after 0.18.1). The options chosen are remembered for the account (`lib/draw/options.ts`);
 the pad always opens with the pen.
 
 - **What is sent.** There is one pad for each chat, and it works like the

@@ -4,11 +4,11 @@
 // one in use, which opens all of them. Any of them can be dragged onto the five.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Pipette, RotateCcw } from "lucide-react";
 import { cn } from "cn";
 import { keepPicks, onPicks, PICKS, pinned, readPicks, type Kind } from "@/lib/draw/options";
 import { colors, contrast, fromHex, fromScreen, hexOf, isCustom, known, paint, painted, parts, SHADES, SURFACE, TRANSPARENT, type Shade } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
+import { EyeDropperIcon, RetryIcon } from "./excalidraw-icons";
 import { Act, Pop, Section, useActions } from "./parts";
 
 /** In the order of the keys that choose them. */
@@ -215,7 +215,7 @@ function Hex({ value, onChoose }: Pick<ColorsProps, "value" | "onChoose">) {
         />
         {pickFromScreen && (
           <Act name="Pick a colour from the screen" className="mr-0.5 border-l pointer-coarse:size-10" onClick={() => void pickFromScreen!(accent).then((color) => color && onChoose(color))}>
-            <Pipette />
+            {EyeDropperIcon}
           </Act>
         )}
       </div>
@@ -315,7 +315,7 @@ function All({ picks, ...props }: ColorsProps & { picks: boolean }) {
         <p className="flex-1">Drag any colour onto your top picks to pin it</p>
         {changed && (
           <Act name="Reset the top picks" className="size-7" onClick={() => keepPicks(kind)}>
-            <RotateCcw />
+            {RetryIcon}
           </Act>
         )}
       </div>
