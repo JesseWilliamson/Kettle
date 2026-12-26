@@ -142,6 +142,8 @@ export function createConversation(
       turn() {
         if (part !== mine) return;
         theirEnd = true;
+        // The voice takes a second to get ready, and a reply may be faster.
+        if (!silent) speaker.prepare?.();
         check();
       },
       trouble(code) {
@@ -272,7 +274,9 @@ export function createConversation(
       seen = reply.key;
       // Also when it was typed, or answered on a card, in the meantime.
       drop();
-      speaker.stop();
+      // What is ready for this reply stays: stopping would hang up.
+      if (reading !== undefined) speaker.stop();
+      if (!silent) speaker.prepare?.();
       reading = undefined;
       held = false;
       queue = [];
@@ -343,7 +347,7 @@ export function createConversation(
     const cut = reading;
     drop();
     reading = undefined;
-    speaker.stop();
+    if (cut !== undefined) speaker.stop();
     if (!byVoice) {
       reader = undefined;
       queue = [];

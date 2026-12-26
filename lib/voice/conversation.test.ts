@@ -37,6 +37,8 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     busy: false,
     changed: () => {},
     speaker: undefined as undefined | Error,
+    /** What the speaker's connection was told: "ready" or "stop". */
+    line: [] as string[],
     /** Sentences a model was asked to put in words, what it says and how long that takes. */
     asked: [] as string[],
     phrased: null as string | null | Error,
@@ -101,7 +103,8 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
             stop = () => (clearTimeout(timer), resolve(false));
           });
         },
-        stop: () => stop?.(),
+        prepare: () => void t.line.push("ready"),
+        stop: () => (t.line.push("stop"), stop?.()),
       },
       sayMaths(maths) {
         t.asked.push(maths);
@@ -177,6 +180,32 @@ test("a voice too quiet for the level still ends its turn", async () => {
   t.words("yes it does");
   await pass(PAUSE_MS + 700);
   expect(t.sent).toEqual(["yes it does"]);
+});
+
+test("the voice is made ready as the person ends, and stays so until the reply is read", async () => {
+  const { transcriber } = streamingService(["why is that"]);
+  const { t, pass, answer, phase } = setUp({ service: transcriber });
+  await pass(1000);
+  expect(t.line).toEqual([]);
+  await pass(1000, VOICE);
+  await pass(1300);
+  expect([t.sent, t.line], "before the turn is over").toEqual([[], ["ready"]]);
+  await pass(1000);
+  expect(t.sent).toEqual(["why is that"]);
+  answer({ text: "" });
+  await pass(300);
+  // A noise that was nobody.
+  await pass(300, VOICE);
+  expect(phase()).toBe("listening");
+  answer({ text: "Because it is. " });
+  await pass(16_000);
+  expect(t.spoke).toEqual(["Because it is."]);
+  expect(t.line, "nothing hung it up").not.toContain("stop");
+  // A reply to something typed while it reads ends the old one and is ready too.
+  answer({ text: "Because it is. And so on. " });
+  t.line.length = 0;
+  answer({ key: "typed", text: "Another." });
+  expect(t.line).toEqual(["stop", "ready"]);
 });
 
 test("talking over it stops the voice, and the reply that is still streaming", async () => {

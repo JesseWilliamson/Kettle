@@ -277,6 +277,7 @@ test("the service hears and reads: connected only while someone talks", async ({
   await v.says("Listening…").waitFor();
   expect(service.state.open).toBe(0);
   expect(service.state.read).toHaveLength(1);
+  expect(service.state.passes, "one to hear, one to read, and one ready for the next turn").toBe(3);
   expect(service.state.read[0], "maths in the words of a model").toContain("N is the product of all of them, plus one.");
   expect(asked, "only what holds maths").toEqual([expect.stringContaining("\\cdots")]);
   expect(service.state.voices, "the voice the account chose").toEqual(["v_adam"]);

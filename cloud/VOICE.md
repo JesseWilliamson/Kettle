@@ -58,8 +58,11 @@ note says so quietly. Where there is neither, the buttons aren't there.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
   voice to the end of the turn. It is paid by the time of the sound sent.
 - **Reading** (`elevenlabs-voice.ts`): one connection for a reply, so it sounds like
-  one piece, opened when the message is sent, so the voice is loaded when the first
-  sentence arrives (0.2 s to the first sound instead of 0.6 s). One sentence is
+  one piece, opened when the service says that the person has finished, and at the
+  latest when the message is sent. A pass takes 0.2-0.6 s, connecting 0.3 s and
+  loading the voice 0.8 s; after that a sentence sounds 0.3 s after it is sent
+  instead of 1.3 s. A line that is open and not used costs nothing and is hung up
+  after a minute. One sentence is
   asked for ahead of the one being read, as every letter sent is paid. To
   interrupt, the connection is closed. The protocol gives square brackets, slashes
   and angle brackets meanings of their own, so they are taken out.

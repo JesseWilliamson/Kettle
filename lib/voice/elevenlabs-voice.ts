@@ -1,7 +1,7 @@
 // Reading aloud by ElevenLabs. Each reply is one connection, opened with a pass
 // of its own (app/v2/voice), so that its sentences sound as one piece. It is
-// opened when the reply is asked for: then the voice is loaded by the time there
-// is something to read, and starts 0.2 s after it instead of 0.6 s. A sentence is
+// opened before there is a reply: then the voice is loaded by the time there is
+// something to read, and starts 0.3 s after it instead of 1.3 s. A sentence is
 // sent only when the one before it is being read: every letter sent is paid.
 // To interrupt it, the connection is closed.
 // https://elevenlabs.io/docs/api-reference/text-to-dialogue/ttd-websocket
