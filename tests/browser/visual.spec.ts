@@ -359,13 +359,11 @@ state("sidebar", async ({ open, shot, phone }) => {
   const { page, ui } = await open({ db: fullLibrary() });
   if (phone) await ui.openMenu.click();
   await ui.section("Notes").getByRole("link", { name: "Rings.md" }).waitFor();
-  await shot(page, "sidebar-home");
-  // Straight from the message box, the browser would ring the tab.
-  await ui.nav.getByRole("heading", { name: "Notes" }).click();
-  await ui.mode("Chats");
-  await ui.nav.getByRole("heading", { name: "Yesterday" }).waitFor();
+  await shot(page, "sidebar");
+  await ui.section("Recents").getByRole("button", { name: "Recents" }).click();
+  await ui.section("Chats").getByRole("button", { name: "Chats", exact: true }).click();
   await page.mouse.move(700, 400);
-  await shot(page, "sidebar-chats");
+  await shot(page, "sidebar-folded");
   if (phone) return;
   await go(page, "/library");
   await ui.row("Reading list").waitFor();

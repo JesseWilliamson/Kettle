@@ -15,17 +15,15 @@ test("start state is a blank composer under a question", async ({ open }) => {
   await nav.getByRole("button", { name: "New chat" }).waitFor();
   for (const name of [graphLink, /^Library/]) await nav.getByRole("link", { name }).waitFor();
   await expect(ui.accountMenu).toHaveText("AAda");
-  await ui.mode("Chats");
-  await nav.getByRole("heading", { name: "Yesterday" }).waitFor();
-  await nav.getByRole("link", { name: "Prime numbers" }).waitFor();
-  await nav.getByRole("link", { name: "Graph theory basics" }).waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Graph theory basics" }).waitFor();
   // The notes app's palette is gone: its shortcuts open nothing.
   for (const keys of ["Control+p", "Control+Shift+p", "Control+k", "Meta+p"]) await page.keyboard.press(keys);
   await expect(page.locator('[role="dialog"],[role="alertdialog"]')).toHaveCount(0);
 });
 
 test("a message streams a reply whose citation chip opens the graph", async ({ open }) => {
-  const { page, ui, db } = await open({ sidebar: "chats" });
+  const { page, ui, db } = await open();
   const box = ui.message;
   await box.fill("Why are there infinitely many primes?");
   await box.press("Enter");
@@ -38,13 +36,12 @@ test("a message streams a reply whose citation chip opens the graph", async ({ o
     attachments: [],
   });
   const nav = ui.nav;
-  const item = nav.getByRole("link", {
+  const item = ui.section("Chats").getByRole("link", {
     name: "Why are there infinitely many primes",
     exact: true,
   });
   await item.waitFor();
   await expect(item).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("heading", { name: "Today" }).waitFor();
   await page
     .getByRole("heading", {
       level: 1,

@@ -32,9 +32,7 @@ export function controls(page: Page) {
         .getByRole("table", { name: "Library" })
         .getByRole("row")
         .filter({ has: page.getByRole("link", { name, exact: true }) }),
-    /** Switches the sidebar between its modes. */
-    mode: (name: "Home" | "Chats") => nav.getByRole("tab", { name }).click(),
-    /** A part of the sidebar's Home. */
+    /** A list in the sidebar. */
     section: (name: "Recents" | "Chats" | "Notes") => nav.getByRole("region", { name }),
     noteTitle: page.getByRole("textbox", { name: "Title" }),
     noteText: page.getByRole("textbox", { name: "Note text" }),

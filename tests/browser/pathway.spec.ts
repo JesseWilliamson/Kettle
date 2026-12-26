@@ -8,7 +8,7 @@ const map = (page: Page) => panel(page).getByRole("group", { name: "Map of Trigo
 const strip = (page: Page) => page.getByRole("button", { name: /^Trigonometry pathway/ });
 
 test("a broad topic becomes a map that follows the lesson", async ({ open }) => {
-  const { page, ui } = await open({ live: true, sidebar: "chats" });
+  const { page, ui } = await open({ live: true });
   await ui.message.fill("Teach me trigonometry");
   await ui.send.click();
   await stream(
@@ -21,7 +21,7 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
   await expect(map(page).locator(".node")).toHaveCount(9);
   await expect(map(page).getByRole("button", { name: "Similar triangles. Working on it." })).toHaveAttribute("aria-current", "step");
   await expect(strip(page)).toHaveText(/Now Similar triangles 0 of 9 shown/);
-  await expect(ui.nav.getByRole("link", { name: /trigonometry/i })).toBeVisible();
+  await expect(ui.section("Chats").getByRole("link", { name: /trigonometry/i })).toBeVisible();
   // It opened by itself, without taking the focus.
   await expect(ui.message).toBeFocused();
   // Progress changes the states without drawing the map again.
@@ -33,11 +33,11 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
   // A split changes its shape.
   await stream(page, { type: "pathway", pathway: publicPathway(splitRatios(underWay())) }, { type: "done", messageId: "m_1" }, null);
   await expect(map(page).locator(".node")).toHaveCount(10);
-  await expect(ui.nav.getByRole("link", { name: /1 of 9/ })).toBeVisible();
+  await expect(ui.section("Chats").getByRole("link", { name: /1 of 9/ })).toBeVisible();
 });
 
 test("a piece opens beside the chat, and can be started, marked and taken back", async ({ open }) => {
-  const { page, ui, db } = await open({ ...trigonometry(), sidebar: "chats" });
+  const { page, ui, db } = await open({ ...trigonometry() });
   await map(page).getByRole("button", { name: /^The unit circle/ }).click();
   const circle = panel(page).getByRole("region", { name: "The unit circle" });
   await expect(circle).toContainText("You can start here, but it builds on Sine, cosine and tangent, which you haven’t shown yet.");
@@ -66,8 +66,8 @@ test("a piece opens beside the chat, and can be started, marked and taken back",
 
 test("the chat opens on its map again, and offers the next piece", async ({ open }) => {
   const setup = trigonometry();
-  const { page, ui } = await open({ ...setup, sidebar: "chats" });
-  await expect(ui.nav.getByRole("link", { name: /Teach me trigonometry 1 of 8/ })).toBeVisible();
+  const { page, ui } = await open({ ...setup });
+  await expect(ui.section("Chats").getByRole("link", { name: /Teach me trigonometry 1 of 8/ })).toBeVisible();
   await map(page).getByRole("button", { name: /^Sine, cosine/ }).click();
   await panel(page).getByRole("button", { name: "I know this already" }).click();
   await expect(strip(page)).toHaveText(/Next Radians/);
@@ -120,8 +120,8 @@ test("the map pans, zooms and fits", async ({ open }) => {
 });
 
 test("if Mermaid can't be loaded, the list stands in for the map", async ({ open }) => {
-  const { page, ui } = await open({ ...trigonometry(), at: "/", sidebar: "chats", allowErrors: [/Failed to load resource/] });
-  const chat = ui.nav.getByRole("link", { name: /Teach me trigonometry/ });
+  const { page, ui } = await open({ ...trigonometry(), at: "/", allowErrors: [/Failed to load resource/] });
+  const chat = ui.section("Chats").getByRole("link", { name: /Teach me trigonometry/ });
   await chat.waitFor();
   await page.waitForLoadState("networkidle");
   await page.route("**/_next/static/**", (route) => route.abort());
