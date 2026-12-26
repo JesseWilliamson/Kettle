@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react";
 import { chatAvailable } from "./account";
 import { api, failure, type Answer, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
 import { askChat } from "./chat-stream";
+import { withEvent, type Entry } from "./interactive/split";
+import { returnUsed, takeUsed } from "./interactive/used";
 import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
 import { voice, type Said } from "./voice";
@@ -24,6 +26,8 @@ export type LocalMessage = ChatMessage & {
   drawn?: PadDraft;
   /** User messages sent by choosing a piece on the map. */
   jump?: string;
+  /** Replies sent here: their interactive pages, from the first sign of one. */
+  pages?: Entry[];
 };
 export type SessionView = {
   chatId?: string;
@@ -106,7 +110,11 @@ export class Session {
 
   /** Sends a message, with whatever was said aloud since the last one.
       Returns false when nothing could be sent. */
-  send(text = this.view.draft, attachments = this.view.attachments, { jump, drawn }: { jump?: string; drawn?: PadDraft } = {}) {
+  send(
+    text = this.view.draft,
+    attachments = this.view.attachments,
+    { jump, drawn, keepDraft = !!jump }: { jump?: string; drawn?: PadDraft; keepDraft?: boolean } = {},
+  ) {
     const message = text.trim();
     if (!(message || drawn || voice.has(this.uid)) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
@@ -124,8 +132,12 @@ export class Session {
     if (drawn) clearDraft(chatPad(this.view.chatId));
     const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing(drawn) };
     // Choosing a piece leaves what is being written alone.
-    this.begin(user, turn, jump ? {} : { draft: "", attachments: [] });
+    this.begin(user, turn, keepDraft ? {} : { draft: "", attachments: [] });
     return true;
+  }
+  /** Sends a sentence of the app's own. */
+  ask(text: string) {
+    return this.send(text, [], { keepDraft: true });
   }
   /** Goes to a piece of the pathway. */
   goTo(piece: Piece) {
@@ -165,6 +177,8 @@ export class Session {
       turn = { ...turn, spoken: said.text };
     }
     const now = user.at;
+    const used = turn.chatId ? takeUsed(turn.chatId) : [];
+    if (used.length) turn = { ...turn, interactives: used };
     const replyId = localId("m_");
     const reply: LocalMessage = { id: replyId, key: replyId, role: "assistant", text: "", at: now, steps: [], state: "streaming" };
     this.set({
@@ -197,7 +211,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -216,6 +230,10 @@ export class Session {
         case "question":
           flush();
           this.patchMessage(replyId, { question: event.question });
+          break;
+        case "interactive":
+          flush();
+          this.patchMessage(replyId, (m) => ({ pages: withEvent(m.pages, event) }));
           break;
         case "pathway":
           this.setPathway(event.pathway);
@@ -260,6 +278,7 @@ export class Session {
     if (this.controller !== controller) return;
     this.controller = undefined;
     this.set({ busy: false });
+    if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
     if (said && !taken) this.unsay(replyId, said);
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;

@@ -7,7 +7,7 @@ import { ClientApp } from "@/components/shell/client-app";
 import { scopeOf } from "@/lib/account";
 import { href, parse } from "@/lib/route-path";
 import { authenticate, displayName } from "@/lib/server/auth";
-import { chatEnabled } from "@/lib/server/site";
+import { chatEnabled, interactiveUrl } from "@/lib/server/site";
 
 export default async function Page({ params }: PageProps<"/[[...view]]">) {
   const { view = [] } = await params;
@@ -26,6 +26,7 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
       <meta name="fillament-account" content={who.account} />
       <meta name="fillament-name" content={displayName(who)} />
       <meta name="fillament-chat" content={chatEnabled() ? "1" : ""} />
+      <meta name="fillament-interactive" content={interactiveUrl()} />
       <script
         nonce={request.get("x-nonce") ?? undefined}
         suppressHydrationWarning

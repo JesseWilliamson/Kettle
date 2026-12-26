@@ -2,6 +2,7 @@
 // streamed reply, and the requests. The server's private fields (a question's
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
+import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
 import { Pathway, type PathwaySummary } from "./pathway";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
@@ -88,6 +89,8 @@ export const ChatMessage = z.object({
   piece: z.string().optional(),
   /** Replies: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
   map: z.string().optional(),
+  /** Replies: the interactive pages in it, placed by [[i_…]] in the text. */
+  interactives: z.array(InteractiveRef).optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -118,6 +121,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("question"), question: Question }),
   /** The chat's pathway as it is now. `map` as on a message, when its shape changed. */
   z.object({ type: z.literal("pathway"), pathway: Pathway, map: z.string().optional() }),
+  InteractiveEvent,
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
 ]);
@@ -132,7 +136,13 @@ export type DrawingTurn = {
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
-export type ChatTurn = { chatId?: string; spoken?: string; drawing?: DrawingTurn } & (
+export type ChatTurn = {
+  chatId?: string;
+  spoken?: string;
+  drawing?: DrawingTurn;
+  /** How the interactive pages used since the last turn were left. */
+  interactives?: UsedInteractive[];
+} & (
   /** `jump`: the pathway piece the person chose on the map. */
   | { text: string; attachments?: string[]; jump?: string }
   | { answer: Answer }

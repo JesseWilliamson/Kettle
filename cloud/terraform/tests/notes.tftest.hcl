@@ -69,3 +69,38 @@ run "reject_wildcard" {
   }
   expect_failures = [var.allowed_accounts]
 }
+run "interactive_pages_off" {
+  command = plan
+  assert {
+    condition = (
+      aws_cloudformation_stack.notes.parameters["InteractiveUrl"] == "" &&
+      length(aws_acm_certificate.interactive) == 0 &&
+      length(aws_apigatewayv2_domain_name.interactive) == 0 &&
+      length(aws_apigatewayv2_api_mapping.interactive) == 0
+    )
+    error_message = "Without a domain nothing is made for interactive pages."
+  }
+}
+run "interactive_pages_domain" {
+  command = plan
+  variables {
+    interactive_domain = "pages.example.net"
+  }
+  assert {
+    condition = (
+      aws_cloudformation_stack.notes.parameters["InteractiveUrl"] == "https://pages.example.net/interactive.html" &&
+      aws_acm_certificate.interactive["pages.example.net"].validation_method == "DNS" &&
+      aws_apigatewayv2_domain_name.interactive["pages.example.net"].domain_name_configuration[0].endpoint_type == "REGIONAL" &&
+      aws_apigatewayv2_api_mapping.interactive["pages.example.net"].stage == "$default" &&
+      length(aws_apigatewayv2_api_mapping.site) == 2
+    )
+    error_message = "Interactive pages need their own certificate and mapping beside the site's."
+  }
+}
+run "reject_same_site" {
+  command = plan
+  variables {
+    interactive_domain = "pages.fillament.xyz"
+  }
+  expect_failures = [var.interactive_domain]
+}

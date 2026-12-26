@@ -6,13 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { controls } from "../support/controls";
 import { expect, test } from "../support/app";
+import { reach } from "../support/interactive";
 import { freePort, whenReady } from "../support/next-site";
 
 test.skip(process.env.TEST_APP === "old", "The dev server is the Next app's.");
 
+// One server for the whole file.
+test.describe.configure({ mode: "default" });
+
 let server: ChildProcess;
 let origin: string;
 let data: string;
+let pagesPort: number;
 async function start() {
   server = spawn("npx", ["next", "dev", "--hostname", "127.0.0.1"], {
     cwd: join(import.meta.dirname, "../.."),
@@ -25,6 +30,7 @@ async function start() {
       FAKE_AI: "1",
       PORT: new URL(origin).port,
       FILLAMENT_DEV_DATA: data,
+      INTERACTIVE_PORT: String(pagesPort),
     },
   });
   await whenReady(origin, server);
@@ -37,6 +43,7 @@ const stop = async () => {
 test.beforeAll(async () => {
   data = mkdtempSync(join(tmpdir(), "fillament-dev-"));
   origin = "http://localhost:" + (await freePort());
+  pagesPort = await freePort();
   await start();
 });
 test.afterAll(async () => {
@@ -77,4 +84,31 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   await later.goto(chat, { timeout: 30_000 });
   await controls(later).replies.getByText("Claude isn't connected in local dev").waitFor();
   await later.close();
+});
+
+test("an interactive page is built, checked, repaired, shown and changed", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(60_000);
+  const ui = controls(page);
+  await page.goto(origin);
+  await ui.message.fill("Show me an interactive page, broken at first");
+  await ui.send.click();
+  await page.getByText("Trying it out…").waitFor();
+  const card = page.getByRole("figure", { name: "Herd immunity" });
+  await (await reach(page)).getByRole("button", { name: "Play" }).click();
+  // Only the repaired page counts them.
+  await expect(card.frameLocator("iframe").locator("#count")).toHaveText(/^[2-4]\d\d of 400 infected$/);
+  await expect(ui.replies.getByText("Why does it stop?")).toBeVisible();
+  await ui.message.fill("Make the interactive page slower");
+  await ui.send.click();
+  const second = card.nth(1).frameLocator("iframe");
+  await second.getByText("Infected (slower)").waitFor();
+  // The first message keeps its version, also after a reload.
+  await page.reload();
+  await card.nth(1).scrollIntoViewIfNeeded();
+  await second.getByText("Infected (slower)").waitFor();
+  await card.first().scrollIntoViewIfNeeded();
+  await expect(card.first().frameLocator("iframe").getByText("Infected", { exact: true })).toBeVisible();
+  await page.close();
 });

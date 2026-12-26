@@ -16,6 +16,11 @@ Parameters:
     Default: fillament.xyz
     AllowedValues: [fillament.xyz, '']
     Description: Custom domain. Empty (staging) serves only the API Gateway address.
+  InteractiveUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|https://[a-z0-9.-]+/interactive\.html'
+    Description: The page interactive pages open in, on a domain of its own. Empty turns them off.
   NeonAuthUrl:
     Type: String
     Default: ''
@@ -286,6 +291,7 @@ Resources:
           AWS_LWA_READINESS_CHECK_PATH: /health
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
+          INTERACTIVE_URL: !Ref InteractiveUrl
           SITE_PASSWORD_HASH: !If [Staging, !Ref SitePasswordHash, !Ref AWS::NoValue]
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults
@@ -327,6 +333,7 @@ Resources:
           CHAT_ONLY: '1'
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
+          INTERACTIVE_URL: !Ref InteractiveUrl
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults
           VECTOR_BUCKET: !Sub '${AWS::StackName}-vectors-${AWS::AccountId}'

@@ -8,6 +8,7 @@ import { S3VectorsClient } from "@aws-sdk/client-s3vectors";
 import { GetWebIdentityTokenCommand, STSClient } from "@aws-sdk/client-sts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Job } from "@/lib/schema/graph";
+import type { Check, Verified } from "./interactive/types";
 
 export type Storage = Pick<S3Client, "send">;
 export type Clients = {
@@ -17,6 +18,9 @@ export type Clients = {
   ai: Pick<Anthropic, "beta">;
   /** Hands an extraction job to the worker. `from` continues a long source. */
   enqueue: (account: string, job: Job, extra?: { from?: number }) => Promise<unknown>;
+  /** Runs an interactive page in a browser that can reach nothing. Production
+      has none yet (cloud/INTERACTIVE-PRODUCTION.md). */
+  verify?: (html: string, checks: Check[], signal: AbortSignal) => Promise<Verified>;
 };
 
 // Workload identity federation: the Lambda role's short-lived AWS STS token is
