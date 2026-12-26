@@ -1,3 +1,4 @@
+import { Typeset } from "@/lib/maths/lines";
 import { fillName, strokeName } from "@/lib/draw/palette";
 import type {
   ExcalidrawArrowElement,
@@ -225,6 +226,10 @@ const restoreElementWithProperties = <
   } as unknown as T;
 };
 
+/** Drawings come from files and from the clipboard, so nothing in them is taken as it is. */
+const restoreTypeset = ({ typeset }: ExcalidrawTextElement) =>
+  (typeset && Typeset.safeParse(typeset).data) ?? null;
+
 const restoreElement = (
   element: Exclude<ExcalidrawElement, ExcalidrawSelectionElement>,
 ): typeof element | null => {
@@ -269,6 +274,7 @@ const restoreElement = (
         verticalAlign: element.verticalAlign || DEFAULT_VERTICAL_ALIGN,
         containerId: element.containerId ?? null,
         originalText: element.originalText || text,
+        typeset: restoreTypeset(element),
         autoResize: element.autoResize ?? true,
         lineHeight,
       });

@@ -29,7 +29,7 @@ import type { AppState } from "../types";
 import { getElementAbsoluteCoords } from ".";
 import { getResizedElementAbsoluteCoords } from "./bounds";
 import { getBoundTextMaxWidth } from "./textElement";
-import { wrapText } from "./textWrapping";
+import { layOutText } from "./setText";
 import {
   DEFAULT_ELEMENT_PROPS,
   DEFAULT_FONT_FAMILY,
@@ -182,6 +182,7 @@ export const newTextElement = (
   opts: {
     text: string;
     originalText?: string;
+    typeset?: ExcalidrawTextElement["typeset"];
     fontSize?: number;
     fontFamily?: FontFamilyValues;
     textAlign?: TextAlign;
@@ -220,6 +221,7 @@ export const newTextElement = (
     height: metrics.height,
     containerId: opts.containerId || null,
     originalText: opts.originalText ?? text,
+    typeset: opts.typeset ?? null,
     autoResize: opts.autoResize ?? true,
     lineHeight,
   };
@@ -235,22 +237,16 @@ export const newTextElement = (
 const getAdjustedDimensions = (
   element: ExcalidrawTextElement,
   elementsMap: ElementsMap,
-  nextText: string,
+  { width: nextWidth, height: nextHeight, typeset }: ReturnType<typeof layOutText>,
 ): {
   x: number;
   y: number;
   width: number;
   height: number;
 } => {
-  let { width: nextWidth, height: nextHeight } = measureText(
-    nextText,
-    getFontString(element),
-    element.lineHeight,
-  );
-
-  // wrapped text
+  // wrapped text; a formula can't be wrapped
   if (!element.autoResize) {
-    nextWidth = element.width;
+    nextWidth = typeset ? Math.max(element.width, nextWidth) : element.width;
   }
 
   const { textAlign, verticalAlign } = element;
@@ -262,11 +258,9 @@ const getAdjustedDimensions = (
     !element.containerId &&
     element.autoResize
   ) {
-    const prevMetrics = measureText(
-      element.text,
-      getFontString(element),
-      element.lineHeight,
-    );
+    const prevMetrics = element.typeset
+      ? element
+      : measureText(element.text, getFontString(element), element.lineHeight);
     const offsets = getTextElementPositionOffsets(element, {
       width: nextWidth - prevMetrics.width,
       height: nextHeight - prevMetrics.height,
@@ -363,22 +357,24 @@ export const refreshTextDimensions = (
   textElement: ExcalidrawTextElement,
   container: ExcalidrawTextContainer | null,
   elementsMap: ElementsMap,
-  text = textElement.text,
+  text = textElement.typeset ? textElement.originalText : textElement.text,
+  maths?: Parameters<typeof layOutText>[3],
 ) => {
   if (textElement.isDeleted) {
     return;
   }
-  if (container || !textElement.autoResize) {
-    text = wrapText(
-      text,
-      getFontString(textElement),
-      container
-        ? getBoundTextMaxWidth(container, textElement)
+  const laid = layOutText(
+    textElement,
+    container
+      ? getBoundTextMaxWidth(container, textElement)
+      : textElement.autoResize
+        ? undefined
         : textElement.width,
-    );
-  }
-  const dimensions = getAdjustedDimensions(textElement, elementsMap, text);
-  return { text, ...dimensions };
+    text,
+    maths,
+  );
+  const dimensions = getAdjustedDimensions(textElement, elementsMap, laid);
+  return { text: laid.text, typeset: laid.typeset, ...dimensions };
 };
 
 export const newFreeDrawElement = (

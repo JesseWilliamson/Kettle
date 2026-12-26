@@ -1,12 +1,11 @@
 import { isTextElement } from "../element";
 import { newElementWith } from "../element/mutateElement";
-import { measureText } from "../element/textMeasurements";
+import { layOutText } from "../element/setText";
 import { KEYS } from "../keys";
 import { getSelectedElements } from "../scene";
 import { CaptureUpdateAction } from "../store";
 import type { ExcalidrawElement } from "../element/types";
 import type { AppState } from "../types";
-import { getFontString } from "../utils";
 import { register } from "./register";
 
 /** One text whose box somebody made narrower. */
@@ -32,17 +31,14 @@ export const actionTextAutoResize = register({
       appState,
       elements: elements.map((element) => {
         if (element.id === selectedElements[0].id && isTextElement(element)) {
-          const metrics = measureText(
-            element.originalText,
-            getFontString(element),
-            element.lineHeight,
-          );
+          const metrics = layOutText(element, undefined, element.originalText);
 
           return newElementWith(element, {
             autoResize: true,
             width: metrics.width,
             height: metrics.height,
-            text: element.originalText,
+            text: metrics.text,
+            typeset: metrics.typeset,
           });
         }
         return element;

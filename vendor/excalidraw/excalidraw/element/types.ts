@@ -1,3 +1,4 @@
+import type { Typeset } from "@/lib/maths/lines";
 import type { LocalPoint, Radians } from "@excalidraw/math";
 import type {
   FONT_FAMILY,
@@ -210,6 +211,8 @@ export type ExcalidrawTextElement = _ExcalidrawElementBase &
     verticalAlign: VerticalAlign;
     containerId: ExcalidrawGenericElement["id"] | null;
     originalText: string;
+    /** How it is set when it holds maths (./setText.ts); null when it doesn't. */
+    typeset?: Typeset | null;
     /**
      * If `true` the width will fit the text. If `false`, the text will
      * wrap to fit the width.

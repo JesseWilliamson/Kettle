@@ -17,7 +17,8 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
 - *Keys.* As upstream after 0.18.1: Tab changes a shape (`actionConvertShape`), I, Shift+S and Shift+G take a colour from the screen, Ctrl+Delete clears, Alt+W fits a box to its text, E gives the last tool back, and Escape selects nothing.
 - Strokes follow the pressure of a pen only: fingers drew twice as thick as a mouse.
 - Text on the canvas gives the focus up when something else takes it.
-- `scene/export.ts` paints with the colours it is given.
+- *Maths.* A text with `$LaTeX$` is set when it is finished. It stays a text element, so binding, fonts, colours, alignment, copying and editing are the engine's own: `text` and `originalText` keep the source, and `typeset` (`element/types.ts`) holds the finished lines, or null. `element/setText.ts` lays it out, `renderer/renderElement.ts` paints it, and `data/restore.ts` checks it. LaTeX that is wrong or half typed stays as it was written. `lib/maths` does the rest.
+- `scene/export.ts` paints with the colours it is given, and waits for the letters of maths.
 - `import.meta.env` became `process.env.NODE_ENV`, and `lodash.throttle`, `es6-promise-pool`, `open-color` and `clsx` aren't needed.
 
 **To compare with upstream:**
