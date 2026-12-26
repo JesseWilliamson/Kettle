@@ -1,7 +1,7 @@
 // Interactive diagrams as a feature of the chat (cloud/DIAGRAMS.md). The
 // teacher's call is checked, stored on the reply and sent to the browser, which
 // draws it. Nothing else is stored, and nothing generated is run.
-import { checkDiagram, summary } from "@/lib/diagram/check";
+import { advice, checkDiagram, summary } from "@/lib/diagram/check";
 import { createModel, Problems, type Edits, type Model } from "@/lib/diagram/model";
 import { plainText } from "@/lib/interactive/dress";
 import type { DiagramRef } from "@/lib/schema/diagram";
@@ -41,6 +41,7 @@ function described(ref: DiagramRef, used: UsedInteractive["state"]) {
 
 export function createDiagrams({ chats }: { chats: { get(account: string, id: string): Promise<Chat | null> } }) {
   const tries = new WeakMap<object, number>();
+  const warned = new WeakSet<object>();
 
   async function draw(input: Record<string, unknown>, ctx: ToolContext) {
     const made = ctx.reply.diagrams ?? [];
@@ -59,6 +60,13 @@ export function createDiagrams({ chats }: { chats: { get(account: string, id: st
       throw new Invalid("The diagram wasn't shown. Fix this and send it whole again:\n- " + e.list.join("\n- "));
     }
     const { title, diagram, model, ignored } = checked;
+    // Said once: a crowded diagram is better than none.
+    const better = warned.has(ctx.reply) ? [] : advice(model);
+    if (better.length) {
+      warned.add(ctx.reply);
+      console.warn("diagram refused:", better.join("\n"));
+      throw new Invalid("The diagram wasn't shown yet, because it can be better. Send it whole again:\n- " + better.join("\n- "));
+    }
     const ref: DiagramRef = { id: base?.id ?? newId("d_"), version: (base?.version ?? 0) + 1, title, diagram };
     // Drawn again in the same reply, it takes the place of the first try.
     ctx.reply.diagrams = [...made.filter((d) => d.id !== ref.id), ref];

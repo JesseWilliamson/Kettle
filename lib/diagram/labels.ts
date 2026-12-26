@@ -47,8 +47,18 @@ export function placeLabels(wanted: Wanted[], lines: Line[], dots: { x: number; 
       if (cost < least) [best, least] = [{ x, y, choice: i }, cost];
     });
     if (best.choice < 0) continue;
-    taken.push({ x: best.x - w / 2, y: best.y - h / 2, w, h });
+    const box = { x: best.x - w / 2, y: best.y - h / 2, w, h };
+    // On top of another neither can be read, so the less important one goes.
+    if (taken.some((t) => overlap(box, t) > 0.3 * Math.min(w * h, t.w * t.h))) continue;
+    taken.push(box);
     out.set(key, best);
   }
   return out;
+}
+
+/** The keys of labels that find no place, or only one a good way off or over another. */
+export function crowdedLabels(wanted: Wanted[], lines: Line[], dots: { x: number; y: number; r: number }[], size: { width: number; height: number }) {
+  const placed = placeLabels(wanted, lines, dots, size);
+  const boxes = wanted.map(({ key, w, h }) => ({ key, w, h, x: (placed.get(key)?.x ?? 0) - w / 2, y: (placed.get(key)?.y ?? 0) - h / 2 }));
+  return boxes.filter((b) => !placed.has(b.key) || boxes.some((o) => o.key !== b.key && placed.has(o.key) && overlap(b, o) > 0.12 * b.w * b.h)).map((b) => b.key);
 }

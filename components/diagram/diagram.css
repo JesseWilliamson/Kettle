@@ -87,8 +87,11 @@
   line-height: 1.35;
   white-space: nowrap;
   pointer-events: none;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--background) 72%, transparent);
+  /* Keeps a line behind it from running through the letters. */
+  text-shadow:
+    0 0 3px var(--background),
+    0 0 3px var(--background),
+    0 0 5px var(--background);
 }
 .dg-label[data-color="muted"] {
   color: var(--muted-foreground);
@@ -101,17 +104,6 @@
   color: var(--muted-foreground);
   font-size: 12px;
   pointer-events: none;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--background) 80%, transparent);
-}
-.dg-axis-name[data-side="x"] {
-  right: 8px;
-  bottom: 30px;
-}
-.dg-axis-name[data-side="y"] {
-  top: 6px;
-  left: 42px;
 }
 
 /* A point to drag: a dot within an area that is easy to hit. Only that area
@@ -184,12 +176,15 @@
 }
 .dg-row {
   display: grid;
-  grid-template-columns: minmax(0, 9.5em) minmax(80px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 9.5em) minmax(80px, 1fr) auto;
   align-items: center;
   gap: 4px 14px;
   min-width: 0;
   min-height: 32px;
   font-size: 13.5px;
+}
+.dg-row:has(button[data-slot="button"]) {
+  grid-template-columns: minmax(0, 9.5em) minmax(80px, 1fr) auto auto;
 }
 .dg-row output {
   text-align: right;
@@ -289,6 +284,9 @@
 }
 @container (max-width: 480px) {
   .dg-row:not([data-kind]) {
+    grid-template-columns: 1fr auto;
+  }
+  .dg-row:not([data-kind]):has(button) {
     grid-template-columns: 1fr auto auto;
   }
   .dg-row:not([data-kind]) .dg-slider {

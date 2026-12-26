@@ -7,8 +7,10 @@ import { fill, observe, readText, type Filled, type Text } from "./text";
 
 /** What is wrong with a diagram: a line for each thing. */
 export class Problems extends Error {
-  constructor(readonly list: string[]) {
+  readonly list: string[];
+  constructor(list: string[]) {
     super(list.join("\n"));
+    this.list = list;
   }
 }
 /** The controls' values, by name. */

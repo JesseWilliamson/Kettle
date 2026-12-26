@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkDiagram, summary } from "./check";
+import { advice, checkDiagram, summary } from "./check";
 import { examples, mast, tangent } from "./examples";
 import { dragTo, nudge, spotOf } from "./drag";
 import { fit, frameOf, isEqual, ticks, trace } from "./frame";
@@ -42,7 +42,7 @@ describe("checking", () => {
     ["a point that can't be dragged there", { controls: [slider, { ...slider, name: "b" }], points: [{ ...dot, drag: ["b"] }], shapes: [line({ points: [[0, 0], ["b", 1]] })] }, /can’t change b/],
     ["bad maths", { notes: ["$\\frac{1$"] }, /can’t be typeset/],
     ["a single brace", { notes: ["a is {a}"] }, /\{\{a\}\}/],
-    ["a dollar alone", { notes: ["costs $5"] }, /\$ is missing its partner/],
+    ["a dollar alone", { notes: ["$x is a"] }, /\$ is missing its partner/],
     ["an unknown shape", { shapes: [{ type: "star" }] }, /must be one of line, polygon/],
     ["an unknown colour", { shapes: [line({ color: "pink" })] }, /must be one of ink/],
     ["a curve without ends", { shapes: [{ type: "curve", y: "x" }] }, /give from and to, or view\.x/],
@@ -87,12 +87,16 @@ describe("text", () => {
     expect(note("$r = {{sqrt(a)|1}}$", 5).plain).toMatch(/≈ ?2\.2/);
     expect(note("${{sqrt(a)|1}}^2 = {{a}} = {{a}}$", 5).plain).toMatch(/≈.*=/);
   });
-  test("a note keeps its width and never writes HTML", () => {
-    const { model } = checkDiagram(small({ controls: [{ ...slider, max: 100 }], notes: ["n = {{a|0}} <img src=x> **b**"] }));
-    const [five, hundred] = [5, 100].map((a) => model.evaluate({ a }).notes[0]!.html);
-    expect(five).not.toContain("<img");
-    expect(five).toContain("<strong>b</strong>");
-    expect(five.length).toBe(hundred.length);
+  test("amounts of money are words", () => {
+    expect(note("From $5 to ${{a}} at ${{2*a}}", 5).plain).toBe("From $5 to $5.0 at $10.0");
+    expect(note("$a = {{a}}$ costs $5", 5).plain).toMatch(/^a ?= ?5\.0 costs \$5$/);
+  });
+  test("a note keeps its decimals and never writes HTML", () => {
+    const { model } = checkDiagram(small({ notes: ["n = {{a}} <img src=x> **b**", "$\\dfrac{ {{a}} }{2}$"] }));
+    const { notes } = model.evaluate({ a: 5 });
+    expect(notes[0]!.html).toContain("n = 5.0 &#60;img");
+    expect(notes[0]!.html).toContain("<strong>b</strong>");
+    expect(notes[1]!.plain).toMatch(/^\( ?5.0 ?\)\/\(2\)$/);
   });
 });
 
@@ -169,4 +173,10 @@ test("the settings tried are the same every time and all allowed", () => {
   const all = samples(diagram.controls);
   expect(all).toEqual(samples(diagram.controls));
   expect(all.every((s) => s.s % 5 === 0 && (s.cap === 0 || s.cap === 1))).toBe(true);
+});
+
+test("the teacher hears of labels that don't fit on a phone", () => {
+  for (const example of Object.values(examples)) expect(advice(checkDiagram(example).model)).toEqual([]);
+  const triangle = (x: number) => ["bottom", "side", "slope"].map((label, i) => ({ type: "line", label: `The ${label}`, points: [[[x, 0], [x + 1, 0]], [[x, 0], [x, "a/10"]], [[x, "a/10"], [x + 1, 0]]][i] }));
+  expect(advice(checkDiagram(small({ points: [], shapes: [0, 3, 6, 9].flatMap(triangle) })).model).join()).toMatch(/On a phone.*“The/);
 });

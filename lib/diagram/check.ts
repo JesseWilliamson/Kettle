@@ -4,6 +4,7 @@
 import { COLORS, type Color, type Control, type Diagram, type Place, type Point, type Shape, type Value } from "@/lib/schema/diagram";
 import { FUNCTION_NAMES, isName, isTaken, Mistake, parse, compile } from "./expression";
 import { extent, frameOf, trace } from "./frame";
+import { crowded } from "./lay";
 import { typeset } from "./text";
 import { createModel, Problems, samples, settle, type Model, type Scene, type State } from "./model";
 
@@ -273,13 +274,8 @@ function tried(model: Model): string[] {
     const inside = trace(s, tall, 80, 4).flat().some(([x, y]) => x >= bounds.x[0] && x <= bounds.x[1] && y >= bounds.y[0] && y <= bounds.y[1]);
     if (!inside) out.push(`shapes[${s.key}] (curve): none of it is in view at the start. Check its expression and view.y.`);
   }
-  // Something that starts tiny in a frame made for its extremes.
-  const first = extent(start);
-  const share = (axis: "x" | "y") => (first[axis][1] - first[axis][0]) / (bounds[axis][1] - bounds[axis][0]);
-  const filled = Math.max(share("x"), share("y"));
-  // A point alone has no size to go by.
-  if (!start.shapes.some((s) => s.type === "curve") && !diagram.view.x && filled > 0 && filled < 0.2)
-    out.push(`At the start the drawing fills only ${Math.round(100 * filled)} % of the view, because the controls can make it far bigger. Narrow their ranges or start nearer the middle.`);
+  const filled = fills(model);
+  if (filled < 0.15) out.push(tooSmall(filled));
 
   const others = controls.filter((c) => c.kind !== "slider");
   const settings = [model.start, ...others.flatMap((c) => Array.from({ length: c.max + 1 }, (_, v) => ({ ...model.start, [c.name]: v }))), ...samples(controls).slice(-12)];
@@ -298,6 +294,32 @@ function tried(model: Model): string[] {
     }
   model.evaluate(model.start);
   return out;
+}
+
+/** How much of the view, made for all its controls can do, the drawing fills at the start. */
+function fills(model: Model) {
+  const start = model.evaluate(model.start);
+  const [first, bounds] = [extent(start), frameOf(model)];
+  model.evaluate(model.start);
+  const [wide, tall] = (["x", "y"] as const).map((axis) => (first[axis][1] - first[axis][0]) / (bounds[axis][1] - bounds[axis][0]));
+  const share = (wide + tall) / 2;
+  // A graph fills its axes, and a point alone has no size to go by.
+  return model.diagram.view.x || share === 0 || start.shapes.some((s) => s.type === "curve") ? 1 : share;
+}
+const tooSmall = (share: number) => `At the start the drawing fills only ${Math.round(100 * share)} % of the view, which has room for the biggest the controls can make it. Narrow their ranges, make the options closer in size, or start on a bigger one.`;
+
+/** What would make a diagram that works better, above all on a phone. */
+export function advice(model: Model): string[] {
+  const { controls } = model.diagram;
+  const states = [model.start, ...controls.flatMap((c) => (c.kind === "slider" ? [c.min, c.max] : Array.from({ length: c.max + 1 }, (_, v) => v)).map((v) => ({ ...model.start, [c.name]: v })))];
+  const labels = crowded(model, states);
+  const filled = fills(model);
+  return [
+    ...(filled < 0.4 ? [tooSmall(filled)] : []),
+    ...(labels.length > 1
+      ? [`On a phone, 340 px wide, there is no room for the labels ${labels.slice(0, 6).map((k) => `“${k}”`).join(", ")}. Put shapes above one another or on a shared corner instead of side by side, narrow the ranges so that everything is bigger, or label fewer things and give the numbers in a note.`]
+      : []),
+  ];
 }
 
 const short = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(5)) : "no value");
