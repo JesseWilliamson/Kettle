@@ -266,8 +266,10 @@ export interface ExcalidrawProps {
   detectScroll?: boolean;
   handleKeyboardGlobally?: boolean;
   autoFocus?: boolean;
-  /** Height our toolbar covers at the bottom, kept free when a drawing is brought into view. */
-  toolbarHeight?: number;
+  /** What our controls cover at each side, kept free when a drawing is brought into view. */
+  covered?: () => Offsets;
+  /** A key asked for one of our own panels: "?", or S, G and Shift+F for a colour or font. */
+  onAsk?: (panel: "help" | "stroke" | "background" | "font") => void;
   onPointerDown?: (
     activeTool: AppState["activeTool"],
     pointerDownState: PointerDownState,

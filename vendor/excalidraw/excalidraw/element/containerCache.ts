@@ -25,3 +25,9 @@ export const resetOriginalContainerCache = (
     delete originalContainerCache[id];
   }
 };
+
+export const getOriginalContainerHeightFromCache = (
+  id: ExcalidrawTextContainer["id"],
+) => {
+  return originalContainerCache[id]?.height ?? null;
+};

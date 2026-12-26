@@ -35,12 +35,11 @@ async function inTheme(src: string, accent: string | undefined, surface: Surface
   canvas.height = Math.ceil(h * scale);
   const context = canvas.getContext("2d")!;
   context.imageSmoothingQuality = "high";
-  // Lines get too faint to see when they are made this small, so they are laid down twice.
-  if (tiny) context.globalCompositeOperation = "multiply";
-  for (let i = tiny ? 2 : 1; i; i--) context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
   const under = getComputedStyle(document.documentElement).getPropertyValue(surface).trim();
-  recolor(pixels.data, accent, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!);
+  // Lines get too faint to see when they are made this small, so they are laid down twice.
+  recolor(pixels.data, accent, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!, tiny ? 2 : 1);
   context.putImageData(pixels, 0, 0);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
   if (!blob) throw Error("The picture couldn’t be drawn.");

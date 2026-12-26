@@ -6,7 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App, CaptureUpdateAction, newElementWith, type AppState, type ExcalidrawElement, type ExcalidrawImperativeAPI } from "@excalidraw/excalidraw";
 import { setDraft, setLive, setMarked, type Mark, type PadDraft } from "@/lib/draw/pads";
 import { render, restored } from "@/lib/draw/render";
-import { Tools } from "./tools";
+import { covered, layout } from "@/lib/draw/layout";
+import { keepOptions, optionsOf, panelShown, readOptions } from "@/lib/draw/options";
+import { Tools, type Asked } from "./tools";
 import "./editor.css";
 
 /** Long enough that a word isn't drawn letter by letter. */
@@ -26,6 +28,7 @@ export type EditorProps = {
 export default function Editor({ padKey, draft, covers }: EditorProps) {
   const root = useRef<HTMLDivElement>(null);
   const [hint, setHint] = useState(draft ? "" : START);
+  const [asked, setAsked] = useState<Asked>(null);
   const first = useRef(draft);
   const key = useRef(padKey);
   key.current = padKey;
@@ -76,20 +79,26 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
         excalidrawAPI={(api) => pad.current!.connect(api)}
         initialData={{
           elements: (first.current?.scene ?? []) as unknown as ExcalidrawElement[],
-          appState: { activeTool: { type: "freedraw", customType: null, locked: false, lastActiveTool: null }, currentItemStrokeWidth: 1 },
+          // What somebody chose stays, but the pen is always in hand.
+          appState: {
+            currentItemStrokeWidth: 1,
+            ...readOptions(),
+            activeTool: { type: "freedraw", customType: null, locked: false, lastActiveTool: null },
+          },
           scrollToContent: !!first.current,
         }}
         onChange={(elements, state) => pad.current!.change(elements, state)}
         detectScroll
         autoFocus={covers}
-        toolbarHeight={72}
+        covered={() => pad.current!.covered()}
+        onAsk={(panel) => setAsked({ panel })}
       >
         {hint && (
           <p className="pointer-events-none absolute inset-0 z-2 grid place-items-center p-6 text-center text-[15px] text-faint" aria-hidden="true">
             {hint}
           </p>
         )}
-        <Tools onClear={() => pad.current!.clear(false)} />
+        <Tools onClear={() => pad.current!.clear(false)} asked={asked} />
       </App>
     </div>
   );
@@ -107,6 +116,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   let turn = 0;
   let rendering: Promise<void> = Promise.resolve();
   let after = START;
+  let options: string | undefined;
 
   function draw() {
     clearTimeout(due);
@@ -128,7 +138,16 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
     connect(next: ExcalidrawImperativeAPI) {
       api = next;
     },
+    covered() {
+      const { width, height } = api!.getAppState();
+      return covered(layout({ width, height, touch: matchMedia("(pointer: coarse)").matches }), panelShown());
+    },
     change(elements: readonly ExcalidrawElement[], state: AppState) {
+      if (!busy(state)) {
+        const next = optionsOf(state);
+        if (options !== undefined && next !== options) keepOptions(next);
+        options = next;
+      }
       const now = elements.map((e) => e.id + e.version + e.isDeleted).join();
       if (now !== seen) {
         const something = elements.some((e) => !blank(e));

@@ -2,7 +2,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { current, type PadDraft } from "./pads";
-import { colors, contrast, DARK_SURFACE, fillName, LIGHT_SURFACE, OLD_FILLS, OLD_STROKES, rgb, strokeName, STROKES } from "./palette";
+import { colors, contrast, DARK_SURFACE, fillName, LIGHT_SURFACE, OLD_FILLS, OLD_STROKES, rgb, SHADES, strokeName, STROKES } from "./palette";
+import { covered, layout, TOOLS } from "./layout";
+import { optionsOf, valid } from "./options";
 import { CHAT_MIN, PAD_MIN, widthIn } from "./panel";
 import { recolor } from "./recolor";
 
@@ -43,7 +45,12 @@ test("a picture takes the colours and the surface of the theme, old ones too", (
   for (const accent of ["#339cff", "#ff5fa2"]) {
     const made = colors({ dark: false, accent });
     expect(paint("#ffffff", accent)).toBe("#2e2e2e");
-    for (const name of STROKES) expect(paint(made[name], accent), name + accent).toBe(to[name]);
+    for (const name of STROKES)
+      for (const shade of Object.keys(SHADES)) {
+        const [is, want] = [paint(made[name + shade], accent), colors({ dark: true, accent: "#339cff", surface: "#2e2e2e" })[name + shade]];
+        // Rounding is off by a step or two in the faint ones.
+        rgb(is)!.forEach((v, i) => expect(Math.abs(v - rgb(want)![i]), `${name}${shade} ${accent}: ${is} ${want}`).toBeLessThanOrEqual(3));
+      }
   }
   for (const [old, name] of Object.entries(OLD_STROKES)) expect(paint(old), old).toBe(to[name]);
   // The edge of a line stays half paper, half ink.
@@ -65,4 +72,31 @@ test("an unsent drawing with earlier versions becomes one picture", () => {
   const draft: PadDraft = { scene, picture: { src: "done", w: 2, h: 1 }, text: "F", packed: "packed" };
   expect(current(old)).toEqual(draft);
   expect(current(draft)).toBe(draft);
+});
+
+test("the toolbar fits every pad, and only what is seldom used goes into its menu", () => {
+  for (const touch of [false, true])
+    for (let width = 312; width < 1500; width += 7) {
+      const at = layout({ width, height: 800, touch });
+      const items = at.tools.length + (at.more.length ? 1 : 0);
+      expect(items * (at.tap + 2) + (at.tools.includes("lock") ? 9 : 0) + 10, `${width} ${touch}`).toBeLessThanOrEqual(width - (touch ? 8 : 16));
+      expect([...at.tools, ...at.more].sort()).toEqual([...TOOLS].sort());
+      for (const tool of ["selection", "freedraw", "text", "eraser"] as const) expect(at.tools).toContain(tool);
+      expect(at.more.length).not.toBe(1);
+      const { left, bottom } = covered(at, true);
+      expect(left / width).toBeLessThan(0.34);
+      expect(bottom).toBeLessThan(140);
+    }
+  const form = (width: number, touch = false, height = 800) => layout({ width, height, touch }).form;
+  expect([form(400), form(540), form(900), form(900, false, 400), form(390, true), form(540, true)]).toEqual(["strip", "strip", "panel", "strip", "row", "strip"]);
+  expect(layout({ width: 400, height: 800, touch: false }).more).toEqual([]);
+});
+
+test("remembered options are only what a drawing can have", () => {
+  const kept = { currentItemStrokeColor: "$teal-half", currentItemBackgroundColor: "transparent", currentItemRoughness: 0, currentItemStartArrowhead: null, gridModeEnabled: true };
+  expect(valid({ ...kept, currentItemOpacity: 0, currentItemFontFamily: 99, currentItemStrokeWidth: 77, activeTool: "eraser", scrollX: 4, __proto__: null })).toEqual(kept);
+  for (const color of ["#ff0000", "$select", "$grid-bold", "$nothing", "transparent", 4]) expect(valid({ currentItemStrokeColor: color })).toEqual({});
+  for (const nothing of [null, "text", 3]) expect(valid(nothing)).toEqual({});
+  // A line's width is stored as the pen's, which the pad opens with.
+  expect(JSON.parse(optionsOf({ currentItemStrokeWidth: 4, scrollX: 1 }))).toEqual({ currentItemStrokeWidth: 1.9 });
 });

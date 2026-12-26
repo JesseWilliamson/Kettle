@@ -22,6 +22,8 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
     surface,
     canvas,
     opener: page.getByRole("button", { name: "Draw", exact: true }),
+    /** Hook: what has the focus while drawing. */
+    focus: surface.locator(".excalidraw-container"),
     /** What will be sent, as the message box shows it; a question's card does too. */
     going: page.getByRole("group", { name: "Your drawing" }).last(),
     hint: surface.getByText("Write, sketch or work it out here"),
@@ -81,6 +83,23 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
       await page.clock.runFor(400);
       await page.clock.runFor(ms);
+    },
+    /** Opens one of the popovers with options: "Colour", "Background", "Width and style", "Arrow options"… */
+    popover: (name: string) => page.getByRole("dialog", { name: new RegExp("^" + name) }),
+    async options(name: string) {
+      await surface.getByRole("region", { name: "Options" }).getByRole("button", { name: new RegExp("^" + name) }).click();
+      return pad.popover(name);
+    },
+    /** Chooses something in a popover and closes it. */
+    async choose(name: string, ...choices: string[]) {
+      const popover = await pad.options(name);
+      for (const choice of choices) await popover.getByRole("button", { name: choice, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+    },
+    async menu(item: string | RegExp) {
+      await pad.tool("Menu").click();
+      await page.getByRole("menuitem", { name: item }).or(page.getByRole("menuitemcheckbox", { name: item })).click();
     },
     /** A block with its weight. */
     async block() {

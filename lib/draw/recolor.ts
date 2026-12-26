@@ -1,10 +1,11 @@
-import { colors, OLD_STROKES, rgb } from "./palette";
+import { colors, OLD_STROKES, rgb, STROKES } from "./palette";
 
 /**
  * Repaints a picture of a drawing, made in the light colours on white, with
  * other colours on another surface. Every pixel is some share of one stroke
  * colour over white: that share is laid over the new surface in the new
- * colour. Fills are a fixed share of their stroke colour, so they follow too.
+ * colour. Shades, and marks that let the paper through, are a share of their
+ * colour too, so they follow.
  */
 export function recolor(
   pixels: Uint8ClampedArray,
@@ -12,10 +13,14 @@ export function recolor(
   accent: string | undefined,
   to: Record<string, string>,
   [r0, g0, b0]: readonly [number, number, number],
+  /** How often it is laid down: more than once makes thin lines stronger. */
+  coats = 1,
 ) {
   const now = accent ? colors({ dark: false, accent }) : undefined;
-  const pairs = Object.entries(OLD_STROKES).map(([old, name]) => {
-    const [r, g, b] = rgb(now?.[name] ?? old)!;
+  // The accent first: it wins over a colour of the list that is the same.
+  const made = now ? ["$accent", ...STROKES].map((name) => [now[name], name]) : Object.entries(OLD_STROKES);
+  const pairs = made.map(([color, name]) => {
+    const [r, g, b] = rgb(color)!;
     // From white towards the colour.
     const [x, y, z] = [255 - r, 255 - g, 255 - b];
     return { x, y, z, length: Math.hypot(x, y, z), ink: rgb(to[name])! };
@@ -32,7 +37,7 @@ export function recolor(
         const dot = (x * pair.x + y * pair.y + z * pair.z) / pair.length;
         if (dot > along) [best, along] = [pair, dot];
       }
-      const share = Math.min(1, along / best.length);
+      const share = 1 - (1 - Math.min(1, along / best.length)) ** coats;
       const [r, g, b] = [r0, g0, b0].map((v, k) => Math.round(v + (best.ink[k] - v) * share));
       next = (r << 16) | (g << 8) | b;
       known.set(seen, next);

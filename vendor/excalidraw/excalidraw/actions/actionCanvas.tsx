@@ -1,4 +1,7 @@
-import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "../constants";
+import { isHandToolActive } from "../appState";
+import { setCursor, setCursorForShape } from "../cursor";
+import { updateActiveTool } from "../utils";
+import { CURSOR_TYPE, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "../constants";
 import { getCommonBounds, getNonDeletedElements } from "../element";
 import type { ExcalidrawElement } from "../element/types";
 import { CODES, KEYS } from "../keys";
@@ -232,4 +235,58 @@ export const actionZoomToFit = register({
     event.shiftKey &&
     !event.altKey &&
     !event[KEYS.CTRL_OR_CMD],
+});
+
+export const actionZoomToFitSelection = register({
+  name: "zoomToFitSelection",
+  perform: (elements, appState, _, app) => {
+    const selectedElements = app.scene.getSelectedElements(appState);
+    return zoomToFit({
+      targetElements: selectedElements.length ? selectedElements : elements,
+      appState,
+      fitToViewport: true,
+      canvasOffsets: app.getEditorUIOffsets(),
+    });
+  },
+  // Shift+2 as the help upstream says, Shift+3 as it does
+  keyTest: (event) =>
+    (event.code === CODES.TWO || event.code === CODES.THREE) &&
+    event.shiftKey &&
+    !event.altKey &&
+    !event[KEYS.CTRL_OR_CMD],
+});
+
+export const actionToggleHandTool = register({
+  name: "toggleHandTool",
+  viewMode: false,
+  perform: (elements, appState, _, app) => {
+    const activeTool = isHandToolActive(appState)
+      ? updateActiveTool(appState, {
+          ...(appState.activeTool.lastActiveTool || {
+            type: "selection",
+          }),
+          lastActiveToolBeforeEraser: null,
+        })
+      : updateActiveTool(appState, {
+          type: "hand",
+          lastActiveToolBeforeEraser: appState.activeTool,
+        });
+    if (activeTool.type === "hand") {
+      setCursor(app.interactiveCanvas, CURSOR_TYPE.GRAB);
+    } else {
+      setCursorForShape(app.interactiveCanvas, { ...appState, activeTool });
+    }
+
+    return {
+      appState: {
+        ...appState,
+        selectedElementIds: {},
+        selectedGroupIds: {},
+        activeTool,
+      },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    };
+  },
+  keyTest: (event) =>
+    !event.altKey && !event[KEYS.CTRL_OR_CMD] && event.key === KEYS.H,
 });

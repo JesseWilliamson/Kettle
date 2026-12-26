@@ -1,6 +1,7 @@
 export {
   isSomeElementSelected,
   getElementsWithinSelection,
+  getCommonAttributeOfSelectedElements,
   getSelectedElements,
 } from "./selection";
 export { calculateScrollCenter } from "./scroll";

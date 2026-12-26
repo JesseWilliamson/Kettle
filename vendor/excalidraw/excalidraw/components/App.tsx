@@ -1804,12 +1804,8 @@ class App extends React.Component<AppProps, AppState> {
   );
 
   /** What our own controls cover: the toolbar floats over the canvas. */
-  public getEditorUIOffsets = (): Offsets => ({
-    top: 16,
-    right: 16,
-    left: 16,
-    bottom: this.props.toolbarHeight ?? 16,
-  });
+  public getEditorUIOffsets = (): Offsets =>
+    this.props.covered?.() ?? { top: 16, right: 16, bottom: 16, left: 16 };
 
   // Input handling
   private onKeyDown = withBatchedUpdates(
@@ -1893,6 +1889,12 @@ class App extends React.Component<AppProps, AppState> {
       }
 
       if (this.state.viewModeEnabled) {
+        return;
+      }
+
+      if (event.key === KEYS.QUESTION_MARK) {
+        event.preventDefault();
+        this.props.onAsk?.("help");
         return;
       }
 
@@ -2079,11 +2081,11 @@ class App extends React.Component<AppProps, AppState> {
           (hasBackground(this.state.activeTool.type) ||
             selectedElements.some((element) => hasBackground(element.type)))
         ) {
-          this.setState({});
+          this.props.onAsk?.("background");
           event.stopPropagation();
         }
         if (event.key === KEYS.S) {
-          this.setState({});
+          this.props.onAsk?.("stroke");
           event.stopPropagation();
         }
       }
@@ -2114,7 +2116,7 @@ class App extends React.Component<AppProps, AppState> {
           )
         ) {
           event.preventDefault();
-          this.setState({});
+          this.props.onAsk?.("font");
         }
       }
     },
