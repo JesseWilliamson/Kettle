@@ -28,31 +28,36 @@
   width: 100%;
   height: 100%;
 }
+/* As wide as the picture in it, which the container of interactive.css can't be. */
 .sk-card[data-large] {
+  container-type: normal;
   width: fit-content;
-  min-width: min(420px, 100vw);
   max-width: calc(100vw - 48px);
+  box-shadow: none;
 }
 .sk-card[data-large] .sk-frame {
   overflow: auto;
-  width: min(1100px, 100vw - 50px);
-  padding: 8px 24px 28px;
+  padding: 44px 28px 32px;
 }
 .sk-card[data-large] .sk-open {
-  margin: auto;
   cursor: zoom-out;
 }
 .sk-card[data-large] .sk-close {
-  align-self: flex-end;
-  margin: 8px 8px 0;
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
 }
 @media (max-width: 639px) {
   .sk-card[data-large] {
+    width: 100vw;
     max-width: none;
   }
   .sk-card[data-large] .sk-frame {
     display: flex;
-    width: 100%;
-    padding: 0 16px 16px;
+    padding: 52px 16px 16px;
+  }
+  .sk-card[data-large] .sk-open {
+    margin: auto;
   }
 }

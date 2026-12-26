@@ -102,7 +102,7 @@ export const DiagramCard = memo(function DiagramCard({ data, session }: { data: 
   };
 
   return (
-    <div style={large ? { height: place } : undefined}>
+    <div className="flow-root" style={large ? { height: place } : undefined}>
       <dialog
         open
         className="ia-card dg-card"

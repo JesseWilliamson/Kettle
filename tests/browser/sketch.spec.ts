@@ -97,6 +97,53 @@ test("it opens large, sharper, and closes by Escape, the button or itself", asyn
   }
 });
 
+for (const [width, height] of [[1280, 800], [1500, 700], [800, 1100], [390, 780]])
+  test(`large, the whole picture is in the card and in the middle, at ${width} × ${height}`, async ({ open }) => {
+    const refs = [await sketched("triangle", 1), await sketched("market", 2), await charted("lanes", 3)];
+    const { page } = await open(withSketches(...refs));
+    await page.setViewportSize({ width, height });
+    await expect(canvas(page)).toHaveCount(refs.length);
+    for (const i of refs.keys()) {
+      await page.getByRole("button", { name: "Enlarge the sketch" }).nth(i).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      const [card, picture] = [(await dialog.boundingBox())!, (await dialog.locator("canvas").boundingBox())!];
+      expect(picture.x).toBeGreaterThanOrEqual(card.x);
+      expect(picture.y).toBeGreaterThanOrEqual(card.y);
+      expect(picture.x + picture.width).toBeLessThanOrEqual(card.x + card.width);
+      expect(picture.y + picture.height).toBeLessThanOrEqual(card.y + card.height);
+      expect(card.y + card.height).toBeLessThanOrEqual(height);
+      expect(Math.abs(picture.x + picture.width / 2 - width / 2)).toBeLessThan(2);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+test("it grows out of its place and returns to it, over a page out of focus", async ({ open }) => {
+  const { page } = await open(withSketches(await sketched("triangle")));
+  await expect(canvas(page)).toBeVisible();
+  const home = (await canvas(page).boundingBox())!;
+  // Held at its first moment, and then at the last of closing.
+  const at = (end: boolean) =>
+    page.locator(".sk-card").evaluate((el, end) => {
+      const [a] = el.getAnimations();
+      a.pause();
+      a.currentTime = end ? 239.9 : 0;
+      const { x, y, width } = el.querySelector("canvas")!.getBoundingClientRect();
+      return { x, y, width };
+    }, end);
+  const near = (box: { x: number; y: number; width: number }) => {
+    for (const side of ["x", "y", "width"] as const) expect(Math.abs(box[side] - home[side]), side).toBeLessThan(3);
+  };
+  await page.getByRole("button", { name: "Enlarge the sketch" }).click();
+  near(await at(false));
+  expect(await page.locator(".sk-card").evaluate((el) => getComputedStyle(el, "::backdrop").backdropFilter)).toBe("blur(8px)");
+  await page.keyboard.press("Escape");
+  near(await at(true));
+  await page.locator(".sk-card").evaluate((el) => el.getAnimations()[0].play());
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("on a small phone each fits or scrolls in its own place, at a size to read", async ({ open }) => {
   const refs = [await sketched("triangle", 1), await sketched("cell", 2), await sketched("market", 3), await charted("steps", 4), await charted("lanes", 5), await charted("ideas", 6)];
   const { page } = await open({ ...withSketches(...refs), phone: true });

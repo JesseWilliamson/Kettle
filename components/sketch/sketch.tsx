@@ -40,8 +40,11 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
     const measure = () => {
       if (!el.clientWidth) return;
       const style = getComputedStyle(el);
-      const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      setRoom({ width, ...(large ? { height: window.innerHeight - 140 } : {}) });
+      const sides = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const ends = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      // Large, the card is as big as the picture, so the window says how big that is.
+      const edge = window.innerWidth < 640 ? 0 : 50;
+      setRoom(large ? { width: Math.min(1100, window.innerWidth - edge) - sides, height: window.innerHeight - edge - ends } : { width: el.clientWidth - sides });
       setSharp(window.devicePixelRatio || 1);
     };
     measure();
@@ -93,7 +96,7 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
       </div>
     );
   return (
-    <div style={large ? { height: place } : undefined}>
+    <div className="flow-root" style={large ? { height: place } : undefined}>
       <dialog
         open
         className="ia-card sk-card"
@@ -114,7 +117,7 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
         )}
         <div className="ia-frame sk-frame" ref={frame}>
           <button type="button" className="sk-open" aria-label={large ? "Make the sketch small again" : "Enlarge the sketch"} onClick={toggle}>
-            <span ref={sheet} className="sk-sheet" style={picture && { width: picture.w * scale, height: picture.h * scale }} />
+            <span ref={sheet} data-grows className="sk-sheet" style={picture && { width: picture.w * scale, height: picture.h * scale }} />
           </button>
         </div>
       </dialog>

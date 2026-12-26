@@ -151,7 +151,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   };
 
   return (
-    <div style={large ? { height: place } : undefined}>
+    <div className="flow-root" style={large ? { height: place } : undefined}>
       <dialog
         open
         className="ia-card"

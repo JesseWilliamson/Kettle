@@ -116,8 +116,24 @@
   margin: auto;
   box-shadow: var(--shadow-pop);
 }
+/* The page behind goes out of focus, in its own colour. */
 .ia-card[data-large]::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+  backdrop-filter: blur(8px);
+  animation: ia-behind 320ms ease-out;
+}
+.ia-card[data-closing]::backdrop {
+  animation: ia-before 240ms ease-in forwards;
+}
+@keyframes ia-behind {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ia-before {
+  to {
+    opacity: 0;
+  }
 }
 /* As high as the page is, or as the screen allows. */
 .ia-card[data-large] .ia-frame {
@@ -163,6 +179,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ia-making .ia-stage,
+  .ia-card::backdrop,
   .ia-frame iframe {
     animation: none;
     transition: none !important;
