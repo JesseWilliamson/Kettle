@@ -292,6 +292,7 @@ test("the service hears and reads: connected only while someone talks", async ({
   await expect.poll(() => service.state.open).toBe(0);
   expect(service.state.broken).toEqual([]);
   expect(service.state.connections).toHaveLength(2);
+  expect(service.state.terms).toEqual([["Euclid", "Prime"], ["Euclid", "Prime"]]);
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "turn_prediction", vad_silence_threshold_secs: "3" });
 });
 
@@ -334,6 +335,38 @@ test("when the service won't, the conversation goes on with the browser's ears a
   await expect(ui.sent.last()).toContainText("infinitely many primes");
   await page.getByRole("status").filter({ hasText: "so your browser reads aloud for now" }).waitFor();
   await expect.poll(() => readAloud(page).then((all) => all.length)).toBeGreaterThan(0);
+  await v.stop.click();
+  await released(page);
+  expect(service.state).toMatchObject({ broken: [], open: 0 });
+});
+
+test("with the month's budget used up, the browser's voice reads on and a note says why", async ({ open }) => {
+  const service = elevenService({ sentences: ["are there infinitely many primes"], pace: 5 });
+  let spent = false;
+  const refuse = [429, { error: "The monthly AI budget is used up.", limit: "budget" }];
+  const { page, ui } = await open({
+    ...primes,
+    speech: "ok",
+    service,
+    allowErrors: [/429/],
+    routes: { "/v2/voice": (_: unknown, { use }: { use: string }) => (spent || use === "speak" ? refuse : ((spent = true), [200, service.state.pass(use)])) },
+  });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await page.waitForTimeout(1200);
+  await talk(page, false);
+  await expect(ui.sent.last()).toContainText("are there infinitely many primes");
+  const why = page.getByRole("status").filter({ hasText: "This month’s AI budget is used up, so your browser listens and reads aloud until it resets." });
+  await why.waitFor();
+  await expect.poll(() => readAloud(page).then((all) => all[0]), "from the first sentence").toBe("Euclid proved it by contradiction.");
+  // And it goes on hearing, with the browser's recognition.
+  await v.says("Listening…").waitFor();
+  await talk(page, true);
+  await expect.poll(() => running(page)).toBe(1);
+  await expect(why).toBeVisible();
   await v.stop.click();
   await released(page);
   expect(service.state).toMatchObject({ broken: [], open: 0 });

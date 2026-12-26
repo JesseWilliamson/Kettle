@@ -214,3 +214,9 @@ export function refineMemory(query, rows) {
     else if (sim > 0.58) row.score = 2 * sim;
   }
 }
+/** How ordinary a word is: lower ranks are more common in general English,
+    Infinity isn't among the 29,528 known pieces. */
+export function rank(word) {
+  init();
+  return ids.get(word.toLowerCase()) ?? Infinity;
+}

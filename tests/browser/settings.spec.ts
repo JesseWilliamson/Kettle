@@ -14,6 +14,7 @@ test("settings show account, usage, agents and appearance", async ({ open }) => 
   await page.getByRole("heading", { level: 2, name: "Usage & limits" }).waitFor();
   await page.locator("meter").first().waitFor();
   await page.getByText("It includes reading your files and answers for your graph.").waitFor();
+  await page.getByText("Of this, voice: $0.18 · 9 minutes heard · 3,640 characters read aloud").waitFor();
   await sections.getByRole("link", { name: "Agent access" }).click();
   await page.getByText(/connect over MCP/).waitFor();
   await page.getByRole("button", { name: "Create token" }).waitFor();
@@ -108,6 +109,11 @@ test("the voice that reads is chosen by ear, and the server keeps it", async ({ 
   await voices.getByRole("radio", { name: "Alex Wright" }).click();
   await page.getByText(/isn’t available any more/).waitFor();
   await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
+});
+
+test("settings say what the speech service gets", async ({ open }) => {
+  const { page } = await open({ at: "/settings/voice", service: elevenService() });
+  await page.getByText("and the technical terms of the chat, to hear them right").waitFor();
 });
 
 test("without the speech service, settings say whose voice reads", async ({ open }) => {

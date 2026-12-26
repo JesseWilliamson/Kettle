@@ -93,6 +93,7 @@ export function Composer({
     main: true,
     root: () => form.current,
     enabled: () => !disabled,
+    chat: () => session.view.chatId ?? undefined,
     // Here also after this box is gone: the draft belongs to the chat.
     put: (said: string) => {
       const el = box.current;

@@ -28,6 +28,9 @@ type Answer = { audio?: string | null; is_final_audio_for_turn?: boolean; error?
 type Sentence = { text: string; end?: number };
 type Line = {
   socket?: WebSocket;
+  /** The pass it was opened with, and the characters it was sent. */
+  id: string;
+  characters: number;
   open: boolean;
   voice?: string;
   /** Sentences that are not read yet. */
@@ -44,8 +47,21 @@ type Line = {
     angles tags (<break>). In a reply they never do. */
 const plain = (text: string) => text.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[/<>]+/g, " ");
 
-export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host: string; pass: () => Promise<VoicePass>; sound: Sound; Socket?: typeof WebSocket }): Speaker {
-  const passes = createPasses(pass);
+export function elevenSpeaker({
+  host,
+  pass,
+  used,
+  sound,
+  Socket = WebSocket,
+}: {
+  host: string;
+  pass: () => Promise<VoicePass>;
+  /** Told once for each pass: how many characters it was sent. */
+  used: (id: string, characters: number) => void;
+  sound: Sound;
+  Socket?: typeof WebSocket;
+}): Speaker {
+  const passes = createPasses(pass, ({ id }) => used(id, 0));
   let line: Line | undefined;
   let current: { sentence: Sentence; since: number; settle: (read: boolean) => void; fail: (e: unknown) => void } | undefined;
   let ticking: ReturnType<typeof setInterval> | undefined;
@@ -59,13 +75,15 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
     if (!mine?.socket) return;
     mine.socket.onopen = mine.socket.onmessage = mine.socket.onclose = null;
     mine.socket.close();
+    used(mine.id, mine.characters);
   }
   function call() {
-    const mine: Line = (line = { open: false, sentences: [], soundAt: 0, until: 0, usedAt: Date.now() });
+    const mine: Line = (line = { id: "", characters: 0, open: false, sentences: [], soundAt: 0, until: 0, usedAt: Date.now() });
     ticking = setInterval(tick, TICK_MS);
     passes.take().then(
-      ({ token, voice, spare }) => {
-        if (line !== mine) return;
+      ({ token, id, voice, spare }) => {
+        if (line !== mine) return used(id, 0);
+        mine.id = id;
         // A voice that gave no sound may have been withdrawn.
         mine.voice = (again && spare) || voice;
         const query = new URLSearchParams({ model_id: MODEL, output_format: "pcm_" + SOUND_RATE, single_use_token: token });
@@ -88,7 +106,11 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
     );
     return mine;
   }
-  const request = (line: Line, text: string) => line.socket!.send(JSON.stringify({ inputs: [{ text: plain(text) + " ", voice_id: line.voice, new_turn: false }], flush: true }));
+  function request(line: Line, sentence: string) {
+    const text = plain(sentence) + " ";
+    line.characters += text.length;
+    line.socket!.send(JSON.stringify({ inputs: [{ text, voice_id: line.voice, new_turn: false }], flush: true }));
+  }
   function add(text: string): Sentence {
     const mine = line ?? call();
     mine.usedAt = Date.now();
@@ -155,6 +177,7 @@ export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host:
   return {
     unlock: () => sound.unlock(),
     prepare: () => void (line || call()),
+    drop: passes.drop,
     say(text) {
       const first = line?.sentences[0];
       again = false;
@@ -190,6 +213,7 @@ export function speakerWithFallback(first: Speaker, second: Speaker, switched: (
       second.unlock();
     },
     prepare: () => void (failed || first.prepare?.()),
+    drop: () => first.drop?.(),
     next: (text) => void (failed || first.next?.(text)),
     done: () => first.done?.(),
     async say(text) {

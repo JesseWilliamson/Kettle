@@ -10,7 +10,7 @@
 // test ends, it fails if a page logged an error that `allowErrors` doesn't match.
 import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 import { chromiumPath } from "./browser";
-import { account, mock, seed } from "./account";
+import { account, mock, seed, settleVoice } from "./account";
 import { builtPage, nextSite, type Site } from "./site";
 import { fakeSpeech } from "./speech";
 import { controls, graphLink } from "./controls";
@@ -109,7 +109,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       await mock(context, db, {
         origin: site.origin,
         closed,
-        routes: { ...(o.service && { "/v2/voice": (_: any, { use }: any) => [200, { token: o.service!.state.pass(use), ...(use === "speak" && { voice: db.voices.voice, spare: "v_spare" }) }] }), ...o.routes },
+        routes: { ...(o.service && { "/v2/voice": (_: any, { use, used, chat }: any) => (settleVoice(db, used), [200, { ...o.service!.state.pass(use), ...(use === "hear" && chat && { terms: ["Euclid", chat.slice(2, 7)] }), ...(use === "speak" && { voice: db.voices.voice, spare: "v_spare" }) }]) }), ...o.routes },
         reply: o.reply,
       });
       const allowed = o.allowErrors ?? [];

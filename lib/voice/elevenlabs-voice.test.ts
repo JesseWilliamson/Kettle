@@ -25,8 +25,11 @@ function setUp(script: Script = {}) {
     },
     stop: () => ((end = 0), void t.stops++),
   };
-  const speaker = elevenSpeaker({ host: HOST, sound, pass: async () => ({ token: service.state.pass("speak"), voice: "chosen", spare: "spare" }), Socket: fakeSocket(service) });
-  return { state: service.state, speaker, t };
+  /** What was reported must be what it was sent, and each pass once. */
+  const reported: Record<string, number> = {};
+  const used = (id: string, amount: number) => (expect(reported).not.toHaveProperty(id), void (reported[id] = amount));
+  const speaker = elevenSpeaker({ host: HOST, sound, used, pass: async () => ({ ...service.state.pass("speak"), voice: "chosen", spare: "spare" }), Socket: fakeSocket(service) });
+  return { state: service.state, speaker, t, reported };
 }
 /** Whether a promise is settled, and how. */
 function watch(said: Promise<boolean>) {
@@ -36,7 +39,7 @@ function watch(said: Promise<boolean>) {
 }
 
 test("a reply is one connection, each sentence ends with its sound, and one is asked for ahead", async () => {
-  const { state, speaker, t } = setUp();
+  const { state, speaker, t, reported } = setUp();
   speaker.prepare!();
   await wait(1000);
   expect(state, "it is open before there is something to read").toMatchObject({ open: 1, read: [[]] });
@@ -57,10 +60,12 @@ test("a reply is one connection, each sentence ends with its sound, and one is a
   expect(t.samples, "no half sample is lost").toBe(((17 + 20) * 20 * 24_000) / 1000);
   speaker.done!();
   expect(state).toMatchObject({ broken: [], open: 0, passes: 1 });
+  expect(reported).toEqual({ "id-1": 17 + 20 });
+  expect(state.amounts).toEqual(reported);
 });
 
 test("stopping is at once, and what comes after is not asked for", async () => {
-  const { state, speaker, t } = setUp();
+  const { state, speaker, t, reported } = setUp();
   const said = watch(speaker.say("A long sentence that is stopped."));
   await wait(200);
   speaker.stop();
@@ -75,6 +80,13 @@ test("stopping is at once, and what comes after is not asked for", async () => {
   expect(later.is).toBe(true);
   expect(state.read[1], "brackets would be stage directions, slashes sounds").toEqual(["Interval (0, 1) and or  b ."]);
   expect(state.passes).toBe(2);
+  speaker.stop();
+  expect(reported, "what was sent is paid, also when nobody hears it").toEqual(state.amounts);
+  // Stopped before there was a pass: it wasn't used.
+  void speaker.say("Never sent.");
+  speaker.stop();
+  await wait(100);
+  expect(reported["id-3"]).toBe(0);
 });
 
 test("a model that thinks for long keeps the line, and nobody keeps it for ever", async () => {
@@ -96,7 +108,7 @@ test("without a word that its sound is complete a sentence ends when no more com
 });
 
 test("a refusal is tried once more, then it can't read", async () => {
-  const { state, speaker } = setUp();
+  const { state, speaker, reported } = setUp();
   state.mute.push("rate_limited");
   const said = watch(speaker.say("At last."));
   await wait(1000);
@@ -109,6 +121,7 @@ test("a refusal is tried once more, then it can't read", async () => {
   expect(never.is).toBe("down");
   expect(state).toMatchObject({ broken: [], open: 0 });
   expect(state.read).toHaveLength(4);
+  expect(reported, "each try").toEqual(state.amounts);
 });
 
 test("where the page may play no sound it doesn't wait for ever", async () => {

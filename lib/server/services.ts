@@ -20,7 +20,7 @@ import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
-import { createChats } from "./chats";
+import { createChats, isChatId } from "./chats";
 import { productionClients, type Clients } from "./clients";
 import { createDiagrams } from "./diagrams";
 import { drawingFeature } from "./drawing-feature";
@@ -32,6 +32,7 @@ import { s3Files } from "./interactive/s3";
 import { createStore as createInteractiveStore } from "./interactive/store";
 import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
+import { keyTerms } from "./key-terms";
 import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
@@ -43,6 +44,7 @@ const STALE_JOB_MS = 16 * 60 * 1000;
 // A note not changed for this long is no longer being edited, whatever its page said.
 const SETTLED_MS = 10 * 60 * 1000;
 const UPKEEP_NOTES = 5;
+const TERMS_MS = 1_000;
 
 // A folder-relative file path as imported, e.g. "Maths/Primes.md".
 function sourcePath(value: unknown) {
@@ -203,6 +205,15 @@ function build(clients: Clients) {
     reader,
     checker,
     voices,
+    /** For hearing someone in a chat. None is better than late. */
+    keyTerms: async (account: string, chatId: unknown, email: string): Promise<string[]> => {
+      const make = async () => {
+        const [chat, { nodes, chains }] = await Promise.all([chats.get(account, chatId), graph.read(account)]);
+        return chat ? keyTerms(chat, { nodes, chains }, email) : [];
+      };
+      if (!isChatId(chatId)) return [];
+      return Promise.race([make().catch(() => []), new Promise<string[]>((r) => setTimeout(() => r([]), TERMS_MS).unref?.())]);
+    },
     spokenMaths,
     upkeep,
     forgetNote,

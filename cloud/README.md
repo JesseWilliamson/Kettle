@@ -68,7 +68,7 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 
 | Limit | Default | Where |
 | --- | --- | --- |
-| Estimated AI spend per account per month | $20 | `AiMonthlyUsd` stack parameter |
+| Estimated AI and voice spend per account per month | $20 | `AiMonthlyUsd` stack parameter |
 | AI requests per account per day | 200 | `AI_DAILY_TURNS` |
 | AI spend per request | $1 | `AI_TURN_USD` |
 | Tool rounds per AI request | 12 | `ai.mjs` |
@@ -79,7 +79,7 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 | Agents per account | 20 | `lib/server/agents.ts` |
 | API Gateway | burst 20, 10 requests/s; static files burst 200, 100 requests/s | `stack.yaml` |
 
-Counters live in `v2/<account>/usage/<YYYY-MM>.json`, updated with compare-and-swap. Spend is estimated from the token counts the API returns, at Opus 5.6 list prices. Anthropic bills the real amount against the Console organization, so set a spend limit there too. When storage is full, sync can still delete and shrink files. **Settings → Usage & limits** shows every counter against its limit, and the chat shows this month's spend under the composer.
+Counters live in `v2/<account>/usage/<YYYY-MM>.json`, updated with compare-and-swap. Spend is estimated from the token counts the API returns, at list prices, and for voice from what the page says it used (VOICE.md). Anthropic bills the real amount against the Console organization, so set a spend limit there too. When storage is full, sync can still delete and shrink files. **Settings → Usage & limits** shows every counter against its limit, and the chat shows this month's spend under the composer.
 
 ## Google and GitHub
 

@@ -16,6 +16,7 @@ export function partnerOf(session: Session): Partner {
     return [...(reply?.pages ?? entriesOf(reply?.interactives)).filter((p) => p.state === "ready"), ...(reply?.diagrams ?? []), ...(reply?.sketches ?? []).map(({ id, alt }) => ({ id, title: alt }))];
   };
   return {
+    chat: () => session.view.chatId ?? undefined,
     reply() {
       const reply = last();
       return (

@@ -10,7 +10,7 @@ import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
 import type { Note, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
-import type { VoicePass, VoiceSettings } from "./schema/voice";
+import type { VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -188,7 +188,7 @@ export const api = {
   /** `/v2/notes/settings` — reads them, after changing any that are given. */
   noteSettings: (change: Partial<CheckSettings> = {}) => call<CheckSettings>("/v2/notes/settings", change),
   /** Sent while the page closes. Browsers allow 64 KB for these. */
-  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read", body: object) =>
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read" | "/v2/voice/used", body: object) =>
     void accountFetch(path, {
       method: "POST",
       keepalive: true,
@@ -197,8 +197,10 @@ export const api = {
     }).catch(() => {}),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
-  /** Opens one connection to the speech service: to hear someone, or to read a reply. */
-  voicePass: (use: "hear" | "speak") => call<VoicePass>("/v2/voice", { use }),
+  /** Opens one connection to the speech service: to hear someone (in a chat), or to read a reply. */
+  voicePass: (use: "hear" | "speak", used: VoiceUsed[], chat?: string) => call<VoicePass>("/v2/voice", { use, used, chat }),
+  /** `/v2/voice/used` — what was used of passes from before. `leaving`: the page may be closing. */
+  voiceUsed: async (used: VoiceUsed[], leaving?: boolean) => void (leaving ? api.leaving("/v2/voice/used", { used }) : await call("/v2/voice/used", { used })),
   /** `/v2/voice/settings` — the voices to choose from, after choosing one when it is given. */
   voiceSettings: (voice?: string) => call<VoiceSettings>("/v2/voice/settings", { voice }),
   /** `/v2/voice/sample` — a few seconds of a voice (MP3). */

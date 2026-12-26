@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { api, failure } from "@/lib/api";
+import { api, failure, type Usage } from "@/lib/api";
 import { setApp, useApp } from "@/lib/store";
 import { money, resetDay } from "@/lib/usage";
 import "./meter.css";
@@ -14,8 +14,18 @@ const size = (bytes: number) =>
       : Math.ceil(bytes / 1024) + " KB";
 const count = (n: number) => n.toLocaleString();
 
-type MeterProps = { name: string; used: number; limit: number; text: string; detail?: string };
-function Meter({ name, used, limit, text, detail }: MeterProps) {
+/** "$0.42 · 12 minutes heard · 8,400 characters read aloud" */
+const voiceUse = ({ usd, seconds, characters }: Usage["voice"]) =>
+  [
+    money(usd),
+    seconds > 0 && (seconds < 60 ? "less than a minute" : Math.round(seconds / 60) === 1 ? "1 minute" : count(Math.round(seconds / 60)) + " minutes") + " heard",
+    characters > 0 && count(characters) + " characters read aloud",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+type MeterProps = { name: string; used: number; limit: number; text: string; detail?: string; part?: string | false };
+function Meter({ name, used, limit, text, detail, part }: MeterProps) {
   const ratio = limit > 0 ? Math.min(1, used / limit) : 1;
   return (
     <div className="usage-meter" data-level={ratio >= 1 ? "full" : ratio >= 0.8 ? "high" : "ok"}>
@@ -33,6 +43,7 @@ function Meter({ name, used, limit, text, detail }: MeterProps) {
         aria-label={name + ": " + text}
       />
       {detail && <small className="mt-1 block text-[12.5px] text-muted-foreground">{detail}</small>}
+      {part && <small className="mt-0.5 block text-[12.5px] text-muted-foreground">{part}</small>}
     </div>
   );
 }
@@ -71,6 +82,7 @@ export function UsageMeters() {
                 " tokens · resets " +
                 resetDay(usage.month)
               }
+              part={usage.voice.usd > 0 && "Of this, voice: " + voiceUse(usage.voice)}
             />
             <Meter
               name="AI requests today"
@@ -105,8 +117,9 @@ export function UsageMeters() {
             />
             <div className="mt-1 flex items-start gap-2 text-[13px] text-muted-foreground">
               <p>
-                AI spend is estimated from token counts at list prices. It includes reading your files and answers for
-                your graph. Chat stops when a limit is reached and resumes when it resets.
+                AI spend is estimated at list prices, from token counts and from how much voice was used. It includes
+                reading your files and answers for your graph. When the budget is used up, chat stops and your browser
+                takes over voice until it resets.
               </p>
               <button
                 className="flex-none p-0.5 disabled:opacity-50"

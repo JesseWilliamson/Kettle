@@ -32,6 +32,8 @@ export type QuestionCardProps = {
   question: Question;
   /** The chat's pad: what is on it goes with the answer. */
   padKey: string;
+  /** The chat it is in, once that has an id. */
+  chatId?: string | null;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
   /** The drawing sent with the answer. */
@@ -55,6 +57,7 @@ const onTouch = () => matchMedia("(pointer: coarse)").matches;
 export function QuestionCard({
   question,
   padKey,
+  chatId,
   answered,
   drawing,
   said,
@@ -112,6 +115,7 @@ export function QuestionCard({
     id: id + "text",
     root: () => root.current,
     enabled: () => !disabled && !answered && !skipped,
+    chat: () => chatId ?? undefined,
     put: (said: string) => {
       const el = box.current;
       if (!el) return;
