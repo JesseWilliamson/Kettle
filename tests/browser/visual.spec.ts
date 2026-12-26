@@ -216,6 +216,8 @@ state("answering aloud", async ({ open, options, shot }) => {
   await slider.fill("70");
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
   await page.clock.runFor(1000);
+  // Clicking an option may have scrolled the chat.
+  await submit.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await shot(page, "voice-question");
   await submit.click();
   await summary.getByText("Said aloud").waitFor();

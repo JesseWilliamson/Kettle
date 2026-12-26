@@ -48,6 +48,7 @@ test("draw in the message box, see what goes, send it, and open it large", async
   await expect(pad.draft).toHaveCount(0);
   await pad.sent.waitFor();
 
+  await expect.poll(() => db.turns.length).toBeGreaterThan(0);
   const { text, drawing } = db.turns.at(-1);
   expect(text).toBe("Is this right?");
   expect(drawing.images.map((i: any) => i.change)).toEqual(["erased", undefined]);
@@ -110,6 +111,7 @@ test("a question invites a drawing, and a drawing alone answers it", async ({ op
   await slider.fill("60");
   await submit.click();
   await expect(summary.getByRole("button", { name: /^Open your drawing/ })).toBeVisible();
+  await expect.poll(() => db.turns.length).toBe(1);
   const { answer, drawing } = db.turns.at(-1);
   expect(answer).toEqual({ questionId: block.id, confidence: 60 });
   expect(JSON.parse(gunzipSync(Buffer.from(drawing.scene, "base64")).toString()).length).toBe(3);
