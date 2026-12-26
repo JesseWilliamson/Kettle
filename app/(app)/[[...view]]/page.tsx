@@ -1,17 +1,20 @@
 // The signed-in app. One page answers every address the app has (lib/route.ts):
 // it checks the sign-in, and the browser takes it from there.
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SignIn } from "@/components/auth/sign-in";
 import { ClientApp } from "@/components/shell/client-app";
 import { scopeOf } from "@/lib/account";
-import { parse } from "@/lib/route-path";
+import { href, parse } from "@/lib/route-path";
 import { authenticate, displayName } from "@/lib/server/auth";
 import { chatEnabled, interactiveUrl } from "@/lib/server/site";
 
 export default async function Page({ params }: PageProps<"/[[...view]]">) {
   const { view = [] } = await params;
-  if (!parse("/" + view.join("/"))) notFound();
+  const route = parse("/" + view.join("/"));
+  if (!route) notFound();
+  // Links from before the Library.
+  if (view[0] === "sources") redirect(href(route));
   const request = await headers();
   const who = await authenticate(request);
   if ("refused" in who) {

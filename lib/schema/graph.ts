@@ -1,9 +1,13 @@
 // The knowledge graph as the API returns it: propositions joined by reasoning
 // chains, the documents they came from, and the jobs reading those documents.
 import { z } from "zod";
+import type { CheckSummary, Dispute, Recall } from "./knowledge";
+import type { NoteSummary } from "./notes";
 
-/** `chat:<id>` or `src:<id>`. */
-export const Provenance = z.object({ source: z.string(), messageId: z.string().optional() });
+/** Where something came from: `chat:<id>` (an answer; `messageId` holds its
+    question), `note:<id>` (a note written here) or `src:<id>` (an imported one).
+    `part` is the fingerprint of the passage it was read from. */
+export const Provenance = z.object({ source: z.string(), messageId: z.string().optional(), part: z.string().optional() });
 export type Provenance = z.infer<typeof Provenance>;
 
 export const Proposition = z.object({
@@ -42,9 +46,12 @@ export type Source = z.infer<typeof Source>;
 
 export const JobState = z.enum(["queued", "running", "done", "failed"]);
 export type JobState = z.infer<typeof JobState>;
+export const JobKind = z.enum(["source", "chat", "note", "check", "memory"]);
 export const Job = z.object({
   id: z.string(),
-  kind: z.enum(["source", "chat"]),
+  /** source: read an imported note. chat: read answers. note: read a written
+      note. check: check a note's facts. memory: grade the answers of old chats. */
+  kind: JobKind,
   target: z.string(),
   state: JobState,
   createdAt: z.string(),
@@ -53,5 +60,18 @@ export const Job = z.object({
 });
 export type Job = z.infer<typeof Job>;
 
-export type GraphSnapshot = { nodes: Proposition[]; chains: Chain[]; sources: Source[]; jobs: Job[] };
+/** What is known about propositions and notes beside the graph itself, by id. */
+export type Knowledge = {
+  recall: Record<string, Recall>;
+  disputes: Record<string, Dispute[]>;
+  checks: Record<string, CheckSummary>;
+};
+export type GraphSnapshot = {
+  nodes: Proposition[];
+  chains: Chain[];
+  sources: Source[];
+  jobs: Job[];
+  /** Notes written here. */
+  notes?: NoteSummary[];
+} & Partial<Knowledge>;
 export type NodeDetail = { node: Proposition; supports: Chain[]; supportedBy: Chain[] };

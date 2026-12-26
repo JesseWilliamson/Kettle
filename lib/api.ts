@@ -5,13 +5,17 @@ import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
+import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
+import type { Note, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
 export type * from "./schema/graph";
+export type * from "./schema/knowledge";
+export type * from "./schema/notes";
 export type * from "./schema/usage";
 
 /** The longest text one import accepts (cloud/GRAPH.md: ≤ 2 MB). */
@@ -21,6 +25,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The whole answer, for errors that carry more than a message. */
+    readonly data?: any,
   ) {
     super(message);
   }
@@ -66,7 +72,7 @@ async function call<T>(path: string, body: object = {}, timeout = 20000, signal?
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401) window.dispatchEvent(new Event("fillament:signed-out"));
-    throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status);
+    throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status, data);
   }
   return data as T;
 }
@@ -84,6 +90,17 @@ export const api = {
   /** `/v2/chats/get` */
   chat: (id: string) =>
     call<Chat>("/v2/chats/get", { id }).then((c) => ({ ...c, messages: list<ChatMessage>(c.messages) })),
+  /** `/v2/chats/drawing` — a picture by its position, or the drawing itself, gzipped. */
+  drawing: async (chatId: string, drawing: string, part: number | "scene") => {
+    const r = await accountFetch("/v2/chats/drawing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: chatId, drawing, part }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) throw new ApiError(fallback(r.status), r.status);
+    return r.blob();
+  },
   /** `/v2/chats/rename` */
   renameChat: (id: string, title: string) => call<{ ok: true }>("/v2/chats/rename", { id, title }),
   /** `/v2/chats/delete` — the graph keeps what came from the chat. */
@@ -105,7 +122,7 @@ export const api = {
   saveInteractive: (page: PageRef, state: PageState) => call<{ ok: true }>("/v2/interactives/state", { ...page, state }),
   /** `/v2/interactives/feedback` */
   rateInteractive: (page: PageRef, vote: Vote, reason?: Reason) => call<{ ok: true }>("/v2/interactives/feedback", { ...page, vote, reason }),
-  /** `/v2/graph` — the whole graph with sources and recent jobs. */
+  /** `/v2/graph` — the whole graph with sources, recent jobs, and what is known about it all. */
   graph: () =>
     call<GraphSnapshot>("/v2/graph", {}, 30000).then(
       (g): GraphSnapshot => ({
@@ -113,6 +130,10 @@ export const api = {
         chains: list<Chain>(g.chains),
         sources: list<Source>(g.sources),
         jobs: list<Job>(g.jobs),
+        notes: list<NoteSummary>(g.notes),
+        recall: g.recall ?? {},
+        disputes: g.disputes ?? {},
+        checks: g.checks ?? {},
       }),
     ),
   /** `/v2/graph/node` — null when the proposition no longer exists. */
@@ -144,6 +165,34 @@ export const api = {
   deleteNode: (nodeId: string) => call<{ ok: true }>("/v2/graph/delete", { nodeId }),
   /** `/v2/graph/delete` with a source id; what only it supports goes too. */
   deleteSource: (sourceId: string) => call<{ ok: true }>("/v2/graph/delete", { sourceId }),
+  /** `/v2/graph/source` — the text of an imported file. */
+  sourceText: (id: string) => call<{ text: string }>("/v2/graph/source", { id }, 60000).then((r) => r.text),
+  /** `/v2/notes` — summaries of the notes the person wrote, newest first. */
+  notes: () => call<{ notes: NoteSummary[] }>("/v2/notes").then((r) => list<NoteSummary>(r.notes)),
+  /** `/v2/notes/get` */
+  note: (id: string) => call<Note>("/v2/notes/get", { id }, 60000),
+  /** `/v2/notes/save` — a 409's `data.note` is the note as it is now. */
+  saveNote: (note: NoteSave) => call<Note>("/v2/notes/save", note, 60000),
+  /** `/v2/notes/delete` */
+  deleteNote: (id: string) => call<{ ok: true }>("/v2/notes/delete", { id }),
+  /** `/v2/notes/read` — editing is over: reads a written note's changes into the
+      graph and checks them. Checks an imported note. */
+  readNote: (id: string) => call<{ job: Job }>("/v2/notes/read", { id }),
+  /** `/v2/notes/checks` — what reading and checking a note found. */
+  noteChecks: (id: string) => call<NoteChecks>("/v2/notes/checks", { id }),
+  /** `/v2/notes/dismiss` — keeps the note's words for a disputed claim, or takes that back. */
+  dismissClaim: (id: string, claim: string, dismissed: boolean) =>
+    call<{ ok: true }>("/v2/notes/dismiss", { id, claim, dismissed }),
+  /** `/v2/notes/settings` — reads them, after changing any that are given. */
+  noteSettings: (change: Partial<CheckSettings> = {}) => call<CheckSettings>("/v2/notes/settings", change),
+  /** Sent while the page closes. Browsers allow 64 KB for these. */
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read", body: object) =>
+    void accountFetch(path, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => {}),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
   /** `/v2/agents` */
@@ -157,8 +206,8 @@ export const api = {
   chatGrant: () => call<ChatGrant>("/v2/ai"),
 };
 
-/** `chat:<id>` → chat id, `src:<id>` → source id. */
-export function parseOrigin(source: string): { kind: "chat" | "source"; id: string } | null {
-  const m = /^(chat|src):(.+)$/.exec(source);
-  return m ? { kind: m[1] === "chat" ? "chat" : "source", id: m[2] } : null;
+/** `chat:<id>` → chat; `note:<id>` → a note written here; `src:<id>` → an imported one. */
+export function parseOrigin(source: string): { kind: "chat" | "note" | "source"; id: string } | null {
+  const m = /^(chat|note|src):(.+)$/.exec(source);
+  return m ? { kind: m[1] === "src" ? "source" : (m[1] as "chat" | "note"), id: m[2] } : null;
 }

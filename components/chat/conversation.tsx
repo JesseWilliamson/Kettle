@@ -3,13 +3,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { MessageMap } from "@/components/pathway/chat-pathway";
+import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
+import { Thinkpad } from "@/components/thinkpad/thinkpad";
 import { SpokenWords, useWaiting } from "@/components/voice/spoken-words";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
+import { questionPad } from "@/lib/thinkpad/pads";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
-import { Message } from "./message";
+import { Message, MessageDrawing } from "./message";
 
 /** The messages and the composer. Replies stream in at the bottom. */
 export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
@@ -24,14 +27,16 @@ export function Conversation({ session, messageId }: { session: Session; message
   const count = view.messages.length;
   const last = view.messages[count - 1];
   // Follow the reply as it streams, unless you scrolled up to read.
-  useLayoutEffect(() => {
+  const toEnd = useRef(() => {});
+  toEnd.current = () => {
     const el = scroller.current;
     if (!el || !pinned.current) return;
     el.scrollTop = el.scrollHeight;
     // A question taller than the window starts at its first line instead.
     const card = last?.question && document.getElementById("m-" + last.id)?.querySelector("[data-question-card]");
     if (card) el.scrollTop += Math.min(0, card.getBoundingClientRect().top - el.getBoundingClientRect().top - 12);
-  }, [view.messages]);
+  };
+  useLayoutEffect(() => toEnd.current(), [view.messages]);
   useLayoutEffect(() => {
     pinned.current = true;
     const el = scroller.current;
@@ -51,15 +56,21 @@ export function Conversation({ session, messageId }: { session: Session; message
     watch.observe(over.current);
     return () => watch.disconnect();
   }, []);
-  // The composer grows as you type: stay at the end if you were there.
+  // The composer grows as you type, and the map's window narrows the column:
+  // stay at the end if you were there.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     let height = el.clientHeight;
+    let width = el.clientWidth;
     const watch = new ResizeObserver(() => {
       const shrunk = height - el.clientHeight;
+      const wrapped = width !== el.clientWidth;
       height = el.clientHeight;
-      if (pinned.current && shrunk > 0) el.scrollTop += shrunk;
+      width = el.clientWidth;
+      if (!pinned.current) return;
+      if (wrapped) toEnd.current();
+      else if (shrunk > 0) el.scrollTop += shrunk;
     });
     watch.observe(el);
     return () => watch.disconnect();
@@ -112,17 +123,26 @@ export function Conversation({ session, messageId }: { session: Session; message
                 latest={i === count - 1}
                 answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
               >
-                {m.map && <MessageMap message={m} session={session} />}
+                {m.map && <MessageMap message={m} />}
                 {m.question && (
                   <QuestionCard
                     key={m.question.id}
                     question={m.question}
+                    padKey={questionPad(view.chatId, m.question.id)}
                     answered={next?.answer}
+                    drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     said={next?.spoken}
                     spoken={spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer) => session.answer(answer)}
+                    onSubmit={(answer, drawn) => session.answer(answer, drawn)}
+                  />
+                )}
+                {m.question && !next && (
+                  <Thinkpad
+                    padKey={questionPad(view.chatId, m.question.id)}
+                    goesWith="answer"
+                    question={<QuestionText text={m.question.question} />}
                   />
                 )}
               </Message>

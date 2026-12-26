@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "cn";
 import { ViewHeader } from "@/components/shell/view-header";
 
-/** A view that scrolls as one readable column: Sources and Settings. */
+/** A view that scrolls as one readable column: Settings. */
 export const Page = ({
   title,
   intro,

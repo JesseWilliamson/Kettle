@@ -16,7 +16,7 @@ type TokenUsage = {
   cache_creation_input_tokens?: number | null;
 };
 type Attempt = TokenUsage & { model?: string | null };
-export type ModelUsage = TokenUsage & { iterations?: unknown };
+export type ModelUsage = TokenUsage & { iterations?: unknown; server_tool_use?: { web_search_requests?: number | null } | null };
 type UsageDoc = {
   month: string;
   ai: Rate & { usd: number; turns: number; days: Record<string, number> };
@@ -56,6 +56,8 @@ const HIGHEST = Object.fromEntries(
   (["input", "output", "cacheRead", "cacheWrite"] as const).map((k) => [k, Math.max(...Object.values(RATES).map((r) => r[k]))]),
 ) as Rate;
 export const ratesFor = (model?: string | null) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
+/** USD per web search, on top of the tokens its results take. */
+const SEARCH = 0.01;
 const price = (u: TokenUsage, rate: Rate) =>
   ((u.input_tokens || 0) * rate.input +
     (u.output_tokens || 0) * rate.output +
@@ -71,8 +73,9 @@ const attempts = (usage?: ModelUsage | null): Attempt[] =>
 export function cost(usage: ModelUsage | null | undefined, model: string) {
   if (!usage) return 0;
   const each = attempts(usage);
-  if (!each.length) return price(usage, ratesFor(model));
-  return each.reduce((sum, i) => sum + price(i, ratesFor(i.model || model)), 0);
+  const searches = (usage.server_tool_use?.web_search_requests || 0) * SEARCH;
+  if (!each.length) return price(usage, ratesFor(model)) + searches;
+  return each.reduce((sum, i) => sum + price(i, ratesFor(i.model || model)), searches);
 }
 // Token totals across every attempt, matching what cost() bills.
 function tokens(usage?: ModelUsage | null) {

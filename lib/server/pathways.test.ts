@@ -93,7 +93,7 @@ test("a piece starts as shown only with evidence", () => {
   };
   const known = new Set([id]);
   // From an earlier chat: yes. From a document only, or nothing: no.
-  const shown = createPathway(input([id]), { known, fromChats: new Set([id]) });
+  const shown = createPathway(input([id]), { known, shown: new Set([id]) });
   assert.equal(at(shown, "ratios").state, "shown");
   assert.throws(() => createPathway(input([id]), { known }), /Nothing shows that they already know ratios/);
   assert.throws(() => createPathway(input([])), /Nothing shows/);
@@ -284,7 +284,7 @@ test("known pieces are checked against where a proposition came from", async () 
   const { start } = await setup();
   const input = trig("angles");
   Object.assign(input.pieces[0], { known: "You showed it.", propositions: ["n_FromADoc0001"] });
-  await assert.rejects(start(input), /only from a document/);
+  await assert.rejects(start(input), /one only their notes say isn't evidence/);
   input.pieces[0].propositions = ["n_FromAChat001"];
   await start(input);
 });

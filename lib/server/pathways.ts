@@ -248,12 +248,12 @@ export function goTo(pathway: StoredPathway, id: string): StoredPathway {
 // known holds Claude's reason for each piece it says is already shown. It
 // counts when a listed proposition came from a chat, where only shown ideas
 // are recorded, or for an answer in this chat given before there was a map;
-// each such answer can show one piece. fromChats is the set of proposition
+// each such answer can show one piece. shown is the set of proposition
 // ids with a chat in their provenance.
-export type InGraph = { known?: Set<string>; fromChats?: Set<string> };
+export type InGraph = { known?: Set<string>; shown?: Set<string> };
 export function createPathway(
   input: Input,
-  { answers = [], fromChats = new Set(), known: exists = new Set() }: { answers?: Evidence[] } & InGraph = {},
+  { answers = [], shown = new Set(), known: exists = new Set() }: { answers?: Evidence[] } & InGraph = {},
 ): StoredPathway {
   const topic = line(input?.topic, "The topic", LIMITS.topic);
   const given = list(input?.pieces, "pieces", 100);
@@ -266,11 +266,11 @@ export function createPathway(
     if (lost) throw new Invalid(`${lost} in ${piece.id} is not in their graph. Use only ids search_graph returned.`);
     if (!raw.known) return piece;
     const because = becauseOf(raw.known, piece.id);
-    if (piece.propositions?.some((p) => fromChats.has(p))) return show(piece, because);
+    if (piece.propositions?.some((p) => shown.has(p))) return show(piece, because);
     const answer = opening.pop();
     if (answer) return show(piece, because, answer.question);
     throw new Invalid(
-      `Nothing shows that they already know ${piece.id}: list the propositions from earlier chats that do (one that came only from a document isn't evidence), or leave known empty and check it when you get there.`,
+      `Nothing shows that they already know ${piece.id}: list the propositions they have been tested on that do (one only their notes say isn't evidence, and neither is one they last got wrong), or leave known empty and check it when you get there.`,
     );
   });
   const pathway: StoredPathway = { topic, pieces: direct(checkGraph(pieces, LIMITS.startPieces)), current: null };

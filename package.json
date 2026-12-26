@@ -54,6 +54,8 @@
     "@capacitor/ios": "^8.7.1",
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/share": "^8.0.3",
+    "@excalidraw/excalidraw": "0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "file:vendor/no-mermaid",
     "@neon/auth": "^0.9.0",
     "@tailwindcss/vite": "^4.3.5",
     "acorn": "^8.19.2",
@@ -74,6 +76,7 @@
     "react-dom": "^19.3.1",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",
+    "ts-fsrs": "^6.0.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7",
     "zustand": "^5.1.1"
@@ -96,5 +99,12 @@
     "vite": "^6.4.6",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@excalidraw/excalidraw": {
+      "@excalidraw/mermaid-to-excalidraw": "$@excalidraw/mermaid-to-excalidraw",
+      "@radix-ui/react-tabs": "^1.1.13",
+      "nanoid": "^3.3.18"
+    }
   }
 }

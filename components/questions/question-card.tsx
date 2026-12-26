@@ -18,17 +18,23 @@ import {
 import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { DraftDrawing, ThinkpadButton } from "@/components/thinkpad/thinkpad";
 import { useVoice, voice } from "@/lib/voice";
 import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
+import { finishDraft, padInUse, usePad, type PadDraft } from "@/lib/thinkpad/pads";
 import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
 
 export type QuestionCardProps = {
   question: Question;
+  /** Where its drawing is kept until sent. */
+  padKey: string;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
+  /** The drawing sent with the answer. */
+  drawing?: ReactNode;
   /** What was said aloud with the answer. */
   said?: string;
   /** Words said aloud are waiting to go with the answer, so an open question
@@ -39,7 +45,7 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
-  onSubmit(answer: Answer): void;
+  onSubmit(answer: Answer, drawn?: PadDraft): void;
 };
 
 /** Longest answer or thinking the server accepts, in characters. */
@@ -48,10 +54,21 @@ const MAX_ANSWER_TEXT = 10_000;
 // As in the composer: on touch screens Return adds a line and the button sends.
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export function QuestionCard({ question, answered, said, spoken = false, disabled = false, skipped = false, onSubmit }: QuestionCardProps) {
+export function QuestionCard({
+  question,
+  padKey,
+  answered,
+  drawing,
+  said,
+  spoken = false,
+  disabled = false,
+  skipped = false,
+  onSubmit,
+}: QuestionCardProps) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
-  const [confidence, setConfidence] = useState(50);
+  // Unset until they set it, so the middle is only sent when it was meant.
+  const [confidence, setConfidence] = useState<number | null>(null);
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
   const [nudge, setNudge] = useState("");
@@ -75,36 +92,50 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
   }, [answered]);
 
   const open = question.kind === "open";
-  const valid = open ? !!text.trim() || spoken : choice !== null;
+  const { draft, marked } = usePad(padKey);
+  const drawn = !!draft || !!marked;
   const unknown = choice === "unknown";
+  const answeredIt = open ? !!text.trim() || spoken || drawn : choice !== null;
+  const unrated = question.confidence && !unknown && confidence === null;
+  const valid = answeredIt && !unrated;
 
+  const rate = (to: number) => {
+    setConfidence(to);
+    setNudge("");
+  };
   const choose = (to: number | "unknown") => {
     setChoice(to);
     setNudge("");
   };
 
-  function submit(e?: FormEvent) {
+  async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
-    if (!valid) {
-      setNudge(!open ? "Choose an answer first." : voice.supported ? "Write or say an answer first." : "Write an answer first.");
+    if (answeredIt && unrated) {
+      setNudge("Set how sure you are first.");
+      root.current?.querySelector<HTMLInputElement>("input[type=range]")?.focus();
+      return;
+    }
+    if (!answeredIt) {
+      setNudge(!open ? "Choose an answer first." : voice.supported ? "Write, say or draw an answer first." : "Write or draw an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
       return;
     }
+    lastSent.current = Date.now();
+    const sketch = padInUse(padKey) ? await finishDraft(padKey) : undefined;
     const written = text.trim();
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
-      if (question.confidence && !unknown) answer.confidence = confidence;
+      if (confidence !== null && question.confidence && !unknown) answer.confidence = confidence;
       if (written) answer.thinking = written;
     } else {
       if (written) answer.text = written;
-      if (question.confidence) answer.confidence = confidence;
+      if (confidence !== null && question.confidence) answer.confidence = confidence;
     }
-    lastSent.current = Date.now();
     refocus.current = true;
-    onSubmit(answer);
+    onSubmit(answer, sketch);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -114,10 +145,11 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
     if (target.closest("button, a, summary")) return;
     if (target instanceof HTMLTextAreaElement && onTouch() && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    submit();
+    void submit();
   }
 
-  if (answered || skipped) return <QuestionSummary question={question} answer={answered} said={said} root={root} />;
+  if (answered || skipped)
+    return <QuestionSummary question={question} answer={answered} drawing={drawing} said={said} root={root} />;
 
   const labelId = id + "label";
   const questionId = id + "question";
@@ -138,6 +170,9 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
           {open ? "Your answer" : "Your thinking"}
         </label>
         {!open && <span className="text-xs leading-normal text-faint">Optional</span>}
+        {question.sketch && (
+          <span className="ml-auto text-[13px] leading-normal text-muted-foreground">A drawing would help here.</span>
+        )}
       </div>
       <div
         className={cn(
@@ -159,9 +194,17 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
             setNudge("");
           }}
         />
-        {/* Other ways to answer, such as a drawing, get their button in this row
-            and show what they added between the text and the row. */}
-        {voice.supported && <Invitation text={text} disabled={disabled} box={box} />}
+        <DraftDrawing padKey={padKey} className="my-1 -ml-1" />
+        <Invitation more={!!text || drawn} disabled={disabled} box={box}>
+          <ThinkpadButton
+            padKey={padKey}
+            disabled={disabled}
+            className={cn(
+              "h-10 gap-2 border-input pr-4 pl-3.5 text-sm font-semibold hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:h-[46px] pointer-coarse:text-[15px]",
+              question.sketch && "border-brand-line bg-brand-soft [&_svg]:text-brand-ink",
+            )}
+          />
+        </Invitation>
       </div>
     </div>
   );
@@ -215,10 +258,13 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
               </label>
               <output
                 htmlFor={sliderId}
-                className="min-w-[4.5ch] text-right text-sm leading-normal font-[650] tabular-nums"
+                className={cn(
+                  "min-w-[4.5ch] text-right leading-normal tabular-nums",
+                  confidence === null ? "text-xs text-faint" : "text-sm font-[650]",
+                )}
                 aria-hidden="true"
               >
-                {confidence} %
+                {confidence === null ? "Not set" : confidence + " %"}
               </output>
             </div>
             <input
@@ -228,10 +274,18 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
               min={0}
               max={100}
               step={5}
-              value={confidence}
-              aria-valuetext={confidence + " %"}
-              style={{ "--value": confidence / 100 } as CSSProperties}
-              onChange={(e) => setConfidence(Number(e.target.value))}
+              value={confidence ?? 50}
+              data-unset={confidence === null || undefined}
+              aria-valuetext={confidence === null ? "Not set" : confidence + " %"}
+              style={{ "--value": confidence === null ? 0 : confidence / 100 } as CSSProperties}
+              onChange={(e) => rate(Number(e.target.value))}
+              // Choosing the middle, where it already is, changes nothing.
+              onPointerUp={(e) => rate(Number(e.currentTarget.value))}
+              onKeyDown={(e) => {
+                if (e.key !== " ") return;
+                e.preventDefault();
+                rate(Number(e.currentTarget.value));
+              }}
             />
             <div className="-mt-0.5 flex justify-between gap-3 text-[11.5px] text-faint" aria-hidden="true">
               <span>Guessing</span>
@@ -269,33 +323,45 @@ export function QuestionCard({ question, answered, said, spoken = false, disable
   );
 }
 
-/** The same switch as in the voice row below, where there's something to think about. */
-function Invitation({ text, disabled, box }: { text: string; disabled: boolean; box: RefObject<HTMLTextAreaElement | null> }) {
+/** Other ways to answer than typing: aloud, or with what `children` offers. */
+function Invitation({
+  more,
+  disabled,
+  box,
+  children,
+}: {
+  /** The answer has something in it already. */
+  more: boolean;
+  disabled: boolean;
+  box: RefObject<HTMLTextAreaElement | null>;
+  children: ReactNode;
+}) {
   const status = useVoice((s) => s.status);
   return (
-    <div className="mt-1 -ml-1 flex min-h-10 items-center pointer-coarse:min-h-[46px]">
+    <div className="@container mt-1 -ml-1 flex min-h-10 flex-wrap items-center gap-x-1.5 gap-y-1 pointer-coarse:min-h-[46px]">
+      {voice.supported && status === "off" && (
+        <button
+          type="button"
+          className="inline-flex h-10 flex-none items-center justify-center gap-2 rounded-full border border-brand-line bg-brand-soft pr-[18px] pl-3.5 text-sm font-semibold transition-[background-color,border-color,scale] duration-120 hover:not-disabled:border-brand hover:not-disabled:bg-[color-mix(in_srgb,var(--brand)_24%,transparent)] active:not-disabled:scale-98 disabled:opacity-45 pointer-coarse:h-[46px] pointer-coarse:text-[15px]"
+          aria-label="Think aloud"
+          disabled={disabled}
+          onClick={() => {
+            voice.start();
+            // The button goes away: carry on in the box, but bring up no keyboard.
+            if (!onTouch()) box.current?.focus();
+          }}
+        >
+          <Mic aria-hidden="true" className="size-[18px] text-brand-ink [stroke-width:2.1]" />
+          Think aloud
+        </button>
+      )}
+      {children}
       {status === "off" ? (
-        <>
-          <button
-            type="button"
-            className="inline-flex h-10 flex-none items-center justify-center gap-2 rounded-full border border-brand-line bg-brand-soft pr-[18px] pl-3.5 text-sm font-semibold transition-[background-color,border-color,scale] duration-120 hover:not-disabled:border-brand hover:not-disabled:bg-[color-mix(in_srgb,var(--brand)_24%,transparent)] active:not-disabled:scale-98 disabled:opacity-45 pointer-coarse:h-[46px] pointer-coarse:text-[15px]"
-            aria-label="Think aloud"
-            disabled={disabled}
-            onClick={() => {
-              voice.start();
-              // The button goes away: carry on in the box, but bring up no keyboard.
-              if (!onTouch()) box.current?.focus();
-            }}
-          >
-            <Mic aria-hidden="true" className="size-[18px] text-brand-ink [stroke-width:2.1]" />
-            Think aloud
-          </button>
-          <span className="ml-3 min-w-0 text-[13px] text-faint">
-            {text ? "to add more" : "or type. Half-formed thoughts are fine."}
-          </span>
-        </>
+        <span className="ml-1.5 min-w-0 text-[13px] text-faint @max-[500px]:hidden">
+          {more ? "to add more" : "or type. Half-formed thoughts are fine."}
+        </span>
       ) : (
-        <p className="ml-1 flex items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">
+        <p className="ml-1 flex min-w-0 items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">
           <VoiceDot />
           {status === "paused" ? "Voice is paused. You can type instead." : "Think aloud. What you say goes with your answer."}
         </p>

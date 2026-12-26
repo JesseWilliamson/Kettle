@@ -15,14 +15,17 @@ const spoken = (db: any) => db.turns.map((t: any) => t.spoken);
 test("a long session: several messages, two chats, an answer and a streaming reply, nothing lost, repeated or misplaced", async ({
   open,
 }) => {
-  const { page, ui, db, submit } = await ask(open, pendulum, { speech: "ok" });
+  const { page, ui, db, submit, slider } = await ask(open, pendulum, { speech: "ok" });
   const v = voice(page);
+  // Home lists a chat under Recents too.
+  const chats = ui.nav.getByRole("region", { name: "Chats" });
   await v.start.click();
   await listening(page);
   await page.getByRole("button", { name: "Got it" }).click();
   // Thinking while choosing. The last words aren't settled yet when it's sent.
   await say(page, "um the period goes with the root");
   await ui.option("It doubles").click();
+  await slider.fill("70");
   await say(page, maybe("so it doubles"));
   await submit.click();
   await page.getByText("Right, and your reason holds").waitFor();
@@ -48,7 +51,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   expect(db.turns.at(-1).spoken).toBeUndefined();
   await say(page, "while it thinks I wonder", maybe("about air"));
   // In another chat, what follows belongs to that one.
-  await ui.nav.getByRole("link", { name: "Prime numbers" }).click();
+  await chats.getByRole("link", { name: "Prime numbers" }).click();
   await at(page, "/c/c_PrimeSeed001");
   await expect(v.line).toHaveCount(0);
   await say(page, "about air and primes are fun");
@@ -61,7 +64,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   await ui.graph.waitFor();
   await v.elsewhere.waitFor();
   await say(page, "said over the graph");
-  await ui.nav.getByRole("link", { name: "Pendulums" }).click();
+  await chats.getByRole("link", { name: "Pendulums" }).click();
   await expect(v.line).toContainText("while it thinks I wonder about air");
   await expect(v.elsewhere, "one switch at a time").toHaveCount(0);
   const sent = db.turns.length;
@@ -71,7 +74,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   expect(db.turns.length, "stopping a reply sends nothing").toBe(sent);
   await ui.send.click();
   await expect.poll(() => db.turns.at(-1)).toMatchObject({ chatId: "c_Pendulum0001", spoken: "while it thinks I wonder about air" });
-  await ui.nav.getByRole("link", { name: "Prime numbers" }).click();
+  await chats.getByRole("link", { name: "Prime numbers" }).click();
   await expect(v.line).toContainText("said over the graph");
   expect(spoken(db).filter(Boolean)).toHaveLength(4);
   expect(await running(page)).toBe(1);
@@ -339,7 +342,7 @@ test("reduced motion: the waveform is a still meter", async ({ open }) => {
 });
 
 test("in a question card, Think aloud turns on the same switch and speech alone answers", async ({ open }) => {
-  const { page, form, summary, submit, db } = await ask(open, heavier, { speech: "ok" });
+  const { page, form, summary, submit, db, slider } = await ask(open, heavier, { speech: "ok" });
   const v = voice(page);
   await expect(submit).toHaveAttribute("aria-disabled", "true");
   const before = await form.boundingBox();
@@ -349,21 +352,23 @@ test("in a question card, Think aloud turns on the same switch and speech alone 
   await form.getByText("Think aloud. What you say goes with your answer.").waitFor();
   expect((await form.boundingBox()).height, "the card keeps its size").toBe(before.height);
   await say(page, maybe("uh the mass cancels out"));
+  await slider.fill("60");
   await expect(submit).not.toHaveAttribute("aria-disabled", "true");
   await submit.click();
   await expect(summary.getByText("Said aloud")).toBeVisible();
   await expect(summary).toContainText("uh the mass cancels out");
-  expect(db.turns.at(-1)).toMatchObject({ answer: { questionId: heavier.id, confidence: 50 }, spoken: "uh the mass cancels out" });
+  expect(db.turns.at(-1)).toMatchObject({ answer: { questionId: heavier.id, confidence: 60 }, spoken: "uh the mass cancels out" });
   expect(db.turns.at(-1).answer).not.toHaveProperty("text");
   expect(await running(page), "still on").toBe(1);
 });
 
 test("an answer that wasn't taken keeps its speech for the next try", async ({ open }) => {
-  const { page, submit, ui, db } = await ask(open, pendulum, { speech: "ok" });
+  const { page, submit, ui, db, slider } = await ask(open, pendulum, { speech: "ok" });
   const v = voice(page);
   await v.start.click();
   await listening(page);
   await ui.option("It doubles").click();
+  await slider.fill("70");
   await say(page, "it doubles because root four");
   db.answerMode = "limit";
   await submit.click();

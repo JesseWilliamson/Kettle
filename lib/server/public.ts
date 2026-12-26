@@ -6,9 +6,9 @@ import { publicPathway } from "./pathways";
 import { publicMessage } from "./teacher";
 import type { StoredChat, StoredMessage } from "./chats";
 
-/** Without a question's answer key and the context the message was sent to Claude with. */
+/** Without a question's answer key, what it tests, and the context the message was sent to Claude with. */
 function shown(message: StoredMessage): ChatMessage {
-  const { context: _context, ...rest } = publicMessage(message) as StoredMessage;
+  const { context: _context, tests: _tests, ...rest } = publicMessage(message) as StoredMessage;
   return rest;
 }
 export const publicChat = ({ id, title, createdAt, updatedAt, messages, pathway }: StoredChat): Chat => ({

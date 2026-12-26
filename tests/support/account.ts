@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { noteName } from "../../lib/schema/notes";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
 // one source, every route in cloud/GRAPH.md and the chat stream.
@@ -9,6 +10,28 @@ import { createHash } from "node:crypto";
 
 /** The id the server gives the user in next-site.ts. */
 export const account = createHash("sha256").update("kettle:test-user").digest("hex");
+const primesText = `# Prime numbers
+
+A **prime** has exactly two divisors: 1 and itself.
+
+## Euclid’s argument
+
+1. Take any finite list of primes $p_1, \\dots, p_n$.
+2. Look at $N = p_1 p_2 \\cdots p_n + 1$.
+3. Dividing $N$ by any prime on the list leaves 1, so its prime factors are new.
+
+So no finite list holds every prime.
+`;
+/** One written note. */
+export const written = (o = {}) => ({
+  id: "note_Seed00000001",
+  title: "Why I like primes",
+  text: "They are the **atoms** of arithmetic.\n\n- Every number is a product of primes\n- Only one way: $12 = 2^2 \\cdot 3$",
+  createdAt: iso(server.now() - 3 * 86400e3),
+  updatedAt: iso(server.now() - 3 * 86400e3),
+  rev: 3,
+  ...o,
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The time the mock server gives things; the pictures (visual.spec.ts) fix it. */
 export const server = { now: () => Date.now() };
@@ -139,6 +162,12 @@ export function seed({ empty = false } = {}) {
             ],
           },
         ],
+    /** Notes written in the app, as `Note` in lib/schema/notes.ts. */
+    notes: [],
+    /** What is known: `Recall` by proposition, `NoteChecks` by note, the switches in Settings (lib/schema/knowledge.ts). */
+    recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
+    checks: {},
+    checkSettings: { facts: true, web: true },
     usd: 1.23,
     seq: 0,
     log: [],
@@ -244,8 +273,44 @@ function removeSource(db, id) {
   db.chains = db.chains.filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
 }
 
-/** Each route is (db, input, { origin }) => [status, JSON]. */
+/** What a message keeps of the drawing sent with it; `db.drawings` has the pictures. */
+function drawn(db, drawing) {
+  if (!drawing) return {};
+  const id = "d_" + ("Test" + ++db.seq).padEnd(12, "0");
+  const images = drawing.images.map(({ data, at, change }) => {
+    const png = Buffer.from(data, "base64");
+    return { w: png.readUInt32BE(16), h: png.readUInt32BE(20), at, ...(change ? { change } : {}) };
+  });
+  (db.drawings ??= {})[id] = drawing;
+  return { drawing: { id, images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene } };
+}
+
+const noteList = (db) =>
+  db.notes
+    .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+/** Counts and disputes, as `overview` in lib/server/checks.ts works them out. */
+function knownOf(db) {
+  const checks = {};
+  const disputes = {};
+  for (const [note, { claims, ...rest }] of Object.entries<any>(db.checks)) {
+    const count = (checks[note] = { ...rest, holds: 0, disputed: 0, unverified: 0 });
+    for (const c of claims) {
+      if (!c.dismissedAt) count[c.verdict]++;
+      if (c.verdict !== "disputed") continue;
+      for (const id of c.propositions)
+        (disputes[id] ??= []).push({ note, claim: c.quote, reason: c.reason, ...(c.dismissedAt ? { dismissed: true } : {}) });
+    }
+  }
+  return { checks, disputes };
+}
+
+/** Each route is (db, input, { origin }) => [status, JSON or bytes]. */
 const routes = {
+  "/v2/chats/drawing": (db, { drawing, part }) => {
+    const data = part === "scene" ? db.drawings?.[drawing]?.scene : db.drawings?.[drawing]?.images[part]?.data;
+    return data ? [200, Buffer.from(data, "base64")] : [404, { error: "No such drawing." }];
+  },
   "/v2/chats": (db) => [
     200,
     {
@@ -277,6 +342,9 @@ const routes = {
         chains: db.chains,
         sources: db.sources,
         jobs: db.jobs,
+        notes: noteList(db),
+        recall: db.recall,
+        ...knownOf(db),
       },
     ];
   },
@@ -344,6 +412,59 @@ const routes = {
     removeSource(db, body.sourceId);
     return [200, { ok: true }];
   },
+  "/v2/graph/source": (db, { id }) => {
+    const source = db.sources.find((s) => s.id === id);
+    if (!source) return [404, { error: "No such source." }];
+    const text = db.imports.findLast((i) => sourceId(i.path) === id)?.text ?? source.text ?? primesText;
+    return [200, { text }];
+  },
+  "/v2/notes": (db) => [
+    200,
+    {
+      notes: noteList(db),
+    },
+  ],
+  "/v2/notes/get": (db, { id }) => {
+    const note = db.notes.find((n) => n.id === id);
+    return note ? [200, note] : [404, { error: "No such note." }];
+  },
+  "/v2/notes/save": (db, { id, title, text, rev }) => {
+    const note = db.notes.find((n) => n.id === id);
+    if (!note) {
+      if (rev) return [404, { error: "This note was deleted." }];
+      db.notes.push({ id, title, text, createdAt: iso(), updatedAt: iso(), rev: 1 });
+      return [200, db.notes.at(-1)];
+    }
+    if (note.title === title && note.text === text) return [200, note];
+    if (note.rev !== rev) return [409, { error: "This note was changed somewhere else.", note }];
+    Object.assign(note, { title, text, updatedAt: iso(), rev: rev + 1 });
+    return [200, note];
+  },
+  "/v2/notes/delete": (db, { id }) => {
+    if (!db.notes.some((n) => n.id === id)) return [404, { error: "No such note." }];
+    db.notes = db.notes.filter((n) => n.id !== id);
+    return [200, { ok: true }];
+  },
+  "/v2/notes/read": (db, { id }) => {
+    const note = db.notes.find((n) => n.id === id);
+    if (!note && !db.sources.some((s) => s.id === id)) return [404, { error: "No such note." }];
+    const at = iso();
+    db.checks[id] = {
+      claims: [],
+      ...db.checks[id],
+      ...(note ? { read: { state: "done", at, rev: note.rev } } : {}),
+      check: { state: "done", at },
+    };
+    return [200, { job: { id: "job_" + ++db.seq, kind: note ? "note" : "check", target: id, state: "done", createdAt: at, updatedAt: at } }];
+  },
+  "/v2/notes/checks": (db, { id }) => [200, db.checks[id] ?? { claims: [] }],
+  "/v2/notes/dismiss": (db, { id, claim, dismissed }) => {
+    const found = db.checks[id]?.claims.find((c) => c.id === claim);
+    if (!found) return [404, { error: "This claim has changed." }];
+    found.dismissedAt = dismissed ? iso() : undefined;
+    return [200, { ok: true }];
+  },
+  "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
   "/v2/usage": (db) => [200, usage(db)],
   "/v2/ai": (_db, _input, { origin }) => [
     200,
@@ -402,7 +523,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     const id = "c_" + ("Test" + ++db.seq).padEnd(12, "0");
     chat = {
       id,
-      title: (input.text || input.spoken).replace(/[?.!]+$/, "").slice(0, 60),
+      title: (input.text || input.spoken || "Drawing").replace(/[?.!]+$/, "").slice(0, 60),
       createdAt: iso(),
       updatedAt: iso(),
       messages: [],
@@ -416,6 +537,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     text: input.text,
     at: iso(),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+    ...drawn(db, input.drawing),
     ...(input.spoken ? { spoken: input.spoken } : {}),
   });
   const events: any[] = [
@@ -483,7 +605,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
 }
 
 // An answer is stored before the reply, and only while its question is open.
-function answerStream(send, db, { chatId, answer, spoken }) {
+function answerStream(send, db, { chatId, answer, spoken, drawing }) {
   const chat = db.chats.find((c) => c.id === chatId);
   if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
     return send(400, [{ type: "error", message: "That question is no longer open." }]);
@@ -502,6 +624,7 @@ function answerStream(send, db, { chatId, answer, spoken }) {
     text: "B · 80 % confident",
     at: iso(),
     answer,
+    ...drawn(db, drawing),
     ...(spoken ? { spoken } : {}),
   });
   const messageId = "m_a" + ++db.seq;
@@ -552,8 +675,8 @@ export async function mock(
         route
           .fulfill({
             status,
-            contentType: "application/json",
-            body: JSON.stringify(data),
+            contentType: Buffer.isBuffer(data) ? "application/octet-stream" : "application/json",
+            body: Buffer.isBuffer(data) ? data : JSON.stringify(data),
           })
           .catch(() => {});
       if (path === "/chat") return chatStream(route, db, { closed, reply });

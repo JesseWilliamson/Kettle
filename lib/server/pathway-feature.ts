@@ -2,6 +2,7 @@
 // lives inside its chat's document, so the chat's compare-and-swap covers it and
 // deleting the chat deletes it.
 import type { ChatEvent } from "@/lib/schema/chat";
+import { fromAnswers } from "../schema/knowledge";
 import type { Mark, Pathway } from "@/lib/schema/pathway";
 import type { ChatFeature, ToolContext } from "./ai";
 import type { createChats, StoredChat, StoredMessage } from "./chats";
@@ -29,9 +30,12 @@ const evidence = (messages: StoredMessage[]): Evidence[] =>
 export function createPathways({
   chats,
   graph,
+  recall = async () => ({}),
 }: {
   chats: Pick<ReturnType<typeof createChats>, "update">;
   graph: { read(account: string): Promise<{ nodes: Record<string, { provenance: { source: string }[] }> }> };
+  /** How the last answer on each proposition went. */
+  recall?: (account: string) => Promise<Record<string, { last: number }>>;
 }) {
   async function save(account: string, chatId: string, change: (pathway: StoredPathway | undefined, answers: Evidence[]) => StoredPathway | undefined) {
     const chat = await chats.update(account, chatId, (chat) => ({ ...chat, pathway: change(chat.pathway, evidence(chat.messages)) }));
@@ -41,9 +45,11 @@ export function createPathways({
   // The graph is only read when the input names propositions.
   async function inGraph(account: string, input: unknown): Promise<InGraph> {
     if (!JSON.stringify(input ?? null).includes('"n_')) return {};
-    const { nodes } = await graph.read(account);
+    const [{ nodes }, tested] = await Promise.all([graph.read(account), recall(account)]);
     const known = Object.keys(nodes);
-    return { known: new Set(known), fromChats: new Set(known.filter((id) => nodes[id].provenance.some((p) => p.source.startsWith("chat:")))) };
+    // Wherever it began, it counts once an answer showed it, until one gets it wrong.
+    const shown = known.filter((id) => nodes[id].provenance.some(fromAnswers) && tested[id]?.last !== 1);
+    return { known: new Set(known), shown: new Set(shown) };
   }
   // Tells the app, and leaves a line in the reply where the map changed shape.
   function tell(ctx: ToolContext, pathway: StoredPathway, map?: string) {

@@ -27,18 +27,23 @@ import { parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
 import {
+  bands,
+  colouring,
   defaults,
   filter,
+  isNote,
   loadSettings,
   network,
   orderSources,
   palette,
   saveSettings,
+  withNotes,
   type GraphSettings as Options,
 } from "@/lib/graph-data";
 import { graphEngine, narrowQuery, type GraphEngine } from "@/lib/graph-engine";
 import { href, navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
+import { linkToNote } from "@/lib/library";
 import { ensureGraph, loadGraph, useApp, watchGraph, working } from "@/lib/store";
 import { GraphButton } from "./graph-button";
 import { GraphSearch } from "./graph-search";
@@ -64,7 +69,7 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
     watchGraph(true);
     return () => watchGraph(false);
   }, []);
-  const empty = graph && !graph.nodes.length;
+  const empty = graph && !graph.nodes.length && !graph.notes?.length;
   // The default accent is darker on white, where thin lines need the contrast.
   const deep = resolvedTheme(appearance) === "light" && appearance.accent === accents[0][1];
   return (
@@ -104,15 +109,15 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
                 </Button>
                 <Button variant="outline" asChild>
                   <ViewLink to={{ view: "sources" }}>
-                    <Library /> Import sources
+                    <Library /> Open Library
                   </ViewLink>
                 </Button>
               </>
             }
           >
             {working(graph)
-              ? "Your files and answers are being read. Anything added will appear here."
-              : "Answer questions in a chat, and the ideas you show you understand appear here. So do the key claims in files you import, linked to the reasons that support them."}
+              ? "Your notes and answers are being read. Anything added will appear here."
+              : "Answer questions in a chat, and the ideas you show you understand appear here. So do your notes, linked to the claims they make."}
           </EmptyState>
         )}
         {graph && !empty && <GraphCanvas nodeId={nodeId} matches={matches} search={search} />}
@@ -163,18 +168,26 @@ function GraphCanvas({
     const name = (key: string) => {
       const origin = parseOrigin(key);
       if (!origin) return "Unknown source";
-      if (origin.kind === "source") return index?.sources.get(origin.id)?.name || "Deleted source";
+      if (origin.kind === "note") return graph.notes?.find((n) => n.id === origin.id)?.name || "Deleted note";
+      if (origin.kind === "source") return index?.sources.get(origin.id)?.name || "Deleted note";
       return chats?.find((c) => c.id === origin.id)?.title || "Chat";
     };
     order.current = orderSources(graph.nodes, order.current);
-    return { all: network(graph.nodes, graph.chains, order.current, name), sources: order.current.map(name) };
+    const propositions = network(graph.nodes, graph.chains, order.current, name);
+    return { all: withNotes(propositions, graph, order.current), sources: order.current.map(name) };
   }, [graph, index, chats]);
-  const data = useMemo(() => filter(all, o, nodeId), [all, o.search, o.orphans, nodeId]);
+  const data = useMemo(() => filter(all, o, nodeId), [all, o.search, o.orphans, o.notes, nodeId]);
   const count = Math.ceil(data.items.length * progress);
+  const notes = data.items.filter((n) => n.note).length;
+  const arguments_ = data.chains.filter((c) => !isNote(c.premises[0])).length;
+  // Like paper: quieter than any proposition, whatever colours those have.
+  const theme = resolvedTheme(useAppearance());
+  const drawnWith = useMemo(() => colouring(o, theme === "light" ? "#c9c5bb" : "#5d5a54"), [o, theme]);
 
   const activate = useRef<(key: string | undefined, tab: boolean) => void>(null);
   activate.current = (key, tab) => {
-    if (key && tab) window.open(href({ view: "graph", nodeId: key }), "_blank", "noopener");
+    if (key && tab) window.open(href(isNote(key) ? linkToNote(key) : { view: "graph", nodeId: key }), "_blank", "noopener");
+    else if (isNote(key)) navigate(linkToNote(key!));
     else if (key || nodeId) open(key);
   };
   useEffect(() => {
@@ -204,7 +217,7 @@ function GraphCanvas({
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
-    e.update(data, o, nodeId || "");
+    e.update(data, drawnWith, nodeId || "");
     // Go to a proposition opened from outside the canvas once it's here.
     if (nodeId && seen.current !== nodeId && e.has(nodeId)) {
       e.centre(nodeId, !drawn.current);
@@ -212,7 +225,7 @@ function GraphCanvas({
     }
     if (!nodeId) seen.current = undefined;
     drawn.current = true;
-  }, [data, o, nodeId]);
+  }, [data, drawnWith, nodeId]);
   useEffect(() => engine.current?.match(matches), [matches]);
   useEffect(() => engine.current?.show(progress < 1 ? count : Infinity), [count, progress]);
   useEffect(() => saveSettings(o), [o]);
@@ -254,6 +267,7 @@ function GraphCanvas({
   };
   const actions = (key?: string): [string, () => void][] => {
     const node = key && index?.nodes.get(key);
+    if (isNote(key)) return [["Open note", () => navigate(linkToNote(key!))]];
     return node
       ? [
           ["Open", () => open(node.id)],
@@ -274,13 +288,13 @@ function GraphCanvas({
   const cornerButton = compact ? barTool : "size-[30px] rounded-[7px] p-1 not-aria-pressed:text-(--graph-dim)";
   const cornerIcon = compact ? "size-[19px]" : "size-4";
   // Beyond the palette, sources share the plain colour.
-  const legend = o.sources && sources.length > 1 ? sources.slice(0, palette.length) : [];
+  const legend = o.sources && !o.recall && sources.length > 1 ? sources.slice(0, palette.length) : [];
   const groupButton = (
     <GraphButton
       className={compact ? barTool : barButton}
       aria-label="Group by source"
-      aria-pressed={o.sources}
-      onClick={() => patch({ sources: !o.sources })}
+      aria-pressed={o.sources && !o.recall}
+      onClick={() => patch({ sources: o.recall || !o.sources, recall: false })}
       title="Group propositions by the source they came from"
     >
       <Group className={icon} />
@@ -303,9 +317,10 @@ function GraphCanvas({
       close={() => setPanel(false)}
     />
   );
+  const noteName = (key: string) => index?.sources.get(key)?.name ?? graph.notes?.find((n) => n.id === key)?.name;
   const player = playing || progress < 1;
   return (
-    <div className="graph-dots @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
+    <div className="graph-surface @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <canvas
@@ -316,14 +331,16 @@ function GraphCanvas({
             aria-label={
               "Knowledge graph with " +
               plural(graph.nodes.length, "proposition") +
+              (notes ? ", " + plural(notes, "note") : "") +
               " and " +
               plural(graph.chains.length, "chain") +
               "."
             }
             aria-describedby={hint}
             aria-keyshortcuts="Enter /"
-            data-nodes={count}
-            data-chains={data.chains.length}
+            data-nodes={progress < 1 ? count : data.items.length - notes}
+            data-chains={arguments_}
+            data-notes={notes}
             onKeyDown={(e) => {
               if (e.ctrlKey || e.metaKey || e.altKey) return;
               if (e.key === "Enter" || e.key === "/") {
@@ -351,7 +368,7 @@ function GraphCanvas({
         </ContextMenuContent>
       </ContextMenu>
       <p id={hint} className="sr-only">
-        Search to find a proposition. With the graph focused, arrow keys pan, plus and minus zoom, and 0 fits everything
+        Search to find a proposition or a note. With the graph focused, arrow keys pan, plus and minus zoom, and 0 fits everything
         in view.
       </p>
       {!data.items.length && (
@@ -364,9 +381,17 @@ function GraphCanvas({
         aria-live="polite"
       >
         <span className="text-(--graph-muted)">
-          {plural(playing || progress < 1 ? count : data.items.length, "proposition")}
+          {playing || progress < 1
+            ? plural(count, notes ? "item" : "proposition")
+            : plural(data.items.length - notes, "proposition")}
         </span>{" "}
-        <b className="mx-[5px]">·</b> {plural(data.chains.length, "chain")}
+        <b className="mx-[5px]">·</b> {plural(arguments_, "chain")}
+        {notes > 0 && (
+          <>
+            {" "}
+            <b className="mx-[5px]">·</b> {plural(notes, "note")}
+          </>
+        )}
         {working(graph) && " · Adding more…"}
       </p>
       {!compact && !playing && (
@@ -463,6 +488,16 @@ function GraphCanvas({
           {sources.length > legend.length && <LegendRow name={plural(sources.length - legend.length, "more source")} />}
         </ul>
       )}
+      {o.recall && !phone && !(nodeId && overlayPanel) && (
+        <ul
+          className="absolute right-3 bottom-3 grid gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
+          aria-label="How well you know it"
+        >
+          {bands.map(({ band, color, label }) => (
+            <LegendRow key={band} color={color} name={label} />
+          ))}
+        </ul>
+      )}
       {player && (
         <div
           className={cn(
@@ -514,7 +549,7 @@ function GraphCanvas({
       )}
       {held && (
         <GraphSheet
-          title={(held.key && index?.nodes.get(held.key)?.name) || "Graph"}
+          title={(held.key && (index?.nodes.get(held.key)?.name ?? noteName(held.key))) || "Graph"}
           closeLabel="Close graph actions"
           close={() => setHeld(undefined)}
           closed={runChosen}

@@ -405,7 +405,7 @@ test("Chat extraction reads answered questions as evidence and links findings to
   claude.script.push(found(assessed.id, "tu_wrong"), found(later.card.id, "tu_right"), links([]));
   assert.equal((await extraction.extractChat(account, chat.id)).propositions, 1);
   assert.ok(!promptOf(claude.calls[1]).includes(card.id), "a covered exchange isn't read again");
-  assert.match(claude.calls[2].params.messages[2].content[0].content, new RegExp("messageId must be the id of the exchange that shows it: " + later.card.id));
+  assert.match(claude.calls[2].params.messages[2].content[0].content, new RegExp("messageId must be the id of the exchange or passage it comes from: " + later.card.id));
 });
 
 test("An answer that shows nothing is covered with an empty result and not read again", async () => {

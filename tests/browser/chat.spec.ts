@@ -1,5 +1,5 @@
 import { seed } from "../support/account";
-import { at, expect, go, graphLink, place, test } from "../support/app";
+import { at, expect, fitsWindow, go, graphLink, place, test } from "../support/app";
 
 test("start state is a blank composer under a question", async ({ open }) => {
   const { page, ui } = await open();
@@ -13,11 +13,10 @@ test("start state is a blank composer under a question", async ({ open }) => {
   await expect(ui.composer.locator(".."), "the composer says nothing about usage").not.toContainText("$");
   const nav = ui.nav;
   await nav.getByRole("button", { name: "New chat" }).waitFor();
-  for (const name of [graphLink, /^Sources/]) await nav.getByRole("link", { name }).waitFor();
+  for (const name of [graphLink, /^Library/]) await nav.getByRole("link", { name }).waitFor();
   await expect(ui.accountMenu).toHaveText("AAda");
-  await nav.getByRole("heading", { name: "Yesterday" }).waitFor();
-  await nav.getByRole("link", { name: "Prime numbers" }).waitFor();
-  await nav.getByRole("link", { name: "Graph theory basics" }).waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Graph theory basics" }).waitFor();
   // The notes app's palette is gone: its shortcuts open nothing.
   for (const keys of ["Control+p", "Control+Shift+p", "Control+k", "Meta+p"]) await page.keyboard.press(keys);
   await expect(page.locator('[role="dialog"],[role="alertdialog"]')).toHaveCount(0);
@@ -37,13 +36,12 @@ test("a message streams a reply whose citation chip opens the graph", async ({ o
     attachments: [],
   });
   const nav = ui.nav;
-  const item = nav.getByRole("link", {
+  const item = ui.section("Chats").getByRole("link", {
     name: "Why are there infinitely many primes",
     exact: true,
   });
   await item.waitFor();
   await expect(item).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("heading", { name: "Today" }).waitFor();
   await page
     .getByRole("heading", {
       level: 1,
@@ -183,4 +181,18 @@ test("a missing chat and an ended session are explained", async ({ open }) => {
     hasText: "Your session ended. Reload the page to sign in again.",
   });
   await banner.getByRole("button", { name: "Reload" }).waitFor();
+});
+
+test("a long chat full of formulas scrolls inside the page, not with it", async ({ open }) => {
+  const db = seed();
+  const chat = db.chats.find((c) => c.id === "c_PrimeSeed001")!;
+  const reply = chat.messages.find((m: any) => m.role === "assistant");
+  for (let i = 0; i < 12; i++)
+    chat.messages.push({ ...reply, id: "m_Formula" + i, text: "So $a^2 + b^2 = c^2$ holds.\n\n$$\\frac{3 + 2}{5 + 2} = \\frac{5}{7}$$\n\nAnd again." } as any);
+  const { page, ui } = await open({ db, at: "/c/c_PrimeSeed001" });
+  await ui.replies.last().locator(".katex").first().waitFor();
+  expect(await ui.scroller.evaluate((el) => el.scrollHeight > el.clientHeight), "the chat scrolls").toBe(true);
+  await fitsWindow(page);
+  // Not even the hidden text of the formulas hangs out below the frame.
+  expect(await page.getByRole("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });

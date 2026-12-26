@@ -2,7 +2,7 @@ import { at, expect, test } from "../support/app";
 
 test("chats can be renamed and deleted from the history", async ({ open }) => {
   const { page, ui, db } = await open({ clock: "flow" });
-  const nav = ui.nav;
+  const nav = ui.section("Chats");
   await nav.getByRole("link", { name: "Prime numbers" }).click();
   await at(page, "/c/c_PrimeSeed001");
   await ui.replies.getByText("A prime has exactly two divisors").waitFor();
@@ -45,17 +45,17 @@ test("chats can be renamed and deleted from the history", async ({ open }) => {
 
 test("renaming a chat leaves the focus where the next click put it", async ({ open }) => {
   const { page, ui } = await open();
-  await ui.nav.getByRole("button", { name: "Options for Prime numbers" }).click();
+  await ui.section("Chats").getByRole("button", { name: "Options for Prime numbers" }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
-  await ui.nav.getByRole("textbox", { name: "Chat name" }).fill("Primes");
+  await ui.section("Chats").getByRole("textbox", { name: "Chat name" }).fill("Primes");
   await ui.message.click();
-  const link = ui.nav.getByRole("link", { name: "Primes", exact: true });
+  const link = ui.section("Chats").getByRole("link", { name: "Primes", exact: true });
   await link.waitFor();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await expect(ui.message).toBeFocused();
   // By keyboard it goes back to the chat in the list.
-  await ui.nav.getByRole("button", { name: "Options for Primes" }).click();
+  await ui.section("Chats").getByRole("button", { name: "Options for Primes" }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
-  await ui.nav.getByRole("textbox", { name: "Chat name" }).press("Escape");
+  await ui.section("Chats").getByRole("textbox", { name: "Chat name" }).press("Escape");
   await expect(link).toBeFocused();
 });

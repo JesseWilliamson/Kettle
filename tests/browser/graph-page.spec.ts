@@ -1,6 +1,7 @@
 import { iso, seed, sourceId } from "../support/account";
 import { at, expect, go, place, test } from "../support/app";
-import { atRest, nodePoint } from "../support/graph";
+import { atRest, graph, locate, nodePoint } from "../support/graph";
+import { openGraph } from "../support/graph-view";
 
 test("the graph draws, searches, opens details and deletes a proposition", async ({ open }) => {
   const { page, ui, db } = await open({ at: "/graph", clock: "flow" });
@@ -8,7 +9,7 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await canvas.waitFor();
   await expect(canvas).toHaveAttribute("data-nodes", "6");
   await expect(canvas).toHaveAttribute("data-chains", "3");
-  await page.getByText("6 propositions · 3 chains", { exact: true }).waitFor();
+  await page.getByText("6 propositions · 3 chains · 1 note", { exact: true }).waitFor();
   await atRest(page, canvas);
   await ui.legend.getByText("Primes.md").waitFor();
   // Click a proposition on the canvas.
@@ -53,12 +54,12 @@ test("the graph draws, searches, opens details and deletes a proposition", async
 test("an empty graph explains what will appear", async ({ open }) => {
   const { page, ui } = await open({ db: seed({ empty: true }), at: "/graph" });
   await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
-  await page.getByText(/the ideas you show you understand appear here\. So do the key claims in files you import/).waitFor();
-  await page.getByRole("main").getByRole("link", { name: "Import sources" }).waitFor();
+  await page.getByText(/the ideas you show you understand appear here\. So do your notes/).waitFor();
+  await page.getByRole("main").getByRole("link", { name: "Open Library" }).waitFor();
   await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
   await at(page, "/");
   await page.getByText("Your chats will appear here.").waitFor();
-  await page.getByRole("link", { name: "Import them as sources" }).waitFor();
+  await page.getByRole("link", { name: "Import them into your library" }).waitFor();
 });
 
 test("a large graph lays out in a worker and stays interactive", async ({ open }) => {
@@ -162,4 +163,24 @@ test("one engine draws the graph through navigation, themes and new data", async
   await page.clock.fastForward(3000);
   await expect(ui.graph).toHaveAttribute("data-nodes", "7");
   expect(await page.evaluate(() => (window as any).engines)).toBe(1);
+});
+
+test("the selected proposition and what it is linked to stand out, and nothing glows", async ({ open }) => {
+  const names = ["Alpha", "Beta", "Gamma", "Lone"];
+  const { page, soon, trace, rest } = await openGraph(open, graph(names, ["Alpha > Beta", "Alpha > Gamma"]), { settings: { arrows: false } });
+  await rest();
+  const bright = (frame: any, ...shown: string[]) =>
+    names.every((n) => (shown.includes(n) ? locate(frame, n).alpha > 0.95 : locate(frame, n).alpha < 0.3));
+  // Searching shows what matches; choosing from it shows the choice.
+  const search = page.getByRole("combobox");
+  await search.fill("Alpha");
+  await soon((f) => bright(f, "Alpha"), "only the match stands out");
+  await page.getByRole("option", { name: /^Alpha/ }).click();
+  await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "the choice and its neighbours stand out");
+  const frame = await trace();
+  expect(frame.lines.some((l: any) => l.alpha > 0.95), "its links are drawn in full").toBe(true);
+  // A plain surface, without dots.
+  expect(await page.locator(".graph-surface").evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "it still does without the search");
 });

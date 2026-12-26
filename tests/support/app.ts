@@ -2,7 +2,7 @@
 // `expect` from here:
 //
 //   test("does something", async ({ open }) => {
-//     const { page, db } = await open({ at: "/sources" });
+//     const { page, db } = await open({ at: "/library" });
 //     ...
 //   });
 //
@@ -23,7 +23,7 @@ export { expect, graphLink };
 export type OpenOptions = {
   /** The account's data; see account.ts. */
   db?: any;
-  /** Which view to start on: "/", "/c/<id>[/<message>]", "/graph[/<id>]", "/sources", "/settings/<section>". */
+  /** Which view to start on: "/", "/c/<id>[/<message>]", "/graph[/<id>]", "/library", "/note/<id>", "/settings/<section>". */
   at?: string;
   phone?: boolean;
   width?: number;
@@ -128,6 +128,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       page.on("pageerror", (e) => report(e.message));
       page.on("console", (m) => m.type() === "error" && report(m.text()));
       ending.push(async () => {
+        if (!page.isClosed()) await fitsWindow(page);
         release();
         await context.close();
       });
@@ -163,6 +164,11 @@ export const go = (page: Page, where: string) =>
     if (document.querySelector('meta[name="slate-site"]')) location.hash = "#" + to;
     else history.pushState(null, "", to);
   }, where);
+/** The page is as tall as the window: only what is inside it scrolls. */
+export const fitsWindow = async (page: Page) => {
+  const [tall, window] = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+  expect(tall, "the page's height").toBeLessThanOrEqual(window);
+};
 /** Nothing is wider than the screen. */
 export async function noOverflow(page: Page) {
   const wide = await page.evaluate(() => {

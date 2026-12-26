@@ -1,17 +1,19 @@
 "use client";
 
-import { Gauge, Palette, PlugZap, UserRound } from "lucide-react";
+import { Gauge, NotebookPen, Palette, PlugZap, UserRound } from "lucide-react";
 import { Page } from "@/components/page";
 import { ViewLink } from "@/components/view-link";
 import type { Section } from "@/lib/route";
 import { AccountPanel } from "./account-panel";
 import { AgentAccess } from "./agent-access";
 import { Appearance } from "./appearance";
+import { NoteSettings } from "./note-settings";
 import { UsageMeters } from "./usage-meters";
 
 const sections = [
   { id: "account", label: "Account", Icon: UserRound, Panel: AccountPanel },
   { id: "usage", label: "Usage & limits", Icon: Gauge, Panel: UsageMeters },
+  { id: "notes", label: "Notes", Icon: NotebookPen, Panel: NoteSettings },
   { id: "agents", label: "Agent access", Icon: PlugZap, Panel: AgentAccess },
   { id: "appearance", label: "Appearance", Icon: Palette, Panel: Appearance },
 ] satisfies { id: Section; [key: string]: unknown }[];

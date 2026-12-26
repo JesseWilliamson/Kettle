@@ -98,6 +98,21 @@
   -webkit-appearance: none;
   appearance: none;
 }
+/* Nothing chosen yet: an empty track and a hollow thumb. */
+.confidence[data-unset] {
+  --fill: 0px;
+}
+.confidence[data-unset]::-moz-range-progress {
+  background: transparent;
+}
+.confidence[data-unset]:not(:focus-visible, :hover)::-webkit-slider-thumb {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px var(--muted-foreground);
+}
+.confidence[data-unset]:not(:focus-visible, :hover)::-moz-range-thumb {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px var(--muted-foreground);
+}
 .confidence::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 99px;

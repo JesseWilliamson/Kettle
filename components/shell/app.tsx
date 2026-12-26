@@ -11,6 +11,7 @@ import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { VoiceAnnouncer } from "@/components/voice/voice-button";
 import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
+import { loadNotes, renewFresh, useNotes } from "@/lib/notes";
 import { followOldLink, useRoute, type Route } from "@/lib/route";
 import { sessionFor, startChat } from "@/lib/sessions";
 import { loadChats, loadGraph, loadUsage, useApp } from "@/lib/store";
@@ -19,7 +20,8 @@ import { AppSidebar } from "./app-sidebar";
 import { SessionLock } from "./session-lock";
 
 const GraphView = dynamic(() => import("@/components/graph/graph-view"));
-const SourcesView = dynamic(() => import("@/components/sources/sources-view"));
+const LibraryView = dynamic(() => import("@/components/library/library-view"));
+const NoteView = dynamic(() => import("@/components/notes/note-view"));
 const SettingsView = dynamic(() => import("@/components/settings/settings-view"));
 
 const sidebarKey = "fillament:sidebar";
@@ -32,10 +34,13 @@ export default function App() {
   useEffect(() => {
     void loadChats();
     void loadGraph();
+    void loadNotes();
     void loadUsage();
   }, []);
   return (
+    // The frame is as tall as the window; only what is inside it scrolls.
     <SidebarProvider
+      className="relative overflow-clip"
       open={!hidden}
       onOpenChange={(open) => {
         setHidden(!open);
@@ -83,18 +88,42 @@ function CurrentView() {
       return <ChatView key={sessionFor(route.chatId).uid} chatId={route.chatId} messageId={route.messageId} />;
     case "graph":
       return <GraphView nodeId={route.nodeId} />;
-    case "sources":
-      return <SourcesView sourceId={route.sourceId} />;
+    case "library":
+      return <LibraryView tab={route.tab} />;
+    case "note":
+      return <CurrentNote noteId={route.noteId} />;
     case "settings":
       return <SettingsView section={route.section} />;
   }
 }
 
-const titles = { graph: "Graph", sources: "Sources", settings: "Settings" };
+/** Keeps its view, and the focus, when a new note gets an address. */
+function CurrentNote({ noteId }: { noteId?: string }) {
+  const fresh = useNotes((s) => s.fresh);
+  const id = noteId ?? fresh;
+  useEffect(() => {
+    if (noteId === fresh) renewFresh();
+  }, [noteId, fresh]);
+  return <NoteView key={id} id={id} />;
+}
+
+const titles = { graph: "Graph", library: "Library", settings: "Settings" };
 function usePageTitle(route: Route) {
   const chatId = route.view === "chat" ? route.chatId : undefined;
   const chat = useApp((s) => s.chats?.find((c) => c.id === chatId)?.title);
-  const name = route.view !== "chat" ? titles[route.view] : chatId ? chat || "Chat" : "New chat";
+  const noteId = route.view === "note" ? route.noteId : undefined;
+  const note = useNotes((s) => s.list?.find((n) => n.id === noteId)?.name);
+  const file = useApp((s) => (noteId ? s.index?.sources.get(noteId)?.name : undefined));
+  const name =
+    route.view === "chat"
+      ? chatId
+        ? chat || "Chat"
+        : "New chat"
+      : route.view === "note"
+        ? noteId
+          ? note || file || "Note"
+          : "New note"
+        : titles[route.view];
   useEffect(() => {
     document.title = name + " · Fillament";
   }, [name]);

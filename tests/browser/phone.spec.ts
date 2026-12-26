@@ -8,7 +8,7 @@ test("on a phone the sidebar is a drawer and nothing scrolls sideways", async ({
   await noOverflow(page);
   await ui.openMenu.click();
   const drawer = ui.menu;
-  await drawer.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await drawer.getByRole("link", { name: "Prime numbers" }).first().waitFor();
   await drawer.getByRole("button", { name: "Close menu" }).click();
   await drawer.waitFor({ state: "hidden" });
   await ui.message.fill("Why are there infinitely many primes?");
@@ -31,7 +31,7 @@ test("on a phone the sidebar is a drawer and nothing scrolls sideways", async ({
     "details open as a bottom sheet",
   ).toBeTruthy();
   for (const [view, title] of [
-    ["/sources", "Sources"],
+    ["/library", "Library"],
     ["/settings/account", "Settings"],
     ["/settings/appearance", "Settings"],
   ]) {

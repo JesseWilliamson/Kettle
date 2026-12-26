@@ -5,9 +5,11 @@ import { ArrowUp, AtSign, Square, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DraftDrawing, Thinkpad, ThinkpadButton } from "@/components/thinkpad/thinkpad";
 import { useWaiting } from "@/components/voice/spoken-words";
 import { VoiceRow } from "@/components/voice/voice-row";
 import { chatAvailable } from "@/lib/account";
+import { chatPad, finishDraft, padInUse, usePad } from "@/lib/thinkpad/pads";
 import type { Session, SessionView } from "@/lib/sessions";
 import { PropositionPicker } from "./proposition-picker";
 
@@ -31,9 +33,11 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const [picking, setPicking] = useState(false);
   const disabled = !chatAvailable || view.status === "loading";
-  // Words said aloud are sent too, also on their own.
+  // Words said aloud and drawings are sent too, also on their own.
   const spoken = useWaiting(session.uid);
-  const canSend = !!(view.draft.trim() || spoken) && !view.busy && !disabled;
+  const pad = chatPad(view.chatId);
+  const { draft, marked } = usePad(pad);
+  const canSend = !!(view.draft.trim() || spoken || draft || marked) && !view.busy && !disabled;
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
@@ -49,11 +53,14 @@ export function Composer({
     window.addEventListener("fillament:focus-composer", focus);
     return () => window.removeEventListener("fillament:focus-composer", focus);
   }, []);
-  const send = () => {
-    if (canSend && session.send()) box.current?.focus();
+  const send = async () => {
+    if (!canSend) return;
+    const drawn = padInUse(pad) ? await finishDraft(pad) : undefined;
+    if (session.send(undefined, undefined, { drawn })) box.current?.focus();
   };
   return (
     <Popover open={picking} onOpenChange={setPicking}>
+      <Thinkpad padKey={pad} goesWith="message" />
       <PopoverAnchor asChild>
         <form
           className={cn(
@@ -62,7 +69,7 @@ export function Composer({
           )}
           onSubmit={(e) => {
             e.preventDefault();
-            send();
+            void send();
           }}
         >
           {!!view.attachments.length && (
@@ -91,6 +98,7 @@ export function Composer({
               ))}
             </ul>
           )}
+          <DraftDrawing padKey={pad} className="my-1 mr-1 -ml-1" />
           <label className="sr-only" htmlFor={"message-" + session.uid}>
             Message
           </label>
@@ -106,7 +114,7 @@ export function Composer({
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
                 e.preventDefault();
-                send();
+                void send();
               } else if (e.key === "Escape" && view.busy) {
                 e.preventDefault();
                 session.stop();
@@ -114,8 +122,6 @@ export function Composer({
             }}
           />
           <div className="mt-1.5 -ml-1.5 flex items-center gap-1">
-            {/* More to add to a message, such as a drawing, gets its button here.
-                What was added shows above the text, as attachments do. */}
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -128,6 +134,11 @@ export function Composer({
                 <span>Attach</span>
               </button>
             </PopoverTrigger>
+            <ThinkpadButton
+              padKey={pad}
+              disabled={disabled}
+              className="h-[34px] gap-1.5 pr-3 pl-2.5 text-[13px] font-[550] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:h-[38px]"
+            />
             <i className="flex-1" />
             {/* Two buttons, by key: one that turned into a submit button during
                 the click on Stop would send what is waiting. */}

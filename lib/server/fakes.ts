@@ -25,7 +25,7 @@ export function fakeS3() {
       const stored = objects.get(i.Key);
       if (name === "GetObjectCommand") {
         if (!stored) throw notFound();
-        return { ETag: stored.etag, Body: { transformToString: async () => stored.body.toString("utf8") } };
+        return { ETag: stored.etag, Body: { transformToString: async () => stored.body.toString("utf8"), transformToByteArray: async () => new Uint8Array(stored.body) } };
       }
       if (name === "HeadObjectCommand") {
         if (!stored) throw Object.assign(Error("NotFound"), { name: "NotFound", $metadata: { httpStatusCode: 404 } });
@@ -44,6 +44,10 @@ export function fakeS3() {
         if (i.ChecksumSHA256 && i.ChecksumSHA256 !== checksum) throw Error("BadDigest");
         objects.set(i.Key, { body, etag: tag(), checksum, metadata: i.Metadata || {} });
         return { ETag: objects.get(i.Key)!.etag };
+      }
+      if (name === "ListObjectsV2Command") {
+        const keys = [...objects.keys()].filter((key) => key.startsWith(i.Prefix)).sort();
+        return { Contents: keys.map((Key) => ({ Key })), IsTruncated: false };
       }
       if (name === "DeleteObjectCommand") {
         objects.delete(i.Key);

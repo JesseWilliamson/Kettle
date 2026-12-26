@@ -3,9 +3,15 @@
 // everything through `services()`.
 import { createHash } from "node:crypto";
 import { createAgents } from "./agents";
+import { createChecks } from "./checks";
 import { createExtraction } from "./extract";
+import { createFactChecker } from "./fact-check";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
+import { createKnowledge, facts } from "./knowledge";
+import { createMemory } from "./memory";
+import { createNoteReader } from "./note-reader";
+import { createNotes } from "./notes";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
 import { createStore } from "./store";
@@ -13,6 +19,8 @@ import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { productionClients, type Clients } from "./clients";
+import { drawingFeature } from "./drawing-feature";
+import { createDrawings } from "./drawings";
 import { Invalid } from "./errors";
 import { createBuilder } from "./interactive/build";
 import { createInteractives } from "./interactive/feature";
@@ -25,6 +33,10 @@ import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 // A queued or running job not heard from in this long has died.
 const STALE_JOB_MS = 16 * 60 * 1000;
+
+// A note not changed for this long is no longer being edited, whatever its page said.
+const SETTLED_MS = 10 * 60 * 1000;
+const UPKEEP_NOTES = 5;
 
 // A folder-relative file path as imported, e.g. "Maths/Primes.md".
 function sourcePath(value: unknown) {
@@ -55,15 +67,25 @@ function build(clients: Clients) {
   const search = createSearch({ s3, vectors, bucket, vectorBucket, store });
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
+  const drawings = createDrawings({ s3, bucket });
+  const notes = createNotes({ s3, bucket });
+  const memory = createMemory({ s3, bucket });
+  const checks = createChecks({ s3, bucket });
+  const knowledge = createKnowledge({ graph, memory, checks });
+  const model = process.env.EXTRACT_MODEL || "claude-sonnet-5-6";
   const extraction = createExtraction({
     client,
-    model: process.env.EXTRACT_MODEL || "claude-sonnet-5-6",
+    model,
     graph,
     chats,
+    drawings,
+    memory,
     usage,
     s3,
     bucket,
   });
+  const reader = createNoteReader({ client, model, graph, notes, checks, extraction, usage });
+  const checker = createFactChecker({ client, model, graph, notes, checks, usage });
   /** Creates a job and hands it to the worker. With reuse, a job already
       queued or running for the same target is returned instead. */
   async function startJob(
@@ -116,41 +138,77 @@ function build(clients: Clients) {
     if (job.state !== "failed") return { source, job };
     return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
   }
+  /** Takes a deleted note's claims and results away with it. */
+  async function forgetNote(account: string, id: string) {
+    await reader.forget(account, id);
+    await checks.forget(account, id);
+  }
+  /**
+   * Starts what should have started by itself: reading notes whose page closed
+   * before it could say that editing was over, and grading the answers in chats
+   * from before answers were graded. Runs when the graph is opened.
+   */
+  async function upkeep(account: string, { backfilled }: { backfilled: boolean }) {
+    const [written, { notes: entries }] = await Promise.all([notes.index(account), checks.read(account)]);
+    const month = new Date().toISOString().slice(0, 7);
+    const waiting = written.filter((n) => {
+      const read = entries[n.id]?.read;
+      if (Date.now() - Date.parse(n.updatedAt) < SETTLED_MS) return false;
+      if (!read || read.rev < n.rev) return true;
+      if (read.state === "running") return Date.now() - Date.parse(read.at) > STALE_JOB_MS;
+      return read.state === "budget" && read.at.slice(0, 7) < month;
+    });
+    for (const n of waiting.slice(0, UPKEEP_NOTES)) await startJob(account, "note", n.id, { reuse: true });
+    if (!backfilled && (await chats.list(account)).length) await startJob(account, "memory", "answers", { reuse: true });
+  }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools = graphTools({ graph, importSource });
-  const pathways = createPathways({ chats, graph });
-  const model = process.env.AI_MODEL || "claude-opus-5-6";
+  const tools = graphTools({ graph, notes, knowledge: knowledge.read, importSource });
+  const pathways = createPathways({ chats, graph, recall: async (account) => (await memory.recall(account)).recall });
+  const chatModel = process.env.AI_MODEL || "claude-opus-5-6";
   const { verify } = clients;
   const interactives = createInteractives({
     store: createInteractiveStore(s3Files({ s3, bucket })),
     chats,
     build: createBuilder({
       client,
-      model,
+      model: chatModel,
       verify: verify ?? (() => Promise.reject(Error("No verifier"))),
       usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output },
     }),
   });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, pathways.feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  const features: ChatFeature[] = [spokenFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
   return {
     store,
     search,
     usage,
     graph,
     chats,
+    drawings,
+    notes,
     pathways,
     interactives,
+    memory,
+    checks,
+    knowledge,
+    reader,
+    checker,
+    upkeep,
+    forgetNote,
     extraction,
     enqueue,
     startJob,
     importSource,
     ai: createAi({
       client,
-      model,
+      model: chatModel,
       chats,
       graph,
+      about: async (account) => {
+        const [{ nodes }, known] = await Promise.all([graph.read(account), knowledge.read(account)]);
+        return (id) => (nodes[id] ? " (" + JSON.stringify(facts(nodes[id], known)) + ")" : "");
+      },
       tools: tools.filter((t) => t.scope === "read"),
       features,
       usage,

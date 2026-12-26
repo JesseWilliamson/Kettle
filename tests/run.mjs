@@ -16,14 +16,19 @@ const areas = {
     pictures: ["start", "chat", "reply on its way", "attaching propositions"],
   },
   graph: {
-    files: /^(components\/graph|lib\/(graph|schema\/graph))/,
-    tests: ["graph-look", "graph-motion", "graph-page", "graph-touch-and-keys"],
-    pictures: ["small graph", "200 propositions", "empty graph"],
+    files: /^(components\/graph|lib\/(graph|schema\/(graph|knowledge)))/,
+    tests: ["graph-look", "graph-motion", "graph-page", "graph-touch-and-keys", "knowledge"],
+    pictures: ["small graph", "200 propositions", "empty graph", "knowledge"],
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
     tests: ["question-card", "questions-in-chat", "voice"],
     pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
+  },
+  thinkpad: {
+    files: /^(components\/thinkpad|lib\/thinkpad|lib\/server\/draw|public\/excalidraw)/,
+    tests: ["thinkpad"],
+    pictures: ["thinkpad"],
   },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
   interactive: {
@@ -31,7 +36,12 @@ const areas = {
     tests: ["interactive", "interactive-sandbox", "dev-server"],
     pictures: [],
   },
-  sources: { files: /^(components\/sources|lib\/imports)/, tests: ["sources"], pictures: ["sources"] },
+  library: {
+    files: /^(components\/library|lib\/(imports|library))/,
+    tests: ["library", "sidebar"],
+    pictures: ["library", "sidebar"],
+  },
+  notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes", "knowledge"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },

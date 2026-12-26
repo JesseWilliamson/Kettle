@@ -83,7 +83,7 @@ function standIn(): Clients["ai"] {
     const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
     const text = blocks.filter((b: any) => b.type === "text").at(-1)?.text || "";
-    if (result && blocks.length <= 2) return say("Local dev received your answer:\n\n" + result.content);
+    if (result && (blocks.length <= 2 || blocks.some((b: any) => b.type === "image"))) return say("Local dev received your answer:\n\n" + result.content);
     if (/quiz/i.test(text))
       return {
         stop_reason: "tool_use",
