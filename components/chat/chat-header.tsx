@@ -87,7 +87,7 @@ export function ChatMenu({ id, session }: { id: string; session: Session }) {
                 if (!job) return void toast("Nothing new to add. Answer questions in this chat to show what you understand.");
                 const g = getApp().graph;
                 if (g) setGraph({ ...g, jobs: [job, ...g.jobs.filter((j) => j.id !== job.id)] });
-                toast("Checking your answers for what you’ve shown you understand. Follow along in Sources.");
+                toast("Checking your answers for what you’ve shown you understand. Follow along in Library.");
               } catch (e) {
                 toast(failure(e, "Couldn’t check your answers. Try again."), { tone: "error" });
               }

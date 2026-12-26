@@ -6,11 +6,13 @@ import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
+import type { Note, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
 export type * from "./schema/graph";
+export type * from "./schema/notes";
 export type * from "./schema/usage";
 
 /** The longest text one import accepts (cloud/GRAPH.md: ≤ 2 MB). */
@@ -20,6 +22,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The whole answer, for errors that carry more than a message. */
+    readonly data?: any,
   ) {
     super(message);
   }
@@ -65,7 +69,7 @@ async function call<T>(path: string, body: object = {}, timeout = 20000, signal?
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401) window.dispatchEvent(new Event("fillament:signed-out"));
-    throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status);
+    throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status, data);
   }
   return data as T;
 }
@@ -145,6 +149,24 @@ export const api = {
   deleteNode: (nodeId: string) => call<{ ok: true }>("/v2/graph/delete", { nodeId }),
   /** `/v2/graph/delete` with a source id; what only it supports goes too. */
   deleteSource: (sourceId: string) => call<{ ok: true }>("/v2/graph/delete", { sourceId }),
+  /** `/v2/graph/source` — the text of an imported file. */
+  sourceText: (id: string) => call<{ text: string }>("/v2/graph/source", { id }, 60000).then((r) => r.text),
+  /** `/v2/notes` — summaries of the notes the person wrote, newest first. */
+  notes: () => call<{ notes: NoteSummary[] }>("/v2/notes").then((r) => list<NoteSummary>(r.notes)),
+  /** `/v2/notes/get` */
+  note: (id: string) => call<Note>("/v2/notes/get", { id }, 60000),
+  /** `/v2/notes/save` — a 409's `data.note` is the note as it is now. */
+  saveNote: (note: NoteSave) => call<Note>("/v2/notes/save", note, 60000),
+  /** `/v2/notes/delete` */
+  deleteNote: (id: string) => call<{ ok: true }>("/v2/notes/delete", { id }),
+  /** Sent while the page closes. Browsers allow 64 KB for these. */
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete", body: object) =>
+    void accountFetch(path, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => {}),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
   /** `/v2/agents` */

@@ -13,8 +13,9 @@ test("start state is a blank composer under a question", async ({ open }) => {
   await expect(ui.composer.locator(".."), "the composer says nothing about usage").not.toContainText("$");
   const nav = ui.nav;
   await nav.getByRole("button", { name: "New chat" }).waitFor();
-  for (const name of [graphLink, /^Sources/]) await nav.getByRole("link", { name }).waitFor();
+  for (const name of [graphLink, /^Library/]) await nav.getByRole("link", { name }).waitFor();
   await expect(ui.accountMenu).toHaveText("AAda");
+  await ui.mode("Chats");
   await nav.getByRole("heading", { name: "Yesterday" }).waitFor();
   await nav.getByRole("link", { name: "Prime numbers" }).waitFor();
   await nav.getByRole("link", { name: "Graph theory basics" }).waitFor();
@@ -24,7 +25,7 @@ test("start state is a blank composer under a question", async ({ open }) => {
 });
 
 test("a message streams a reply whose citation chip opens the graph", async ({ open }) => {
-  const { page, ui, db } = await open();
+  const { page, ui, db } = await open({ sidebar: "chats" });
   const box = ui.message;
   await box.fill("Why are there infinitely many primes?");
   await box.press("Enter");

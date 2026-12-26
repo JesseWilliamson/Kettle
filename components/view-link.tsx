@@ -1,10 +1,10 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { href, navigate, type Route } from "@/lib/route";
+import { href, navigate, type Target } from "@/lib/route";
 
 /** A link to a view. A plain click switches views in the page (see lib/route.ts). */
-export const ViewLink = ({ to, onClick, ...props }: Omit<ComponentProps<"a">, "href"> & { to: Route }) => (
+export const ViewLink = ({ to, onClick, ...props }: Omit<ComponentProps<"a">, "href"> & { to: Target }) => (
   <a
     href={href(to)}
     onClick={(e) => {

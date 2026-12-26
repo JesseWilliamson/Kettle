@@ -1,7 +1,7 @@
 import { at, expect, test } from "../support/app";
 
 test("chats can be renamed and deleted from the history", async ({ open }) => {
-  const { page, ui, db } = await open({ clock: "flow" });
+  const { page, ui, db } = await open({ clock: "flow", sidebar: "chats" });
   const nav = ui.nav;
   await nav.getByRole("link", { name: "Prime numbers" }).click();
   await at(page, "/c/c_PrimeSeed001");
@@ -44,7 +44,7 @@ test("chats can be renamed and deleted from the history", async ({ open }) => {
 });
 
 test("renaming a chat leaves the focus where the next click put it", async ({ open }) => {
-  const { page, ui } = await open();
+  const { page, ui } = await open({ sidebar: "chats" });
   await ui.nav.getByRole("button", { name: "Options for Prime numbers" }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
   await ui.nav.getByRole("textbox", { name: "Chat name" }).fill("Primes");

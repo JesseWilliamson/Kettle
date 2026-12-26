@@ -198,7 +198,7 @@ export function working(g?: GraphSnapshot) {
       g.sources.some((s) => s.status === "queued" || s.status === "extracting"))
   );
 }
-// Poll while extraction runs: often on Graph and Sources, slowly elsewhere,
+// Poll while extraction runs: often on Graph and Library, slowly elsewhere,
 // never in a hidden tab.
 let pollTimer = 0;
 let watching = false;

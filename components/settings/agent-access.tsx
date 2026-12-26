@@ -47,7 +47,7 @@ export function AgentAccess() {
       <p className="mb-3 text-muted-foreground">
         Agents such as Claude Code connect over MCP at{" "}
         <code className="rounded-[5px] bg-secondary px-[0.35em] py-[0.1em] font-[ui-monospace,SFMono-Regular,Menlo,monospace] text-[0.85em]">{url}</code>. They
-        can search your graph and read your sources. Agents with write access can also import new sources. What they
+        can search your graph and read your notes. Agents with write access can also import files. What they
         read goes to their model provider.
       </p>
       {agents.length > 0 && (

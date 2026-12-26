@@ -6,6 +6,7 @@ import { createAgents } from "./agents";
 import { createExtraction } from "./extract";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
+import { createNotes } from "./notes";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
 import { createStore } from "./store";
@@ -53,6 +54,7 @@ function build(clients: Clients) {
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
   const drawings = createDrawings({ s3, bucket });
+  const notes = createNotes({ s3, bucket });
   const extraction = createExtraction({
     client,
     model: process.env.EXTRACT_MODEL || "claude-sonnet-5-6",
@@ -116,7 +118,7 @@ function build(clients: Clients) {
     return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools = graphTools({ graph, importSource });
+  const tools = graphTools({ graph, notes, importSource });
   const pathways = createPathways({ chats, graph });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
   const features: ChatFeature[] = [spokenFeature, pathways.feature, drawingFeature(drawings)];
@@ -127,6 +129,7 @@ function build(clients: Clients) {
     graph,
     chats,
     drawings,
+    notes,
     pathways,
     extraction,
     enqueue,

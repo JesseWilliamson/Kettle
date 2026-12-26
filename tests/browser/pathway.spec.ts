@@ -8,7 +8,7 @@ const map = (page: Page) => panel(page).getByRole("group", { name: "Map of Trigo
 const strip = (page: Page) => page.getByRole("button", { name: /^Trigonometry pathway/ });
 
 test("a broad topic becomes a map that follows the lesson", async ({ open }) => {
-  const { page, ui } = await open({ live: true });
+  const { page, ui } = await open({ live: true, sidebar: "chats" });
   await ui.message.fill("Teach me trigonometry");
   await ui.send.click();
   await stream(
@@ -37,7 +37,7 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
 });
 
 test("a piece opens beside the chat, and can be started, marked and taken back", async ({ open }) => {
-  const { page, ui, db } = await open(trigonometry());
+  const { page, ui, db } = await open({ ...trigonometry(), sidebar: "chats" });
   await map(page).getByRole("button", { name: /^The unit circle/ }).click();
   const circle = panel(page).getByRole("region", { name: "The unit circle" });
   await expect(circle).toContainText("You can start here, but it builds on Sine, cosine and tangent, which you haven’t shown yet.");
@@ -66,7 +66,7 @@ test("a piece opens beside the chat, and can be started, marked and taken back",
 
 test("the chat opens on its map again, and offers the next piece", async ({ open }) => {
   const setup = trigonometry();
-  const { page, ui } = await open(setup);
+  const { page, ui } = await open({ ...setup, sidebar: "chats" });
   await expect(ui.nav.getByRole("link", { name: /Teach me trigonometry 1 of 8/ })).toBeVisible();
   await map(page).getByRole("button", { name: /^Sine, cosine/ }).click();
   await panel(page).getByRole("button", { name: "I know this already" }).click();
@@ -120,7 +120,7 @@ test("the map pans, zooms and fits", async ({ open }) => {
 });
 
 test("if Mermaid can't be loaded, the list stands in for the map", async ({ open }) => {
-  const { page, ui } = await open({ ...trigonometry(), at: "/", allowErrors: [/Failed to load resource/] });
+  const { page, ui } = await open({ ...trigonometry(), at: "/", sidebar: "chats", allowErrors: [/Failed to load resource/] });
   const chat = ui.nav.getByRole("link", { name: /Teach me trigonometry/ });
   await chat.waitFor();
   await page.waitForLoadState("networkidle");

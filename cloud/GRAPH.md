@@ -8,6 +8,10 @@ kinds of **source**, under different rules:
   Claude's questions (`TEACHER.md`) in a way that shows they understand it.
   Nothing Claude explains enters the graph because Claude explained it.
 
+**Notes the user writes** in Fillament are stored apart from sources (`notes/`).
+Saving one starts no extraction; chats and agents can read them, as they read
+imported files.
+
 An **extractor** agent reads a source and proposes propositions and reasoning
 chains; an **auditor** agent decides which
 proposed propositions are the same as ones already in the graph; a
@@ -65,6 +69,14 @@ type Source = {
   error?: string;
   stats?: { propositions: number; chains: number; linked: number };
 };
+type Note = {             // written in Fillament; lib/schema/notes.ts
+  id: string;            // "note_" + 12 random base62 chars, chosen by the page
+  title: string;         // ≤ 200 characters, may be empty
+  text: string;          // Markdown, ≤ 500,000 characters
+  createdAt: string;
+  updatedAt: string;
+  rev: number;           // goes up with every change
+};
 type Job = {
   id: string;            // "job_…"
   kind: "source" | "chat";
@@ -97,6 +109,8 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
 | `sources/<sourceId>.md` | the imported text |
+| `notes/<noteId>.json` | `Note` |
+| `notes/index.json` | `{ notes: (NoteSummary & { rev })[], removed?: string[] }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
 | `drawings/<chatId>/<drawingId>/<n>.png`, `scene.json.gz` | the pictures of a drawing sent in the chat and the drawing itself; written before the message, removed with the chat |
 | `chats/index.json` | `{ chats: ChatSummary[] }` newest `updatedAt` first |
@@ -208,7 +222,7 @@ triggers extraction (asynchronous invoke of the worker function). An ordinary
 reply never does, however long.
 
 Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_sources()`,
-`read_source(id, offset?)`. Claude cites propositions as `[[n_…]]`.
+`read_source(id, offset?)`. The last two also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
 
 NDJSON events, in order:
 `{type:"chat", id, title}` (first; the chat id, new or existing) →
@@ -241,6 +255,11 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
 | `/v2/graph/import` | `{ path, text }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
+| `/v2/graph/source` | `{ id }` | `{ text }` of an imported file |
+| `/v2/notes` | `{}` | `{ notes: NoteSummary[] }` |
+| `/v2/notes/get` | `{ id }` | `Note` |
+| `/v2/notes/save` | `{ id, title, text, rev }` | `Note`. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
+| `/v2/notes/delete` | `{ id }` | `{ ok: true }` |
 | `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when no assessed answer is uncovered |
 | `/v2/graph/delete` | `{ nodeId }` or `{ sourceId }` | `{ ok: true }` |
 | `/v2/usage` | `{}` | as today; extraction spend counts in `ai.usd` |
@@ -251,14 +270,14 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 
 ## Web app
 
-The account site is a chat-first app. No Markdown editor, file tree, side AI
-chat, Memory or Study. See `ui/app/`.
-
-- Sidebar: New chat, chat history, Graph, Sources, Settings.
+- Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
+  or Chats (the full chat history), and the account.
 - Main window: a chat. A new chat is a blank composer centred in the window.
 - Graph: canvas of propositions and chains (joint premises meet at a junction),
   search, and a detail panel with statement, aliases, chains in and out, and
   provenance links back to chats and sources.
-- Sources: import files or folders (text, Markdown, PDF text later), status of
-  extraction jobs, delete a source.
+- Library: a table of chats and notes. "Notes" are imported files and the notes
+  the user writes. Import files or folders here and follow their extraction.
+- Note: an imported file, read-only because its propositions were extracted from
+  that text, with what the graph has from it; or a written note, with autosave.
 - Settings: account, usage & limits, agent access (MCP tokens), appearance.

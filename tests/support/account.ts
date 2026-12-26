@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { noteName } from "../../lib/schema/notes";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
 // one source, every route in cloud/GRAPH.md and the chat stream.
@@ -9,6 +10,28 @@ import { createHash } from "node:crypto";
 
 /** The id the server gives the user in next-site.ts. */
 export const account = createHash("sha256").update("kettle:test-user").digest("hex");
+const primesText = `# Prime numbers
+
+A **prime** has exactly two divisors: 1 and itself.
+
+## Euclid’s argument
+
+1. Take any finite list of primes $p_1, \\dots, p_n$.
+2. Look at $N = p_1 p_2 \\cdots p_n + 1$.
+3. Dividing $N$ by any prime on the list leaves 1, so its prime factors are new.
+
+So no finite list holds every prime.
+`;
+/** One written note. */
+export const written = (o = {}) => ({
+  id: "note_Seed00000001",
+  title: "Why I like primes",
+  text: "They are the **atoms** of arithmetic.\n\n- Every number is a product of primes\n- Only one way: $12 = 2^2 \\cdot 3$",
+  createdAt: iso(server.now() - 3 * 86400e3),
+  updatedAt: iso(server.now() - 3 * 86400e3),
+  rev: 3,
+  ...o,
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The time the mock server gives things; the pictures (visual.spec.ts) fix it. */
 export const server = { now: () => Date.now() };
@@ -139,6 +162,8 @@ export function seed({ empty = false } = {}) {
             ],
           },
         ],
+    /** Notes written in the app, as `Note` in lib/schema/notes.ts. */
+    notes: [],
     usd: 1.23,
     seq: 0,
     log: [],
@@ -358,6 +383,41 @@ const routes = {
     }
     if (!db.sources.some((s) => s.id === body.sourceId)) return [404, { error: "No such source." }];
     removeSource(db, body.sourceId);
+    return [200, { ok: true }];
+  },
+  "/v2/graph/source": (db, { id }) => {
+    const source = db.sources.find((s) => s.id === id);
+    if (!source) return [404, { error: "No such source." }];
+    const text = db.imports.findLast((i) => sourceId(i.path) === id)?.text ?? source.text ?? primesText;
+    return [200, { text }];
+  },
+  "/v2/notes": (db) => [
+    200,
+    {
+      notes: db.notes
+        .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    },
+  ],
+  "/v2/notes/get": (db, { id }) => {
+    const note = db.notes.find((n) => n.id === id);
+    return note ? [200, note] : [404, { error: "No such note." }];
+  },
+  "/v2/notes/save": (db, { id, title, text, rev }) => {
+    const note = db.notes.find((n) => n.id === id);
+    if (!note) {
+      if (rev) return [404, { error: "This note was deleted." }];
+      db.notes.push({ id, title, text, createdAt: iso(), updatedAt: iso(), rev: 1 });
+      return [200, db.notes.at(-1)];
+    }
+    if (note.title === title && note.text === text) return [200, note];
+    if (note.rev !== rev) return [409, { error: "This note was changed somewhere else.", note }];
+    Object.assign(note, { title, text, updatedAt: iso(), rev: rev + 1 });
+    return [200, note];
+  },
+  "/v2/notes/delete": (db, { id }) => {
+    if (!db.notes.some((n) => n.id === id)) return [404, { error: "No such note." }];
+    db.notes = db.notes.filter((n) => n.id !== id);
     return [200, { ok: true }];
   },
   "/v2/usage": (db) => [200, usage(db)],

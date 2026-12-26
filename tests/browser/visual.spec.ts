@@ -2,7 +2,7 @@
 // Taken from the app as it was on 26 December 2026 (28a2c1d). Update a picture
 // only for a change to the design: npm run test:visual -- -u
 import type { Page } from "@playwright/test";
-import { iso, seed, server, sourceId } from "../support/account";
+import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
@@ -63,7 +63,7 @@ state("start", async ({ open, shot, phone }) => {
   await shot(page, "start");
   if (!phone) return;
   await ui.openMenu.click();
-  await ui.menu.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await ui.menu.getByRole("link", { name: "Prime numbers" }).first().waitFor();
   await shot(page, "menu");
 });
 
@@ -215,9 +215,9 @@ state("answering aloud", async ({ open, options, shot }) => {
   await ui.option("It doubles").click();
   await slider.fill("70");
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
-  await page.clock.runFor(1000);
   // Clicking an option may have scrolled the chat.
-  await submit.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.locator("[data-scroller]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.clock.runFor(1000);
   await shot(page, "voice-question");
   await submit.click();
   await summary.getByText("Said aloud").waitFor();
@@ -330,44 +330,88 @@ state("empty graph", async ({ open, shot }) => {
   await shot(page, "graph-empty");
 });
 
-state("sources", async ({ open, shot }) => {
+function fullLibrary() {
   const db = seed();
-  const more = (name: string, status: string, extra = {}) => {
+  const ago = (days: number) => iso(now - days * 86400e3);
+  const more = (name: string, status: string, days: number, extra = {}) => {
     const path = "Notes/" + name;
-    db.sources.push({
-      id: sourceId(path),
-      name,
-      path,
-      chars: 5120,
-      importedAt: iso(now - 3 * 86400e3),
-      status,
-      ...extra,
-    } as any);
+    db.sources.push({ id: sourceId(path), name, path, chars: 5120, importedAt: ago(days), status, ...extra } as any);
   };
-  more("Sets.md", "partial", {
-    stats: { propositions: 9, chains: 4, linked: 2 },
-    error: "Two parts couldn’t be read.",
-  });
-  more("Rings.md", "extracting");
-  more("Fields.md", "queued");
-  more("Scan.txt", "failed", { error: "Nothing in this file could be read." });
-  Object.assign(db, { still: true });
-  const { page } = await open({ db, at: "/sources" });
-  await page.getByText("Couldn’t read").waitFor();
-  await shot(page, "sources");
+  more("Sets.md", "partial", 3, { stats: { propositions: 9, chains: 4, linked: 2 }, error: "Two parts couldn’t be read." });
+  more("Rings.md", "extracting", 0.02);
+  more("Fields.md", "queued", 0.02);
+  more("Scan.txt", "failed", 30, { error: "Nothing in this file could be read." });
+  db.notes.push(
+    written(),
+    written({ id: "note_Seed00000002", title: "", text: "Ask why 1 isn’t prime", updatedAt: ago(0.05) }),
+    written({ id: "note_Seed00000003", title: "Reading list", updatedAt: ago(9) }),
+  );
+  const chat = (n: number, title: string, days: number) =>
+    db.chats.push({ id: "c_" + ("Look" + n).padEnd(12, "0"), title, createdAt: ago(days), updatedAt: ago(days), messages: [] } as any);
+  chat(1, "Why does the derivative of sin give cos?", 0.1);
+  chat(2, "Ohm’s law", 2);
+  chat(3, "What makes a proof a proof, and who decides", 5);
+  chat(4, "Bayes’ rule", 16);
+  return Object.assign(db, { still: true });
+}
+state("sidebar", async ({ open, shot, phone }) => {
+  const { page, ui } = await open({ db: fullLibrary() });
+  if (phone) await ui.openMenu.click();
+  await ui.section("Notes").getByRole("link", { name: "Rings.md" }).waitFor();
+  await shot(page, "sidebar-home");
+  // Straight from the message box, the browser would ring the tab.
+  await ui.nav.getByRole("heading", { name: "Notes" }).click();
+  await ui.mode("Chats");
+  await ui.nav.getByRole("heading", { name: "Yesterday" }).waitFor();
+  await page.mouse.move(700, 400);
+  await shot(page, "sidebar-chats");
+  if (phone) return;
+  await go(page, "/library");
+  await ui.row("Reading list").waitFor();
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  await page.mouse.move(700, 1);
+  await shot(page, "sidebar-hidden");
+});
+state("library", async ({ open, shot }) => {
+  const { page } = await open({ db: fullLibrary(), at: "/library" });
+  const main = page.getByRole("main");
+  await main.getByText("Couldn’t read").waitFor();
+  await shot(page, "library");
   await page.getByLabel("Choose files to import").setInputFiles([
-    {
-      name: "Alpha.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from("- Alpha comes first.\n"),
-    },
+    { name: "Alpha.md", mimeType: "text/markdown", buffer: Buffer.from("- Alpha comes first.\n") },
     { name: "photo.png", mimeType: "image/png", buffer: Buffer.from([1]) },
   ]);
   await page.getByRole("heading", { name: "1 file imported" }).waitFor();
-  await shot(page, "sources-imported");
-  await page.getByRole("button", { name: "Delete Primes.md" }).click();
+  await shot(page, "library-imported");
+  await main.getByRole("button", { name: "Options for Primes.md" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("alertdialog").waitFor();
-  await shot(page, "sources-delete");
+  await shot(page, "library-delete");
+  const none = await open({ db: seed({ empty: true }), at: "/library" });
+  await none.page.getByRole("heading", { name: "Your library is empty" }).waitFor();
+  await shot(none.page, "library-empty");
+});
+state("notes", async ({ open, shot }) => {
+  const db = fullLibrary();
+  const { page, ui } = await open({ db, at: "/note/note_Seed00000001", allowErrors: [/409/] });
+  await expect(ui.noteText).toHaveValue(/atoms/);
+  await shot(page, "note");
+  await page.getByRole("button", { name: "Preview" }).click();
+  await page.mouse.move(700, 1);
+  await page.locator(".fa-md .katex").waitFor();
+  await shot(page, "note-preview");
+  await page.getByRole("button", { name: "Edit" }).click();
+  Object.assign(db.notes[0], { text: "Changed", rev: 9 });
+  await ui.noteText.fill("They are the atoms of arithmetic.");
+  await page.clock.runFor(1000);
+  await page.getByRole("button", { name: "Keep both" }).waitFor();
+  await shot(page, "note-conflict");
+  const file = await open({ db: fullLibrary(), at: "/note/" + sourceId("Maths/Primes.md") });
+  await file.page.getByRole("heading", { name: "Euclid’s argument" }).waitFor();
+  await shot(file.page, "note-imported");
+  const fresh = await open({ at: "/note" });
+  await expect(fresh.ui.noteTitle).toBeFocused();
+  await shot(fresh.page, "note-new");
 });
 
 state("settings", async ({ open, shot }) => {
