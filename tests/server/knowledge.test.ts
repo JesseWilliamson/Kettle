@@ -290,6 +290,27 @@ test("recall falls with time, is worked out when it is read, and lasts longer af
   expect((await memory.read(account)).nodes[node].reviews).toHaveLength(4);
 });
 
+test("a wrong answer lowers recall at once, more each time, and a right one restores it", async () => {
+  const { memory } = services();
+  const node = "n_Lapse0000001";
+  const at = async (time: string) => {
+    vi.useFakeTimers({ now: new Date(time), toFake: ["Date"] });
+    return (await memory.recall(account)).recall[node].now;
+  };
+  const answer = (time: string, grade: 1 | 2 | 3 | 4) => memory.record(account, [{ node, review: { chat: "c_1", message: "m_" + time, at: time, grade } }]);
+  await answer("2026-01-01T00:00:00.000Z", 3);
+  await answer("2026-01-04T00:00:00.000Z", 3);
+  const before = await at("2026-01-20T00:00:00.000Z");
+  await answer("2026-01-20T00:00:00.000Z", 1);
+  const once = await at("2026-01-20T00:00:00.000Z");
+  expect(once).toBeCloseTo(before / 2, 2);
+  expect(await at("2026-02-20T00:00:00.000Z"), "it goes on falling").toBeLessThan(once);
+  await answer("2026-01-20T01:00:00.000Z", 1);
+  expect(await at("2026-01-20T01:00:00.000Z")).toBeCloseTo(before / 4, 2);
+  await answer("2026-01-21T00:00:00.000Z", 3);
+  expect(await at("2026-01-21T00:00:00.000Z")).toBeGreaterThan(0.95);
+});
+
 test("answers from before they were graded are added from the stored chats, without Claude", async () => {
   const { graph, memory } = services();
   const right = await answered({ choice: 0, confidence: 95, thinking: "One division." }, { at: "2026-02-01T00:00:00.000Z" });
