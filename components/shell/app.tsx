@@ -38,7 +38,9 @@ export default function App() {
     void loadUsage();
   }, []);
   return (
+    // The frame is as tall as the window; only what is inside it scrolls.
     <SidebarProvider
+      className="relative overflow-clip"
       open={!hidden}
       onOpenChange={(open) => {
         setHidden(!open);
