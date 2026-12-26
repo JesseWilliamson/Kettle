@@ -98,17 +98,17 @@ test("each message shows its own version", async ({ open }) => {
   await expect(page.frameLocator("iframe >> nth=1").getByRole("heading")).toHaveText("Second");
 });
 
-test("the card follows the theme, fills the screen, and takes a vote", async ({ open }) => {
+test("the card follows the theme, opens large, and takes a vote", async ({ open }) => {
   const { page, db } = await open(seeded("A line", "kit.slider({key:'n',label:'Amount',unit:'%'});kit.ready()"));
   const frame = await frameOf(page);
   await frame.evaluate(() => ((window as any).mark = 1));
   const mark = () => frame.evaluate(() => [document.documentElement.dataset.theme, (window as any).mark]);
   expect(await mark()).toEqual(["dark", 1]);
-  await page.getByRole("button", { name: "Full screen", exact: true }).click();
-  await page.getByRole("button", { name: "Exit full screen" }).waitFor();
-  await expect.poll(async () => (await page.locator(".ia-frame").boundingBox())!.height).toBeGreaterThan(600);
-  await page.getByRole("button", { name: "Exit full screen" }).click();
-  await page.getByRole("button", { name: "Full screen", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Enlarge" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).waitFor();
+  await expect.poll(async () => (await page.locator(".ia-card").boundingBox())!.width).toBeGreaterThan(1000);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Enlarge" }).waitFor();
   expect((await mark())[1]).toBe(1);
   await page.getByRole("button", { name: "Not helpful" }).click();
   await page.getByRole("button", { name: "Confusing" }).click();
@@ -135,42 +135,52 @@ test("only pages near the screen are loaded", async ({ open }) => {
   expect(await page.locator("iframe").count()).toBeLessThan(6);
 });
 
-for (const width of [1360, 2560])
-  test(`a page and the thinkpad don't cover each other at ${width} px`, async ({ open }) => {
-    const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), width });
+for (const width of [1100, 1360, 2560])
+  test(`a page fits beside the thinkpad at ${width} px, and opens large over everything`, async ({ open }) => {
+    const { page, ui } = await open({ ...withPages({ title: "Herd immunity", html: herd }), width });
     const pad = thinkpad(page);
     const frame = await frameOf(page);
     await frame.evaluate(() => ((window as any).mark = 1));
-    const card = page.getByRole("figure", { name: "Herd immunity" });
-    const covered = () =>
-      card.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const [top, bottom] = [Math.max(r.top, 120), Math.min(r.bottom, innerHeight - 220)];
+    const card = page.locator(".ia-card");
+    /** The points of a grid over the card, or over the screen, where something else is on top. */
+    const covered = (screen: boolean) =>
+      card.evaluate((el, screen) => {
+        const r = screen ? { left: 0, right: innerWidth, top: 0, bottom: innerHeight } : el.getBoundingClientRect();
+        const [top, bottom] = screen ? [0, innerHeight] : [Math.max(r.top, 120), Math.min(r.bottom, innerHeight - 220)];
         const out: string[] = [];
-        for (const x of [r.left + 20, r.left + r.width / 2, r.right - 20])
-          for (const y of [top + 20, (top + bottom) / 2, bottom - 20]) {
-            const hit = document.elementFromPoint(x, y);
-            if (!el.contains(hit)) out.push(`${Math.round(x)},${Math.round(y)}: ${hit?.outerHTML.slice(0, 80)}`);
-          }
+        for (const x of [r.left + 20, (r.left + r.right) / 2, r.right - 20])
+          for (const y of [top + 20, (top + bottom) / 2, bottom - 20]) if (!el.contains(document.elementFromPoint(x, y))) out.push(`${x},${y}`);
         return out;
-      });
-    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await expect.poll(covered).toEqual([]);
+      }, screen);
+    const middle = () => card.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await pad.open();
-    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await expect.poll(covered).toEqual([]);
-    // Large where the browser has no full screen, as on an iPhone: over it all.
-    await page.evaluate(() => (Element.prototype.requestFullscreen = undefined as any));
-    await page.getByRole("button", { name: "Full screen", exact: true }).click();
-    const all = () =>
-      card.evaluate((el) =>
-        [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((x) => [0.02, 0.3, 0.7, 0.98].map((y) => [x * innerWidth, y * innerHeight])).filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))),
-      );
-    await expect.poll(all).toEqual([]);
-    await page.getByRole("button", { name: "Exit full screen" }).click();
-    await expect(pad.surface).toBeVisible();
+    await middle();
+    await expect.poll(() => covered(false)).toEqual([]);
+    expect(await frame.evaluate(() => document.documentElement.scrollWidth - innerWidth), "nothing is cut off").toBeLessThanOrEqual(0);
+    const small = await card.boundingBox();
+    await card.getByRole("button", { name: "Enlarge" }).click();
+    // Also where it is only the shade around the page.
+    await expect.poll(() => covered(true)).toEqual([]);
+    await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(small!.width);
+    await page.keyboard.press("Escape");
+    await expect(card.getByRole("button", { name: "Enlarge" })).toBeVisible();
+    // Back in its place, still running.
+    await expect.poll(() => card.boundingBox()).toEqual(small);
     expect(await frame.evaluate(() => (window as any).mark), "nothing reloaded it").toBe(1);
+    await ui.message.fill("It still works");
   });
+
+test("a card in a conversation of 420 px keeps its controls", async ({ open }) => {
+  const { page } = await open({ ...withPages({ title: "How a vaccination threshold stops an epidemic", html: herd }), width: 420 });
+  const frame = await frameOf(page);
+  expect((await page.getByRole("log").boundingBox())!.width).toBeLessThanOrEqual(420);
+  expect(await frame.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await (await reach(page)).getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => frame.evaluate(() => kit.state().steps)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Enlarge" }).click();
+  await expect(page.getByRole("dialog", { name: /vaccination/ })).toBeVisible();
+  await noOverflow(page);
+});
 
 test("on a phone the card fits, in light", async ({ open }) => {
   const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), phone: true, theme: "light", allowErrors: [/localStorage.*sandboxed/] });

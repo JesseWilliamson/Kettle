@@ -53,7 +53,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   const { accent: brand, ...appearance } = useAppearance();
   const theme = resolvedTheme({ accent: brand, ...appearance });
   const key = id + "@" + version;
-  const card = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const host = useRef<ReturnType<typeof openPage>>(null);
   const [near, setNear] = useState(false);
@@ -63,7 +63,8 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<{ message: string; load?: boolean }>();
   const [height, setHeight] = useState(320);
-  const [full, setFull] = useState<"no" | "screen" | "window">("no");
+  const [large, setLarge] = useState(false);
+  const [place, setPlace] = useState(0);
 
   // Only pages near the screen are loaded; once loaded they stay.
   useEffect(() => {
@@ -125,34 +126,22 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   }, [page, run, held, !error]);
   useEffect(() => host.current?.setLook({ theme, brand }), [theme, brand]);
 
-  useEffect(() => {
-    if (full === "no") return;
-    const change = () => !document.fullscreenElement && setFull("no");
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setFull("no");
-    if (full === "screen") document.addEventListener("fullscreenchange", change);
-    else addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("fullscreenchange", change);
-      removeEventListener("keydown", key);
-    };
-  }, [full]);
-  // Without full screen (an iPhone), the top layer: nothing in the app is over
-  // that, whatever stacks around the reply.
+  // Large, the same element is shown as a modal: moving the frame in the
+  // document would reload it. What is behind can't be reached meanwhile, and
+  // the reply keeps the card's place.
   useLayoutEffect(() => {
     const el = card.current!;
-    if (full !== "window" || !el.showPopover) return;
-    el.popover = "manual";
-    el.showPopover();
-    return () => el.removeAttribute("popover");
-  }, [full]);
-  // The frame must stay where it is in the document: moving it reloads it.
-  const toggleFull = () => {
-    if (full !== "no") {
-      if (full === "screen") void document.exitFullscreen();
-      return setFull("no");
-    }
-    if (!card.current?.requestFullscreen) return setFull("window");
-    card.current.requestFullscreen().then(() => setFull("screen"), () => setFull("window"));
+    if (!large) return;
+    el.removeAttribute("open");
+    el.showModal();
+    return () => {
+      el.close();
+      el.setAttribute("open", "");
+    };
+  }, [large]);
+  const toggleLarge = () => {
+    if (!large) setPlace(card.current!.offsetHeight);
+    setLarge(!large);
   };
   const restart = () => {
     setReady(false);
@@ -162,56 +151,70 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   };
 
   return (
-    <figure className="ia-card" ref={card} aria-label={title} data-full={full === "no" ? undefined : full}>
-      <figcaption className="ia-head">
-        <strong>{title}</strong>
-        {page && !held && !error?.load && (
-          <Button variant="ghost" size="sm" onClick={restart}>
-            <RotateCcw aria-hidden /> <span>Reset</span>
-          </Button>
-        )}
-        {ready && (
-          <Button variant="ghost" size="sm" onClick={toggleFull}>
-            {full === "no" ? <Maximize2 aria-hidden /> : <Minimize2 aria-hidden />} <span>{full === "no" ? "Full screen" : "Exit full screen"}</span>
-          </Button>
-        )}
-      </figcaption>
-      {held ? (
-        <div className="ia-note">
-          <p>This page was open when Fillament stopped responding. It may happen again.</p>
-          <Button variant="outline" size="sm"
-           
-            onClick={() => {
-              clearSuspect(key);
-              setHeld(false);
-            }}
-          >
-            Open it anyway
-          </Button>
-        </div>
-      ) : error ? (
-        <div className="ia-note" role="alert">
-          <p>{error.load ? error.message : "This page stopped working."}</p>
-          {error.load ? (
-            <Button variant="outline" size="sm" onClick={fetchPage}>
-              Try again
+    <div style={large ? { height: place } : undefined}>
+      <dialog
+        open
+        className="ia-card"
+        ref={card}
+        role={large ? "dialog" : "figure"}
+        aria-label={title}
+        data-large={large || undefined}
+        onCancel={(e) => {
+          e.preventDefault();
+          setLarge(false);
+        }}
+        onClick={(e) => large && e.target === card.current && setLarge(false)}
+      >
+        <header className="ia-head">
+          <strong>{title}</strong>
+          {page && !held && !error?.load && (
+            <Button variant="ghost" size="sm" onClick={restart}>
+              <RotateCcw aria-hidden /> <span>Reset</span>
             </Button>
-          ) : (
-            <Fix title={title} session={session} />
           )}
-        </div>
-      ) : (
-        <div className="ia-frame" style={{ height }} data-ready={ready || undefined}>
-          {!ready && (
-            <span className="ia-stage" role="status">
-              Loading…
-            </span>
+          {ready && (
+            <Button variant="ghost" size="sm" onClick={toggleLarge}>
+              {large ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />} <span>{large ? "Close" : "Enlarge"}</span>
+            </Button>
           )}
-          {page && <iframe key={run} ref={frame} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" />}
-        </div>
-      )}
-      {(ready || (error && !error.load)) && <Feedback key={key} page={{ id, version }} vote={page?.vote ?? 0} />}
-    </figure>
+        </header>
+        {held ? (
+          <div className="ia-note">
+            <p>This page was open when Fillament stopped responding. It may happen again.</p>
+            <Button variant="outline" size="sm"
+           
+              onClick={() => {
+                clearSuspect(key);
+                setHeld(false);
+              }}
+            >
+              Open it anyway
+            </Button>
+          </div>
+        ) : error ? (
+          <div className="ia-note" role="alert">
+            <p>{error.load ? error.message : "This page stopped working."}</p>
+            {error.load ? (
+              <Button variant="outline" size="sm" onClick={fetchPage}>
+                Try again
+              </Button>
+            ) : (
+              <Fix title={title} session={session} />
+            )}
+          </div>
+        ) : (
+          <div className="ia-frame" style={{ height }} data-ready={ready || undefined}>
+            {!ready && (
+              <span className="ia-stage" role="status">
+                Loading…
+              </span>
+            )}
+            {page && <iframe key={run} ref={frame} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" />}
+          </div>
+        )}
+        {(ready || (error && !error.load)) && <Feedback key={key} page={{ id, version }} vote={page?.vote ?? 0} />}
+      </dialog>
+    </div>
   );
 });
 

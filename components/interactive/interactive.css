@@ -1,8 +1,14 @@
 /* Interactive pages in a reply, on the tokens of app/globals.css. */
 .ia-card {
+  position: static;
   display: flex;
   flex-direction: column;
+  width: auto;
+  max-width: none;
+  max-height: none;
   margin: 6px 0;
+  padding: 0;
+  color: inherit;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -101,26 +107,38 @@
   color: var(--muted-foreground);
   font-size: 13px;
 }
-.ia-card[data-full] {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-}
-.ia-card[data-full="window"] {
+.ia-card[data-large] {
   position: fixed;
-  z-index: 60;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  color: inherit;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  width: min(1200px, 100vw - 48px);
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  box-shadow: var(--shadow-pop);
 }
-.ia-card[data-full] .ia-frame {
-  flex: 1;
-  height: auto !important;
+.ia-card[data-large]::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+/* As high as the page is, or as the screen allows. */
+.ia-card[data-large] .ia-frame {
+  flex: 0 1 auto;
   min-height: 0;
+}
+.ia-card[data-large] > :not(.ia-frame) {
+  flex: none;
+}
+@media (max-width: 639px) {
+  .ia-card[data-large] {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+  }
+  .ia-card[data-large] .ia-frame {
+    flex-grow: 1;
+  }
 }
 /* Icons alone, still named for screen readers. */
 @container (max-width: 480px) {

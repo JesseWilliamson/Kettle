@@ -3,7 +3,7 @@
 import dgram from "node:dgram";
 import net, { type AddressInfo } from "node:net";
 import { expect, test as base, type Opened, type OpenOptions } from "../support/app";
-import { answers, frameOf, withPages } from "../support/interactive";
+import { answers, frameOf, reach, withPages } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 
 declare const kit: any;
@@ -274,19 +274,16 @@ document.body.append(f,l,e,d,p,b);window.got='';for(const k of ['keydown','keypr
     const state = () => frame.evaluate(() => kit.state());
     await ui.message.click();
     await page.keyboard.type("abc");
-    await page.keyboard.press("Shift+Tab");
-    for (let n = 0; n < 12 && (await page.evaluate(() => document.activeElement.localName)) !== "iframe"; n++) await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("ArrowRight");
-    expect((await state()).n).toBe(1);
+    const slider = () => frame.evaluate(() => document.hasFocus() && !!document.activeElement?.matches("[type=range]"));
+    for (let n = 0; n < 20 && !(await slider()); n++) await page.keyboard.press("Shift+Tab");
+    // The page is shown keys once the app has seen the focus arrive.
+    await expect(async () => {
+      await page.keyboard.press("ArrowRight");
+      expect((await state()).n).toBeGreaterThan(0);
+    }).toPass();
     await ui.message.click();
     await page.keyboard.type("abc");
-    const box = await page.frameLocator("iframe").getByRole("button", { name: "Add" }).boundingBox();
-    await page.mouse.move(box.x + 5, box.y + 5, { steps: 3 });
-    await page.waitForTimeout(100);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(200);
-    expect((await state()).added).toBe(1);
+    await (await reach(page)).getByRole("button", { name: "Add" }).click();
+    await expect.poll(async () => (await state()).added).toBe(1);
   });
 });

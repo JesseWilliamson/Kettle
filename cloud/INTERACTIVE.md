@@ -68,8 +68,8 @@ for pages of this chat, as short plain text called data.
 `ReplyWithPages` splits a reply at its tokens and gives each piece a fixed key,
 so a page never reloads while text arrives after it. `takeUsed(chatId)` goes
 with each turn; `withoutTokens` is for copying. A page is loaded when it comes
-near the screen. Opened large, it takes the full screen, or the top layer where
-there is none (iPhones), so nothing of the app lies over it.
+near the screen. "Enlarge" shows the same element as a modal over everything;
+moving the frame in the document would reload the page.
 
 ## Messages with a page
 
