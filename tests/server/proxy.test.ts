@@ -51,3 +51,31 @@ test("without sign-in configured, a file-like address is closed like any other",
   expect(ask("/v2/x.js").headers.get("content-type")).toContain("json");
   vi.stubEnv("NEON_AUTH_URL", "https://auth.test");
 });
+
+test("the interactive pages' domain serves their one page and nothing else, and the app never serves it", async () => {
+  const loader = "/interactive.html";
+  expect(ask(loader).status).toBe(404);
+  expect(policy("/")).not.toContain("frame-src");
+  vi.stubEnv("INTERACTIVE_URL", "https://pages.test" + loader);
+  vi.stubEnv("SITE_DOMAIN", "site.test");
+  vi.stubEnv("SITE_PASSWORD_HASH", "0".repeat(64));
+  const on = (path: string, host = "pages.test", method = "GET") => ask(path, { method, headers: { host } });
+  const page = on(loader);
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain("addEventListener");
+  expect(page.headers.get("content-security-policy")).toContain("frame-ancestors https://site.test");
+  expect(page.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+  expect(page.headers.get("origin-agent-cluster")).toBe("?1");
+  expect(page.headers.has("x-frame-options")).toBe(false);
+  for (const path of ["/", "/health", "/graph", "/chat", "/mcp", "/v2/chats", "/auth/login", "/auth/registration", "/icon.svg", "/_next/static/chunks/a.js", loader + "/", "/interactive.html.js"]) {
+    expect(on(path).status, path).toBe(404);
+    expect(on(path).headers.has("set-cookie"), path).toBe(false);
+  }
+  expect(on(loader, "pages.test", "POST").status).toBe(404);
+  for (const host of ["site.test", "www.site.test", "notes.test"]) expect(on(loader, host).status, host).toBe(404);
+  vi.stubEnv("SITE_PASSWORD_HASH", "");
+  expect(on("/", "site.test").headers.get("content-security-policy")).toContain("frame-src https://pages.test" + loader + ";");
+  vi.stubEnv("CHAT_ONLY", "1");
+  expect(on(loader).status).toBe(404);
+  vi.unstubAllEnvs();
+});

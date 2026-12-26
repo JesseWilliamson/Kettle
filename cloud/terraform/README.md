@@ -49,6 +49,10 @@ The certificate and both API Gateway mappings are regional in Sydney. The DNS zo
 - Trust the exact `https://fillament.xyz` and `terraform output -raw site` origins in Neon Auth. The API remains usable for people who need to sync or export work from its browser storage. The www host redirects to the root domain.
 - Verify `terraform output -raw public_site`, both HTTPS addresses, `/health`, login and account isolation. Verify encrypted sync using a test account. The automated tests use synthetic identities and storage.
 
+## Interactive pages
+
+`interactive_domain` gives interactive pages their own host, with its own certificate and mapping. It is empty by default and nothing is made. [INTERACTIVE-PRODUCTION.md](../INTERACTIVE-PRODUCTION.md) has the steps and DNS records in order.
+
 ## Rollback
 
 Keep the previous ZIP for rollback. Restore it as ../lambda.zip and plan again. The stack has prevent_destroy enabled. Removing its resource block removes that safeguard. Deleting the stack retains the data bucket, which can continue to incur charges. Never destroy the stack as a routine pause.

@@ -27,7 +27,7 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
   await page.getByLabel("Group 1 search").fill("bee");
   await button("Display").click();
   await expect(toggle("Arrows"), "arrows are on by default").toBeChecked();
-  expect((await rest()).tips, "an arrow for each chain, none into a junction").toBe(3);
+  expect((await rest()).tips, "an arrow from each premise").toBe(4);
   await toggle("Arrows").click();
   await run(150);
   expect((await trace()).tips).toBe(0);
@@ -142,30 +142,21 @@ test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }
   expect((await trace()).dots[0].r, "the zoom survives a reload").toBe(radius);
 });
 
-test("premises that hold together meet in a junction", async ({ open }) => {
-  const db = graph(["Ay", "Bee", "Sea", "Dee"], ["Ay + Bee > Sea", "Sea > Dee"]);
-  const { page, run, moveTo, rest, trace } = await openGraph(open, db);
+test("each premise has its own arrow to the conclusion", async ({ open }) => {
+  const db = graph(["Ay", "Bee", "Sea", "Dee"], ["Ay + Bee > Sea", "Ay > Sea", "Sea > Dee"]);
+  const { ui, page, run, moveTo, rest, trace } = await openGraph(open, db);
   const frame = await rest();
-  const [junction, ...more] = frame.dots.filter((d) => d.r < 5);
-  expect(junction && !more.length, "one small dot").toBeTruthy();
-  expect(frame.labels.length, "a junction has no name").toBe(4);
-  expect(frame.tips).toBe(2);
-  const [a, b, c] = ["Ay", "Bee", "Sea"].map((n) => locate(frame, n));
-  const middle = {
-    x: ((a.x + b.x) / 2 + c.x) / 2,
-    y: ((a.y + b.y) / 2 + c.y) / 2,
-  };
-  expect(distance(junction, middle), "it rests between what it joins").toBeLessThan(distance(a, c) * 0.35);
-  await moveTo(a);
+  expect(frame.dots.length, "a dot for each proposition and no others").toBe(4);
+  expect(frame.tips, "one arrow for a pair, however many chains share it").toBe(3);
+  await moveTo(locate(frame, "Ay"));
   await run(1000);
   const lit = await trace();
-  for (const name of ["Ay", "Bee", "Sea"]) expect(locate(lit, name).alpha, name + " belongs to the argument").toBe(1);
-  expect(locate(lit, "Dee").alpha).toBeLessThan(0.22);
-  expect(lit.dots.find((d) => d.r < 5).color).toBe("#339cff");
-  // The junction isn't something to point at or drag.
-  await moveTo(junction);
-  await run(1000);
-  expect(big((await trace()).dots).every((d) => d.alpha === 1)).toBeTruthy();
+  expect(locate(lit, "Sea").alpha).toBe(1);
+  for (const name of ["Bee", "Dee"]) expect(locate(lit, name).alpha, name + " isn't linked to it").toBeLessThan(0.22);
+  // The details still say which hold together.
+  await page.mouse.down();
+  await page.mouse.up();
+  await ui.details("Ay").getByText("Together with").waitFor();
 });
 
 test("arrivals grow beside what they link to, and nothing else resets", async ({ open }) => {

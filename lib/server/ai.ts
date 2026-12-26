@@ -51,6 +51,12 @@ export type ToolContext = {
   reply: Partial<StoredMessage>;
   /** The request, extra fields included. */
   input: Record<string, unknown>;
+  /** Aborts when the turn runs out of time. */
+  signal?: AbortSignal;
+  /** Counts money the tool spent itself towards the turn's limit. */
+  spend: (usd: number) => void;
+  /** What is left of that limit. */
+  roomUsd: () => number;
 };
 export type ChatTool = {
   name: string;
@@ -394,7 +400,13 @@ export function createAi({
       for (const [id, more] of (await feature.content?.(account, chat.id, past)) ?? [])
         extra.set(id, [...(extra.get(id) ?? []), ...more]);
     const messages = history(past, extra);
-    const ctx: ToolContext = { account, chatId: chat.id, agent: { id: "fillament-ai", scope: "read" }, emit, reply: {}, input };
+    let spent = 0;
+    const ctx: ToolContext = {
+      account, chatId: chat.id, agent: { id: "fillament-ai", scope: "read" }, emit, reply: {}, input,
+      signal,
+      spend: (usd) => void (spent += usd),
+      roomUsd: () => Math.max(0, turnUsd - spent),
+    };
     let answer = "";
     const write = (t: string) => {
       answer += t;
@@ -404,7 +416,6 @@ export function createAi({
     // What Claude said along with a question that was then refused.
     let refused = "";
     let question: any = null;
-    let spent = 0;
     let error: string | null = null;
     try {
       for (let round = 0; ; round++) {

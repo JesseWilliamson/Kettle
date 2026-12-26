@@ -17,8 +17,8 @@ export type GraphItem = {
   /** It stands for a note, not a proposition. */
   note?: true;
 };
-/** A chain with one premise is a link; with more, a junction joins them. A
-    note's link to a proposition is one too. */
+/** Each premise is linked to the conclusion. A note's link to a proposition is
+    a chain too. */
 export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion">;
 export type Network = { items: GraphItem[]; chains: GraphChain[] };
 

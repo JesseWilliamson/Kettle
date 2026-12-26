@@ -31,6 +31,11 @@ const areas = {
     pictures: ["thinkpad"],
   },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
+  interactive: {
+    files: /^(components\/interactive|lib\/(interactive|server\/interactive|schema\/interactive))/,
+    tests: ["interactive", "interactive-sandbox", "dev-server"],
+    pictures: ["interactive page"],
+  },
   library: {
     files: /^(components\/library|lib\/(imports|library))/,
     tests: ["library", "sidebar"],

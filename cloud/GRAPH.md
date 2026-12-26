@@ -342,7 +342,8 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
   or Chats (the full chat history), and the account.
 - Main window: a chat. A new chat is a blank composer centred in the window.
-- Graph: canvas of propositions and chains (joint premises meet at a junction),
+- Graph: canvas of propositions and chains (each premise has its own arrow to the conclusion;
+  the detail panel says which hold together),
   search, and a detail panel with statement, aliases, chains in and out, and
   provenance links back to chats and notes, and how well it is known.
   Notes are nodes too. The engine knows nothing of them: `withNotes` in

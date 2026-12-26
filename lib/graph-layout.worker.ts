@@ -15,8 +15,7 @@ scope.addEventListener("message", ({ data }) => {
   switch (data.type) {
     case "start": {
       const s = data.state;
-      nodes = Array.from(data.junctions, (junction, i) => ({
-        junction: !!junction,
+      nodes = Array.from({ length: s.length / 4 }, (_, i) => ({
         x: s[i * 4],
         y: s[i * 4 + 1],
         vx: s[i * 4 + 2],
@@ -27,7 +26,7 @@ scope.addEventListener("message", ({ data }) => {
         links.push({ source: nodes[data.links[i]], target: nodes[data.links[i + 1]] });
       run = data.run;
       changes = 0;
-      p.load(nodes, links, data.joints);
+      p.load(nodes, links);
       p.tune(data.forces, data.alpha);
       if (data.settle) p.settle();
       return post();
