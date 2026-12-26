@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DrawButton } from "@/components/draw/panel";
 import { GoingOut } from "@/components/draw/picture";
-import { useWaiting } from "@/components/voice/spoken-words";
-import { VoiceRow } from "@/components/voice/voice-row";
+import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
+import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
 import { chatAvailable } from "@/lib/account";
 import { chatPad, clearDraft, goesAlong, takeDrawing, usePad } from "@/lib/draw/pads";
 import { openPad } from "@/lib/draw/panel";
 import type { Session, SessionView } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
+import { useVoice, voice } from "@/lib/voice";
+import { insert } from "@/lib/voice/words";
 import { AttachMenu, mentionAt, offers, type MenuKeys } from "./attach-menu";
 
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
@@ -21,7 +23,7 @@ const sendButton =
   "grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition-[background-color,opacity,scale] duration-120 hover:not-disabled:bg-[color-mix(in_srgb,var(--primary)_85%,var(--background))] active:not-disabled:scale-94 disabled:bg-input disabled:text-faint max-sm:size-[38px] pointer-coarse:size-11";
 
 /** The message box: the text, what is attached to it, and a row of actions.
-    The voice row right below it also serves an open question card. */
+    Dictation and conversations happen in the same box, which keeps its size. */
 export function Composer({
   session,
   view,
@@ -59,11 +61,10 @@ export function Composer({
     setPicking(false);
   };
   const disabled = !chatAvailable || view.status === "loading";
-  // Words said aloud and drawings are sent too, also on their own.
-  const spoken = useWaiting(session.uid);
+  // Drawings are sent too, also on their own.
   const pad = chatPad(view.chatId);
   const drawing = goesAlong(usePad(pad));
-  const canSend = !!(view.draft.trim() || spoken || drawing) && !view.busy && !disabled;
+  const canSend = !!(view.draft.trim() || drawing) && !view.busy && !disabled;
   useLayoutEffect(() => {
     if (place.current === undefined) return;
     box.current?.setSelectionRange(place.current, place.current);
@@ -84,6 +85,27 @@ export function Composer({
     window.addEventListener("fillament:focus-composer", focus);
     return () => window.removeEventListener("fillament:focus-composer", focus);
   }, []);
+  const form = useRef<HTMLFormElement>(null);
+  const dictation = {
+    id: "message-" + session.uid,
+    main: true,
+    root: () => form.current,
+    enabled: () => !disabled,
+    // Here also after this box is gone: the draft belongs to the chat.
+    put: (said: string) => {
+      const el = box.current;
+      const { draft } = session.view;
+      const { text, caret } = insert(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length, said);
+      place.current = caret;
+      setCaret(caret);
+      session.setDraft(text);
+      if (!onTouch()) el?.focus();
+    },
+  };
+  useBox(dictation);
+  const dictating = useDictating(dictation.id);
+  const status = useTalkStatus(session);
+  const speaking = useVoice((s) => s.talking?.phase === "speaking");
   const send = async () => {
     if (!canSend) return;
     const drawn = drawing ? await takeDrawing(pad) : undefined;
@@ -101,6 +123,7 @@ export function Composer({
     >
       <PopoverAnchor asChild>
         <form
+          ref={form}
           className={cn(
             "flex w-full cursor-text flex-col rounded-[22px] border border-input bg-raised py-2 pr-2 pl-3.5 shadow-soft transition-[border-color,box-shadow] duration-[140ms] focus-within:border-foreground/32 max-sm:rounded-[20px]",
             disabled && "opacity-65",
@@ -146,7 +169,7 @@ export function Composer({
             rows={1}
             value={view.draft}
             disabled={disabled}
-            placeholder={chatAvailable ? placeholder : "Chat isn’t available right now"}
+            placeholder={!chatAvailable ? "Chat isn’t available right now" : (status ?? (dictating === "listening" ? "Listening…" : placeholder))}
             aria-autocomplete="list"
             aria-controls={mention && active?.list}
             aria-activedescendant={mention && active?.row}
@@ -155,8 +178,15 @@ export function Composer({
               session.setDraft(e.target.value);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onMouseDown={(e) => {
+              if (!status || !speaking) return;
+              voice.interrupt();
+              // A tap is for talking, so it brings up no keyboard.
+              if (onTouch()) e.preventDefault();
+            }}
             onBlur={() => mention && setRefused(mention.start)}
             onKeyDown={(e) => {
+              if (dictating && dictationKey(e)) return;
               if (mention && keys.current?.onKey(e)) e.preventDefault();
               else if (mention && e.key === "Escape") {
                 e.preventDefault();
@@ -164,6 +194,9 @@ export function Composer({
               } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
                 e.preventDefault();
                 void send();
+              } else if (e.key === "Escape" && status && speaking) {
+                e.preventDefault();
+                voice.interrupt();
               } else if (e.key === "Escape" && view.busy) {
                 e.preventDefault();
                 session.stop();
@@ -187,10 +220,17 @@ export function Composer({
               className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
             />
             <GoingOut padKey={pad} />
-            <i className="flex-1" />
-            {/* Two buttons, by key: one that turned into a submit button during
-                the click on Stop would send what is waiting. */}
-            {view.busy ? (
+            {!dictating && <i className="flex-1" />}
+            {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
+            {/* Buttons of their own, by key: one that turned into a submit button
+                during the click on Stop would send what is waiting. */}
+            {dictating ? (
+              <Recording key="recording" id={dictation.id} />
+            ) : status && !canSend ? (
+              <TalkPill key="talking" />
+            ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() ? (
+              <TalkButton key="talk" session={session} disabled={disabled} className={sendButton} focus={() => box.current} />
+            ) : !status && view.busy ? (
               <button
                 key="stop"
                 type="button"
@@ -213,10 +253,10 @@ export function Composer({
                 <ArrowUp className="size-[19px] [stroke-width:2.4]" />
               </button>
             )}
+            {status && canSend && !dictating && <TalkPill />}
           </div>
         </form>
       </PopoverAnchor>
-      <VoiceRow disabled={disabled} className="mt-2 px-1" />
       <PopoverContent
         className="w-auto p-0"
         side="bottom"

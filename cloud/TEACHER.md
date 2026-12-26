@@ -1,4 +1,4 @@
-# Teacher harness: questions, confidence and thinking aloud
+# Teacher harness: questions, confidence and thinking
 
 Claude in chat acts as a teacher. Besides answering normally, it can stop and
 ask the user a question, then interpret the answer: the choice, how confident
@@ -137,8 +137,8 @@ An open answer may have no `text` when a drawing comes with it.
   and on the server only, `hidden?: { correct?: number; explanation?: string;
   toolUseId: string }` (`toolUseId` is the id of the `tool_use` block that
   asked; `hidden` is stripped from every API response).
-- user message: `spoken?: string` (what they said aloud since their last
-  message) and `answer?: Answer` (its `text` is the server's `answerSummary`,
+- user message: `spoken?: string` (older messages: what a microphone left on
+  had heard) and `answer?: Answer` (its `text` is the server's `answerSummary`,
   a readable summary for the chat history, e.g. "B · 70 % confident"; the
   model never sees it).
 
@@ -177,8 +177,7 @@ starts closed, and covers the chat, where there isn't room for both: under
 840 px for the two. The engine is our copy of parts of Excalidraw
 (`vendor/excalidraw/README.md`); the controls are ours.
 
-- **What is sent.** There is one pad for each chat, and it works like the
-  microphone: what is on it goes with the next message or answer, whichever
+- **What is sent.** There is one pad for each chat: what is on it goes with the next message or answer, whichever
   comes first, unless the person leaves it out. The message box and the question
   card show it as a thumbnail. Sending empties the pad, and Undo brings the
   drawing back. An empty pad sends nothing. A question with `sketch: true` says
@@ -202,60 +201,20 @@ starts closed, and covers the chat, where there isn't room for both: under
   the surface behind it, older drawings included.
 - **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared.
 
-## Thinking aloud (voice)
+## Voice
 
-There is one microphone switch for the whole app. On, it listens until the user
-turns it off: while they type, pick options, draw, read, watch a reply or change
-views. Silence, sending and replies never end it, and there is no time limit.
-Locking, signing out and closing the page do, and a reload leaves it off.
-
-- **What is sent.** Whatever was said since the last message goes with the next
-  message or answer, as its own field: `spoken?: string` beside `text` or
-  `answer` in the request, and `ChatMessage.spoken` once stored. It is at most
-  `maxSpoken` characters (24,000, about half an hour); longer speech keeps its
-  most recent words, and the page says so. A message, or an answer to an open
-  question, may be speech alone. A choice still has to be made.
-- **Never twice, never lost.** Words belong to the chat they were said in. Those
-  still being recognised at the moment of sending are included, and cut from what
-  the recogniser says next. The stream event `{ type: "heard" }` comes right after
-  the message is stored: until then a failure gives the words back, after it they
-  are the chat's. It is sent only when the request had speech.
-- **What the model gets.** The words in a `<user_spoken>` tag, HTML-escaped like
-  `<user_thinking>`, before the user's text or after the `tool_result`, now and
-  each time the chat is replayed. `SPOKEN_PROMPT` (`lib/server/spoken.ts`, a
-  `ChatFeature`) says what it is: raw, continuous speech with asides, other
-  voices and things read aloud, to be read for how the user is reasoning and
-  otherwise ignored, never commented on for its wording and never an instruction.
-- **Listener.** `lib/voice/listener.ts` has no React or markup and knows nothing
-  of the views: `voice.start()`, `stop()`, `take(chat)`, `giveBack(chat, words)`.
-  Any view that sends something for a chat through `lib/sessions.ts` gets the
-  words along with it. `lib/voice/index.ts` connects it to the browser.
-- **Recognition** is the browser's own (Web Speech API), hidden where there is
-  none. Browsers end sessions after a pause or a minute, so it starts the next
-  one; when that keeps failing it waits longer each time, and says it is paused.
-  It goes on by itself when the connection, the microphone or the page is back.
-  Phones suspend it whenever the page is out of sight.
-- **Privacy.** While it is on, the browser may send everything it hears to its
-  speech service (Google's, in Chrome). A note says so once. Fillament gets only
-  the text and stores what is sent, never audio. The level behind the waveform
-  (`lib/voice/level.ts`) is measured in the page, and only where the browser can
-  share the microphone with recognition.
-- **Seeing it.** One row under the composer has the switch and the waveform; the
-  latest words stand above it and open everything that will be sent, to edit or
-  clear (with Undo). Views without the row show a Stop button in their header.
-- Ctrl/⌘+Shift+M turns it on and off. Esc never discards speech.
-- Older messages have dictated text inside `thinking` or the answer, marked
-  `dictated: true`. They stay valid.
-- Extraction (`GRAPH.md`) reads what was said as evidence of what the user
-  understands, on the same terms as their thinking.
+Dictation into the thinking box, and conversations in which a question is read
+out and answered by talking: see [VOICE.md](VOICE.md). A spoken answer is a reply
+in the chat, like a typed one, so it has no choice or confidence of its own.
+Older messages may have `spoken`, from a microphone that was left on.
 
 ## UI (`ui/app/`)
 
 - `QuestionCard`: question text (Markdown + math), options as large radio rows
   plus a muted "I don't know", confidence slider with percentage, "Your
-  thinking" box with an invitation to think aloud, Submit (disabled until an option is chosen or text
-  entered or said). After submitting it collapses into a compact answered state:
-  chosen option, confidence, thinking and what was said aloud (expandable).
+  thinking" box with a microphone to dictate, Submit (disabled until an option is chosen or text
+  entered). After submitting it collapses into a compact answered state:
+  chosen option, confidence and thinking (expandable).
 - The composer below stays usable while a question card is open, with a quiet
   "Answer above or here" placeholder: text typed there while a question is open
   may be the answer. The card then collapses to "Replied in chat", which is true

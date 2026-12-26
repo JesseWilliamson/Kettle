@@ -58,13 +58,12 @@ export const Answer = z.object({
   confidence: z.number().optional(),
   /** Typed or dictated; may be long and messy. */
   thinking: z.string().optional(),
-  /** `thinking` came from the microphone. */
+  /** Some of it was dictated. */
   dictated: z.boolean().optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 
-/** The most of what was said aloud that goes with one message, in characters:
-    about half an hour. Longer speech keeps its most recent words. */
+/** The most a message keeps of what was said aloud with it (`spoken`), in characters. */
 export const maxSpoken = 24_000;
 
 /** A tool Claude used on the way to a reply. */
@@ -87,7 +86,7 @@ export const ChatMessage = z.object({
   answer: Answer.optional(),
   /** User messages: a drawing, as or with the answer or text. */
   drawing: Drawing.optional(),
-  /** User messages: what they said aloud since their last one, as heard. */
+  /** User messages, older ones only: what a microphone left on had heard since the one before. */
   spoken: z.string().optional(),
   /** Replies: the pathway piece the question is about. */
   piece: z.string().optional(),
@@ -147,7 +146,8 @@ export type DrawingTurn = {
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
 export type ChatTurn = {
   chatId?: string;
-  spoken?: string;
+  /** Sent during a voice conversation, in which the reply is read aloud: whether it was said or typed. */
+  aloud?: "spoken" | "typed";
   drawing?: DrawingTurn;
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];

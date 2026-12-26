@@ -1,0 +1,257 @@
+// Conversations: it listens, sends when the person has finished, reads the
+// reply aloud and listens again. The rules for when are tested without a
+// browser in lib/voice/conversation.test.ts.
+import type { Page } from "@playwright/test";
+import { at, expect, noOverflow, stream, test } from "../support/app";
+import { voice } from "../support/controls";
+import { ask, pendulum } from "../support/questions";
+import { maybe, readAloud, running, say, talk, tracks } from "../support/speech";
+
+const primes = { at: "/c/c_PrimeSeed001" };
+const released = async (page: Page) => {
+  await expect.poll(() => running(page), "nobody listens").toBe(0);
+  await expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
+};
+/** Slows the reading down, so there is time to talk over it. */
+const slowly = (page: Page, pace = 60_000) => page.evaluate((pace) => void (window.__speech.pace = pace), pace);
+
+test("a whole conversation: heard, sent, read aloud, heard again", async ({ open }) => {
+  const { page, ui, db } = await open({ ...primes, speech: "ok" });
+  const v = voice(page);
+  const before = await ui.composer.boundingBox();
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await expect(v.dots).toHaveAttribute("data-state", "listening");
+  await expect(ui.send).toHaveCount(0);
+  expect(await ui.composer.boundingBox(), "nothing jumps").toEqual(before);
+  expect(await page.evaluate(() => window.__speech.unlocked), "sound is unlocked in the tap").toBe(true);
+  expect(await page.evaluate(() => window.__speech.constraints.echoCancellation)).toBe(true);
+  await page.getByRole("button", { name: "Got it" }).click();
+  await talk(page, true);
+  await say(page, "why are there", maybe("infinitely many"));
+  await say(page, "infinitely many primes");
+  await talk(page, false);
+  await expect(ui.sent.last(), "an ordinary message").toContainText("why are there infinitely many primes");
+  await v.says("Listening…").waitFor();
+  const read = await readAloud(page);
+  expect(read[0]).toBe("Euclid proved it by contradiction.");
+  expect(read.join(" ")).toContain("N equals p sub 1 p sub 2 and so on p sub n plus 1.");
+  expect(read.join(" "), "nothing that only the eye can use").not.toMatch(/[$\\*[\]_]|n_[A-Z]/);
+  expect(await page.evaluate(() => window.__speech.finished)).toEqual(read);
+  expect(db.turns[0]).toEqual({ chatId: "c_PrimeSeed001", text: "why are there infinitely many primes", attachments: [], aloud: "spoken" });
+  // Again, without touching anything.
+  await say(page, "and is the new number prime");
+  await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(2);
+  await v.says("Listening…").waitFor();
+  expect((await readAloud(page)).at(-1)).toMatch(/^Not directly|^Reply 2/);
+  await v.stop.click();
+  await released(page);
+  await expect(v.talk).toBeVisible();
+  expect(await ui.composer.boundingBox()).toEqual(before);
+  await ui.message.fill("Typed");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(3);
+  expect(db.turns[2], "over is over").not.toHaveProperty("aloud");
+});
+
+test("the reply is read while it streams; a tap interrupts, and it goes on in the chat", async ({ open }) => {
+  const { page, ui } = await open({ speech: "ok", live: true });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await say(page, "tell me about primes");
+  await v.says("Thinking…").waitFor();
+  await expect(v.dots).toHaveAttribute("data-state", "thinking");
+  await stream(page, { type: "chat", id: "c_Live00000001", title: "Primes" }, { type: "text", text: "A prime has two divisors. One" });
+  await v.says(/^Speaking…/).waitFor();
+  await expect(v.dots).toHaveAttribute("data-state", "speaking");
+  expect(await readAloud(page)).toEqual(["A prime has two divisors."]);
+  await at(page, "/c/c_Live00000001");
+  await ui.message.click();
+  await v.says("Listening…").waitFor();
+  await stream(page, { type: "text", text: " has only one." }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
+  await ui.replies.getByText("One has only one.").waitFor();
+  expect(await readAloud(page), "the rest is only shown").toEqual(["A prime has two divisors."]);
+});
+
+test("talking over it interrupts, and sends the new words", async ({ open }) => {
+  const { page, ui, db } = await open({ ...primes, speech: "ok" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await say(page, "why are there infinitely many");
+  await v.says(/^Speaking…/).waitFor();
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await v.says("Listening…").waitFor();
+  await say(page, "wait what is a divisor");
+  await talk(page, false);
+  await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(2);
+  expect(db.turns[1]).toMatchObject({ text: "wait what is a divisor", aloud: "spoken" });
+  await expect(ui.sent.last()).toContainText("wait what is a divisor");
+});
+
+test("an open question is read with its options, and what is said answers it in the chat", async ({ open }) => {
+  const { page, ui, db } = await open({
+    speech: "ok",
+    reply: (input: any) =>
+      /quiz/.test(input.text)
+        ? [
+            { type: "text", text: "Quick check." },
+            { type: "question", question: pendulum },
+            { type: "done", messageId: "m_quiz1", usd: 0.01 },
+          ]
+        : undefined,
+  });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await say(page, "quiz me on pendulums");
+  await page.getByRole("form", { name: "Question" }).waitFor();
+  await expect(page.getByRole("form", { name: "Question" }).getByRole("button", { name: "Dictate" }), "one microphone at a time").toBeDisabled();
+  await v.says("Listening…").waitFor();
+  const read = await readAloud(page);
+  expect(read[0]).toBe("Quick check.");
+  expect(read).toContain("B: It doubles.");
+  await say(page, "it doubles I think");
+  await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(2);
+  expect(db.turns[1]).toMatchObject({ text: "it doubles I think", aloud: "spoken" });
+  expect(db.turns[1]).not.toHaveProperty("answer");
+  await page.getByText("Replied in chat").waitFor();
+  await expect(ui.sent.last()).toContainText("it doubles I think");
+});
+
+test("an answer given on the card is read out too", async ({ open }) => {
+  const { page, ui, submit, slider, db } = await ask(open, pendulum, { speech: "ok" });
+  await voice(page).talk.click();
+  await voice(page).says("Listening…").waitFor();
+  await ui.option("It doubles").click();
+  await slider.fill("70");
+  await submit.click();
+  await expect.poll(() => readAloud(page)).toEqual(["Right, and your reason holds: N can be composite."]);
+  expect(db.turns.at(-1)).toMatchObject({ aloud: "typed", answer: { choice: 1 } });
+});
+
+test("typing, attaching and the microphone button work during it", async ({ open }) => {
+  const { page, ui, db } = await open({ ...primes, speech: "ok" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await ui.composer.getByRole("button", { name: /^Attach|^Add/ }).first().click();
+  await page.keyboard.press("Escape");
+  await v.mute.click();
+  await v.says("Microphone off").waitFor();
+  await expect(v.dots).toHaveAttribute("data-state", "off");
+  await expect.poll(() => running(page)).toBe(0);
+  await ui.message.fill("Typed instead");
+  await expect(ui.send).toBeEnabled();
+  await expect(v.stop, "Send comes beside it").toBeVisible();
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  expect(db.turns[0]).toMatchObject({ text: "Typed instead", aloud: "typed" });
+  await v.says("Microphone off").waitFor();
+  expect((await readAloud(page)).length).toBeGreaterThan(0);
+  await page.keyboard.press("Control+Shift+M");
+  await v.says("Listening…").waitFor();
+  await expect.poll(() => running(page)).toBe(1);
+});
+
+test("leaving the chat ends it, and the reply goes on without it", async ({ open }) => {
+  const { page, ui } = await open({ speech: "ok", live: true });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await say(page, "tell me about primes");
+  await stream(page, { type: "chat", id: "c_Live00000001", title: "Primes" }, { type: "text", text: "A prime has two divisors. " });
+  await v.says(/^Speaking…/).waitFor();
+  await ui.nav.getByRole("link", { name: /^Graph \d/ }).click();
+  await ui.graph.waitFor();
+  await released(page);
+  await stream(page, { type: "text", text: "One has only one." }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
+  await page.goBack();
+  await ui.replies.getByText("One has only one.").waitFor();
+  await expect(v.stop).toHaveCount(0);
+  expect(await readAloud(page)).toEqual(["A prime has two divisors."]);
+});
+
+test("a blocked microphone, another tab and signing out end it", async ({ open }) => {
+  const denied = await open({ speech: "denied" });
+  await voice(denied.page).talk.click();
+  await denied.page.getByRole("alert").filter({ hasText: "Your browser is blocking the microphone." }).waitFor();
+  await expect(voice(denied.page).talk).toBeVisible();
+  const { page } = await open({ speech: "ok" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await voice(other).talk.click();
+  await page.getByText("Voice is on in another Fillament tab now").waitFor();
+  await released(page);
+  await voice(other).says("Listening…").waitFor();
+  await other.evaluate(() => window.dispatchEvent(new Event("fillament:signed-out")));
+  await released(other);
+});
+
+test("the teacher has no name and no face, and nothing glows", async ({ open }) => {
+  const { page } = await open({ ...primes, speech: "ok" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await say(page, "why are there infinitely many");
+  await v.says(/^Speaking…/).waitFor();
+  const text = await page.evaluate(() =>
+    [document.body.innerText, ...[...document.querySelectorAll("*")].flatMap((e) => ["aria-label", "title", "placeholder", "alt"].map((a) => e.getAttribute(a) || ""))].join("\n"),
+  );
+  expect(text).not.toMatch(/claude/i);
+  expect(await v.dots.evaluate((el) => [el, ...el.children, el.parentElement!].map((e) => [getComputedStyle(e).boxShadow, getComputedStyle(e).filter]).flat().every((x) => x === "none"))).toBe(true);
+});
+
+test("reduced motion: the dots stay still", async ({ open }) => {
+  const { page } = await open({ ...primes, speech: "ok", reducedMotion: "reduce" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await talk(page, true);
+  await page.waitForTimeout(300);
+  const dot = v.dots.locator("i").nth(1);
+  expect(await dot.evaluate((e) => [getComputedStyle(e).height, getComputedStyle(e).animationName])).toEqual(["5px", "none"]);
+});
+
+for (const width of [320, 390])
+  test("a conversation fits a phone " + width + " px wide", async ({ open }) => {
+    const { page, ui, db } = await open({ ...primes, phone: true, width, speech: "ok" });
+    const v = voice(page);
+    const before = await ui.composer.boundingBox();
+    await v.talk.tap();
+    await v.says("Listening…").waitFor();
+    await expect(ui.message, "no keyboard").not.toBeFocused();
+    expect(await ui.composer.boundingBox()).toEqual(before);
+    for (const target of [v.stop, v.mute]) {
+      const box = (await target.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await noOverflow(page);
+    await slowly(page);
+    await say(page, "why are there infinitely many");
+    await v.says("Speaking… Tap to interrupt").waitFor();
+    await ui.message.tap();
+    await v.says("Listening…").waitFor();
+    await expect(ui.message, "a tap to talk brings up no keyboard").not.toBeFocused();
+    await ui.message.fill("typed");
+    await expect(ui.send).toBeVisible();
+    await noOverflow(page);
+    expect(db.turns).toHaveLength(1);
+    // Out of sight a phone stops the microphone.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.getByRole("status").filter({ hasText: "The conversation ended when you left the page." }).waitFor();
+    await released(page);
+  });

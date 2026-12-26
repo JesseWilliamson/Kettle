@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { ViewLink } from "@/components/view-link";
 import { accountName, chatAvailable } from "@/lib/account";
-import { SpokenWords } from "@/components/voice/spoken-words";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { greeting } from "@/lib/greeting";
 import { useSession, type Session } from "@/lib/sessions";
@@ -12,7 +11,7 @@ import { useApp } from "@/lib/store";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 
-/** A new chat: a greeting over the composer. The composer's top stays put: words, notes and hints only push things below. */
+/** A new chat: a greeting over the composer. The composer's top stays put: notes and hints only push things below. */
 export function Start({ session }: { session: Session }) {
   const view = useSession(session);
   const graph = useApp((s) => s.graph);
@@ -28,9 +27,7 @@ export function Start({ session }: { session: Session }) {
           </h1>
         </div>
         <Composer session={session} view={view} placeholder="Ask anything" autoFocus />
-        {/* Room for the words, so what follows stays where it is. */}
-        <div className="flex min-h-7 flex-col gap-1.5 pt-1.5">
-          <SpokenWords chat={session.uid} />
+        <div className="pt-2 pb-1.5">
           <VoiceNotes />
         </div>
         <LimitNotice className="ml-4" />

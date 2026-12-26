@@ -6,7 +6,6 @@ import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
 import { OverPad } from "@/components/draw/panel";
-import { SpokenWords, useWaiting } from "@/components/voice/spoken-words";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
 import { chatPad, clearDraft } from "@/lib/draw/pads";
@@ -21,7 +20,6 @@ export function Conversation({ session, messageId }: { session: Session; message
   const pinned = useRef(true);
   const [below, setBelow] = useState(false);
   const [flash, setFlash] = useState<string>();
-  const spoken = useWaiting(session.uid);
   const over = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const count = view.messages.length;
@@ -132,7 +130,6 @@ export function Conversation({ session, messageId }: { session: Session; message
                     answered={next?.answer}
                     drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     said={next?.spoken}
-                    spoken={spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
                     onSubmit={(answer, drawn) => {
@@ -154,7 +151,6 @@ export function Conversation({ session, messageId }: { session: Session; message
         <div className="absolute inset-x-0 bottom-full bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent before:to-background">
           <div ref={over} className="flex flex-col gap-1.5 *:last:mb-1.5">
             <VoiceNotes />
-            <SpokenWords chat={session.uid} />
           </div>
         </div>
         {below && (

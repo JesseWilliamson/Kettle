@@ -21,11 +21,10 @@ import { ChevronDown, PenLine, RotateCw } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
-import { VoiceButton, VoiceDot } from "@/components/voice/voice-button";
+import { CoveredVoice } from "@/components/voice/talk";
 import { goesAlong, leaveOut, usePad } from "@/lib/draw/pads";
 import { closePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel } from "@/lib/draw/panel";
 import { usePaint } from "@/lib/draw/theme";
-import { useVoice, voice } from "@/lib/voice";
 
 /** Shows or hides the pad. */
 export function DrawButton({ className, disabled }: { className?: string; disabled?: boolean }) {
@@ -88,8 +87,8 @@ export function PadLayout({ padKey, uid, shown, children }: { padKey: string; ui
             <>
               <header className="flex min-h-[52px] items-center gap-1.5 border-b pr-2.5 pl-4 max-sm:pl-3">
                 <Goes padKey={padKey} />
-                {/* The chat's own switch is under here. */}
-                {voice.supported && <VoiceSwitch />}
+                {/* The message box is under here. */}
+                <CoveredVoice />
                 <Button className="pointer-coarse:h-11" onClick={closePad}>
                   Done
                 </Button>
@@ -126,16 +125,6 @@ export function OverPad({ children }: { children: ReactNode }) {
       </Button>
     </div>,
     slot,
-  );
-}
-
-function VoiceSwitch() {
-  const on = useVoice((s) => s.status !== "off");
-  return (
-    <>
-      {on && <VoiceDot className="mr-1" />}
-      <VoiceButton compact />
-    </>
   );
 }
 

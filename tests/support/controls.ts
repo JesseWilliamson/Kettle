@@ -48,24 +48,26 @@ export function controls(page: Page) {
 }
 export type Controls = ReturnType<typeof controls>;
 
-/** The microphone switch under the composer and what goes with it. */
+/** Dictation and conversations. */
 export const voice = (page: Page) => {
-  const row = page.getByRole("group", { name: "Voice", exact: true });
+  const recording = page.getByRole("group", { name: "Dictation", exact: true });
   return {
-    row,
-    start: row.getByRole("button", { name: "Think aloud" }),
-    stop: row.getByRole("button", { name: "Stop listening" }),
-    /** Hook: the switch in the header of views without a composer. */
-    elsewhere: page.locator("[data-voice-indicator]").getByRole("button", { name: "Stop listening" }),
-    /** The latest words, on one line that opens all of them. */
-    line: page.getByRole("button", { name: /^What you said since your last message/ }),
-    panel: page.getByRole("dialog", { name: "What you said since your last message" }),
-    words: page.getByRole("textbox", { name: "Your words" }),
-    /** Hook: words that may still change. */
-    unsettled: page.locator(".voice-interim"),
+    /** The microphone of the message box; a question card has its own. */
+    mic: controls(page).composer.getByRole("button", { name: "Dictate" }),
+    cancel: recording.getByRole("button", { name: "Cancel dictation" }),
+    finish: recording.getByRole("button", { name: "Finish dictation" }),
     /** Hook: `data-source` is "level" on a real microphone level, "words" without one. */
-    wave: row.locator("canvas"),
-    /** Every control that is part of voice, wherever it is. */
+    wave: recording.locator("canvas"),
+    talk: page.getByRole("button", { name: "Start a voice conversation" }),
+    /** The pill. */
+    stop: page.getByRole("button", { name: "Stop the conversation" }),
+    /** Hook: `data-state` on the pill's dots. */
+    dots: page.locator(".voice-dots"),
+    mute: page.getByRole("button", { name: "Turn the microphone off" }),
+    unmute: page.getByRole("button", { name: "Turn the microphone on" }),
+    /** The message box while it says `status`. */
+    says: (status: string | RegExp) => page.getByPlaceholder(status),
+    /** Words of older messages, from a microphone that was left on. */
     aloud: page.getByRole("button", { name: /^Said aloud/ }),
   };
 };

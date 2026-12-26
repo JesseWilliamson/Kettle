@@ -8,14 +8,11 @@
 //
 // `open` starts a fresh browser context on a mock account (account.ts). When the
 // test ends, it fails if a page logged an error that `allowErrors` doesn't match.
-import { rmSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
 import { chromiumPath } from "./browser";
 import { account, mock, seed } from "./account";
 import { builtPage, nextSite, type Site } from "./site";
-import { fakeSpeech, micFlags, speechWav } from "./speech";
+import { fakeSpeech } from "./speech";
 import { controls, graphLink } from "./controls";
 
 export { expect, graphLink };
@@ -28,7 +25,7 @@ export type OpenOptions = {
   phone?: boolean;
   width?: number;
   height?: number;
-  /** Fake speech recognition: "ok", "denied", "quiet-level", "no-media" or "none". */
+  /** Fake speech recognition, voices and microphone: a mode of fakeSpeech (speech.ts). */
   speech?: string;
   reducedMotion?: "reduce" | "no-preference";
   theme?: "light" | "dark" | "system";
@@ -56,20 +53,12 @@ export type Opened = { page: Page; db: any; ui: ReturnType<typeof controls> };
 
 export const phoneSize = { width: 390, height: 844 };
 
-export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opened> }, { site: Site; wav: string }>({
-  wav: [
-    async ({}, use) => {
-      const temp = mkdtempSync(join(tmpdir(), "fillament-mic-"));
-      await use(speechWav(join(temp, "speech.wav")));
-      rmSync(temp, { recursive: true, force: true });
-    },
-    { scope: "worker" },
-  ],
+export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opened> }, { site: Site }>({
   browser: [
-    async ({ playwright, wav }, use) => {
+    async ({ playwright }, use) => {
       const browser = await playwright.chromium.launch({
         executablePath: chromiumPath(),
-        args: ["--no-sandbox", ...micFlags(wav)],
+        args: ["--no-sandbox"],
       });
       await use(browser);
       await browser.close();

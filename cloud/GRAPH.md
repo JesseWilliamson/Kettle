@@ -177,7 +177,7 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   `CHAT_EXTRACTOR`).
 - **Chat evidence**: each exchange is given with its message id as the
   question (options and private explanation), the facts of the answer (choice,
-  confidence), the user's own words, what they said aloud (`<user_spoken>`, raw
+  confidence), the user's own words, in older chats what they said aloud (`<user_spoken>`, raw
   and on the same terms as their thinking), Claude's assessment, and a little of what
   came just before the question. Ordinary messages and replies are not sent.
   Everything written by the user or Claude is HTML-escaped inside its tag, and
@@ -278,8 +278,8 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 
 ### Chat turn (`ai.mjs`, streaming function URL)
 
-Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string, drawing? }`
-(`spoken`: what the user said aloud since their last message; `drawing`: from the pad beside the chat; see TEACHER.md for both).
+Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string, aloud?: "spoken" | "typed", drawing? }`
+(`spoken`: only from pages opened before 26 December 2026; `aloud`: the turn is part of a voice conversation, see VOICE.md; `drawing`: from the pad beside the chat, see TEACHER.md).
 The server loads history from `chats/`, appends the user message, runs Claude
 (Opus 5.6) with graph tools and appends the assistant message. When that
 message is the one that assesses an answer that could show understanding, it

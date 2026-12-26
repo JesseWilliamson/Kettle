@@ -16,7 +16,7 @@ export const Page = ({
 }) => (
   <section
     // The bar above is only as tall as the buttons it may hold.
-    className="flex min-h-0 flex-col [&>header:not(:has(button:not([data-voice-indicator]_*)))]:h-5"
+    className="flex min-h-0 flex-col [&>header:not(:has(button))]:h-5"
     aria-labelledby="page-title"
   >
     <ViewHeader />

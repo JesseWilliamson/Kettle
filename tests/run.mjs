@@ -22,8 +22,8 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice"],
-    pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
+    tests: ["question-card", "questions-in-chat", "voice", "conversation"],
+    pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
   },
   draw: {
     files: /^(components\/draw|lib\/draw|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,

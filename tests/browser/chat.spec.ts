@@ -2,12 +2,13 @@ import { seed } from "../support/account";
 import { at, expect, fitsWindow, go, graphLink, place, test } from "../support/app";
 
 test("start state is a blank composer under a greeting", async ({ open }) => {
-  const { page, ui } = await open();
+  const { page, ui } = await open({ speech: "ok" });
   await page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ada$/ }).waitFor();
   const box = ui.message;
   await expect(box).toHaveValue("");
   await expect(box, "the composer has focus").toBeFocused();
-  await expect(ui.send).toBeDisabled();
+  await expect(ui.send, "nothing to send yet").toHaveCount(0);
+  await page.getByRole("button", { name: "Start a voice conversation" }).waitFor();
   await expect(ui.usage).toHaveAccessibleName("Usage: $1.23 of $5.00 used this month");
   await expect(ui.composer.locator(".."), "the composer says nothing about usage").not.toContainText("$");
   const nav = ui.nav;

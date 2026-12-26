@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { List, Waypoints, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { VoiceIndicator } from "@/components/voice/voice-button";
+import { CoveredVoice } from "@/components/voice/talk";
 import { progressText } from "@/lib/pathway";
 import type { Pathway, Piece } from "@/lib/schema/pathway";
 import { PathwayMap } from "./pathway-map";
@@ -40,8 +40,8 @@ export function PathwayBody({
           {title}
           <p className="text-[13px] text-muted-foreground">{progressText(pathway)}</p>
         </div>
-        {/* The voice row is behind this. */}
-        <VoiceIndicator covers className="mr-1" />
+        {/* The message box is behind this. */}
+        <CoveredVoice className="mr-1" />
         <Button variant="ghost" size="icon" aria-label={other} title={other} onClick={() => setAsList(!asList)}>
           {asList ? <Waypoints /> : <List />}
         </Button>

@@ -205,17 +205,17 @@ test("if Mermaid can't be loaded, the list stands in for the map", async ({ open
   await modal(page).getByRole("region", { name: "The unit circle" }).waitFor();
 });
 
-test("voice keeps listening behind the map, and can be stopped there", async ({ open }) => {
+test("a conversation goes on behind the map, and can be ended there", async ({ open }) => {
   const { page } = await open({ ...trigonometry(), speech: "ok" });
-  await page.getByRole("button", { name: "Think aloud" }).click();
-  await page.getByRole("button", { name: "Stop listening" }).waitFor();
+  await page.getByRole("button", { name: "Start a voice conversation" }).click();
+  await page.getByPlaceholder("Listening…").waitFor();
   await strip(page).click();
-  await modal(page).getByRole("button", { name: "Stop listening" }).waitFor();
+  await modal(page).getByRole("button", { name: "Stop the conversation" }).waitFor();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop the conversation" })).toBeVisible();
   await strip(page).click();
-  await modal(page).getByRole("button", { name: "Stop listening" }).click();
-  await expect(modal(page).locator("[data-voice-indicator]")).toHaveCount(0);
+  await modal(page).getByRole("button", { name: "Stop the conversation" }).click();
+  await expect(page.getByRole("button", { name: "Stop the conversation" })).toHaveCount(0);
 });
 
 for (const width of [390, 320])
@@ -224,14 +224,14 @@ for (const width of [390, 320])
     await expect(map(page).locator(".node")).toHaveCount(9);
     await expect.poll(() => toEnd(ui)).toBeLessThan(2);
     await noOverflow(page);
-    await page.getByRole("button", { name: "Think aloud" }).tap();
+    await page.getByRole("button", { name: "Start a voice conversation" }).tap();
     await strip(page).click();
     const sheet = modal(page);
     await sheet.getByRole("button", { name: /^Finding angles/ }).first().click();
     await noOverflow(page);
-    // The sheet covers the voice row, so voice can be turned off here.
-    await sheet.getByRole("button", { name: "Stop listening" }).tap();
-    await expect(sheet.locator("[data-voice-indicator]")).toHaveCount(0);
+    // The sheet covers the message box, so a conversation can be ended here.
+    await sheet.getByRole("button", { name: "Stop the conversation" }).tap();
+    await expect(sheet.getByRole("button", { name: "Stop the conversation" })).toHaveCount(0);
     await sheet.getByRole("button", { name: "Work on this" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(ui.sent.last()).toContainText("Finding angles");
