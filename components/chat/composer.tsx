@@ -63,7 +63,9 @@ export function Composer({
   const disabled = !chatAvailable || view.status === "loading";
   // Drawings are sent too, also on their own.
   const pad = chatPad(view.chatId);
-  const drawing = goesAlong(usePad(pad));
+  // A new chat starts with words: its pad comes with the first message.
+  const draws = view.messages.length > 0;
+  const drawing = goesAlong(usePad(pad)) && draws;
   const canSend = !!(view.draft.trim() || drawing) && !view.busy && !disabled;
   useLayoutEffect(() => {
     if (place.current === undefined) return;
@@ -215,11 +217,15 @@ export function Composer({
                 <Plus className="size-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
-            <DrawButton
-              disabled={disabled}
-              className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
-            />
-            <GoingOut padKey={pad} />
+            {draws && (
+              <>
+                <DrawButton
+                  disabled={disabled}
+                  className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
+                />
+                <GoingOut padKey={pad} />
+              </>
+            )}
             {!dictating && <i className="flex-1" />}
             {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
             {/* Buttons of their own, by key: one that turned into a submit button
@@ -284,10 +290,14 @@ export function Composer({
             session.attach(node);
             closeMenu();
           }}
-          onDraw={() => {
-            closeMenu();
-            openPad();
-          }}
+          onDraw={
+            draws
+              ? () => {
+                  closeMenu();
+                  openPad();
+                }
+              : undefined
+          }
         />
       </PopoverContent>
     </Popover>

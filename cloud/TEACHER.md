@@ -200,11 +200,16 @@ something else; the app doesn't guess which, and no flag is stored.
 ## Drawing
 
 A pad at the right of the chat (`components/draw`, `lib/draw`), open until the
-person closes it; the pen in the message box and on question cards shows and
-hides it. Its width and whether it is open are remembered for the account. It
+person closes it. A new chat has none until its first message. The pen in the
+message box and on question cards shows and hides it. Its width and whether it is open are remembered for the account. It
 starts closed, and covers the chat, where there isn't room for both: under
 840 px for the two. The engine is our copy of parts of Excalidraw
-(`vendor/excalidraw/README.md`); the controls are ours.
+(`vendor/excalidraw/README.md`); the controls are ours, laid out as Excalidraw's
+with the toolbar at the bottom, and with its keys. `lib/draw/layout.ts` places
+them by the width of the pad: the options are a panel from 700 px, a strip of
+icons under that, and a row over the toolbar on a phone. The menu is the cog at
+the bottom right. The options chosen are remembered for the account (`lib/draw/options.ts`);
+the pad always opens with the pen.
 
 - **What is sent.** There is one pad for each chat: what is on it goes with the next message or answer, whichever
   comes first, unless the person leaves it out. The message box and the question
@@ -227,7 +232,9 @@ starts closed, and covers the chat, where there isn't room for both: under
   painted in the theme and accent of the moment. The picture that is stored and
   sent is always dark ink on white, which a model reads best. Wherever the app
   shows it, `recolor.ts` gives its colours to those of the theme and its paper to
-  the surface behind it, older drawings included.
+  the surface behind it, older drawings included. There are thirteen colours in
+  five shades, a shade being a share of the colour over the paper, and no custom
+  ones: `recolor.ts` could not follow those to the other theme.
 - **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared.
 
 ## Voice

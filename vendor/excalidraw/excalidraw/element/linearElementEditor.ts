@@ -29,6 +29,7 @@ import {
   bindOrUnbindLinearElement,
   getHoveredElementForBinding,
   isBindingEnabled,
+  snapArrowEnd,
 } from "./binding";
 import { invariant, tupleToCoors } from "../utils";
 import {
@@ -272,7 +273,39 @@ export class LinearElementEditor {
       [number, number] | undefined;
 
     if (selectedPointsIndices && draggingPoint) {
-      if (
+      const atStart = lastClickedPoint === 0;
+      const snapped =
+        selectedPointsIndices.length === 1 &&
+        (atStart || lastClickedPoint === element.points.length - 1) &&
+        isBindingElement(element, false) &&
+        !isElbowArrow(element)
+          ? snapArrowEnd(
+              {
+                x: scenePointerX - linearElementEditor.pointerOffset.x,
+                y: scenePointerY - linearElementEditor.pointerOffset.y,
+              },
+              event,
+              app,
+              element.points.length < 3
+                ? element[atStart ? "endBinding" : "startBinding"]?.elementId
+                : undefined,
+            )
+          : null;
+      if (snapped) {
+        LinearElementEditor.movePoints(element, [
+          {
+            index: lastClickedPoint,
+            point: LinearElementEditor.createPointAt(
+              element,
+              elementsMap,
+              snapped[0],
+              snapped[1],
+              null,
+            ),
+            isDragging: true,
+          },
+        ]);
+      } else if (
         shouldRotateWithDiscreteAngle(event) &&
         selectedPointsIndices.length === 1 &&
         element.points.length > 1

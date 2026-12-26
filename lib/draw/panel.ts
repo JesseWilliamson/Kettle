@@ -79,6 +79,11 @@ export function closePad() {
     if (lost && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
   });
 }
+/** The page has no pad any more: one over the chat doesn't come back by itself. */
+export function leavePad() {
+  covering = false;
+  changed();
+}
 export const togglePad = () => (panel.open ? closePad() : openPad());
 
 /** Follows the edge while it's dragged; `done` keeps the width. */

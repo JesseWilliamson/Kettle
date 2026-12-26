@@ -42,6 +42,7 @@ import type {
 import {
   BINDING_HIGHLIGHT_OFFSET,
   BINDING_HIGHLIGHT_THICKNESS,
+  getSnapPoints,
   maxBindingGap,
 } from "../element/binding";
 import { LinearElementEditor } from "../element/linearElementEditor";
@@ -72,6 +73,7 @@ import type {
   RenderableElementsMap,
 } from "../scene/types";
 import {
+  pointDistance,
   pointFrom,
   type GlobalPoint,
   type LocalPoint,
@@ -390,6 +392,51 @@ const renderSelectionBorder = (
   context.restore();
 };
 
+/** The points an arrow snaps to, larger where one of its ends is. */
+const renderSnapPoints = (
+  context: CanvasRenderingContext2D,
+  appState: InteractiveCanvasAppState,
+  element: ExcalidrawBindableElement,
+  elementsMap: ElementsMap,
+) => {
+  const { selectedLinearElement, editingLinearElement, zoom } = appState;
+  const dragged =
+    editingLinearElement ??
+    (selectedLinearElement?.isDragging ? selectedLinearElement : null);
+  // An arrow that is moved as a whole doesn't snap.
+  if (
+    appState.gridModeEnabled ||
+    (appState.activeTool.type !== "arrow" && !dragged)
+  ) {
+    return;
+  }
+  const arrow =
+    appState.multiElement ??
+    appState.newElement ??
+    (dragged && elementsMap.get(dragged.elementId));
+  const ends =
+    arrow && isLinearElement(arrow)
+      ? [0, -1].map((at) =>
+          LinearElementEditor.getPointAtIndexGlobalCoordinates(
+            arrow,
+            at,
+            elementsMap,
+          ),
+        )
+      : [];
+  context.lineWidth = 1.5 / zoom.value;
+  context.strokeStyle = paint("$select");
+  for (const { point, end } of getSnapPoints(element)) {
+    // Those of elbow arrows are a hair off.
+    const on = ends.some((p) => pointDistance(p, end) < 1);
+    context.fillStyle = paint(on ? "$select" : "$surface");
+    context.beginPath();
+    context.arc(point[0], point[1], (on ? 5.5 : 4) / zoom.value, 0, 2 * Math.PI);
+    context.fill();
+    context.stroke();
+  }
+};
+
 const renderBindingHighlight = (
   context: CanvasRenderingContext2D,
   appState: InteractiveCanvasAppState,
@@ -403,6 +450,9 @@ const renderBindingHighlight = (
   context.save();
   context.translate(appState.scrollX, appState.scrollY);
   renderHighlight(context, suggestedBinding as any, elementsMap, appState.zoom);
+  if (!Array.isArray(suggestedBinding)) {
+    renderSnapPoints(context, appState, suggestedBinding, elementsMap);
+  }
 
   context.restore();
 };

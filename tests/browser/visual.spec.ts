@@ -177,8 +177,8 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await pad.still();
   await shot(page, "draw-empty");
   await pad.block();
-  await pad.tool("Colour and width").click();
-  await page.getByRole("button", { name: "Red", exact: true }).click();
+  await (await pad.options("Colour")).getByRole("button", { name: "Red", exact: true }).click();
+  await page.mouse.move(1, 1);
   await shot(page, "draw-colours");
   await page.keyboard.press("Escape");
   await pad.stroke([[0.6, 0.5], [0.9, 0.5], [0.85, 0.46]]);
@@ -196,6 +196,25 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await settle(() => expect(pad.sent.locator("img")).toBeVisible({ timeout: 100 }));
   await page.mouse.move(1, 1);
   await shot(page, "draw-sent");
+});
+
+state("options of a drawing", async ({ open, options, shot, phone }) => {
+  const { page, form } = await ask(open as any, block, { ...options, pad: undefined, ...(phone ? {} : { width: 1900 }) });
+  const pad = drawing(page, { touch: phone, paused: true });
+  await form.getByText("A drawing would help here.").waitFor();
+  if (phone) await form.getByRole("button", { name: "Draw", exact: true }).click();
+  await expect(async () => {
+    await page.clock.runFor(500);
+    await expect(pad.hint).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 20_000 });
+  await pad.still();
+  await pad.tool("Arrow").click();
+  if (phone) await pad.options("Arrow options");
+  await page.mouse.move(1, 1);
+  await shot(page, "draw-options");
+  await page.keyboard.press("Escape");
+  await pad.tool("Menu").click();
+  await shot(page, "draw-menu");
 });
 
 state("dictation", async ({ open, options, shot }) => {

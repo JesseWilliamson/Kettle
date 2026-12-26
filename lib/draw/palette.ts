@@ -2,28 +2,51 @@
 // name takes its colour from the site's current theme when it is shown, so
 // old and new drawings follow the theme and the accent colour alike.
 // The drawing engine in vendor/excalidraw paints through paint().
+//
+// There are no colours outside this list. A picture that was sent is dark on
+// white, and is shown on other pages by finding each pixel's colour here
+// (recolor.ts): a colour somebody mixed would have no counterpart in the other
+// theme, and would be taken for its neighbour in the list.
 
-/** What a stroke can be. `$accent` is the person's accent colour. */
-export const STROKES = ["$ink", "$accent", "$red", "$orange", "$green", "$purple"] as const;
+/** Every colour at its full strength. `$accent` is the person's accent colour. */
+export const STROKES = [
+  "$ink", "$accent", "$brown", "$red", "$pink", "$grape", "$purple", "$blue", "$cyan", "$teal", "$green", "$yellow", "$orange",
+] as const;
 export type Stroke = (typeof STROKES)[number];
+/** The paper itself, to cover something with. */
+export const SURFACE = "$surface";
 export const TRANSPARENT = "transparent";
 
 export type Look = { dark: boolean; accent: string; surface?: string };
 export const LIGHT_SURFACE = "#ffffff";
 export const DARK_SURFACE = "#1c1c1c";
 
-const LIGHT = { $ink: "#1d1d1f", $red: "#c62828", $orange: "#b45f06", $green: "#1d7a3e", $purple: "#7b3fc4" };
-const DARK = { $ink: "#e6e6e6", $red: "#ff7b72", $orange: "#e8b64c", $green: "#67d08f", $purple: "#bb9cf5" };
+// Each is legible on the surface, and in the light ones no two point the same
+// way from white, which is how recolor.ts tells them apart.
+const LIGHT = {
+  $ink: "#1d1d1f", $brown: "#855043", $red: "#c62828", $pink: "#cf2a86", $grape: "#a62bb5", $purple: "#7b3fc4", $blue: "#1767b8",
+  $cyan: "#0b7f95", $teal: "#0a8069", $green: "#1d7a3e", $yellow: "#9a8200", $orange: "#b45f06",
+};
+const DARK = {
+  $ink: "#e6e6e6", $brown: "#cfa08d", $red: "#ff7b72", $pink: "#fb8fc4", $grape: "#e39af2", $purple: "#bb9cf5", $blue: "#6cb2f7",
+  $cyan: "#5cc8dc", $teal: "#4fd0b8", $green: "#67d08f", $yellow: "#e6d95a", $orange: "#e8b64c",
+};
 
-/** How much of a stroke's colour is in the fill of the same name. */
-const SOFT = 0.24;
+/** How much of the colour is in each of its shades; the rest is paper. The name is the colour's with this after it. */
+export const SHADES = { "-faint": 0.12, "-soft": 0.24, "-half": 0.48, "-strong": 0.74, "": 1 } as const;
+export type Shade = keyof typeof SHADES;
+/** "$red-soft" is ["$red", "-soft"]. */
+export const parts = (color: string): [string, Shade] => {
+  const at = color.indexOf("-");
+  return at < 0 ? [color, ""] : [color.slice(0, at), color.slice(at) as Shade];
+};
 
 type Rgb = [number, number, number];
 export function rgb(hex: string): Rgb | null {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])[0-9a-f]?$/i.exec(hex);
   const full = short ? `#${short.slice(1).map((c) => c + c).join("")}` : hex;
-  const parts = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(full);
-  return parts ? [parseInt(parts[1], 16), parseInt(parts[2], 16), parseInt(parts[3], 16)] : null;
+  const pairs = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(full);
+  return pairs ? [parseInt(pairs[1], 16), parseInt(pairs[2], 16), parseInt(pairs[3], 16)] : null;
 }
 const hex = (color: Rgb) => `#${color.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 export const mix = (a: string, b: string, share: number) => {
@@ -53,7 +76,8 @@ export function legible(accent: string, surface: string, least = 3.2) {
 export function colors({ dark, accent, surface = dark ? DARK_SURFACE : LIGHT_SURFACE }: Look): Record<string, string> {
   const strokes: Record<string, string> = { ...(dark ? DARK : LIGHT), $accent: legible(accent, surface) };
   const all: Record<string, string> = { ...strokes, $surface: surface };
-  for (const [name, color] of Object.entries(strokes)) all[`${name}-soft`] = mix(color, surface, SOFT);
+  for (const [name, color] of Object.entries(strokes))
+    for (const [shade, share] of Object.entries(SHADES)) if (shade) all[name + shade] = mix(color, surface, share);
   all.$select = strokes.$accent;
   all["$select-soft"] = `${strokes.$accent}40`;
   all.$grid = mix(strokes.$ink, surface, 0.08);
@@ -104,9 +128,9 @@ export const OLD_FILLS: Record<string, string> = {
 };
 
 function byHue(color: string): Stroke {
-  const parts = rgb(color);
-  if (!parts) return "$ink";
-  const [r, g, b] = parts;
+  const channels = rgb(color);
+  if (!channels) return "$ink";
+  const [r, g, b] = channels;
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
   if (max - min < 24) return "$ink";
   const hue = (60 * (max === r ? (g - b) / (max - min) + 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4)) % 360;
@@ -115,7 +139,8 @@ function byHue(color: string): Stroke {
   if (hue < 172) return "$green";
   return hue < 246 ? "$accent" : "$purple";
 }
-const known = (color: string) => color[0] === "$" && color in current;
+/** Whether it is a colour a drawing can have. */
+export const known = (color: string) => color[0] === "$" && color in current;
 export const strokeName = (color: string) =>
   color === TRANSPARENT || known(color) ? color : (OLD_STROKES[color.toLowerCase()] ?? byHue(color));
 export function fillName(color: string) {

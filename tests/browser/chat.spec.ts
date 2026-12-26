@@ -106,12 +106,12 @@ test("typing @ attaches, from the keyboard alone", async ({ open }) => {
   const attached = ui.composer.getByRole("list", { name: "Attached propositions" }).getByRole("listitem");
   // What can go along, and the propositions one step in.
   await box.pressSequentially("Compare @");
-  await expect(options).toHaveText(["Propositions", "Drawing"]);
+  await expect(options).toHaveText(["Propositions"]);
   await expect(box, "the box keeps the keyboard").toBeFocused();
   await page.keyboard.press("Enter");
   await page.getByRole("listbox", { name: "Propositions" }).waitFor();
   await page.keyboard.press("ArrowLeft");
-  await expect(options).toHaveText(["Propositions", "Drawing"]);
+  await expect(options).toHaveText(["Propositions"]);
   // Typing on finds them at once.
   await box.pressSequentially("twin");
   await expect(options.first()).toHaveText("Twin primes");
@@ -124,7 +124,7 @@ test("typing @ attaches, from the keyboard alone", async ({ open }) => {
   await expect(options).toHaveCount(0);
   await expect(box, "no letter is lost").toHaveValue("Compare with a@twin @zzzz it");
   await box.pressSequentially(" @");
-  await expect(options).toHaveCount(2);
+  await expect(options).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
   await box.pressSequentially("twin");
