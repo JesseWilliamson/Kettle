@@ -18,8 +18,8 @@ export type GraphItem = {
   note?: true;
 };
 /** Each premise is linked to the conclusion. A note's link to a proposition is
-    a chain too. */
-export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion">;
+    a chain too, but a flat one: neither rests on the other. */
+export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion"> & { flat?: true };
 export type Network = { items: GraphItem[]; chains: GraphChain[] };
 
 export const palette = ["#e07b77", "#ecae68", "#a4c97c", "#62bbad", "#73a7e9", "#b49ae9", "#e695cb"];
@@ -40,6 +40,7 @@ export const defaults = {
   repel: 10,
   link: 1,
   distance: 250,
+  rise: 0.75,
 };
 export type GraphSettings = typeof defaults;
 
@@ -143,7 +144,7 @@ export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string
   const links: GraphChain[] = [];
   const add = (origin: string, name: string, at: string) => {
     const key = noteKey(origin);
-    for (const id of held.get(origin) ?? []) links.push({ id: "in_" + key + id, premises: [key], conclusion: id });
+    for (const id of held.get(origin) ?? []) links.push({ id: "in_" + key + id, premises: [key], conclusion: id, flat: true });
     const disputed = checks[key]?.disputed;
     items.push({
       key,

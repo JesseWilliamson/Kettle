@@ -22,8 +22,8 @@ scope.addEventListener("message", ({ data }) => {
         vy: s[i * 4 + 3],
       }));
       const links = [];
-      for (let i = 0; i < data.links.length; i += 2)
-        links.push({ source: nodes[data.links[i]], target: nodes[data.links[i + 1]] });
+      for (let i = 0; i < data.links.length; i += 3)
+        links.push({ source: nodes[data.links[i]], target: nodes[data.links[i + 1]], flat: !!data.links[i + 2] });
       run = data.run;
       changes = 0;
       p.load(nodes, links);

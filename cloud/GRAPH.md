@@ -424,3 +424,14 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   that text, with what the graph has from it; or a written note, with autosave.
   Both show what they added to the graph and their fact check.
 - Settings: account, usage & limits, agent access (MCP tokens), notes (fact checks, web), appearance.
+
+## The graph's layout
+
+One d3-force simulation, `physics()` in `lib/graph-layout.ts`, on the page or, for
+a large graph, in a worker. Its forces are sliders in the graph's settings.
+
+- Chains run upwards: "Upward force" moves each conclusion above its premises, and
+  foundations towards the bottom. Every link pushes its ends apart, and the centre
+  pulls each proposition to a height by its steps from the foundations. What rests
+  on itself in a circle is at one height. At 0, chains point any way.
+- A note's links are `flat`: they aren't reasoning, so nothing rises by them.

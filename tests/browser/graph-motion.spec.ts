@@ -4,11 +4,14 @@ import { expect, place, test } from "../support/app";
 import { big, distance, graph, locate, original, scriptedDrag, steady } from "../support/graph";
 import { openGraph } from "../support/graph-view";
 
+// The upward force came later: without it, nothing about the motion has changed.
+const before = { arrows: false, rise: 0 };
+
 test("it moves like the original graph, frame by frame", async ({ open }) => {
   const { page } = await openGraph(open, graph(original.names, original.chains), {
     init: steady,
     realTime: true,
-    settings: { arrows: false },
+    settings: before,
     width: 1446,
     height: 865,
   });
@@ -70,7 +73,7 @@ test("it moves as recorded, in every frame", async ({ open }, info) => {
   const { page } = await openGraph(open, graph(original.names, original.chains), {
     init: steady,
     realTime: true,
-    settings: { arrows: false },
+    settings: before,
     width: 1446,
     height: 865,
   });
@@ -121,7 +124,8 @@ test("it moves as recorded, in every frame", async ({ open }, info) => {
 
 test("a large graph moves the same in a worker as on the page", async ({ open }) => {
   test.slow(); // two pages, hundreds of frames each
-  // Joint chains among 1,050 propositions, enough for the worker.
+  // Joint chains among 1,050 propositions, enough for the worker, some of them
+  // in a note, and all run upwards.
   let s = 5;
   const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
   const names = Array.from({ length: 1050 }, (_, i) => "P" + i);
@@ -131,12 +135,13 @@ test("a large graph moves the same in a worker as on the page", async ({ open })
       const [a, b] = [0, 0].map(() => names[Math.floor(rand() * rand() * (i + 1))]);
       return n + (i % 5 === 0 && a !== b ? " + " + a + " > " + b : " > " + a);
     }),
+    (i) => (i % 80 ? "none" : "two"),
   );
   const drag = async (init, workers) => {
     const { page } = await openGraph(open, db, {
       init,
       realTime: true,
-      settings: { arrows: false },
+      settings: { arrows: false, notes: true },
     });
     await page.evaluate(async () => {
       await window.feel.frames(340);
@@ -169,4 +174,49 @@ test("a large graph moves the same in a worker as on the page", async ({ open })
     "and they do move",
   ).toBeTruthy();
   expect(distance(far[160][0], far[40][0]), "let go, it moves back").toBeGreaterThan(2);
+});
+
+test("chains run upwards, from what they rest on to what follows from it", async ({ open }) => {
+  const names = "Ay Bee Sea Dee Eff Gee Aitch Eye Jay Kay Lone".split(" ");
+  // The last ones rest on each other in a circle, which has no upper end.
+  const chains = ["Ay + Bee > Sea", "Sea > Dee", "Dee + Eff > Gee", "Jay > Kay", "Aitch > Eye", "Eye > Jay", "Jay > Aitch"];
+  // These settings were saved before there was an upward force.
+  const { page, button, rest, count } = await openGraph(open, graph(names, chains), { settings: { distance: 200 } });
+  const rising = (frame: any) =>
+    chains.slice(0, 4).filter((c) => {
+      const [from, to] = c.split(" > ");
+      return from.split(" + ").every((p) => locate(frame, p).y > locate(frame, to).y + 40);
+    });
+  expect(rising(await rest())).toEqual(chains.slice(0, 4));
+  const settings = async () => {
+    await button("Graph settings").click();
+    await button("Forces").click();
+    return page.getByRole("slider", { name: "Upward force", exact: true });
+  };
+  await expect(await settings()).toHaveValue("0.75");
+  /** How far anything moved in each frame since the last time, until all came to rest. */
+  const pace = async () => {
+    await rest();
+    const steps = await page.evaluate(() => {
+      const frames = window.history60.splice(0).map((f) => f.labels);
+      const moved = (l: any, was: any) => (was ? Math.hypot(l.x - was.x, l.y - was.y) : 0);
+      return frames.slice(1).map((f, i) => Math.max(...f.map((l: any) => moved(l, frames[i].find((o: any) => o.name === l.name)))));
+    });
+    return { fastest: Math.max(...steps), frames: steps.filter((s) => s > 0.1).length };
+  };
+  await pace();
+  await page.getByRole("slider", { name: "Upward force" }).press("Home");
+  const off = await pace();
+  await page.reload();
+  await count(11, 7);
+  expect(rising(await rest()).length, "without it, chains point any way").toBeLessThan(4);
+  await expect(await settings()).toHaveValue("0");
+  await pace();
+  await button("Restore default settings").click();
+  const on = await pace();
+  expect(rising(await rest())).toEqual(chains.slice(0, 4));
+  for (const { fastest, frames } of [off, on]) {
+    expect(fastest, "nothing jumps").toBeLessThan(60);
+    expect(frames, "it takes its time").toBeGreaterThan(40);
+  }
 });

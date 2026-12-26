@@ -64,7 +64,7 @@ export function GraphSettings({
   // The browser's own slider: it steps smoothly ("any") and looks as before.
   const slider = (
     name: string,
-    k: "fade" | "size" | "thickness" | "center" | "repel" | "link" | "distance",
+    k: "fade" | "size" | "thickness" | "center" | "repel" | "link" | "distance" | "rise",
     min: number,
     max: number,
     step: number | "any",
@@ -223,6 +223,7 @@ export function GraphSettings({
           {slider("Repel force", "repel", 0, 20, "any")}
           {slider("Link force", "link", 0, 1, "any")}
           {slider("Link distance", "distance", 30, 500, 1)}
+          {slider("Upward force", "rise", 0, 1, "any")}
         </>,
       )}
       <div

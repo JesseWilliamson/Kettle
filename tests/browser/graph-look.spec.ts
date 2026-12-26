@@ -122,6 +122,7 @@ test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }
     "Repel force": 10,
     "Link force": 1,
     "Link distance": 250,
+    "Upward force": 0.75,
   };
   for (const phase of ["defaults", "reset"]) {
     for (const [name, expected] of Object.entries(sliders)) {
@@ -181,6 +182,10 @@ test("arrivals grow beside what they link to, and nothing else resets", async ({
   expect(Math.max(...arrivals.map((d) => d.r)), "it overshoots, then settles").toBeGreaterThan(last.r * 1.04);
   const gap = (f) => distance(locate(f, "New"), locate(f, "Hub"));
   expect(gap(frames[0]), "it starts next to its neighbour, then moves away").toBeLessThan(gap(frames.at(-1)) * 0.7);
+  expect(
+    frames.every((f) => locate(f, "New").y > locate(f, "Hub").y),
+    "below what it supports, from the first frame",
+  ).toBeTruthy();
   for (const name of ["Hub", "Ay", "Bee", "Sea"])
     expect(distance(locate(frames[0], name), locate(before, name)), name + " stays where it was").toBeLessThan(40);
   // A whole argument can arrive at once.
@@ -190,10 +195,14 @@ test("arrivals grow beside what they link to, and nothing else resets", async ({
   db.chains.push(chain("Extra + Sea > Far"));
   await count(7, 5);
   await rest();
-  const first = (await page.evaluate(() => window.history60)).find((f) => f.labels.some((l) => l.name === "Far"));
-  // The first frame already has a tick of repulsion, but none starts elsewhere.
+  const argued = (await page.evaluate(() => window.history60)).filter((f) => f.labels.some((l) => l.name === "Far"));
+  const first = argued[0];
+  for (const name of ["Extra", "Sea"])
+    expect(argued.every((f) => locate(f, name).y > locate(f, "Far").y), "its conclusion comes in above " + name).toBeTruthy();
+  // The first frame already has a tick of repulsion, and Extra starts a step
+  // lower, but neither starts elsewhere.
   for (const name of ["Extra", "Far"])
-    expect(distance(locate(first, name), locate(placed, "Sea")), name + " starts by the argument it joins").toBeLessThan(100);
+    expect(distance(locate(first, name), locate(placed, "Sea")), name + " starts by the argument it joins").toBeLessThan(130);
   // Reduced motion skips the entrance.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => (window.history60 = []));
@@ -204,6 +213,25 @@ test("arrivals grow beside what they link to, and nothing else resets", async ({
   const quiet = (await page.evaluate(() => window.history60)).filter((f) => f.labels.some((l) => l.name === "Quiet"));
   expect(quiet.length && quiet.every((f) => locate(f, "Quiet").r > 7)).toBeTruthy();
   expect((await trace()).dots.length).toBeTruthy();
+});
+
+test("a small graph opens at full size, unless its chains are taller than the screen", async ({ open }) => {
+  const steps = (n: number) => {
+    const names = Array.from({ length: n }, (_, i) => "Step " + i);
+    return graph(names, names.slice(1).map((name, i) => names[i] + " > " + name));
+  };
+  for (const phone of [false, true])
+    for (const [n, whole] of [
+      [4, false],
+      [16, true],
+    ] as const) {
+      const { rest, box } = await openGraph(open, steps(n), { phone });
+      const { dots, tips } = await rest();
+      expect(dots.length).toBe(n);
+      expect(tips).toBe(n - 1);
+      expect(dots[0].r < 8, "zoomed out").toBe(whole);
+      expect(dots.every((d) => d.y > d.r && d.y < box.height - d.r && d.x > d.r && d.x < box.width - d.r)).toBeTruthy();
+    }
 });
 
 test("filtering and resizing never blank or dim the graph", async ({ open }) => {

@@ -21,7 +21,7 @@ type Particle = GraphItem & {
   isolated: boolean;
   color?: string;
 };
-type Edge = { source: Particle; target: Particle };
+type Edge = { source: Particle; target: Particle; flat?: boolean };
 /** Where a node is drawn: its middle and radius, half its name's width and where that ends. */
 export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number };
 const scaleKey = "fillament:graph:scale";
@@ -100,7 +100,7 @@ export function graphEngine(
     edges: Edge[] = [],
     ranked: Particle[] = [],
     byKey = new Map<string, Particle>();
-  let springs: { source: Particle; target: Particle }[] = [];
+  let springs: Edge[] = [];
   let opt: GraphSettings = defaults,
     id = "",
     /** Something was selected since the last search. */
@@ -205,8 +205,7 @@ export function graphEngine(
     schedule();
   }
   const visible = (n: Particle) => n.rank < limit;
-  function fit() {
-    aim = undefined;
+  function extent() {
     let left = Infinity,
       right = -Infinity,
       top = Infinity,
@@ -217,6 +216,11 @@ export function graphEngine(
       top = Math.min(top, n.y - n.r);
       bottom = Math.max(bottom, n.y + n.r);
     }
+    return { left, right, top, bottom };
+  }
+  function fit() {
+    aim = undefined;
+    const { left, right, top, bottom } = extent();
     if (!nodes.length) {
       x = w / 2;
       y = h / 2;
@@ -273,6 +277,7 @@ export function graphEngine(
       o.center !== opt.center ||
       o.link !== opt.link ||
       o.distance !== opt.distance ||
+      o.rise !== opt.rise ||
       o.size !== opt.size;
     opt = o;
     if (id !== active) picked = true;
@@ -314,13 +319,13 @@ export function graphEngine(
       edges = [];
       springs = [];
       const drawn = new Set<string>();
-      const connect = (source: Particle, target: Particle) => {
-        springs.push({ source, target });
+      const connect = (source: Particle, target: Particle, flat?: boolean) => {
+        springs.push({ source, target, flat });
         // Two chains can share a premise and a conclusion: one line shows both.
         const pair = source.key + "\0" + target.key;
         if (drawn.has(pair)) return;
         drawn.add(pair);
-        const link: Edge = { source, target };
+        const link: Edge = { source, target, flat };
         const old = priorLinks.get(pair);
         const state = old && emphasis.get(old);
         if (state) emphasis.set(link, state);
@@ -328,41 +333,46 @@ export function graphEngine(
       };
       for (const c of data.chains) {
         const to = byKey.get(c.conclusion)!;
-        for (const p of c.premises) connect(byKey.get(p)!, to);
+        for (const p of c.premises) connect(byKey.get(p)!, to, c.flat);
       }
       // Seed additions next to the old neighbours that actually link to them,
       // instead of letting D3 put them on an unrelated phyllotaxis ring. Keep
       // the old particles' momentum, then let the link and charge forces
-      // distribute the arrivals. A golden-angle offset separates siblings.
+      // distribute the arrivals. A golden-angle offset separates siblings, on
+      // the side of their neighbours that the upward force takes them to.
       if (previous.size) {
-        const origin = new Map<Particle, { x: number; y: number; count: number }>();
-        const anchor = (n: Particle, other: Particle) => {
+        const origin = new Map<Particle, { x: number; y: number; count: number; up: number }>();
+        const anchor = (n: Particle, other: Particle, up: number) => {
           if (previous.has(n.key) && (settingsChanged || !previous.get(n.key)?.isolated || n.isolated)) return;
           const ref = previous.get(other.key);
           if (!ref) return;
-          const sum = origin.get(n) ?? { x: 0, y: 0, count: 0 };
+          const sum = origin.get(n) ?? { x: 0, y: 0, count: 0, up: 0 };
           sum.x += ref.x;
           sum.y += ref.y;
           sum.count++;
+          sum.up += up;
           origin.set(n, sum);
         };
-        for (const { source, target } of edges) {
+        const rises = (e: Edge) => (o.rise && !e.flat ? 1 : 0);
+        for (const e of edges) {
+          const { source, target } = e;
           // If two orphans join, keep the premise in place. Moving
           // both particles to one another's old locations swaps the pair.
-          if (!previous.get(target.key)?.isolated || !previous.has(source.key)) anchor(source, target);
-          anchor(target, source);
+          if (!previous.get(target.key)?.isolated || !previous.has(source.key)) anchor(source, target, -rises(e));
+          anchor(target, source, rises(e));
         }
-        // Arrivals that only link to other arrivals start beside those.
+        // Arrivals that only link to other arrivals start beside those, one
+        // step up or down.
         for (let grew = true; grew; ) {
           grew = false;
-          for (const { source, target } of edges)
-            for (const [n, other] of [
-              [source, target],
-              [target, source],
-            ]) {
+          for (const e of edges)
+            for (const [n, other, up] of [
+              [e.source, e.target, -rises(e)],
+              [e.target, e.source, rises(e)],
+            ] as const) {
               const near = origin.get(other);
               if (!near || origin.has(n) || previous.has(n.key)) continue;
-              origin.set(n, { ...near });
+              origin.set(n, { ...near, y: near.y - (up * near.count * o.distance) / 4, up });
               grew = true;
             }
         }
@@ -374,7 +384,8 @@ export function graphEngine(
           const a = sequence++ * 2.399963 + ((n.key.length * 31 + n.key.charCodeAt(0)) % 17) * 0.37;
           const offset = clamp(o.distance * 0.2, 11, 26);
           const dx = Math.cos(a),
-            dy = Math.sin(a);
+            up = Math.sign(center?.up ?? 0),
+            dy = up ? -up * Math.abs(Math.sin(a)) : Math.sin(a);
           n.x = (center ? center.x / center.count : (ref?.x ?? 0)) + dx * offset;
           n.y = (center ? center.y / center.count : (ref?.y ?? 0)) + dy * offset;
           if (!reduced.matches) {
@@ -400,7 +411,12 @@ export function graphEngine(
         layout.start(nodes, springs, o, alpha, initial);
       } else layout.tune(o, alpha);
       if (initial) {
-        if (!restoredZoom && w > 260 && nodes.length > 18 && !matchMedia(narrowQuery).matches) fitAuto = true;
+        if (!restoredZoom && w > 260) {
+          // A large graph opens as a whole, except on a phone. A small one opens
+          // at full size, unless its chains rise higher than the screen.
+          const { top, bottom } = extent();
+          if (nodes.length > 18 ? !matchMedia(narrowQuery).matches : o.rise && bottom - top > h - 92) fitAuto = true;
+        }
         if (fitAuto) fit();
       }
     }

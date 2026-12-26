@@ -13,21 +13,92 @@ import {
 } from "d3-force";
 
 export type Body = SimulationNodeDatum;
-export type Forces = { center: number; repel: number; link: number; distance: number };
+export type Forces = { center: number; repel: number; link: number; distance: number; rise: number };
+/** From a premise to its conclusion. The ends of a flat link belong at no particular height. */
+type Link<N extends Body> = SimulationLinkDatum<N> & { flat?: boolean };
 
 // Sliders are logarithmic, so small strengths are easy to set.
 export const forceValue = (position: number) => (100 ** position - 1) / 99;
 export const forcePosition = (value: number) => Math.log10(1 + 99 * value) / 2;
 
+/**
+ * How many steps each body is above its foundations, by the longest way up from
+ * them. Bodies that rest on each other in a circle are all at one height, since
+ * none of them comes first; `circle` tells which belong together.
+ */
+export function heights(count: number, links: [low: number, high: number][]) {
+  const up: number[][] = Array.from({ length: count }, () => []);
+  const down: number[][] = Array.from({ length: count }, () => []);
+  for (const [low, high] of links) {
+    up[low].push(high);
+    down[high].push(low);
+  }
+  // Kosaraju's algorithm. First an order in which each body comes after all
+  // that follows from it, circles aside.
+  const order: number[] = [];
+  const met = new Uint8Array(count);
+  for (let root = 0; root < count; root++) {
+    const path = [root];
+    while (path.length) {
+      const i = path.at(-1)!;
+      if (!met[i]) {
+        met[i] = 1;
+        for (const j of up[i]) if (!met[j]) path.push(j);
+        continue;
+      }
+      path.pop();
+      if (met[i] === 1) order.push(i);
+      met[i] = 2;
+    }
+  }
+  // Then backwards, from the foundations up: whatever a body rests on already
+  // has its height, or is in a circle with it.
+  const height = new Array<number>(count).fill(0);
+  const circle = new Array<number>(count).fill(-1);
+  for (const root of order.reverse()) {
+    if (circle[root] >= 0) continue;
+    circle[root] = root;
+    const members = [root];
+    let steps = 0;
+    for (const i of members)
+      for (const j of down[i])
+        if (circle[j] < 0) {
+          circle[j] = root;
+          members.push(j);
+        } else if (circle[j] !== root) steps = Math.max(steps, height[j] + 1);
+    for (const i of members) height[i] = steps;
+  }
+  return { height, circle };
+}
+
+/** How far a conclusion should at least be above its premise, in lengths of a link. */
+const RISE = 0.6;
+
 export function physics<N extends Body>() {
-  type Spring = SimulationLinkDatum<N>;
-  const springs = forceLink<N, Spring>();
+  const springs = forceLink<N, Link<N>>();
   const degreeStrength = springs.strength();
   const charge = forceManyBody<N>().distanceMin(30).theta(0.9),
     alignX = forceX<N>(),
     alignY = forceY<N>();
   const collision = forceCollide<N>(60).strength(0.5);
   let nodes: N[] = [];
+  // The upward force has two halves. Each link pushes its ends apart until the
+  // conclusion is high enough above the premise; and the centre pulls every
+  // body to a height by its steps from the foundations, which brings those of
+  // all chains to the bottom and keeps long chains from coiling up.
+  let climbs: { low: N; high: N; strength: number; share: number }[] = [];
+  let above: number[] = [];
+  let push = 0,
+    rise = 0;
+  const climb = (alpha: number) => {
+    for (const { low, high, strength, share } of climbs) {
+      const lack = rise - (low.y! - high.y!);
+      if (lack <= 0) continue;
+      const f = lack * strength * push * alpha;
+      high.vy! -= f * share;
+      low.vy! += f * (1 - share);
+    }
+  };
   const sim = forceSimulation<N>()
     .force("x", alignX)
     .force("y", alignY)
@@ -41,11 +112,31 @@ export function physics<N extends Body>() {
   return {
     sim,
     active: () => sim.alpha() > sim.alphaMin() || sim.alphaTarget() > 0,
-    load(items: N[], links: Spring[]) {
+    load(items: N[], links: Link<N>[]) {
       nodes = items;
       springs.links([]);
       sim.nodes(nodes);
       springs.links(links);
+      const reasons = links
+        .filter((l) => !l.flat)
+        .map((l): [number, number] => [(l.source as N).index!, (l.target as N).index!]);
+      const { height, circle } = heights(nodes.length, reasons);
+      // Heights are from the average one, so the graph as a whole stays where
+      // it is. What is in no chain has none.
+      const linked = new Set(reasons.flat());
+      let mean = 0;
+      for (const i of linked) mean += height[i] / linked.size;
+      above = height.map((h, i) => (linked.has(i) ? h - mean : 0));
+      // Weighed as D3 weighs links, so that hubs neither shake nor fly off.
+      const ends = reasons.filter(([low, high]) => circle[low] !== circle[high]);
+      const count = new Uint32Array(nodes.length);
+      for (const i of ends.flat()) count[i]++;
+      climbs = ends.map(([low, high]) => ({
+        low: nodes[low],
+        high: nodes[high],
+        strength: 1 / Math.min(count[low], count[high]),
+        share: count[low] / (count[low] + count[high]),
+      }));
     },
     tune(o: Forces, alpha: number) {
       const repel = -Math.max(1, o.repel ** 3);
@@ -54,7 +145,13 @@ export function physics<N extends Body>() {
       springs.distance(o.distance).strength((edge, index, links) => link * degreeStrength(edge, index, links));
       const gravity = forceValue(o.center);
       alignX.strength(gravity);
-      alignY.strength(gravity);
+      push = o.rise;
+      rise = RISE * o.distance;
+      // The heights come in late on the slider: much of them presses a wide
+      // graph into rows.
+      const step = rise * forceValue(o.rise);
+      alignY.strength(gravity).y((_, i) => -above[i] * step);
+      sim.force("rise", push ? climb : null);
       sim.alphaTarget(0).alpha(alpha);
     },
     /** Pre-settles the first frame only; later changes advance a tick per frame. */
@@ -74,7 +171,7 @@ export function physics<N extends Body>() {
   };
 }
 
-type Links<N> = { source: N; target: N }[];
+type Links<N> = { source: N; target: N; flat?: boolean }[];
 export interface Layout<N extends Body> {
   /** False until there are positions to draw. */
   ready(): boolean;
@@ -119,7 +216,8 @@ export function pageLayout<N extends Body>(moved: () => void): Layout<N> {
 }
 
 // Messages between the page and the worker. A state changes x, y, vx and vy for
-// each node; `changes` counts the messages other than ticks behind it.
+// each node; `changes` counts the messages other than ticks behind it. A link is
+// its two ends and whether it is flat.
 export type ToWorker =
   | {
       type: "start";
@@ -182,8 +280,8 @@ export function workerLayout<N extends Body>(worker: Worker, moved: () => void, 
       forceSimulation(nodes).stop();
       const state = new Float64Array(nodes.length * 4);
       nodes.forEach((n, i) => state.set([n.x!, n.y!, n.vx!, n.vy!], i * 4));
-      const ends = new Uint32Array(links.length * 2);
-      links.forEach((l, i) => ends.set([index.get(l.source)!, index.get(l.target)!], i * 2));
+      const ends = new Uint32Array(links.length * 3);
+      links.forEach((l, i) => ends.set([index.get(l.source)!, index.get(l.target)!, Number(!!l.flat)], i * 3));
       run++;
       changes = 0;
       held = last = undefined;

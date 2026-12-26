@@ -223,8 +223,11 @@ test("a proposition's card says what it states and how well it is known", async 
   expect(await canvas.boundingBox()).toEqual(box);
   await page.keyboard.press("Escape");
   await at(page, "/graph");
-  await rest();
-  await expect(card).toHaveCount(0);
+  // The page may draw the change only after a moment.
+  await expect(async () => {
+    await run(200);
+    await expect(card).toHaveCount(0, { timeout: 100 });
+  }).toPass({ timeout: 6000 });
 });
 
 test("a link to a deleted proposition says so", async ({ open }) => {
