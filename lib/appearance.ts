@@ -38,7 +38,9 @@ function load(): Appearance {
 let current = load();
 const listeners = new Set<() => void>();
 const light = matchMedia("(prefers-color-scheme: light)");
-export const resolvedTheme = (a = current) => (a.theme === "system" ? (light.matches ? "light" : "dark") : a.theme);
+/** As last applied: the query itself changes before its event, and the page's colours with that. */
+let day = light.matches;
+export const resolvedTheme = (a = current) => (a.theme === "system" ? (day ? "light" : "dark") : a.theme);
 
 export const currentAppearance = () => current;
 
@@ -51,6 +53,7 @@ export function applyAppearance() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ffffff" : "#1c1c1c");
 }
 light.addEventListener("change", () => {
+  day = light.matches;
   if (current.theme !== "system") return;
   // A new object, or those who show the theme aren't told.
   current = { ...current };

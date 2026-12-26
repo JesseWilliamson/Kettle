@@ -12,6 +12,7 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
 - *Fonts.* Inter, the site's own, is the default. Excalifont, Nunito, Lilita One and Comic Shanns come from `public/excalidraw/fonts` for older drawings and nowhere else; retired fonts turn into the nearest of these.
 - *Clean lines* instead of sketchy ones (roughness 0), and a transparent canvas.
 - `components/App.tsx`: `render()` draws the canvases and then its children, our controls. `state.contextMenu` says where our menu opens. The page's pinch gestures are only taken on the canvas, and there is no `unload` listener.
+- Text on the canvas gives the focus up when something else takes it.
 - `scene/export.ts` paints with the colours it is given.
 - `import.meta.env` became `process.env.NODE_ENV`, and `lodash.throttle`, `es6-promise-pool`, `open-color` and `clsx` aren't needed.
 

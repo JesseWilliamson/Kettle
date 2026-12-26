@@ -5,6 +5,8 @@ import { cn } from "cn";
 import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
+import { ReplyWithPages } from "@/components/interactive/interactive";
+import { entriesOf, withoutTokens } from "@/lib/interactive/split";
 import { plain } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
 import type { LocalMessage, Session } from "@/lib/sessions";
@@ -128,7 +130,8 @@ export function Message({
         </div>
       </article>
     );
-  const thinking = streaming && !message.text && !message.steps?.length && !message.question;
+  const pages = message.pages ?? entriesOf(message.interactives);
+  const thinking = streaming && !message.text && !pages.length && !message.steps?.length && !message.question;
   return (
     <article
       className={cn(frame, "flex min-w-0 flex-col gap-2")}
@@ -143,7 +146,9 @@ export function Message({
           <span className={shimmer}>Thinking…</span>
         </p>
       )}
-      {!!message.text && <Markdown text={message.text} streaming={streaming} />}
+      {(!!message.text || !!pages.length) && (
+        <ReplyWithPages text={message.text} entries={pages} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} />} />
+      )}
       {message.state === "stopped" && <p className="text-[13px] text-faint">You stopped this reply.</p>}
       {message.state === "error" && (
         <div
@@ -176,7 +181,7 @@ export function Message({
               className={smallIcon}
               aria-label="Copy reply"
               title="Copy"
-              onClick={() => copy(plain(message.text, lookup))}
+              onClick={() => copy(plain(withoutTokens(message.text, pages), lookup))}
             >
               {copied ? <Check /> : <Copy />}
             </Button>

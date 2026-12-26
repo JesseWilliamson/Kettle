@@ -40,7 +40,8 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await at(page, "/graph");
   expect(db.nodes.some((n) => n.id === "n_TwinPrimes01")).toBeFalsy();
   await expect(canvas).toHaveAttribute("data-nodes", "5");
-  // Tools and keys.
+  // Tools and keys, once the message is no longer over them.
+  await expect(page.getByText("Proposition deleted.")).toHaveCount(0);
   const group = page.getByRole("button", { name: "Group by source" });
   await expect(group).toHaveAttribute("aria-pressed", "true");
   await group.click();

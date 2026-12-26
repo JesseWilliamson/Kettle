@@ -31,7 +31,7 @@ export type OpenOptions = {
   /** Fake speech recognition: "ok", "denied", "quiet-level", "no-media" or "none". */
   speech?: string;
   reducedMotion?: "reduce" | "no-preference";
-  theme?: "light" | "dark";
+  theme?: "light" | "dark" | "system";
   /**
    * "flow": timers can be skipped with page.clock while time still passes.
    * "paused": nothing moves until page.clock.runFor().

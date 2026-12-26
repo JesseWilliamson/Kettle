@@ -241,7 +241,7 @@ async function setup() {
   const events: any[] = [];
   // What the app gets has to be an event it knows.
   const emit = (event: ChatEvent) => void events.push(ChatEvent.parse(event));
-  const ctx: ToolContext = { account, chatId: id, agent: { id: "a", scope: "read" }, reply: {}, input: {}, emit };
+  const ctx: ToolContext = { account, chatId: id, agent: { id: "a", scope: "read" }, reply: {}, input: {}, emit, spend: () => {}, roomUsd: () => 1 };
   const [start, update] = feature.tools!;
   const current = async () => (await chats.get(account, id)) as StoredChat;
   return {

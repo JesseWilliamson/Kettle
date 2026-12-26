@@ -279,7 +279,7 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 ### Chat turn (`ai.mjs`, streaming function URL)
 
 Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string, drawing? }`
-(`spoken`: what the user said aloud since their last message; `drawing`: from the thinkpad; see TEACHER.md for both).
+(`spoken`: what the user said aloud since their last message; `drawing`: from the pad beside the chat; see TEACHER.md for both).
 The server loads history from `chats/`, appends the user message, runs Claude
 (Opus 5.6) with graph tools and appends the assistant message. When that
 message is the one that assesses an answer that could show understanding, it
@@ -342,7 +342,8 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
   or Chats (the full chat history), and the account.
 - Main window: a chat. A new chat is a blank composer centred in the window.
-- Graph: canvas of propositions and chains (joint premises meet at a junction),
+- Graph: canvas of propositions and chains (each premise has its own arrow to the conclusion;
+  the detail panel says which hold together),
   search, and a detail panel with statement, aliases, chains in and out, and
   provenance links back to chats and notes, and how well it is known.
   Notes are nodes too. The engine knows nothing of them: `withNotes` in

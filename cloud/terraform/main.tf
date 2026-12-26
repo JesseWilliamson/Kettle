@@ -48,6 +48,7 @@ resource "aws_cloudformation_stack" "notes" {
     ArtifactKey    = aws_s3_object.code.key
     NeonAuthUrl    = var.neon_auth_url
     SiteDomain     = local.domain
+    InteractiveUrl = var.interactive_domain == "" ? "" : "https://${var.interactive_domain}/interactive.html"
     AllowedAccounts = join(",", [
       for email, id in var.allowed_accounts : "${sha256(email)}:${sha256("kettle:${id}")}"
     ])

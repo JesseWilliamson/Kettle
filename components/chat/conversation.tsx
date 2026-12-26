@@ -123,7 +123,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                 latest={i === count - 1}
                 answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
               >
-                {m.map && <MessageMap message={m} />}
+                {m.map && <MessageMap message={m} session={session} />}
                 {m.question && (
                   <QuestionCard
                     key={m.question.id}

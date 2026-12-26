@@ -9,6 +9,8 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "../..");
 
 export function chromiumPath() {
+  // Another Chromium, such as your own Chrome: TEST_BROWSER=/usr/bin/google-chrome
+  if (process.env.TEST_BROWSER) return process.env.TEST_BROWSER;
   const { version } = JSON.parse(readFileSync(join(root, "node_modules/@sparticuz/chromium/package.json"), "utf8"));
   const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "fillament-tests");
   const home = join(cache, "chromium-" + version);

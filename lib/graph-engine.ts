@@ -1,13 +1,11 @@
 // The graph's canvas: drawing, camera, pointer and keyboard. Motion comes from
 // graph-layout.ts.
 //
-// A chain with one premise is a link from the premise to its conclusion. The
-// premises of a longer chain meet in a junction dot, and one link runs on from
-// it, so premises that only hold together read as one argument. Everywhere
-// else a junction acts as part of the lines it joins.
+// Every premise of a chain has its own link to the conclusion. Which premises
+// hold together is told by the proposition's details, not drawn.
 import { preferences } from "./account";
 import { defaults, matcher, palette, type GraphItem, type GraphSettings, type Network } from "./graph-data";
-import { pageLayout, workerLayout, type Joint, type Layout } from "./graph-layout";
+import { pageLayout, workerLayout, type Layout } from "./graph-layout";
 
 type Particle = GraphItem & {
   x: number;
@@ -22,11 +20,8 @@ type Particle = GraphItem & {
   growth: number;
   isolated: boolean;
   color?: string;
-  junction?: boolean;
-  /** For a junction: the premises and conclusion of its chain. */
-  members?: Particle[];
 };
-type Edge = { source: Particle; target: Particle; junction?: Particle };
+type Edge = { source: Particle; target: Particle };
 const scaleKey = "fillament:graph:scale";
 /** From this many nodes, the physics runs in a worker. */
 const WORKER_FROM = 1000;
@@ -103,8 +98,7 @@ export function graphEngine(
     edges: Edge[] = [],
     ranked: Particle[] = [],
     byKey = new Map<string, Particle>();
-  let springs: { source: Particle; target: Particle }[] = [],
-    joints: Joint[] = [];
+  let springs: { source: Particle; target: Particle }[] = [];
   let opt: GraphSettings = defaults,
     id = "",
     /** Something was selected since the last search. */
@@ -291,19 +285,7 @@ export function graphEngine(
         c.premises.forEach(add);
         add(c.conclusion);
       }
-      const joint = data.chains.filter((c) => c.premises.length > 1);
-      nodes = [
-        ...data.items,
-        ...joint.map((c) => ({
-          key: c.id,
-          junction: true,
-          label: "",
-          time: 0,
-          source: 0,
-          text: "",
-          sourceText: "",
-        })),
-      ].map((item) => {
+      nodes = data.items.map((item) => {
         const old = previous.get(item.key);
         const next: Particle = {
           ...item,
@@ -313,9 +295,9 @@ export function graphEngine(
           vy: old?.vy ?? 0,
           growth: old?.growth ?? 1,
           birth: old?.birth,
-          r: "junction" in item ? 3.5 : clamp(3 * Math.sqrt((degree.get(item.key) ?? 0) + 1), 8, 30),
+          r: clamp(3 * Math.sqrt((degree.get(item.key) ?? 0) + 1), 8, 30),
           rank: 0,
-          isolated: !("junction" in item) && !degree.has(item.key),
+          isolated: !degree.has(item.key),
         };
         // Topology edits must not restart a surviving node's opacity or label tween.
         if (old) {
@@ -330,39 +312,22 @@ export function graphEngine(
       const priorLinks = new Map(edges.map((e) => [e.source.key + "\0" + e.target.key, e]));
       edges = [];
       springs = [];
-      joints = [];
-      // Pairs for seeding arrivals, seeing straight through junctions.
-      const pairs: [Particle, Particle][] = [];
-      const at = new Map(nodes.map((n, i) => [n.key, i]));
-      const connect = (source: Particle, target: Particle, junction?: Particle) => {
-        const link: Edge = { source, target, junction };
-        const old = priorLinks.get(source.key + "\0" + target.key);
+      const drawn = new Set<string>();
+      const connect = (source: Particle, target: Particle) => {
+        springs.push({ source, target });
+        // Two chains can share a premise and a conclusion: one line shows both.
+        const pair = source.key + "\0" + target.key;
+        if (drawn.has(pair)) return;
+        drawn.add(pair);
+        const link: Edge = { source, target };
+        const old = priorLinks.get(pair);
         const state = old && emphasis.get(old);
         if (state) emphasis.set(link, state);
         edges.push(link);
-        pairs.push([source, target]);
       };
       for (const c of data.chains) {
-        const from = c.premises.map((p) => byKey.get(p)!),
-          to = byKey.get(c.conclusion)!;
-        if (from.length === 1) {
-          connect(from[0], to);
-          springs.push({ source: from[0], target: to });
-          continue;
-        }
-        const junction = byKey.get(c.id)!;
-        junction.members = [...from, to];
-        joints.push({
-          junction: at.get(c.id)!,
-          premises: c.premises.map((p) => at.get(p)!),
-          conclusion: at.get(c.conclusion)!,
-        });
-        for (const p of from) {
-          connect(p, junction, junction);
-          pairs.push([p, to]);
-          springs.push({ source: p, target: to });
-        }
-        connect(junction, to, junction);
+        const to = byKey.get(c.conclusion)!;
+        for (const p of c.premises) connect(byKey.get(p)!, to);
       }
       // Seed additions next to the old neighbours that actually link to them,
       // instead of letting D3 put them on an unrelated phyllotaxis ring. Keep
@@ -380,7 +345,7 @@ export function graphEngine(
           sum.count++;
           origin.set(n, sum);
         };
-        for (const [source, target] of pairs) {
+        for (const { source, target } of edges) {
           // If two orphans join, keep the premise in place. Moving
           // both particles to one another's old locations swaps the pair.
           if (!previous.get(target.key)?.isolated || !previous.has(source.key)) anchor(source, target);
@@ -389,8 +354,11 @@ export function graphEngine(
         // Arrivals that only link to other arrivals start beside those.
         for (let grew = true; grew; ) {
           grew = false;
-          for (const pair of pairs)
-            for (const [n, other] of [pair, [pair[1], pair[0]]]) {
+          for (const { source, target } of edges)
+            for (const [n, other] of [
+              [source, target],
+              [target, source],
+            ]) {
               const near = origin.get(other);
               if (!near || origin.has(n) || previous.has(n.key)) continue;
               origin.set(n, { ...near });
@@ -428,7 +396,7 @@ export function graphEngine(
       const alpha = Math.max(initial ? 1 : 0.3, layout.alpha());
       if (changed) {
         place(workers && nodes.length >= WORKER_FROM);
-        layout.start(nodes, springs, joints, o, alpha, initial);
+        layout.start(nodes, springs, o, alpha, initial);
       } else layout.tune(o, alpha);
       if (initial) {
         if (!restoredZoom && w > 260 && nodes.length > 18 && !matchMedia(narrowQuery).matches) fitAuto = true;
@@ -444,9 +412,8 @@ export function graphEngine(
       n.color = tint?.color;
       if (!n.color && o.sources && sources.size > 1) n.color = palette[n.source];
     }
-    const chronology = nodes.filter((n) => !n.junction).sort((a, b) => (a.time || Infinity) - (b.time || Infinity));
+    const chronology = [...nodes].sort((a, b) => (a.time || Infinity) - (b.time || Infinity));
     chronology.forEach((n, i) => (n.rank = i));
-    for (const n of nodes) if (n.members) n.rank = Math.max(...n.members.map((m) => m.rank));
     schedule();
   }
   /** Runs the physics here or in a worker, as the size of the graph asks. */
@@ -463,7 +430,7 @@ export function graphEngine(
       const alpha = Math.max(0.3, layout.alpha());
       workers = false;
       place(false);
-      layout.start(nodes, springs, joints, opt, alpha, false);
+      layout.start(nodes, springs, opt, alpha, false);
       schedule();
     };
     try {
@@ -486,7 +453,7 @@ export function graphEngine(
     let best = Infinity,
       candidate: Particle | undefined;
     for (const n of nodes) {
-      if (n.junction || !visible(n)) continue;
+      if (!visible(n)) continue;
       const d = Math.hypot(mx - px(n), my - py(n));
       if (d <= (touch ? Math.max(21, radius(n) + 7) : Math.max(3, radius(n))) && d < best) {
         candidate = n;
@@ -575,13 +542,12 @@ export function graphEngine(
       accent = token("--graph-accent"),
       ordinary = token("--graph-line"),
       fill = token("--graph-node"),
-      faint = token("--graph-junction"),
       ring = `color-mix(in srgb, ${accent}, ${token("--graph-ink")} 25%)`;
     // The selected proposition stands out like a hovered one, until another is
     // hovered or a new search has its own to show.
     const chosen = matches && !picked ? undefined : byKey.get(id);
     const focus = drag?.node || hover || (chosen && visible(chosen) ? chosen : undefined);
-    const matched = (n: Particle): boolean => (n.members ? n.members.every(matched) : matches!.has(n.key));
+    const matched = (n: Particle) => matches!.has(n.key);
     const nearby = new Set<Particle>();
     const scale = Math.sqrt(z);
     const blend = (from: string, to: string, f: number) =>
@@ -600,8 +566,7 @@ export function graphEngine(
       const a = e.source,
         b = e.target;
       if (!visible(a) || !visible(b)) continue;
-      // Premises that hold together light up as one argument.
-      const hot = !!focus && (focus === a || focus === b || !!e.junction?.members!.includes(focus));
+      const hot = !!focus && (focus === a || focus === b);
       if (hot) {
         nearby.add(a);
         nearby.add(b);
@@ -634,7 +599,7 @@ export function graphEngine(
       const { path, tips } = batch;
       path.moveTo(ax + dx * start, ay + dy * start);
       path.lineTo(x, y);
-      if (arrowOpacity && !b.junction && length - start - end > 4 * arrowSize) {
+      if (arrowOpacity && length - start - end > 4 * arrowSize) {
         const u = x - dx,
           v = y - dy,
           l = arrowSize;
@@ -666,22 +631,20 @@ export function graphEngine(
       const state = tween(
         n,
         focus ? nearby.has(n) : !matches || matched(n),
-        n === focus || (!!n.junction && nearby.has(n)),
+        n === focus,
       );
       const selected = n === focus;
       // Cull labels independently of node circles, in graph coordinates.
-      if (n.junction) {
-        if (u < -r || v < -r || u > w + r || v > h + r) continue;
-      } else if (
+      if (
         selected ||
         (labelAlpha * state.bright > 0.001 && u >= -300 * z && u <= w + 300 * z && v >= -200 * z && v <= h)
       )
         labels.push(n);
       else offsets.delete(n);
       if (!selected && (u < -r || v < -r || u > w + r || v > h + r)) continue;
-      const color = n.key === id ? accent : n.color || (n.junction ? faint : fill);
+      const color = n.key === id ? accent : n.color || fill;
       ctx.fillStyle = blend(color, accent, state.hot);
-      ctx.globalAlpha = Math.min(1, n.growth * 1.4) * state.bright * (n.junction && !state.hot ? 0.5 : 1);
+      ctx.globalAlpha = Math.min(1, n.growth * 1.4) * state.bright;
       ctx.beginPath();
       ctx.arc(u, v, r, 0, Math.PI * 2);
       ctx.fill();

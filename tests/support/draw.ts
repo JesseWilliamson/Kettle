@@ -22,8 +22,8 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
     surface,
     canvas,
     opener: page.getByRole("button", { name: "Draw", exact: true }),
-    /** What will be sent, as the message box shows it. */
-    going: page.getByRole("group", { name: "Your drawing" }),
+    /** What will be sent, as the message box shows it; a question's card does too. */
+    going: page.getByRole("group", { name: "Your drawing" }).last(),
     hint: surface.getByText("Write, sketch or work it out here"),
     tool: (name: string) => surface.getByRole("button", { name, exact: true }),
     sent: page.getByRole("button", { name: /^Open your drawing/ }),

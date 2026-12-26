@@ -25,12 +25,17 @@ const areas = {
     tests: ["question-card", "questions-in-chat", "voice"],
     pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
   },
-  thinkpad: {
-    files: /^(components\/thinkpad|lib\/thinkpad|lib\/server\/draw|public\/excalidraw)/,
-    tests: ["thinkpad"],
-    pictures: ["thinkpad"],
+  draw: {
+    files: /^(components\/draw|lib\/draw|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
+    tests: ["draw"],
+    pictures: ["drawing"],
   },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
+  interactive: {
+    files: /^(components\/interactive|lib\/(interactive|server\/interactive|schema\/interactive))/,
+    tests: ["interactive", "interactive-sandbox", "dev-server"],
+    pictures: ["interactive page"],
+  },
   library: {
     files: /^(components\/library|lib\/(imports|library))/,
     tests: ["library", "sidebar"],

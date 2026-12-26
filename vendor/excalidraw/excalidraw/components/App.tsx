@@ -2383,7 +2383,17 @@ class App extends React.Component<AppProps, AppState> {
           setCursorForShape(this.interactiveCanvas, this.state);
         }
 
-        this.focusContainer();
+        if (viaKeyboard) {
+          this.focusContainer();
+        } else {
+          // It lost the focus, perhaps to something outside the editor that
+          // should keep it.
+          setTimeout(() => {
+            if (document.activeElement === document.body) {
+              this.focusContainer();
+            }
+          });
+        }
       }),
       element,
       excalidrawContainer: this.excalidrawContainerRef.current,

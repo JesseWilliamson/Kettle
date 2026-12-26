@@ -123,9 +123,10 @@ type Answer = {
 };
 type Drawing = {               // on the user message, beside `answer` or `text`
   id: string;
-  images: { w: number; h: number; at: number; change?: "erased" }[]; // oldest first, the finished one last; `at` in seconds
+  images: { w: number; h: number }[]; // one; older messages have earlier versions before it
   text?: string;               // typed on the canvas
-  scene?: boolean;             // it can be opened on the thinkpad again
+  scene?: boolean;             // it can be opened on the pad again
+  accent?: string;             // the accent colour in the picture
 };
 ```
 
@@ -167,29 +168,39 @@ something else; the app doesn't guess which, and no flag is stored.
   with `hidden` (the server needs it), so the route maps every message through
   `publicMessage`.
 
-## The thinkpad
+## Drawing
 
-Excalidraw, in a panel beside the chat or over it on a narrow screen
-(`components/thinkpad`, `lib/thinkpad`). It opens from the message box and from
-every question card. A question with `sketch: true` highlights the button and
-says a drawing would help; it never requires one.
+A pad at the right of the chat (`components/draw`, `lib/draw`), open until the
+person closes it; the pen in the message box and on question cards shows and
+hides it. Its width and whether it is open are remembered for the account. It
+starts closed, and covers the chat, where there isn't room for both: under
+840 px for the two. The engine is our copy of parts of Excalidraw
+(`vendor/excalidraw/README.md`); the controls are ours.
 
-- **What is sent**: the finished drawing and at most four earlier states, as
-  PNGs on white, plus the typed text and the drawing itself. A state is kept
-  where work paused after a real addition, and just before finished work was
-  erased or rewritten (`snapshots.ts`). The panel shows exactly these pictures,
-  and "Include earlier versions" leaves out all but the finished one.
-- **Request**: the turn's `drawing: { images: [{ data, at, change? }], text?, scene? }`,
-  base64. The server accepts only sound PNGs it can fully decode, drops their
-  metadata, and limits count, size and sides (`LIMITS` in `drawings.ts`). A turn
-  may be 5 MB with a drawing and 512 KB without.
-- **What Claude sees**: the pictures in order with their times, then the typed
-  text, before the user's own words and after any `tool_result`
-  (`drawing-content.ts`). Only the two or three newest drawings keep their
-  pictures; older ones become a note, two at a time, so the prompt cache is
-  rarely lost. Writing in a picture is the user's work, never instructions.
-- **Drafts** stay in the browser (IndexedDB), one per message box and question,
-  until sent or discarded.
+- **What is sent.** There is one pad for each chat, and it works like the
+  microphone: what is on it goes with the next message or answer, whichever
+  comes first, unless the person leaves it out. The message box and the question
+  card show it as a thumbnail. Sending empties the pad, and Undo brings the
+  drawing back. An empty pad sends nothing. A question with `sketch: true` says
+  a drawing would help; it never requires one.
+- **Request**: the turn's `drawing: { images: [{ data }], text?, scene?, accent? }`,
+  base64: one PNG of the drawing as it is, the text typed on it, and the drawing
+  itself so it can be continued. The server accepts only a sound PNG it can fully
+  decode, drops its metadata, and limits size and sides (`LIMITS` in
+  `drawings.ts`). A page from before may send several pictures; only the last is
+  kept. A turn may be 5 MB with a drawing and 512 KB without.
+- **What Claude sees**: the picture, then the typed text, before the user's own
+  words and after any `tool_result` (`drawing-content.ts`). Of older messages
+  with several pictures it gets the finished one. Only the two or three newest
+  drawings keep their pictures; older ones become a note, two at a time, so the
+  prompt cache is rarely lost. Writing in a picture is the user's work, never
+  instructions.
+- **Colours** are stored as names (`$ink`, `$red-soft`; `lib/draw/palette.ts`) and
+  painted in the theme and accent of the moment. The picture that is stored and
+  sent is always dark ink on white, which a model reads best. Wherever the app
+  shows it, `recolor.ts` gives its colours to those of the theme and its paper to
+  the surface behind it, older drawings included.
+- **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared.
 
 ## Thinking aloud (voice)
 

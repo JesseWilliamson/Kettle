@@ -14,7 +14,7 @@ teacher and the user work through. A narrow or factual request gets none.
 | `app/v2/pathway/mark/route.ts` | Marks a piece known or skipped, or takes that back |
 | `lib/pathway.ts` | States and prerequisites in words, for the app |
 | `lib/pathway-map.ts` | The map as Mermaid source, and drawing it |
-| `components/pathway/` | The strip, window, map, list, and `chat-pathway.tsx`, which puts them in the chat |
+| `components/pathway/` | The strip, map, list, and `chat-pathway.tsx`, which puts them in the chat |
 
 ## Data
 
@@ -61,16 +61,14 @@ stored on the reply as `map`. A question about a piece is stored with `piece`.
 
 ## In the app
 
-- `PathwayStrip`: always under the chat header. Opens the map, or starts the next
-  piece when none is current.
-- `PathwayWindow`: the map in a floating window beside the conversation. It opens
-  by itself with the chat's map unless the person closed it, and fits its map
-  until they resize it. `lib/pathway-window.ts` works out its place and the room
-  the conversation leaves for it, and remembers both.
-- Where a window doesn't fit (under 900 px for the chat), the strip opens a sheet.
-- `PathwayBody`: the map or list with the chosen piece under it, in either.
-- `MessageMap`: the line in the conversation that says the map was made or
-  changed. It opens the map.
+- `PathwayStrip`: always under the chat header. The bar with the current piece is
+  one button that opens the map. When no piece is current it offers the next one.
+- `MessageMap`: the map in the reply that started the pathway, always as it is
+  now, sized by its column. It can't be panned or zoomed, so the wheel scrolls the conversation;
+  choosing a piece opens the large map on it. A later reply that changed the map
+  has a line that says so and opens it.
+- `PathwayBody`: the large map or list with the chosen piece beside it, in a
+  dialog, or under it in a sheet on a phone. It never opens by itself.
 - `PathwayProgress`: "3 of 8" in the chat list.
 - `PieceList`: the same information as text, shown while Mermaid loads or if it
   can't.

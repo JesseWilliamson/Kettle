@@ -4,6 +4,7 @@
 import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
+import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
@@ -80,6 +81,9 @@ async function call<T>(path: string, body: object = {}, timeout = 20000, signal?
 const list = <T>(value: unknown): T[] =>
   Array.isArray(value) ? value : value && typeof value === "object" ? (Object.values(value) as T[]) : [];
 
+/** One version of an interactive page. */
+type PageRef = { id: string; version: number };
+
 export const api = {
   /** `/v2/chats` — summaries, newest first. */
   chats: () => call<{ chats: ChatSummary[] }>("/v2/chats").then((r) => list<ChatSummary>(r.chats)),
@@ -112,6 +116,12 @@ export const api = {
   /** `/v2/pathway/mark` — null takes the mark back. */
   markPiece: (chatId: string, piece: string, mark: Mark | null) =>
     call<{ pathway: Pathway }>("/v2/pathway/mark", { chatId, piece, mark }).then((r) => r.pathway),
+  /** `/v2/interactives/get` — a page as it was left. */
+  interactive: (page: PageRef) => call<PublicInteractive>("/v2/interactives/get", page),
+  /** `/v2/interactives/state` — how the page's controls are now. */
+  saveInteractive: (page: PageRef, state: PageState) => call<{ ok: true }>("/v2/interactives/state", { ...page, state }),
+  /** `/v2/interactives/feedback` */
+  rateInteractive: (page: PageRef, vote: Vote, reason?: Reason) => call<{ ok: true }>("/v2/interactives/feedback", { ...page, vote, reason }),
   /** `/v2/graph` — the whole graph with sources, recent jobs, and what is known about it all. */
   graph: () =>
     call<GraphSnapshot>("/v2/graph", {}, 30000).then(

@@ -16,7 +16,6 @@
   --graph-text: #bfc7c9;
   --graph-line: #444;
   --graph-node: #b3b3b3;
-  --graph-junction: #999;
 }
 :root[data-theme="light"] .graph-theme {
   --graph-bg: #fff;
@@ -32,7 +31,6 @@
   --graph-text: #41494d;
   --graph-line: #dad9d6;
   --graph-node: #5f5e59;
-  --graph-junction: #777670;
 }
 .graph-theme[data-deep-accent] {
   --graph-accent: #1976bd;

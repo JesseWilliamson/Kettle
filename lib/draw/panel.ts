@@ -34,7 +34,8 @@ function now(): Panel {
     most: Math.max(PAD_MIN, room - CHAT_MIN),
   };
 }
-let panel = now();
+// Until the page has been measured.
+let panel: Panel = { open: false, side: false, width: PAD_MIN, most: PAD_MIN };
 function changed() {
   const next = now();
   if ((Object.keys(next) as (keyof Panel)[]).every((k) => next[k] === panel[k])) return;

@@ -44,9 +44,6 @@ function Viewer({ src, accent, onClose, children }: { src?: string; accent?: str
   );
 }
 
-const corner =
-  "absolute -top-2.5 -right-2 grid size-5 place-items-center rounded-full border border-input bg-popover text-muted-foreground shadow-soft transition-[color] before:absolute before:-inset-2.5 hover:text-foreground";
-
 /** What goes with the next message or answer: it opens large, and can be left out. */
 export function GoingOut({ padKey }: { padKey: string }) {
   const pad = usePad(padKey);
@@ -55,30 +52,30 @@ export function GoingOut({ padKey }: { padKey: string }) {
   if (!pad.draft) return null;
   const { draft, out } = pad;
   return (
-    <div className="ml-1 flex min-w-0 cursor-default items-center gap-3" role="group" aria-label="Your drawing">
-      <span className="relative">
-        <button
-          type="button"
-          className={cn(
-            "-my-1 block h-[42px] max-w-24 min-w-[42px] cursor-zoom-in overflow-hidden rounded-md border border-input p-0.5 transition-[border-color,opacity] hover:border-brand",
-            out && "border-dashed opacity-45",
-          )}
-          style={{ aspectRatio: `${draft.picture.w} / ${draft.picture.h}` }}
-          aria-label="View your drawing"
-          onClick={() => setOpen(true)}
-        >
-          {shown && <img className="size-full object-contain" src={shown} alt="" />}
-        </button>
-        <button
-          type="button"
-          className={corner}
-          aria-label={out ? "Include drawing" : "Leave out drawing"}
-          title={out ? "Include it" : "Leave it out"}
-          onClick={() => leaveOut(padKey, !out)}
-        >
-          {out ? <Plus className="size-3" /> : <X className="size-3" />}
-        </button>
-      </span>
+    <div className="ml-1 flex min-w-0 cursor-default items-center gap-0.5" role="group" aria-label="Your drawing">
+      <button
+        type="button"
+        className={cn(
+          "-my-1 block h-[42px] max-w-24 min-w-[42px] cursor-zoom-in overflow-hidden rounded-lg border border-input p-0.5 transition-[border-color,opacity] hover:border-brand",
+          out && "border-dashed opacity-45",
+        )}
+        style={{ aspectRatio: `${draft.picture.w} / ${draft.picture.h}` }}
+        aria-label="View your drawing"
+        onClick={() => setOpen(true)}
+      >
+        {shown && <img className="size-full object-contain" src={shown} alt="" />}
+      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-7 rounded-full pointer-coarse:size-10 [&_svg]:size-3.5"
+        aria-label={out ? "Include drawing" : "Leave out drawing"}
+        title={out ? "Include it" : "Leave it out"}
+        onClick={() => leaveOut(padKey, !out)}
+      >
+        {out ? <Plus /> : <X />}
+      </Button>
       {out && <span className="truncate text-[13px] text-muted-foreground">Not sent</span>}
       {open && <Viewer src={draft.picture.src} accent={draft.accent} onClose={() => setOpen(false)} />}
     </div>

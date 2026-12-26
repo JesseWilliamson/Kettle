@@ -42,3 +42,6 @@ export const Pathway = z.object({
 export type Pathway = z.infer<typeof Pathway>;
 /** For the chat list. */
 export type PathwaySummary = Pick<Pathway, "topic" | "shown" | "total">;
+
+/** How a message's `map` begins in the reply that started the pathway. */
+export const MAPPED_OUT = "Mapped out ";

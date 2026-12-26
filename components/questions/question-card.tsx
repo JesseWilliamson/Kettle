@@ -19,6 +19,7 @@ import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DrawButton } from "@/components/draw/panel";
+import { GoingOut } from "@/components/draw/picture";
 import { useVoice, voice } from "@/lib/voice";
 import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
@@ -200,6 +201,7 @@ export function QuestionCard({
               question.sketch && "border-brand-line bg-brand-soft aria-expanded:bg-brand-soft [&_svg]:text-brand-ink",
             )}
           />
+          <GoingOut padKey={padKey} />
         </Invitation>
       </div>
     </div>
