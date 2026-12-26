@@ -4,42 +4,6 @@
 // order. One list of parts, shown as a panel, as icons down the left side, or
 // as icons above the toolbar.
 import { useRef, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
-import {
-  AlignCenter,
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalDistributeCenter,
-  AlignLeft,
-  AlignRight,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalDistributeCenter,
-  ArrowDownToLine,
-  ArrowUpToLine,
-  BringToFront,
-  ChevronsDown,
-  ChevronsUp,
-  Code,
-  Copy,
-  FlipHorizontal2,
-  FlipVertical2,
-  FoldVertical,
-  Group,
-  Layers,
-  Lock,
-  LockOpen,
-  Paintbrush,
-  PaintRoller,
-  Pencil,
-  SendToBack,
-  SlidersHorizontal,
-  Spline,
-  Trash2,
-  Type,
-  Ungroup,
-} from "lucide-react";
 import { cn } from "cn";
 import { ARROWHEADS, levelOf, widthOf, WIDTHS } from "@/lib/draw/options";
 import { TRANSPARENT } from "@/lib/draw/palette";
@@ -99,7 +63,59 @@ import {
   type ExcalidrawElement,
 } from "@excalidraw/excalidraw";
 import { ColorPop, Colors } from "./colors";
-import { ArrowIcon, EdgeIcon, FillIcon, HeadIcon, LineIcon, SloppyIcon } from "./icons";
+import {
+  AdjustmentsIcon,
+  AlignBottomIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  AlignTopIcon,
+  ArrangeIcon,
+  BringForwardIcon,
+  BringToFrontIcon,
+  CenterHorizontallyIcon,
+  CenterVerticallyIcon,
+  CodeIcon,
+  DistributeHorizontallyIcon,
+  DistributeVerticallyIcon,
+  DuplicateIcon,
+  EdgeRoundIcon,
+  EdgeSharpIcon,
+  ElbowArrowIcon,
+  FlipHorizontalIcon,
+  FlipVerticalIcon,
+  FontFamilyNormalIcon,
+  FontSizeExtraLargeIcon,
+  FontSizeLargeIcon,
+  FontSizeMediumIcon,
+  FontSizeSmallIcon,
+  FreedrawIcon,
+  GroupIcon,
+  LineEditorIcon,
+  LockedIcon,
+  PaintIcon,
+  PasteIcon,
+  RoundArrowIcon,
+  SendBackwardIcon,
+  SendToBackIcon,
+  SharpArrowIcon,
+  StrokeStyleDashedIcon,
+  StrokeStyleDottedIcon,
+  StrokeStyleSolidIcon,
+  StrokeWidthBaseIcon,
+  StrokeWidthBoldIcon,
+  StrokeWidthExtraBoldIcon,
+  TextAlignBottomIcon,
+  TextAlignCenterIcon,
+  TextAlignLeftIcon,
+  TextAlignMiddleIcon,
+  TextAlignRightIcon,
+  TextAlignTopIcon,
+  TextSizeIcon,
+  TrashIcon,
+  UngroupIcon,
+  UnlockedIcon,
+} from "./excalidraw-icons";
+import { FillIcon, HeadIcon, SloppyIcon } from "./icons";
 import { Act, bar, Choices, mod, Pop, Section, useActions, type Engine } from "./parts";
 
 const fills = [
@@ -107,47 +123,46 @@ const fills = [
   { value: "cross-hatch", name: "Cross-hatch", icon: <FillIcon fill="cross-hatch" /> },
   { value: "solid", name: "Solid", icon: <FillIcon fill="solid" /> },
 ];
-const widths = WIDTHS.map((w, i) => ({ value: i, name: w.name, icon: <LineIcon width={[1.25, 2.5, 5][i]} /> }));
+const widths = WIDTHS.map((w, i) => ({ value: i, name: w.name, icon: [StrokeWidthBaseIcon, StrokeWidthBoldIcon, StrokeWidthExtraBoldIcon][i] }));
 const styles = [
-  { value: "solid", name: "Solid line", icon: <LineIcon width={2} /> },
-  { value: "dashed", name: "Dashed", icon: <LineIcon width={2} dash="4 4" /> },
-  { value: "dotted", name: "Dotted", icon: <LineIcon width={2} dash="0.1 4" /> },
+  { value: "solid", name: "Solid line", icon: StrokeStyleSolidIcon },
+  { value: "dashed", name: "Dashed", icon: StrokeStyleDashedIcon },
+  { value: "dotted", name: "Dotted", icon: StrokeStyleDottedIcon },
 ];
 const sloppiness = ["Architect", "Artist", "Cartoonist"].map((name, value) => ({ value, name, icon: <SloppyIcon level={value} /> }));
 const edges = [
-  { value: "sharp", name: "Sharp", icon: <EdgeIcon round={false} /> },
-  { value: "round", name: "Round", icon: <EdgeIcon round /> },
+  { value: "sharp", name: "Sharp", icon: EdgeSharpIcon },
+  { value: "round", name: "Round", icon: EdgeRoundIcon },
 ];
 const arrowTypes = [
-  { value: "sharp", name: "Sharp arrow", icon: <ArrowIcon type="sharp" /> },
-  { value: "round", name: "Curved arrow", icon: <ArrowIcon type="round" /> },
-  { value: "elbow", name: "Elbow arrow", icon: <ArrowIcon type="elbow" /> },
+  { value: "sharp", name: "Sharp arrow", icon: SharpArrowIcon },
+  { value: "round", name: "Curved arrow", icon: RoundArrowIcon },
+  { value: "elbow", name: "Elbow arrow", icon: ElbowArrowIcon },
 ] as const;
 const headNames = [
   "None", "Arrow", "Triangle", "Triangle, outline", "Circle", "Circle, outline", "Diamond", "Diamond, outline", "Bar",
   "Crow’s foot, one", "Crow’s foot, many", "Crow’s foot, one or many",
 ];
 const fonts = [
-  { value: 5, name: "Hand-drawn", icon: <Pencil /> },
-  { value: 20, name: "Normal", icon: <Type /> },
-  { value: 8, name: "Code", icon: <Code /> },
+  { value: 5, name: "Hand-drawn", icon: FreedrawIcon },
+  { value: 20, name: "Normal", icon: FontFamilyNormalIcon },
+  { value: 8, name: "Code", icon: CodeIcon },
 ];
-const letter = (text: string) => <span className="text-[13px] font-medium">{text}</span>;
 const sizes = [
-  { value: 16, name: "Small", icon: letter("S") },
-  { value: 20, name: "Medium size", icon: letter("M") },
-  { value: 28, name: "Large", icon: letter("L") },
-  { value: 36, name: "Extra large", icon: letter("XL") },
+  { value: 16, name: "Small", icon: FontSizeSmallIcon },
+  { value: 20, name: "Medium size", icon: FontSizeMediumIcon },
+  { value: 28, name: "Large", icon: FontSizeLargeIcon },
+  { value: 36, name: "Extra large", icon: FontSizeExtraLargeIcon },
 ];
 const aligns = [
-  { value: "left", name: "Left", icon: <AlignLeft /> },
-  { value: "center", name: "Centre", icon: <AlignCenter /> },
-  { value: "right", name: "Right", icon: <AlignRight /> },
+  { value: "left", name: "Left", icon: TextAlignLeftIcon },
+  { value: "center", name: "Centre", icon: TextAlignCenterIcon },
+  { value: "right", name: "Right", icon: TextAlignRightIcon },
 ];
 const verticals = [
-  { value: "top", name: "Top", icon: <ArrowUpToLine /> },
-  { value: "middle", name: "Middle", icon: <FoldVertical /> },
-  { value: "bottom", name: "Bottom", icon: <ArrowDownToLine /> },
+  { value: "top", name: "Top", icon: TextAlignTopIcon },
+  { value: "middle", name: "Middle", icon: TextAlignMiddleIcon },
+  { value: "bottom", name: "Bottom", icon: TextAlignBottomIcon },
 ];
 
 /** Whether there is anything to choose for. */
@@ -257,40 +272,40 @@ function useParts() {
   const seen = <Opacity value={opacity} />;
   const layers = (
     <Section label="Layers">
-      <Act name="Send to back" onClick={() => run(actionSendToBack)}><SendToBack /></Act>
-      <Act name="Send backward" hint={mod + "["} onClick={() => run(actionSendBackward)}><ChevronsDown /></Act>
-      <Act name="Bring forward" hint={mod + "]"} onClick={() => run(actionBringForward)}><ChevronsUp /></Act>
-      <Act name="Bring to front" onClick={() => run(actionBringToFront)}><BringToFront /></Act>
+      <Act name="Send to back" onClick={() => run(actionSendToBack)}>{SendToBackIcon}</Act>
+      <Act name="Send backward" hint={mod + "["} onClick={() => run(actionSendBackward)}>{SendBackwardIcon}</Act>
+      <Act name="Bring forward" hint={mod + "]"} onClick={() => run(actionBringForward)}>{BringForwardIcon}</Act>
+      <Act name="Bring to front" onClick={() => run(actionBringToFront)}>{BringToFrontIcon}</Act>
     </Section>
   );
   const align = several && can(actionAlignLeft) && (
     <Section label="Align" className="grid w-max grid-cols-4">
-      <Act name="Align left" onClick={() => run(actionAlignLeft)}><AlignStartVertical /></Act>
-      <Act name="Centre horizontally" onClick={() => run(actionAlignHorizontallyCentered)}><AlignCenterVertical /></Act>
-      <Act name="Align right" onClick={() => run(actionAlignRight)}><AlignEndVertical /></Act>
+      <Act name="Align left" onClick={() => run(actionAlignLeft)}>{AlignLeftIcon}</Act>
+      <Act name="Centre horizontally" onClick={() => run(actionAlignHorizontallyCentered)}>{CenterHorizontallyIcon}</Act>
+      <Act name="Align right" onClick={() => run(actionAlignRight)}>{AlignRightIcon}</Act>
       {targets.length > 2 ? (
-        <Act name="Distribute horizontally" onClick={() => run(actionDistributeHorizontally)}><AlignHorizontalDistributeCenter /></Act>
+        <Act name="Distribute horizontally" onClick={() => run(actionDistributeHorizontally)}>{DistributeHorizontallyIcon}</Act>
       ) : (
         <span />
       )}
-      <Act name="Align top" onClick={() => run(actionAlignTop)}><AlignStartHorizontal /></Act>
-      <Act name="Centre vertically" onClick={() => run(actionAlignVerticallyCentered)}><AlignCenterHorizontal /></Act>
-      <Act name="Align bottom" onClick={() => run(actionAlignBottom)}><AlignEndHorizontal /></Act>
-      {targets.length > 2 && <Act name="Distribute vertically" onClick={() => run(actionDistributeVertically)}><AlignVerticalDistributeCenter /></Act>}
+      <Act name="Align top" onClick={() => run(actionAlignTop)}>{AlignTopIcon}</Act>
+      <Act name="Centre vertically" onClick={() => run(actionAlignVerticallyCentered)}>{CenterVerticallyIcon}</Act>
+      <Act name="Align bottom" onClick={() => run(actionAlignBottom)}>{AlignBottomIcon}</Act>
+      {targets.length > 2 && <Act name="Distribute vertically" onClick={() => run(actionDistributeVertically)}>{DistributeVerticallyIcon}</Act>}
     </Section>
   );
-  const duplicate = selected && <Act name="Duplicate" hint={mod + "D"} onClick={() => run(actionDuplicateSelection)}><Copy /></Act>;
-  const remove = selected && <Act name="Delete" hint="Del" onClick={() => run(actionDeleteSelected)}><Trash2 /></Act>;
+  const duplicate = selected && <Act name="Duplicate" hint={mod + "D"} onClick={() => run(actionDuplicateSelection)}>{DuplicateIcon}</Act>;
+  const remove = selected && <Act name="Delete" hint="Del" onClick={() => run(actionDeleteSelected)}>{TrashIcon}</Act>;
   const others = (
     <>
-      {can(actionGroup) && <Act name="Group" hint={mod + "G"} onClick={() => run(actionGroup)}><Group /></Act>}
-      {can(actionUngroup) && <Act name="Ungroup" hint={mod + "Shift+G"} onClick={() => run(actionUngroup)}><Ungroup /></Act>}
-      <Act name="Flip horizontally" hint="Shift+H" onClick={() => run(actionFlipHorizontal)}><FlipHorizontal2 /></Act>
-      <Act name="Flip vertically" hint="Shift+V" onClick={() => run(actionFlipVertical)}><FlipVertical2 /></Act>
-      <Act name="Copy style" hint={mod + "Alt+C"} onClick={() => run(actionCopyStyles)}><Paintbrush /></Act>
-      <Act name="Paste style" hint={mod + "Alt+V"} disabled={copiedStyles === "{}"} onClick={() => run(actionPasteStyles)}><PaintRoller /></Act>
-      {can(actionToggleLinearEditor) && <Act name="Edit the points" hint={mod + "Enter"} onClick={() => run(actionToggleLinearEditor)}><Spline /></Act>}
-      <Act name={lock ? "Unlock" : "Lock"} hint={mod + "Shift+L"} onClick={() => run(actionToggleElementLock)}>{lock ? <LockOpen /> : <Lock />}</Act>
+      {can(actionGroup) && <Act name="Group" hint={mod + "G"} onClick={() => run(actionGroup)}>{GroupIcon}</Act>}
+      {can(actionUngroup) && <Act name="Ungroup" hint={mod + "Shift+G"} onClick={() => run(actionUngroup)}>{UngroupIcon}</Act>}
+      <Act name="Flip horizontally" hint="Shift+H" onClick={() => run(actionFlipHorizontal)}>{FlipHorizontalIcon}</Act>
+      <Act name="Flip vertically" hint="Shift+V" onClick={() => run(actionFlipVertical)}>{FlipVerticalIcon}</Act>
+      <Act name="Copy style" hint={mod + "Alt+C"} onClick={() => run(actionCopyStyles)}>{PaintIcon}</Act>
+      <Act name="Paste style" hint={mod + "Alt+V"} disabled={copiedStyles === "{}"} onClick={() => run(actionPasteStyles)}>{PasteIcon}</Act>
+      {can(actionToggleLinearEditor) && <Act name="Edit the points" hint={mod + "Enter"} onClick={() => run(actionToggleLinearEditor)}>{LineEditorIcon}</Act>}
+      <Act name={lock ? "Unlock" : "Lock"} hint={mod + "Shift+L"} onClick={() => run(actionToggleElementLock)}>{lock ? UnlockedIcon : LockedIcon}</Act>
     </>
   );
   return {
@@ -426,13 +441,13 @@ export function PropertiesStrip({ row, className, style }: { row?: boolean; clas
     >
       {p.colors && <ColorPop {...p.colors} />}
       {p.fill && <ColorPop {...p.fill} />}
-      {p.look && pop("look", "Width and style", <SlidersHorizontal />, (
+      {p.look && pop("look", "Width and style", AdjustmentsIcon, (
         // Side by side over the toolbar, where height is short.
         <div className={cn("flex gap-3", row ? "max-w-[290px] flex-wrap max-[380px]:gap-x-0.5" : "flex-col")}>{p.look}{p.seen}</div>
       ))}
-      {p.arrows && pop("arrow", "Arrow options", <ArrowIcon type={(p.arrowType as "sharp") ?? "sharp"} />, p.arrows)}
-      {p.letters && pop("font", "Text options", <Type />, <>{p.letters}{!p.look && p.seen}</>)}
-      {pop("arrange", p.selected ? "Arrange" : "Layers", <Layers />, (
+      {p.arrows && pop("arrow", "Arrow options", (arrowTypes.find((a) => a.value === p.arrowType) ?? arrowTypes[0]).icon, p.arrows)}
+      {p.letters && pop("font", "Text options", TextSizeIcon, <>{p.letters}{!p.look && p.seen}</>)}
+      {pop("arrange", p.selected ? "Arrange" : "Layers", ArrangeIcon, (
         <>
           {p.layers}
           {p.align}

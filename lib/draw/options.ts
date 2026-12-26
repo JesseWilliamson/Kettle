@@ -49,6 +49,42 @@ const allowed: Record<string, (value: unknown) => boolean> = {
   objectsSnapModeEnabled: one(true, false),
 };
 
+// The five colours at hand, for lines and for fills.
+export type Kind = "stroke" | "background";
+export const PICKS: Record<Kind, string[]> = {
+  stroke: ["$ink", "$accent", "$red", "$green", "$orange"],
+  background: [TRANSPARENT, "$accent-soft", "$red-soft", "$green-soft", "$orange-soft"],
+};
+const keyOf = (kind: Kind) => "draw:picks:" + kind;
+let picks: Partial<Record<Kind, string[]>> = {};
+const changes = new Set<() => void>();
+export const onPicks = (changed: () => void) => {
+  changes.add(changed);
+  return () => changes.delete(changed);
+};
+export function readPicks(kind: Kind): string[] {
+  if (picks[kind]) return picks[kind];
+  let own: unknown;
+  try {
+    own = JSON.parse(preferences.getItem(keyOf(kind)) ?? "null");
+  } catch {}
+  return (picks[kind] = Array.isArray(own) && own.length === 5 && own.every(color) ? own : PICKS[kind]);
+}
+export function keepPicks(kind: Kind, next: string[] = PICKS[kind]) {
+  picks = { ...picks, [kind]: next };
+  if (next === PICKS[kind]) preferences.removeItem(keyOf(kind));
+  else preferences.setItem(keyOf(kind), JSON.stringify(next));
+  changes.forEach((changed) => changed());
+}
+/** One more at this place. One that is there already moves, and the others make room. */
+export function pinned(now: readonly string[], color: string, to: number) {
+  const next = [...now];
+  const from = next.indexOf(color);
+  if (from < 0) next[to] = color;
+  else next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
 export type Options = Record<string, unknown>;
 /** Only what is known and possible: they may be from another version. */
 export const valid = (options: unknown): Options =>

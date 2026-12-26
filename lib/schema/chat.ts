@@ -21,6 +21,8 @@ export const Drawing = z.object({
   scene: z.boolean().optional(),
   /** The accent colour in the picture, so that it can be shown in another. */
   accent: z.string().optional(),
+  /** Its colours that aren't of the app's list, as "$#rrggbb", for the same. */
+  custom: z.array(z.string()).optional(),
 });
 export type Drawing = z.infer<typeof Drawing>;
 
@@ -140,6 +142,8 @@ export const ChatEvent = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
+/** The most colours of its own that a drawing is sent with. */
+export const MAX_CUSTOM = 40;
 /** A drawing on its way to the server. */
 export type DrawingTurn = {
   /** Its picture, a PNG, base64-encoded. */
@@ -148,6 +152,7 @@ export type DrawingTurn = {
   /** The editable drawing, gzipped and base64-encoded. */
   scene?: string;
   accent?: string;
+  custom?: string[];
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */

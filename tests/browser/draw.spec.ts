@@ -79,7 +79,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   expect(marks(sent).length).toBe(3);
 
   // The same from the server, after a reload.
-  await expect(ui.send).toBeVisible();
+  await expect(voice(page).talk, "the reply is over").toBeVisible();
   await page.reload();
   await expect(pad.sent.locator("img")).toBeVisible();
   await expect(pad.going).toHaveCount(0);
@@ -336,8 +336,8 @@ test("each option changes the shape and the picture that is sent, and is there t
   await colors.getByRole("button", { name: "Teal", exact: true }).click();
   await expect(colors.getByRole("button", { name: "Soft", exact: true }), "another colour keeps the shade").toHaveAttribute("aria-pressed", "true");
   // Letters and digits choose too.
-  await page.keyboard.press("d");
-  await page.keyboard.press("4");
+  await page.keyboard.press("f");
+  await page.keyboard.press("Shift+Digit4");
   await page.keyboard.press("Escape");
   await expect(colors).toHaveCount(0);
   await press("Colour", "Ink");
@@ -368,6 +368,61 @@ test("each option changes the shape and the picture that is sent, and is there t
   const [line, again] = await sent(opened);
   expect(line).toMatchObject({ type: "freedraw", strokeWidth: 1.9, opacity: 70 });
   expect(again).toMatchObject({ backgroundColor: "$grape-strong", fillStyle: "cross-hatch", strokeWidth: 4, strokeStyle: "dashed", roughness: 0, roundness: null });
+});
+
+test("any colour can be typed, and dragged onto the five at hand", async ({ open }) => {
+  const opened = await open({ ...primes, width: 1900 });
+  const { page, db } = opened;
+  await page.emulateMedia({ colorScheme: "dark" });
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  const panel = pad.surface.getByRole("region", { name: "Options" });
+  const five = panel.locator('[data-picks="background"] button');
+  await panel.getByRole("button", { name: /^Background:/ }).click();
+  const all = pad.popover("Background");
+  const hex = all.getByRole("textbox", { name: "Hex code" });
+  await expect(all.getByText("This colour has no shades")).toBeVisible();
+  // Letters in the field are only letters, and a colour of the list keeps its name.
+  await hex.fill("#C62828");
+  await expect(all.getByRole("button", { name: "Red", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await hex.fill("7ab8f0");
+  await expect(all.getByText("This colour has no shades")).toBeVisible();
+  const drag = async (from: ReturnType<typeof all.getByRole>, to: number) => {
+    const [a, b] = [(await from.boundingBox())!, (await five.nth(to).boundingBox())!];
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  const at = () => five.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+  await drag(all.getByRole("button", { name: "Teal", exact: true }), 1);
+  expect(await at()).toEqual(["Transparent", "Teal, soft", "Red, soft", "Green, soft", "Orange, soft"]);
+  await drag(five.nth(4), 0);
+  expect(await at()).toEqual(["Orange, soft", "Transparent", "Teal, soft", "Red, soft", "Green, soft"]);
+  await expect(hex, "dragging chooses nothing").toHaveValue("7ab8f0");
+  await page.keyboard.press("Escape");
+  await panel.getByRole("group", { name: "Fill" }).getByRole("button", { name: "Solid" }).click();
+  await pad.stroke([[0.45, 0.2], [0.75, 0.5]]);
+  const [box] = await sent(opened);
+  expect(box.backgroundColor).toBe("$#7ab8f0");
+  const { images, custom } = db.turns[0].drawing;
+  expect(custom).toEqual(["$#7ab8f0"]);
+  expect((await picture(page, images[0].data))["7ab8f0"]).toBeGreaterThan(1000);
+  // In the chat it is the same blue for the dark theme, as on the pad.
+  await pad.sent.locator("img").first().waitFor();
+  const shown = await pad.sent.locator("img").first().evaluate((img: HTMLImageElement) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
+    const context = canvas.getContext("2d")!;
+    context.drawImage(img, 0, 0);
+    return [...context.getImageData(img.naturalWidth / 2, img.naturalHeight / 2, 1, 1).data.slice(0, 3)];
+  });
+  expect(shown[2] - shown[0], String(shown)).toBeGreaterThan(60);
+  expect(Math.max(...shown), String(shown)).toBeLessThan(170);
+  await page.reload();
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  expect(await at()).toEqual(["Orange, soft", "Transparent", "Teal, soft", "Red, soft", "Green, soft"]);
 });
 
 test("arrows and text have their own options", async ({ open }) => {
@@ -509,7 +564,7 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
   // Colours, from the canvas and back to it.
   await page.keyboard.press("s");
   await expect(pad.popover("Colour")).toBeVisible();
-  await page.keyboard.press("t");
+  await page.keyboard.press("b");
   await page.keyboard.press("Escape");
   await expect(pad.focus).toBeFocused();
   await expect(pad.surface.getByRole("button", { name: "Colour: Red" })).toBeVisible();

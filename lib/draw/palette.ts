@@ -3,10 +3,10 @@
 // old and new drawings follow the theme and the accent colour alike.
 // The drawing engine in vendor/excalidraw paints through paint().
 //
-// There are no colours outside this list. A picture that was sent is dark on
-// white, and is shown on other pages by finding each pixel's colour here
-// (recolor.ts): a colour somebody mixed would have no counterpart in the other
-// theme, and would be taken for its neighbour in the list.
+// A colour of somebody's own is "$#rrggbb": what it is on white paper. In a dark
+// theme it is turned round, as Excalidraw does: light becomes dark, and the hue
+// stays. A picture that was sent is dark on white, and is shown on other pages by
+// finding each pixel's colour (recolor.ts), so it goes with a list of its own ones.
 
 /** Every colour at its full strength. `$accent` is the person's accent colour. */
 export const STROKES = [
@@ -72,6 +72,42 @@ export function legible(accent: string, surface: string, least = 3.2) {
   return color;
 }
 
+// --- colours outside the list ----------------------------------------------------
+
+export const isCustom = (color: string) => /^\$#[0-9a-f]{6}$/.test(color);
+/** Its opposite in lightness with the same hue, each channel from 0 to 1. The opposite of that is the colour again. */
+const turned = ([r, g, b]: Rgb): Rgb => {
+  const [x, y, z] = [1 - r, 1 - g, 1 - b];
+  return [-0.574 * x + 1.43 * y + 0.144 * z, 0.426 * x + 0.43 * y + 0.144 * z, 0.426 * x + 1.43 * y - 0.856 * z].map((v) => Math.min(1, Math.max(0, v))) as Rgb;
+};
+const isDark = (all: Record<string, string>) => luminance(all.$surface) < 0.4;
+/** How one looks beside the others: white is the paper, and black the ink. */
+export function customIn(color: string, all: Record<string, string>) {
+  if (!isDark(all)) return color.slice(1);
+  const [from, to] = [rgb(all.$surface)!, rgb(all.$ink)!];
+  return hex(turned(rgb(color.slice(1))!.map((v) => v / 255) as Rgb).map((v, i) => from[i] + v * (to[i] - from[i])) as Rgb);
+}
+/** The colour that is written #rrggbb: one of the list, if that is what it looks like on white. */
+export function fromHex(text: string, light: Record<string, string>) {
+  const channels = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(text.trim()) && rgb("#" + text.trim().replace("#", ""));
+  if (!channels) return;
+  const color = hex(channels);
+  return choices(light).find((name) => light[name] === color) ?? "$" + color;
+}
+/** The colour seen as this on the screen. */
+export function fromScreen(seen: string, all: Record<string, string>, light: Record<string, string>) {
+  const channels = rgb(seen);
+  if (!channels) return;
+  const color = hex(channels);
+  const name = choices(all).find((n) => all[n] === color);
+  if (name || !isDark(all)) return name ?? "$" + color;
+  const [from, to] = [rgb(all.$surface)!, rgb(all.$ink)!];
+  return fromHex(hex(turned(channels.map((v, i) => Math.min(1, Math.max(0, (v - from[i]) / (to[i] - from[i])))) as Rgb).map((v) => v * 255) as Rgb), light);
+}
+const choices = (all: Record<string, string>) => Object.keys(all).filter((name) => !/^\$(select|grid)/.test(name));
+/** What a colour is on white paper. */
+export const hexOf = (color: string, light: Record<string, string>) => (isCustom(color) ? color.slice(1) : light[color]);
+
 /** Every name's colour in one look. */
 export function colors({ dark, accent, surface = dark ? DARK_SURFACE : LIGHT_SURFACE }: Look): Record<string, string> {
   const strokes: Record<string, string> = { ...(dark ? DARK : LIGHT), $accent: legible(accent, surface) };
@@ -92,7 +128,9 @@ let version = 0;
 const repaints = new Set<() => void>();
 
 /** The colour behind a name; anything else is a colour already. */
-export const paint = (color: string) => (color[0] === "$" ? (current[color] ?? current.$ink) : color);
+export const paint = (color: string) =>
+  color[0] !== "$" ? color : (current[color] ?? (isCustom(color) ? customIn(color, current) : current.$ink));
+export const painted = () => current;
 /** Changes when the colours do: what was drawn before is out of date. */
 export const paintVersion = () => version;
 export const onPaint = (repaint: () => void) => {
@@ -140,7 +178,7 @@ function byHue(color: string): Stroke {
   return hue < 246 ? "$accent" : "$purple";
 }
 /** Whether it is a colour a drawing can have. */
-export const known = (color: string) => color[0] === "$" && color in current;
+export const known = (color: string) => color[0] === "$" && (color in current || isCustom(color));
 export const strokeName = (color: string) =>
   color === TRANSPARENT || known(color) ? color : (OLD_STROKES[color.toLowerCase()] ?? byHue(color));
 export function fillName(color: string) {

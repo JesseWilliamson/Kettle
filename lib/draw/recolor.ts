@@ -1,4 +1,7 @@
-import { colors, OLD_STROKES, rgb, STROKES } from "./palette";
+import { colors, customIn, OLD_STROKES, rgb, STROKES } from "./palette";
+
+/** What a picture was painted with, beside the colours of the list. */
+export type Made = { accent?: string; custom?: string[] };
 
 /**
  * Repaints a picture of a drawing, made in the light colours on white, with
@@ -9,8 +12,8 @@ import { colors, OLD_STROKES, rgb, STROKES } from "./palette";
  */
 export function recolor(
   pixels: Uint8ClampedArray,
-  /** The accent colour it was made with. Drawings from before colours had names have none. */
-  accent: string | undefined,
+  /** The accent colour it was made with, which drawings from before colours had names don't have, and its own colours. */
+  { accent, custom = [] }: Made,
   to: Record<string, string>,
   [r0, g0, b0]: readonly [number, number, number],
   /** How often it is laid down: more than once makes thin lines stronger. */
@@ -19,11 +22,12 @@ export function recolor(
   const now = accent ? colors({ dark: false, accent }) : undefined;
   // The accent first: it wins over a colour of the list that is the same.
   const made = now ? ["$accent", ...STROKES].map((name) => [now[name], name]) : Object.entries(OLD_STROKES);
+  made.push(...custom.map((name) => [name.slice(1), name]));
   const pairs = made.map(([color, name]) => {
     const [r, g, b] = rgb(color)!;
     // From white towards the colour.
     const [x, y, z] = [255 - r, 255 - g, 255 - b];
-    return { x, y, z, length: Math.hypot(x, y, z), ink: rgb(to[name])! };
+    return { x, y, z, length: Math.hypot(x, y, z), ink: rgb(to[name] ?? customIn(name, to))! };
   });
   const known = new Map<number, number>();
   for (let i = 0; i < pixels.length; i += 4) {
