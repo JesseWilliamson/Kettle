@@ -46,6 +46,7 @@ import { LinearElementEditor } from "../element/linearElementEditor";
 
 import { getContainingFrame } from "../frame";
 import { paint, paintVersion } from "@/lib/draw/palette";
+import { paintFormula, painterReady } from "@/lib/maths/load";
 import { ShapeCache } from "../scene/ShapeCache";
 import { getVerticalOffset } from "../fonts";
 import { isRightAngleRads } from "@excalidraw/math";
@@ -92,6 +93,7 @@ export interface ExcalidrawElementWithCanvas {
   element: ExcalidrawElement | ExcalidrawTextElement;
   canvas: HTMLCanvasElement;
   theme: number;
+  maths: boolean;
   scale: number;
   angle: number;
   zoomValue: AppState["zoom"]["value"];
@@ -280,6 +282,7 @@ const generateElementCanvas = (
     element,
     canvas,
     theme: paintVersion(),
+    maths: painterReady(),
     scale,
     zoomValue: zoom.value,
     canvasOffsetX,
@@ -338,7 +341,40 @@ const drawElementOnCanvas = (
       break;
     }
     default: {
-      if (isTextElement(element)) {
+      if (isTextElement(element) && element.typeset && painterReady()) {
+        const { fontSize, textAlign, typeset, width } = element;
+        context.save();
+        context.font = getFontString(element);
+        context.fillStyle = paint(element.strokeColor);
+        context.textAlign = "left";
+        const k = fontSize / 1000;
+        let top = 0;
+        for (const line of typeset.lines) {
+          const spare = width - line.w * k;
+          const left =
+            textAlign === "center"
+              ? spare / 2
+              : textAlign === "right"
+                ? spare
+                : 0;
+          const foot = top + line.up * k;
+          for (const part of line.parts) {
+            if ("formula" in part) {
+              paintFormula(
+                context,
+                part.formula,
+                left + part.x * k,
+                foot,
+                fontSize,
+              );
+            } else {
+              context.fillText(part.text, left + part.x * k, foot);
+            }
+          }
+          top += (line.up + line.down) * k;
+        }
+        context.restore();
+      } else if (isTextElement(element)) {
         const rtl = isRTL(element.text);
         const shouldTemporarilyAttach = rtl && !context.canvas.isConnected;
         if (shouldTemporarilyAttach) {
@@ -418,6 +454,8 @@ const generateElementWithCanvas = (
     !prevElementWithCanvas ||
     shouldRegenerateBecauseZoom ||
     prevElementWithCanvas.theme !== paintVersion() ||
+    // formulas are drawn once their letters are here
+    prevElementWithCanvas.maths !== painterReady() ||
     prevElementWithCanvas.boundTextElementVersion !== boundTextElementVersion ||
     prevElementWithCanvas.containingFrameOpacity !== containingFrameOpacity ||
     // since we rotate the canvas when copying from cached canvas, we don't

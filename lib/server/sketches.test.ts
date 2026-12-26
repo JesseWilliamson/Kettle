@@ -66,6 +66,14 @@ describe("drawing", () => {
     assert.match(result(client.calls[3]).content, /line 2/);
     assert.equal(result(client.calls[3]).is_error, true);
   });
+  test("maths in what is read out becomes words, and LaTeX that is wrong goes back", async () => {
+    const { client, turn } = setup(teacher(["draw_sketch", { alt: "x", sketch: "dot (0, 0)\ndot (1, 0): $\\foo$" }], ["draw_sketch", { alt: "A side of $\\frac{1}{2}$, for $5", sketch: "line (0, 0) (1, 0): $\\frac{1}{2}$" }]));
+    const [ref] = refs(await turn({ text: "Draw" }));
+    assert.match(result(client.calls[1]).content, /line 2.*foo/i);
+    assert.doesNotMatch(ref.alt, /\\|\$1|frac/);
+    assert.match(ref.alt, /^A side of .+, for \$5$/);
+    assert.equal(ref.wide.marks.filter((m) => m.type === "maths").length, 1);
+  });
   test("one that is too wide for a phone is sent back once, and then shown", async () => {
     const lanes = "swimlane LR\n" + ["A", "B", "C", "D"].map((l) => `subgraph Lane ${l}\n${l}1[Something long to do]\n${l}2[Another thing to do]\nend`).join("\n") + "\nA1-->A2-->B1-->B2-->C1-->C2-->D1-->D2";
     const call = ["draw_mermaid", { alt: "Four lanes", mermaid: lanes }];

@@ -30,11 +30,11 @@ import type {
 } from "../element/types";
 import type { AppState } from "../types";
 import type { Mutable } from "../utility-types";
-import { arrayToMap, getFontString } from "../utils";
+import { arrayToMap } from "../utils";
 import { register } from "./register";
 import { syncMovedIndices } from "../fractionalIndex";
 import { CaptureUpdateAction } from "../store";
-import { measureText } from "../element/textMeasurements";
+import { layOutText } from "../element/setText";
 
 export const actionUnbindText = register({
   name: "unbindText",
@@ -49,10 +49,10 @@ export const actionUnbindText = register({
     selectedElements.forEach((element) => {
       const boundTextElement = getBoundTextElement(element, elementsMap);
       if (boundTextElement) {
-        const { width, height } = measureText(
+        const { width, height, text, typeset } = layOutText(
+          boundTextElement,
+          undefined,
           boundTextElement.originalText,
-          getFontString(boundTextElement),
-          boundTextElement.lineHeight,
         );
         const originalContainerHeight = getOriginalContainerHeightFromCache(
           element.id,
@@ -67,7 +67,8 @@ export const actionUnbindText = register({
           containerId: null,
           width,
           height,
-          text: boundTextElement.originalText,
+          text,
+          typeset,
           x,
           y,
         });

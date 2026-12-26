@@ -1,4 +1,4 @@
-import { getFontString, arrayToMap } from "../utils";
+import { arrayToMap } from "../utils";
 import type {
   ElementsMap,
   ExcalidrawElement,
@@ -19,7 +19,6 @@ import {
 } from "../constants";
 import type { MaybeTransformHandleType } from "./transformHandles";
 import { isTextElement } from ".";
-import { wrapText } from "./textWrapping";
 import { isBoundToContainer, isArrowElement } from "./typeChecks";
 import { LinearElementEditor } from "./linearElementEditor";
 import type { AppState } from "../types";
@@ -28,7 +27,7 @@ import {
   updateOriginalContainerCache,
 } from "./containerCache";
 import type { ExtractSetType } from "../utility-types";
-import { measureText } from "./textMeasurements";
+import { layOutText } from "./setText";
 
 export const redrawTextBoundingBox = (
   textElement: ExcalidrawTextElement,
@@ -44,26 +43,22 @@ export const redrawTextBoundingBox = (
     width: textElement.width,
     height: textElement.height,
     angle: container?.angle ?? textElement.angle,
+    typeset: textElement.typeset ?? null,
   };
-
-  boundTextUpdates.text = textElement.text;
 
   if (container || !textElement.autoResize) {
     maxWidth = container
       ? getBoundTextMaxWidth(container, textElement)
       : textElement.width;
-    boundTextUpdates.text = wrapText(
-      textElement.originalText,
-      getFontString(textElement),
-      maxWidth,
-    );
   }
 
-  const metrics = measureText(
-    boundTextUpdates.text,
-    getFontString(textElement),
-    textElement.lineHeight,
+  const metrics = layOutText(
+    textElement,
+    maxWidth,
+    maxWidth === undefined ? textElement.text : textElement.originalText,
   );
+  boundTextUpdates.text = metrics.text;
+  boundTextUpdates.typeset = metrics.typeset;
 
   // Note: only update width for unwrapped text and bound texts (which always have autoResize set to true)
   if (textElement.autoResize) {
@@ -86,7 +81,8 @@ export const redrawTextBoundingBox = (
       mutateElement(container, { height: nextHeight }, informMutation);
       updateOriginalContainerCache(container.id, nextHeight);
     }
-    if (metrics.width > maxContainerWidth) {
+    // a formula can't be wrapped, so it may be wider than an arrow
+    if (!isArrowElement(container) && metrics.width > maxContainerWidth) {
       const nextWidth = computeContainerDimensionForBoundText(
         metrics.width,
         container.type,
@@ -168,7 +164,9 @@ export const handleBindTextResize = (
       return;
     }
 
-    let text = textElement.text;
+    let { text, typeset = null } = textElement;
+    let containerWidth = container.width;
+    let containerX = container.x;
     let nextHeight = textElement.height;
     let nextWidth = textElement.width;
     const maxWidth = getBoundTextMaxWidth(container, textElement);
@@ -178,20 +176,26 @@ export const handleBindTextResize = (
       shouldMaintainAspectRatio ||
       (transformHandleType !== "n" && transformHandleType !== "s")
     ) {
-      if (text) {
-        text = wrapText(
-          textElement.originalText,
-          getFontString(textElement),
-          maxWidth,
-        );
-      }
-      const metrics = measureText(
-        text,
-        getFontString(textElement),
-        textElement.lineHeight,
+      const metrics = layOutText(
+        textElement,
+        maxWidth,
+        textElement.originalText,
       );
+      text = metrics.text;
+      typeset = metrics.typeset;
       nextHeight = metrics.height;
       nextWidth = metrics.width;
+    }
+    // a formula can't be wrapped, so what holds it stays wide enough
+    if (typeset && nextWidth > maxWidth && !isArrowElement(container)) {
+      containerWidth = computeContainerDimensionForBoundText(
+        nextWidth,
+        container.type,
+      );
+      if (transformHandleType && transformHandleType.includes("w")) {
+        containerX -= containerWidth - container.width;
+      }
+      mutateElement(container, { width: containerWidth, x: containerX });
     }
     // increase height in case text element height exceeds
     if (nextHeight > maxHeight) {
@@ -217,6 +221,7 @@ export const handleBindTextResize = (
 
     mutateElement(textElement, {
       text,
+      typeset,
       width: nextWidth,
       height: nextHeight,
     });

@@ -16,6 +16,7 @@ import { syncInvalidIndices } from "../fractionalIndex";
 import { renderStaticScene } from "../renderer/staticScene";
 import { Fonts } from "../fonts";
 import { withColors } from "@/lib/draw/palette";
+import { loadPainter } from "@/lib/maths/load";
 
 const getFrameRenderingConfig = (
   exportingFrame: ExcalidrawFrameLikeElement | null,
@@ -66,6 +67,9 @@ export const exportToCanvas = async (
 
   // load font faces before continuing, by default leverages browsers' [FontFace API](https://developer.mozilla.org/en-US/docs/Web/API/FontFace)
   await loadFonts();
+  if (elements.some((e) => e.type === "text" && e.typeset)) {
+    await loadPainter();
+  }
 
   const frameRendering = getFrameRenderingConfig(
     exportingFrame ?? null,

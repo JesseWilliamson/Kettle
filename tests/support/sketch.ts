@@ -8,9 +8,9 @@ import type { OpenOptions } from "./app";
 
 export const chatId = "c_Sketches0001";
 const id = (n: number) => "s_" + String(n).padStart(12, "0");
-export const sketched = (name: keyof typeof sketches, n = 1): SketchRef => {
+export const sketched = async (name: keyof typeof sketches, n = 1): Promise<SketchRef> => {
   const { alt, sketch } = sketches[name];
-  const { wide, narrow } = drawSketch(sketch);
+  const { wide, narrow } = await drawSketch(sketch);
   return { id: id(n), version: 1, alt, wide, narrow };
 };
 export const charted = async (name: keyof typeof mermaids, n = 1): Promise<SketchRef> => {

@@ -3,8 +3,10 @@
 // the reply, and painted by the browser. Nothing the teacher wrote is run.
 import { Problems } from "@/lib/diagram/model";
 import { plainText } from "@/lib/interactive/dress";
+import { MATHS } from "@/lib/maths/find";
 import type { SketchRef } from "@/lib/schema/sketch";
 import { drawSketch, type Pictures } from "@/lib/sketch/check";
+import { sayMaths } from "@/lib/voice/maths";
 import type { ChatFeature, ToolContext } from "./ai";
 import { newId } from "./chats";
 import { Invalid } from "./errors";
@@ -36,7 +38,8 @@ export function createSketches({ chats }: { chats: { get(account: string, id: st
     const base = input.base ? newestSketch(await chats.get(ctx.account, ctx.chatId), made, input.base) : undefined;
     if (input.base && !base) throw new Invalid("There is no sketch with that id in this chat. Leave base out to make a new one.");
     const source = typeof input[field] === "string" ? (input[field] as string).toWellFormed() : "";
-    const alt = typeof input.alt === "string" ? plainText(input.alt, ALT) : "";
+    // It is read out, so maths in it becomes words.
+    const alt = typeof input.alt === "string" ? plainText(input.alt.replace(MATHS, (_, a, b) => sayMaths(a ?? b)), ALT) : "";
     const refuse = (list: string[], why = "wasn’t shown. Fix this and send it whole again") => {
       console.warn("sketch refused:", list.join("\n"));
       throw new Invalid(`The sketch ${why}:\n- ${list.join("\n- ")}`);

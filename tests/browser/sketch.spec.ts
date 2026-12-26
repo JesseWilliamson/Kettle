@@ -28,7 +28,7 @@ test("a sketch shows as soon as it is drawn, and stays when the text places it",
   await ui.send.click();
   await stream(page, { type: "chat", id: chatId, title: "Ladder" }, { type: "sketch" });
   await expect(page.getByText("Drawing a sketch…")).toBeVisible();
-  const ref = sketched("triangle");
+  const ref = await sketched("triangle");
   await stream(page, { type: "sketch", ref });
   await expect(page.getByText("Drawing a sketch…")).toHaveCount(0);
   await expect(canvas(page)).toBeVisible();
@@ -46,7 +46,7 @@ test("a sketch shows as soon as it is drawn, and stays when the text places it",
 });
 
 test("it is there after a reload, the same to the pixel, and says what it shows", async ({ open }) => {
-  const ref = sketched("incline");
+  const ref = await sketched("incline");
   const { page } = await open(withSketches(ref));
   await expect(canvas(page)).toBeVisible();
   await expect(page.getByRole("figure", { name: ref.alt })).toBeVisible();
@@ -58,7 +58,7 @@ test("it is there after a reload, the same to the pixel, and says what it shows"
 });
 
 test("it follows the theme without a reload", async ({ open }) => {
-  const { page } = await open({ ...withSketches(sketched("abc")), theme: "system" });
+  const { page } = await open({ ...withSketches(await sketched("abc")), theme: "system" });
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(async () => dark((await inks(page))[0])).toBe(true);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -66,7 +66,7 @@ test("it follows the theme without a reload", async ({ open }) => {
 });
 
 test("it opens large, sharper, and closes by Escape, the button or itself", async ({ open }) => {
-  const { page } = await open(withSketches(sketched("triangle")));
+  const { page } = await open(withSketches(await sketched("triangle")));
   await expect(canvas(page)).toBeVisible();
   const small = (await canvas(page).boundingBox())!;
   const pixels = () => canvas(page).evaluate((c: HTMLCanvasElement) => c.width);
@@ -84,7 +84,7 @@ test("it opens large, sharper, and closes by Escape, the button or itself", asyn
 });
 
 test("on a small phone each fits or scrolls in its own place, at a size to read", async ({ open }) => {
-  const refs = [sketched("triangle", 1), sketched("cell", 2), sketched("market", 3), await charted("steps", 4), await charted("lanes", 5), await charted("ideas", 6)];
+  const refs = [await sketched("triangle", 1), await sketched("cell", 2), await sketched("market", 3), await charted("steps", 4), await charted("lanes", 5), await charted("ideas", 6)];
   const { page } = await open({ ...withSketches(...refs), phone: true });
   await page.setViewportSize({ width: 340, height: 740 });
   await expect(canvas(page)).toHaveCount(refs.length);
@@ -97,7 +97,7 @@ test("on a small phone each fits or scrolls in its own place, at a size to read"
 });
 
 test("a reply without a sketch doesn't load the engine, and one that fails to load says so in words", async ({ open }) => {
-  const ref = sketched("triangle");
+  const ref = await sketched("triangle");
   const { page, ui } = await open({ live: true, phone: true, allowErrors: [/chunk|ERR_FAILED/i] });
   // What Excalidraw's hand is drawn with. On a phone the pad, which needs it too, stays closed.
   const drawers: string[] = [];

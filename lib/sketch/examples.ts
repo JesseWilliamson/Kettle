@@ -153,6 +153,54 @@ line E F accent thick: x
 angle A B C
 angle D E F`,
   },
+  // Maths, set in the hand
+  root: {
+    alt: "A right triangle with legs of 1 and one half, and a hypotenuse of root 5 over 2.",
+    sketch: `A = (0, 0); B = (4, 0); C = (4, 2)
+polygon A B C
+angle A B C
+angle B A C: $\\theta$
+line A B: 1
+line B C: $\\frac{1}{2}$
+line A C thick accent: $\\frac{\\sqrt{5}}{2}$`,
+  },
+  area: {
+    alt: "The area under x squared from 0 to 2, shaded.",
+    sketch: `axes 0 3 0 9: $x$, $f(x)$
+curve x^2 from 0 to 2 fill accent
+curve x^2: $f(x) = x^2$
+text (2.7, 1.6): $$\\int_0^2 x^2\\,dx$$`,
+  },
+  turning: {
+    alt: "The matrix that turns a point by theta, and the point before and after.",
+    sketch: `O = (0, 0); P = (4, 0.8); Q = (2.4, 3.3)
+arrow O P thick: $\\vec{v}$
+arrow O Q thick accent: $R\\vec{v}$
+angle P O Q: $\\theta$
+text (6.4, 2.2): $$R = \\begin{pmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{pmatrix}$$`,
+  },
+  sum: {
+    alt: "Vectors a and b from one point, and their sum.",
+    sketch: `O = (0, 0); A = (4, 1); B = (1.5, 3)
+arrow O A thick: $\\vec{a}$
+arrow O B thick: $\\vec{b}$
+arrow O A+B thick accent: $\\vec{a} + \\vec{b}$
+line A A+B dashed muted
+line B A+B dashed muted`,
+  },
+  quadratic: {
+    alt: "From a quadratic equation to its solutions, through completing the square.",
+    sketch: `box start (0, 0): $ax^2 + bx + c = 0$
+box end (0, -3) accent: $$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$
+arrow start end: complete the square, $a \\ne 0$`,
+  },
+  halves: {
+    alt: "The number line with one half, root 2 and pi marked.",
+    sketch: `numberline 0 4 step 1
+dot (0.5, 0) accent: $\\frac{1}{2}$
+dot (sqrt(2), 0) accent: $\\sqrt{2}$
+dot (pi, 0) accent: $\\pi$`,
+  },
 };
 
 export const mermaids = {
@@ -280,5 +328,14 @@ export const mermaids = {
   A --> E>Flag]
   E --> D
   D x--x F((Round))`,
+  },
+  derive: {
+    alt: "To differentiate: a power uses the power rule, a product the product rule.",
+    mermaid: `flowchart TD
+  A["Differentiate $f(x)$"] --> B{"Which form?"}
+  B -->|"$x^n$"| C["$f'(x) = nx^{n-1}$"]
+  B -->|"$u \\cdot v$"| D["$f' = u'v + uv'$"]
+  C --> E["Slope at $x = a$ is $\\frac{dy}{dx}$"]
+  D --> E`,
   },
 };

@@ -10,6 +10,14 @@ import { actionFinalize } from "../actions/actionFinalize";
 import { createRedoAction, createUndoAction } from "../actions/actionHistory";
 import { ActionManager } from "../actions/manager";
 import { onPaint } from "@/lib/draw/palette";
+import { getOriginalContainerHeightFromCache } from "../element/containerCache";
+import { holdsMaths } from "@/lib/maths/find";
+import {
+  loadPainter,
+  loadTypesetter,
+  painterReady,
+  typesetterReady,
+} from "@/lib/maths/load";
 import { actions } from "../actions/register";
 import type { Action, ActionResult } from "../actions/types";
 import {
@@ -856,6 +864,7 @@ class App extends React.Component<AppProps, AppState> {
     });
 
     this.scene.onUpdate(this.triggerRender);
+    this.scene.onUpdate(this.letMathsBePainted);
     this.onRemovePaintListener = onPaint(() => this.triggerRender(true));
     this.addEventListeners();
 
@@ -1543,6 +1552,7 @@ class App extends React.Component<AppProps, AppState> {
     });
 
     this.store.shouldCaptureIncrement();
+    this.setMaths(textElements.map((element) => element.id));
   }
 
   setAppState: React.Component<any, AppState>["setState"] = (
@@ -2369,6 +2379,7 @@ class App extends React.Component<AppProps, AppState> {
     },
   ) {
     const elementsMap = this.scene.getElementsMapIncludingDeleted();
+    const typesetBefore = element.typeset;
 
     const updateElement = (nextOriginalText: string, isDeleted: boolean) => {
       this.scene.replaceAllElements([
@@ -2384,6 +2395,7 @@ class App extends React.Component<AppProps, AppState> {
                 getContainerElement(_element, elementsMap),
                 elementsMap,
                 nextOriginalText,
+                "source",
               ),
             });
           }
@@ -2409,6 +2421,10 @@ class App extends React.Component<AppProps, AppState> {
         ];
       },
       onChange: withBatchedUpdates((nextOriginalText) => {
+        if (nextOriginalText.includes("$")) {
+          // so that it is here when they are done
+          loadTypesetter().catch(() => {});
+        }
         updateElement(nextOriginalText, false);
         if (isNonDeletedElement(element)) {
           updateBoundElements(element, this.scene.getNonDeletedElementsMap());
@@ -2417,6 +2433,9 @@ class App extends React.Component<AppProps, AppState> {
       onSubmit: withBatchedUpdates(({ viaKeyboard, nextOriginalText }) => {
         const isDeleted = !nextOriginalText.trim();
         updateElement(nextOriginalText, isDeleted);
+        if (!isDeleted) {
+          this.setMaths([element.id], typesetBefore);
+        }
         // select the created text element only if submitting via keyboard
         // (when submitting via click it should act as signal to deselect)
         if (!isDeleted && viaKeyboard) {
@@ -2488,6 +2507,98 @@ class App extends React.Component<AppProps, AppState> {
     // modifying element's x/y for sake of editor (case: syncing to remote)
     updateElement(element.originalText, false);
   }
+
+  /**
+   * Sets the maths in texts that were just written or pasted. What can't be set
+   * stays as it was typed.
+   */
+  private setMaths = (
+    ids: ExcalidrawElement["id"][],
+    before?: ExcalidrawTextElement["typeset"],
+  ) => {
+    const elementsMap = this.scene.getNonDeletedElementsMap();
+    const texts = ids.flatMap((id) => {
+      const element = elementsMap.get(id);
+      return element &&
+        isTextElement(element) &&
+        holdsMaths(element.originalText)
+        ? [element]
+        : [];
+    });
+    if (!texts.length) {
+      return;
+    }
+    if (!typesetterReady()) {
+      const sources = new Map(texts.map((t) => [t.id, t.originalText]));
+      loadTypesetter().then(
+        () => {
+          if (!this.unmounted) {
+            // part of what was written, not a step of its own to undo
+            this.store.shouldUpdateSnapshot();
+            this.setMaths(
+              ids.filter((id) => {
+                const now = this.scene.getNonDeletedElement(id);
+                return (
+                  now &&
+                  isTextElement(now) &&
+                  id !== this.state.editingTextElement?.id &&
+                  now.originalText === sources.get(id)
+                );
+              }),
+              before,
+            );
+          }
+        },
+        // without a connection it stays as it was typed
+        (error) => console.error("maths", error),
+      );
+      return;
+    }
+    for (const element of texts) {
+      const container = getContainerElement(element, elementsMap);
+      const next = refreshTextDimensions(
+        element,
+        container,
+        elementsMap,
+        element.originalText,
+        "set",
+      );
+      if (!next?.typeset) {
+        continue;
+      }
+      const same = JSON.stringify(next.typeset) === JSON.stringify(before);
+      mutateElement(element, {
+        ...next,
+        typeset: same ? before : next.typeset,
+      });
+      if (container) {
+        // its source took more room than it does
+        const height = getOriginalContainerHeightFromCache(container.id);
+        if (!isArrowElement(container) && height && height < container.height) {
+          mutateElement(container, { height });
+        }
+        // what holds it grows with it
+        redrawTextBoundingBox(element, container, elementsMap);
+      }
+      updateBoundElements(container ?? element, elementsMap);
+    }
+    this.scene.triggerUpdate();
+  };
+
+  /** Formulas are drawn as soon as their letters are loaded. */
+  private letMathsBePainted = () => {
+    if (
+      !painterReady() &&
+      this.scene
+        .getNonDeletedElements()
+        .some((element) => isTextElement(element) && element.typeset)
+    ) {
+      loadPainter().then(
+        () => !this.unmounted && this.scene.triggerUpdate(),
+        (error) => console.error("maths", error),
+      );
+    }
+  };
 
   private deselectElements() {
     this.setState({

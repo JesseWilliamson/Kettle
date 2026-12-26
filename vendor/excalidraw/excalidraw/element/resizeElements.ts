@@ -47,7 +47,7 @@ import {
   handleBindTextResize,
   getBoundTextMaxWidth,
 } from "./textElement";
-import { wrapText } from "./textWrapping";
+import { layOutText } from "./setText";
 import { LinearElementEditor } from "./linearElementEditor";
 import { isInGroup } from "../groups";
 import type { GlobalPoint } from "@excalidraw/math";
@@ -62,7 +62,6 @@ import {
 } from "@excalidraw/math";
 import {
   getMinTextElementWidth,
-  measureText,
   getApproxMinLineWidth,
   getApproxMinLineHeight,
 } from "./textMeasurements";
@@ -436,19 +435,19 @@ const resizeSingleTextElement = (
       scaleX = (startBottomRight[0] - rotatedPointer[0]) / boundsCurrentWidth;
     }
 
-    const newWidth =
+    let newWidth =
       element.width * scaleX < minWidth ? minWidth : element.width * scaleX;
 
-    const text = wrapText(
-      element.originalText,
-      getFontString(element),
+    const metrics = layOutText(
+      element,
       Math.abs(newWidth),
+      element.originalText,
     );
-    const metrics = measureText(
-      text,
-      getFontString(element),
-      element.lineHeight,
-    );
+    const { text, typeset } = metrics;
+    // a formula can't be wrapped
+    if (typeset) {
+      newWidth = Math.max(newWidth, metrics.width);
+    }
 
     const eleNewHeight = metrics.height;
 
@@ -494,6 +493,7 @@ const resizeSingleTextElement = (
       x: newTopLeft[0],
       y: newTopLeft[1],
       text,
+      typeset,
       autoResize: false,
     };
 

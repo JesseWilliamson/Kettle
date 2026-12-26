@@ -4,15 +4,17 @@
 // from it, by position. Scripts, links, styles and HTML have no way through.
 import { absolutize, normalize, parsePath } from "path-data-parser";
 import { parseFragment } from "parse5";
-import type { InitializeConfig, Mermaid } from "mermaid";
+import type { InitializeConfig, Mermaid, MermaidPlugin } from "mermaid";
 import { Mistake } from "@/lib/diagram/expression";
 import { Problems } from "@/lib/diagram/model";
 import { fillName, parts, strokeName } from "@/lib/draw/palette";
 import type { Mark, Picture } from "@/lib/schema/sketch";
+import { MATHS, partsOf } from "@/lib/maths/find";
+import { loadTypesetter, setFormula } from "@/lib/maths/load";
 import { HAND, widthOf } from "@/lib/sketch/font";
 import { tooWide, type Pictures } from "@/lib/sketch/check";
-import { framed, wordMarks } from "@/lib/sketch/lay";
-import { typeset, type Laid } from "@/lib/sketch/text";
+import { framed, roomOf, wordMarks } from "@/lib/sketch/lay";
+import { typeset } from "@/lib/sketch/text";
 
 export const LIMITS = Object.freeze({ source: 5000, maxNodes: 40, maxEdges: 60, maxDepth: 4 });
 /** Kinds that come out well in the hand; the others are charts, which draw_diagram and draw_sketch are for. */
@@ -21,7 +23,52 @@ const NAMES = "flowchart, swimlane, sequenceDiagram, stateDiagram-v2, classDiagr
 
 let made: Promise<Mermaid> | undefined;
 /** Large, so loaded with the first one. */
-const load = () => (made ??= import("mermaid").then((m) => m.createMermaid()));
+const load = () =>
+  (made ??= import("mermaid").then(async (m) => {
+    const mermaid = m.createMermaid();
+    await mermaid.registerPlugins([maths]);
+    return mermaid;
+  }));
+
+/** Maths that can't be set, and where it is. */
+class Unset extends Error {
+  constructor(
+    readonly mistake: Mistake,
+    readonly source: string,
+  ) {
+    super(mistake.message);
+  }
+}
+const setIn = (source: string) => {
+  const [part] = partsOf(source);
+  if (!part || "text" in part) return undefined;
+  try {
+    return setFormula(part.tex, part.display);
+  } catch (e) {
+    throw e instanceof Mistake ? new Unset(e, source) : e;
+  }
+};
+/**
+ * Mermaid leaves room for a formula as big as it is, and puts a rectangle there
+ * that names it; `convert` finds it by that.
+ */
+const maths: MermaidPlugin = {
+  kind: "extension",
+  id: "fillament-maths",
+  inline: [
+    {
+      pattern: new RegExp(MATHS.source),
+      box(source, { font: { size } }) {
+        const formula = setIn(source);
+        if (!formula) return undefined;
+        const air = size * 0.1;
+        const [width, up, down] = [(formula.w * size) / 1000, (formula.up * size) / 1000 + air, (formula.down * size) / 1000 + air];
+        return { width, height: up + down, baseline: up, node: { tag: "rect", attrs: { width, height: up + down, class: MATHS_HERE, "data-id": source } } };
+      },
+    },
+  ],
+};
+const MATHS_HERE = "fillament-maths";
 
 const SIZES = {
   wide: { text: 18, width: 600 },
@@ -53,6 +100,22 @@ const config = (size: keyof typeof SIZES): InitializeConfig => {
 
 /** What is wrong with it, in the lines of what was written. */
 function problemsOf(e: unknown, source: string): string[] {
+  const unset = e instanceof Unset ? e : (e as { cause?: unknown }).cause;
+  if (unset instanceof Unset) {
+    // All that are wrong, not only the first that was met.
+    const wrong = source.split("\n").flatMap((line, i) =>
+      partsOf(line).flatMap((part) => {
+        if ("text" in part) return [];
+        try {
+          setIn(part.source);
+          return [];
+        } catch (e) {
+          return [`line ${i + 1}, “${part.source.slice(0, 60)}”: ${(e as Error).message}`];
+        }
+      }),
+    );
+    return wrong.length ? wrong.slice(0, 8) : [`“${unset.source.slice(0, 60)}”: ${unset.message}`];
+  }
   const { diagnostics, message, shortMessage, line, code } = e as { diagnostics?: { severity: string; message: string; range?: { start: number }; expected?: string[] }[]; message?: string; shortMessage?: string; line?: number; code?: string };
   if (!code) {
     console.error("mermaid", e);
@@ -81,6 +144,7 @@ function prepared(source: string): string {
 export async function drawMermaid(written: string): Promise<Pictures> {
   const source = prepared(written);
   const mermaid = await load();
+  if (written.includes("$")) await loadTypesetter();
   const draw = async (size: keyof typeof SIZES): Promise<Picture> => {
     if (size === "narrow" && /^\s*(mindmap|timeline)/m.test(source)) {
       const { parse } = await mermaid.prepare(source, { config: config(size) });
@@ -134,18 +198,21 @@ function treeOf(model: unknown): Idea | undefined {
   };
   return read(0, 0);
 }
+/** Laid out, and what is wrong with maths in it said with where it is. */
+function wordsOf(text: string, size: number, most?: number) {
+  try {
+    return typeset(text, size, most);
+  } catch (e) {
+    throw e instanceof Mistake ? new Unset(e, text) : e;
+  }
+}
 /** A mind map or a timeline for a phone: what belongs together under one another, each level further in. */
 function outline(root: Idea, size: number): Mark[] {
   const marks: Mark[] = [];
   const words: Mark[] = [];
   let y = 0;
   const put = (idea: Idea, depth: number, tint: string): number => {
-    let text: Laid;
-    try {
-      text = typeset(idea.text, size, 230 - depth * 20);
-    } catch {
-      text = typeset(idea.text.replaceAll("$", ""), size, 230 - depth * 20);
-    }
+    const text = wordsOf(idea.text, size, 230 - depth * 20);
     const box = { x: depth * 26, y, w: text.w + 22, h: text.h + 13 };
     marks.push({ type: "rect", round: true, ...box, color: tint, fill: tint + "-faint", width: 2 });
     words.push(...wordMarks(text, box.x + box.w / 2, box.y + box.h / 2, "$ink"));
@@ -167,9 +234,13 @@ type Node = { tagName?: string; value?: string; nodeName: string; attrs?: { name
 type XY = [number, number];
 /** The colours of lanes, groups and branches, in turn. */
 const TINTS = ["$accent", "$green", "$orange", "$purple", "$teal", "$pink"];
-type Context = { x: number; y: number; classes: string; tint?: string; stroke?: string; fill?: string; dash?: string; anchor: string; size: number };
+type Context = { x: number; y: number; classes: string; tint?: string; stroke?: string; fill?: string; dash?: string; anchor: string; size: number; /** Degrees, and the point around which it is turned. */ turn?: [number, number, number] };
 
 const numbers = (text: string | undefined) => (text?.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) ?? []).map(Number);
+const turned = ([x, y]: XY, turn: number, cx: number, cy: number): XY => {
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  return [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos];
+};
 const isHex = (c: string | undefined): c is string => /^#[0-9a-f]{3,8}$/i.test(c ?? "");
 
 /**
@@ -181,8 +252,8 @@ function squeezed(marks: Mark[], most: number): Mark[] {
   const along = (axis: 0 | 1) => {
     const taken: XY[] = [];
     for (const m of marks) {
-      if (m.type === "text") {
-        const [w, h] = [widthOf(m.text, m.size), m.size * 1.2];
+      if (m.type === "text" || m.type === "maths") {
+        const [w, h] = roomOf(m);
         const across = !!m.turn === (axis === 1) ? w : h;
         taken.push([(axis ? m.y : m.x) - across / 2, (axis ? m.y : m.x) + across / 2]);
       } else if (m.type === "path") {
@@ -207,7 +278,7 @@ function squeezed(marks: Mark[], most: number): Mark[] {
   };
   const [x, y] = [along(0), along(1)];
   return marks.map((m) => {
-    if (m.type === "text") return { ...m, x: x(m.x), y: y(m.y) };
+    if (m.type === "text" || m.type === "maths") return { ...m, x: x(m.x), y: y(m.y) };
     if (m.type === "path") return { ...m, points: m.points.map((v, i) => (i % 2 ? y(v) : x(v))) };
     return { ...m, x: x(m.x), y: y(m.y), w: x(m.x + m.w) - x(m.x), h: y(m.y + m.h) - y(m.y) };
   });
@@ -226,21 +297,27 @@ function convert(svg: string, size: number): Mark[] {
   const marks: Mark[] = [];
   let lanes = 0;
   const words: Mark[] = [];
+  const colorOf = (at: Context) => (/cluster-label|loopText|sectionTitle|labelText/.test(at.classes) ? "$ink-strong" : "$ink");
+  /** Maths, in the room that was left for it. */
+  const show = (source: string, { x, y, w, h }: { x: number; y: number; w: number; h: number }, at: Context) => {
+    const formula = setIn(source);
+    if (!formula) return;
+    if (/messageText/.test(at.classes)) marks.push({ type: "rect", x: x - 3, y, w: w + 6, h, color: "$surface", fill: "$surface", width: 1 });
+    const { turn: [turn, cx, cy] = [0, 0, 0] } = at;
+    const middle = turned([x + w / 2, y + h / 2], turn, cx, cy);
+    words.push({ type: "maths", x: middle[0], y: middle[1], size: Math.min(size * 1.3, (w * 1000) / formula.w), ...(turn ? { turn } : {}), color: colorOf(at), ...formula });
+  };
   const say = (text: string, x: number, y: number, at: Context, turn = 0) => {
     if (!text.trim()) return;
-    let laid: Laid;
-    try {
-      laid = typeset(text, at.size);
-    } catch (e) {
-      if (!(e instanceof Mistake)) throw e;
-      laid = typeset(text.replaceAll("$", ""), at.size);
-    }
-    const middle = at.anchor === "middle" ? x : at.anchor === "end" ? x - laid.w / 2 : x + laid.w / 2;
+    const laid = wordsOf(text, at.size);
+    // Beside maths a piece may begin with a space.
+    const spaces = widthOf(/^\s*/.exec(text)![0], at.size);
+    const middle = at.anchor === "middle" ? x : at.anchor === "end" ? x - laid.w / 2 : x + spaces + laid.w / 2;
     // A message keeps the lines of those it passes from running through it.
     if (/messageText/.test(at.classes)) marks.push({ type: "rect", x: middle - laid.w / 2 - 3, y: y - at.size * 0.33 - laid.h * 0.42, w: laid.w + 6, h: laid.h * 0.84, color: "$surface", fill: "$surface", width: 1 });
     // An SVG places the foot of the letters, a mark their middle.
-    const color = /cluster-label|loopText|sectionTitle|labelText/.test(at.classes) ? "$ink-strong" : "$ink";
-    if (turn) words.push({ type: "text", x, y, text: laid.runs.map((r) => r.text).join(" "), size: at.size, turn, color });
+    const color = colorOf(at);
+    if (turn) words.push(...wordMarks(laid, x, y, color, turn));
     else words.push(...wordMarks(laid, middle, y - at.size * 0.33, color));
   };
 
@@ -362,12 +439,18 @@ function convert(svg: string, size: number): Mark[] {
     const group = attrs["data-color-id"] ?? /section-(?:edge-)?(\d+)/.exec(attrs.class ?? "")?.[0];
     if (group) at.tint = TINTS[(numbers(group).map(Math.abs)[0] ?? 0) % TINTS.length];
     if (/\bswimlane$/.test(attrs.class ?? "")) at.tint = TINTS[lanes++ % TINTS.length];
+    const spun = /rotate\(([^)]*)\)/.exec(attrs.transform ?? "");
+    if (spun && tag === "g") {
+      const [turn, cx = 0, cy = 0] = numbers(spun[1]);
+      at.turn = [turn, cx + above.x, cy + above.y];
+    }
     const move = /translate\(([^)]*)\)/.exec(attrs.transform ?? "");
     if (move) {
       const [dx, dy = 0] = numbers(move[1]);
       [at.x, at.y] = [above.x + dx, above.y + dy];
     }
-    if (tag === "rect") {
+    if (tag === "rect" && attrs.class === MATHS_HERE) show(attrs["data-id"] ?? "", { x: at.x, y: at.y, w: n("width"), h: n("height") }, at);
+    else if (tag === "rect") {
       const look = lookOf(at);
       const box = { x: n("x") + at.x, y: n("y") + at.y, w: n("width"), h: n("height") };
       if (look && attrs.stroke !== "none") {
@@ -389,12 +472,17 @@ function convert(svg: string, size: number): Mark[] {
       const p = numbers(attrs.points);
       if (p.length >= 4) path("M" + Array.from({ length: Math.floor(p.length / 2) }, (_, i) => `${p[2 * i]},${p[2 * i + 1]}`).join("L") + (tag === "polygon" ? "Z" : ""), at);
     } else if (tag === "text") {
-      const spun = /rotate\(([^)]*)\)/.exec(attrs.transform ?? "");
       const lines = (node.childNodes ?? []).filter((c) => c.tagName === "tspan");
       const inside = (c: Node): string => c.value ?? (c.childNodes ?? []).map(inside).join("");
       if (spun) {
         const [turn, cx, cy] = numbers(spun[1]);
-        say(inside(node), (cx ?? n("x")) + at.x, (cy ?? n("y")) + at.y, at, turn);
+        const own = Object.fromEntries((lines[0]?.attrs ?? []).map((a) => [a.name, a.value]));
+        // Beside maths it starts at a place of its own; alone it is in the middle.
+        if (at.anchor === "start" && own.x !== undefined) {
+          const w = widthOf(inside(node), at.size);
+          const middle = turned([Number(own.x) + w / 2, Number(own.y ?? 0) - at.size * 0.33], turn, cx, cy);
+          say(inside(node), middle[0] + at.x, middle[1] + at.y, at, turn);
+        } else say(inside(node), (cx ?? n("x")) + at.x, (cy ?? n("y")) + at.y, at, turn);
       } else if (lines.length) {
         let [x, y] = [n("x"), n("y")];
         // Pieces of one line follow on; a new x or y begins another.

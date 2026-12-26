@@ -24,7 +24,7 @@ What: line A B C · arrow A B · polygon A B C · rect A C (corners) · circle O
 Graphs: axes -3 3 -1 9: x, y · curve x^2 - 1 · curve sin(x) from 0 to pi
 numberline 0 10 step 2 · its points are (3, 0)
 Looks: thick, thin, dashed, dotted, muted, fill, extend (on past both ends), curved, both (arrowheads), open (dot, switch), ticks 2 (equal sides or angles), accent, red, green, blue, orange, yellow, purple, pink, teal, brown. The side of a label, if it matters: left, right, above, below, inside.
-Labels: words and simple $maths$, such as $\\frac{1}{2}$, $\\theta$, $\\vec{F}$, $x^2$.`,
+Labels: words and $LaTeX$, such as $\\frac{1}{2}$, $\\vec{F}$; $$…$$ for a large formula.`,
   inputSchema: {
     type: "object",
     properties: { sketch: { type: "string", description: "The lines" }, alt: ALT, base: BASE },
@@ -37,7 +37,7 @@ export const MERMAID_TOOL = {
   description: `Draw steps, relations or an order of events in your reply, from Mermaid, in the same hand as draw_sketch. For flowchart, swimlane, sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram, mindmap and timeline. Returns the id to place as [[s_…]], or says what is wrong.
 
 swimlane LR is a flowchart in which each subgraph is a lane: who does what. Put every step in a lane and the arrows after the lanes.
-No init, front matter, click or HTML but <br>. To colour a step: style A fill:#fc9. On a phone it is 308 px wide: prefer TD, few words in a step, at most about 12 steps, 3 lanes or 4 participants.`,
+Labels take $LaTeX$ in quotes: A["$\\frac{1}{2}$"]. No init, front matter, click or HTML but <br>. To colour a step: style A fill:#fc9. On a phone it is 308 px wide: prefer TD, few words in a step, at most about 12 steps, 3 lanes or 4 participants.`,
   inputSchema: {
     type: "object",
     properties: { mermaid: { type: "string", description: "The Mermaid source" }, alt: ALT, base: BASE },
