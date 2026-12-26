@@ -64,31 +64,27 @@ function All({ kind, value, onChoose }: ColorsProps) {
   }, [hue]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const to = Object.keys(names)[KEYS.indexOf(e.key.toLowerCase())];
+    const to = hues[KEYS.indexOf(e.key.toLowerCase())];
     const step = Object.keys(SHADES)[Number(e.key) - 1];
-    if (to && hues.includes(to)) onChoose(of(to));
+    if (to) onChoose(of(to));
     else if (step !== undefined && !none) onChoose(hue + step);
   };
   return (
     <div ref={root} className="flex flex-col gap-3" onKeyDown={onKeyDown}>
       <Section label={kind === "stroke" ? "Colours" : "Backgrounds"} className="grid grid-cols-5 gap-1">
-        {Object.keys(names).map((name, i) =>
-          hues.includes(name) ? (
-            <Act
-              key={name}
-              name={names[name]}
-              hint={KEYS[i].toUpperCase()}
-              autoFocus={hue === name}
-              aria-pressed={hue === name}
-              className={cn(chip, "size-8")}
-              onClick={() => onChoose(of(name))}
-            >
-              <Swatch color={of(name)} className="size-6 pointer-coarse:size-8" />
-            </Act>
-          ) : (
-            <span key={name} />
-          ),
-        )}
+        {hues.map((name, i) => (
+          <Act
+            key={name}
+            name={names[name]}
+            hint={KEYS[i].toUpperCase()}
+            autoFocus={hue === name}
+            aria-pressed={hue === name}
+            className={cn(chip, "size-8")}
+            onClick={() => onChoose(of(name))}
+          >
+            <Swatch color={of(name)} className="size-6 pointer-coarse:size-8" />
+          </Act>
+        ))}
       </Section>
       <Section label="Shades" className="grid grid-cols-5 gap-1">
         {(Object.keys(SHADES) as Shade[]).map((s, i) => (

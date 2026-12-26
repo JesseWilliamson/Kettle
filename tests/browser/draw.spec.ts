@@ -472,7 +472,7 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
   // Colours, from the canvas and back to it.
   await page.keyboard.press("s");
   await expect(pad.popover("Colour")).toBeVisible();
-  await page.keyboard.press("a");
+  await page.keyboard.press("t");
   await page.keyboard.press("Escape");
   await expect(pad.focus).toBeFocused();
   await expect(pad.surface.getByRole("button", { name: "Colour: Red" })).toBeVisible();
@@ -487,6 +487,7 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
     await expect(page.getByRole("menuitemcheckbox", { name: on })).toBeChecked();
     await expect(page.getByRole("menuitemcheckbox", { name: off }), "one or the other, as in Excalidraw").not.toBeChecked();
     await page.keyboard.press("Escape");
+    await expect(pad.focus).toBeFocused();
   }
   await page.keyboard.press("Shift+2");
   await expect(pad.surface.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "100 %, back to actual size" })).toHaveCount(0);

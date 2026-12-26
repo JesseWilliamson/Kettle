@@ -428,7 +428,7 @@ export function PropertiesStrip({ row, className, style }: { row?: boolean; clas
       {p.fill && <ColorPop {...p.fill} />}
       {p.look && pop("look", "Width and style", <SlidersHorizontal />, (
         // Side by side over the toolbar, where height is short.
-        <div className={cn("flex gap-3", row ? "max-w-[290px] flex-wrap" : "flex-col")}>{p.look}{p.seen}</div>
+        <div className={cn("flex gap-3", row ? "max-w-[290px] flex-wrap max-[380px]:gap-x-0.5" : "flex-col")}>{p.look}{p.seen}</div>
       ))}
       {p.arrows && pop("arrow", "Arrow options", <ArrowIcon type={(p.arrowType as "sharp") ?? "sharp"} />, p.arrows)}
       {p.letters && pop("font", "Text options", <Type />, <>{p.letters}{!p.look && p.seen}</>)}
