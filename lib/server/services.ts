@@ -13,6 +13,7 @@ import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
 import { createNoteReader } from "./note-reader";
 import { createNotes } from "./notes";
+import { withOtherModels } from "./openrouter";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
 import { createSketches } from "./sketches";
@@ -222,7 +223,7 @@ function build(clients: Clients) {
     startJob,
     importSource,
     ai: createAi({
-      client,
+      client: withOtherModels(client),
       model: chatModel,
       chats,
       graph,

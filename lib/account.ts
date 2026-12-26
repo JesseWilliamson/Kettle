@@ -12,6 +12,8 @@ export const accountName = meta("name");
 export const chatAvailable = meta("chat") === "1";
 /** Where sound goes to become text, or "" where the browser does that itself. */
 export const voiceHost = meta("voice");
+/** Whether other models than Claude are connected. */
+export const otherModels = meta("models") === "1";
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
 

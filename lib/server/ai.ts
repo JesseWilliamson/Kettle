@@ -16,7 +16,7 @@ import { CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
-import { DEFAULT_MIND, EFFORTS, isEffort, isModel, type Effort, type ModelId } from "@/lib/schema/models";
+import { CLAUDE_MIND, effortFor, EFFORTS, isClaude, isEffort, isModel, makerOf, type Effort, type ModelId } from "@/lib/schema/models";
 import { assessesAnswer } from "./extract";
 import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
@@ -139,6 +139,11 @@ Writing:
 - Keep claims precise: state the conditions, quantities and exceptions that make them true. Say what is established and what is uncertain or debated, and say when you are unsure.
 - Propositions the person attached are listed before their message; they want to talk about them.`;
 
+const CLAUDE = "an AI model, Claude, made by Anthropic";
+/** The instructions, with the truth about who follows them. */
+const introduce = (prompt: string, model: string) =>
+  isClaude(model) ? prompt : prompt.replace(CLAUDE, () => `an AI model, ${makerOf(model) === "OpenAI" ? "GPT, made by OpenAI" : "Kimi, made by Moonshot AI"}`);
+
 // Validates the fields a turn needs and returns them. The input object itself
 // is what run() receives, extra fields included. A turn carries either text or
 // an answer to the chat's open question (TEACHER.md); text sent with an answer
@@ -163,7 +168,7 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
   if (input.effort != null && !isEffort(input.effort)) throw new Invalid("effort must be one of " + EFFORTS.map((e) => e.id).join(", ") + ".");
   return {
     model: (input.model ?? null) as ModelId | null,
-    effort: (input.effort ?? DEFAULT_MIND.effort) as Effort,
+    effort: (input.effort ?? CLAUDE_MIND.effort) as Effort,
     chatId: (input.chatId ?? null) as string | null,
     text: (answer ? "" : input.text) as string,
     attachments: [...new Set(attachments)] as string[],
@@ -236,9 +241,14 @@ export function history(messages: StoredMessage[], extra: Map<string, Block[]>):
 }
 
 // What the person sees when a turn fails.
-export function explain(e: any, signal?: AbortSignal) {
+export function explain(e: any, signal?: AbortSignal, model = "") {
   if (e instanceof LimitReached || e instanceof Invalid || e instanceof Conflict) return e.message;
   if (signal?.aborted) return "The reply took too long and stopped. Ask again.";
+  if (!isClaude(model)) {
+    if (e?.status === 401) return "OpenRouter didn’t accept its key. Check OPENROUTER_API_KEY.";
+    if (e?.status === 402) return "The OpenRouter account is out of credit. Add some there, or choose a Claude model.";
+    if (e?.status === 404) return "No provider can answer with this model now. Choose another model.";
+  }
   if (e instanceof CredentialsError || e?.status === 401 || e?.status === 403)
     return "Chat isn't connected yet. Check the workload identity rule in the Console.";
   if (e?.status === 429 || e?.status === 529) return "Chat is busy. Try again in a minute.";
@@ -249,7 +259,7 @@ const detailOf = (value: unknown) => (typeof value === "string" && value.trim() 
 
 export function createAi({
   client,
-  model: usual = DEFAULT_MIND.model,
+  model: usual = CLAUDE_MIND.model,
   chats,
   graph,
   about,
@@ -289,6 +299,8 @@ export function createAi({
   toolParams.push(...teacherTools.map((t: any) => features.reduce((tool, f) => f.questionTool?.(tool) ?? tool, structuredClone(t))));
   // The chat prompt and the teaching section: constant, so it stays cached.
   const prompt = [system, TEACHER_PROMPT, ...features.flatMap((f) => f.prompt ?? [])].join("\n\n");
+
+  const promptFor = (model: string) => introduce(prompt, model);
 
   async function context(account: string, attachments: string[]) {
     const lines = ["Today is " + new Date(now()).toISOString().slice(0, 10) + "."];
@@ -361,8 +373,9 @@ export function createAi({
     signal?: AbortSignal,
     prepared?: Prepared,
   ) {
-    const { chatId, text, attachments, answer: given, alone, model: chosen, effort } = checkInput(input, features);
+    const { chatId, text, attachments, answer: given, alone, model: chosen, effort: wanted } = checkInput(input, features);
     const model = chosen ?? usual;
+    const effort = effortFor(model, wanted);
     let chat: StoredChat | null = null;
     if (chatId) {
       chat = prepared?.chat?.id === chatId ? prepared.chat : await chats.get(account, chatId);
@@ -447,15 +460,16 @@ export function createAi({
             max_tokens: maxTokens(effort),
             // The instructions and tools are cached on their own, and the
             // conversation so far is cached up to its latest message.
-            system: [{ type: "text", text: prompt, cache_control: HOUR }],
+            system: [{ type: "text", text: promptFor(model), cache_control: HOUR }],
             ...(toolParams.length ? { tools: toolParams } : {}),
             messages,
             ...(round ? { cache_control: { type: "ephemeral" } } : {}),
             thinking: { type: "adaptive" },
             output_config: { effort },
             // A refused request is retried on a model chosen by refusal category.
-            // Haiku has no such fallback.
-            ...(model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+            // Haiku has no such fallback. Other makers' models are kept with one
+            // provider for the whole chat, whose cache then holds it.
+            ...(!isClaude(model) ? { session_id: chat.id } : model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
           },
           { signal },
         );
@@ -551,7 +565,7 @@ export function createAi({
       }
     } catch (e: any) {
       console.error("chat", e?.name, e?.status, e?.message);
-      error = explain(e, signal);
+      error = explain(e, signal, model);
     }
     const usd = Math.round(spent * 10000) / 10000;
     let saved: StoredMessage | null = null;

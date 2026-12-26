@@ -18,6 +18,8 @@ npm run dev:account        # http://localhost:8787, with local data
 
 Local chat uses canned replies until Claude is connected: run `ant auth login` and send a message again, or set `ANTHROPIC_API_KEY` and restart. Without either, a message containing "quiz" shows a sample question.
 
+Kimi and the OpenAI models answer through OpenRouter: put `OPENROUTER_API_KEY=…` in `.env.local`. Without it only Claude is offered. `npm run dev:claude` never uses it.
+
 ## Test
 
 ```sh

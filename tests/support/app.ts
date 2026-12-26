@@ -30,6 +30,8 @@ export type OpenOptions = {
   speech?: string;
   /** Voice by the scripted ElevenLabs (elevenlabs.ts) and not the browser. */
   service?: ElevenService;
+  /** Other makers' models are connected beside Claude. */
+  otherModels?: boolean;
   reducedMotion?: "reduce" | "no-preference";
   theme?: "light" | "dark" | "system";
   /** The pad beside the chat, which is open unless the person closed it. */
@@ -115,6 +117,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       const allowed = o.allowErrors ?? [];
       const report = (text: string) => allowed.some((a) => a.test(text)) || errors.push(text);
       await (o.service ? withService(context, site.origin, o.service) : context.routeWebSocket(/elevenlabs/, () => report("a call to ElevenLabs")));
+      if (o.otherModels) await withOtherModels(context, site.origin);
       const page = await context.newPage();
       const now = o.now ?? Date.now();
       if (clock) await page.clock.install({ time: now - 1000 });
@@ -145,6 +148,18 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
   },
 });
 
+/** The page as a server that reaches other makers' models sends it (site.ts). */
+async function withOtherModels(context: BrowserContext, origin: string) {
+  await context.route(
+    (url) => url.origin === origin && !/^\/(v1|v2|auth|chat|_next)\b/.test(url.pathname),
+    async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/(fillament-models\\?",? ?\\?"?content\\?"?[=:]\\?")/g, (found) => found + "1");
+      await route.fulfill({ response, body });
+    },
+  );
+}
 /** The page as a server with a key sends it (site.ts, proxy.ts), and the service. */
 async function withService(context: BrowserContext, origin: string, service: ElevenService) {
   await context.route(

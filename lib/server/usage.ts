@@ -23,7 +23,12 @@ type TokenUsage = {
   cache_creation?: { ephemeral_1h_input_tokens?: number | null } | null;
 };
 type Attempt = TokenUsage & { model?: string | null };
-export type ModelUsage = TokenUsage & { iterations?: unknown; server_tool_use?: { web_search_requests?: number | null } | null };
+export type ModelUsage = TokenUsage & {
+  /** What OpenRouter charged (USD). */
+  cost?: number | null;
+  iterations?: unknown;
+  server_tool_use?: { web_search_requests?: number | null } | null;
+};
 type UsageDoc = {
   month: string;
   ai: Rate & { usd: number; turns: number; days: Record<string, number> };
@@ -89,6 +94,13 @@ export const RATES: Record<string, ModelRate> = {
   "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, long: 5 },
+  // Through OpenRouter, for when it doesn't say what a request cost. What Kimi
+  // costs depends on who runs it: this is its maker's price.
+  "moonshotai/kimi-k3.1-pro": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2 },
+  "openai/gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "openai/gpt-6.2-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "openai/gpt-6.1-terra": { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+  "openai/gpt-6-luna": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
 };
 // A model missing from the table is charged the highest listed rates, so the
@@ -118,6 +130,7 @@ const attempts = (usage?: ModelUsage | null): Attempt[] =>
 // top-level usage then covers only the attempt that produced the message.
 export function cost(usage: ModelUsage | null | undefined, model: string) {
   if (!usage) return 0;
+  if (typeof usage.cost === "number") return usage.cost;
   const each = attempts(usage);
   const searches = (usage.server_tool_use?.web_search_requests || 0) * SEARCH;
   if (!each.length) return price(usage, ratesFor(model)) + searches;

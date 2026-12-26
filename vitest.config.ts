@@ -6,7 +6,7 @@ const shared = {
   pool: "forks" as const,
   testTimeout: 15_000,
   // No test may reach a paid service, also where the shell has its key.
-  env: { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "" },
+  env: { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "", OPENROUTER_API_KEY: "" },
   exclude: ["**/node_modules/**", "cloud/bundle/**"],
 };
 const alias = [{ find: /^@\//, replacement: root + "/" }];

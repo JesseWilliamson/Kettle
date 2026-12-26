@@ -240,6 +240,30 @@ test("the model and its thinking are chosen in the message box, and kept", async
   ]);
 });
 
+test("with other makers' models connected Kimi answers first, and each offers the thinking it has", async ({ open }) => {
+  const { page, ui, db } = await open({ otherModels: true });
+  const menu = page.getByRole("button", { name: /^Model: / });
+  const levels = () => page.getByRole("menuitemradio", { name: /^(Low|Medium|High|Extra high)$/ }).allTextContents();
+  await expect(menu).toHaveAccessibleName("Model: Kimi K3.1 Pro, thinking: Low");
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await expect.poll(() => db.minds).toEqual([{ model: "moonshotai/kimi-k3.1-pro", effort: "low" }]);
+  await menu.click();
+  expect(await levels()).toEqual(["Low", "High"]);
+  // The list scrolls when the window is low; the thinking stays in sight.
+  await expect(page.getByRole("menuitemradio", { name: "High" })).toBeInViewport({ ratio: 1 });
+  await fitsWindow(page);
+  await page.getByRole("menuitemradio", { name: /GPT-6\.2 Sol/ }).click();
+  await menu.click();
+  expect(await levels()).toEqual(["Low", "Medium", "High", "Extra high"]);
+  await page.getByRole("menuitemradio", { name: "Medium" }).click();
+  await expect(menu).toHaveAccessibleName("Model: GPT-6.2 Sol, thinking: Medium");
+  // Kimi has no Medium.
+  await menu.click();
+  await page.getByRole("menuitemradio", { name: /Kimi/ }).click();
+  await expect(menu).toHaveAccessibleName("Model: Kimi K3.1 Pro, thinking: Low");
+});
+
 test("a small phone has room for the model beside the other buttons", async ({ open }) => {
   const { page, ui } = await open({ phone: true });
   await page.setViewportSize({ width: 340, height: 740 });

@@ -320,6 +320,9 @@ calls `lib/server/teacher.ts` at these points:
    does so rarely and a lot at a time. The person chooses the model and its
    effort in the message box (`lib/schema/models.ts`, `lib/mind.ts`); each
    model has a cache of its own, so changing it mid-chat writes the chat once more.
+   Models of other makers (`lib/server/openrouter.ts`) get the same requests
+   through OpenRouter, with one provider kept for the whole chat; their caches
+   work by themselves and last as long as the provider likes.
 8. **Trimming and extraction.** Trim history from the front at a user
    message; `replay` renders an answer whose question was cut off as its
    summary text. Extraction reads answered questions, typed replies

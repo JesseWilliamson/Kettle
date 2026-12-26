@@ -4,6 +4,7 @@ import type { ChatFeature, ToolContext } from "../ai";
 import type { Build } from "./build";
 import { checkFeedback, checkRef, checkRequest, checkState, checkUsed, isInteractiveId } from "./check";
 import { plainText } from "@/lib/interactive/dress";
+import { isClaude } from "@/lib/schema/models";
 import { Invalid } from "../errors";
 import { newInteractiveId, type Store } from "./store";
 import { CREATE_TOOL, INTERACTIVE_PROMPT, READ_TOOL } from "./tools";
@@ -44,7 +45,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
     try {
       const built = await build(request, {
         account: ctx.account,
-        model: BUILDERS[ctx.model],
+        model: isClaude(ctx.model) ? BUILDERS[ctx.model] : "claude-sonnet-5-6",
         signal: ctx.signal,
         roomUsd: ctx.roomUsd(),
         onSpend: ctx.spend,

@@ -228,8 +228,8 @@ export function Composer({
                 <GoingOut padKey={pad} />
               </>
             )}
-            {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}
             {!dictating && <i className="flex-1" />}
+            {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}
             {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
             {/* Buttons of their own, by key: one that turned into a submit button
                 during the click on Stop would send what is waiting. */}
