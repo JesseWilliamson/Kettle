@@ -185,7 +185,7 @@ export function steady() {
         }),
       );
     },
-    /** What the last frame drew, without the dragged node's halo. */
+    /** What the last frame drew, without the ring of the one in focus. */
     seen() {
       const { dots, labels } = el().trace;
       const same = (a, b) => a.x === b.x && a.y === b.y;

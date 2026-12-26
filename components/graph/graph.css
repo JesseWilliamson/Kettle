@@ -1,5 +1,5 @@
 /* The graph's own quiet surface, a step off the page's. The canvas reads the
-   last four, and the accent, from its computed style (lib/graph-engine.ts). */
+   last four, the ink and the accent, from its computed style (lib/graph-engine.ts). */
 .graph-theme {
   --graph-bg: #191919;
   --graph-side: #202020;
@@ -37,14 +37,8 @@
 .graph-theme[data-deep-accent] {
   --graph-accent: #1976bd;
 }
-.graph-dots {
+.graph-surface {
   background-color: color-mix(in srgb, var(--graph-side) 55%, var(--graph-bg));
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--graph-ink) 11%, transparent) 0.72px,
-    transparent 0.9px
-  );
-  background-size: 19px 19px;
 }
 .graph-swatch::-webkit-color-swatch-wrapper {
   padding: 0;

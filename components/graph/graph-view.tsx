@@ -320,7 +320,7 @@ function GraphCanvas({
   const noteName = (key: string) => index?.sources.get(key)?.name ?? graph.notes?.find((n) => n.id === key)?.name;
   const player = playing || progress < 1;
   return (
-    <div className="graph-dots @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
+    <div className="graph-surface @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <canvas
