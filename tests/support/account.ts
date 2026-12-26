@@ -192,12 +192,14 @@ export function seed({ empty = false } = {}) {
     inflight: 0,
     maxInflight: 0,
     graphCalls: 0,
+    /** Of the small request that follows the jobs. */
+    jobCalls: 0,
     failed: false,
     /** Paths that answer with an error: { "/v2/chats": { status, error } }. */
     fail: {},
     /** How the next answer to a question goes: undefined, "limit" or "fail". */
     answerMode: undefined,
-    /** True keeps jobs where they are instead of moving them on each load. */
+    /** True keeps jobs where they are instead of moving them on each time they are asked about. */
     still: false,
   };
 }
@@ -235,7 +237,7 @@ const detail = (db, id) => {
     }
   );
 };
-// Extraction moves one step on each /v2/graph call: queued, running, done.
+// Jobs move one step each time they are asked about: queued, running, done.
 function advance(db) {
   if (db.still) return;
   for (const job of db.jobs) {
@@ -365,6 +367,11 @@ const routes = {
       },
     ];
   },
+  "/v2/graph/jobs": (db) => {
+    db.jobCalls++;
+    advance(db);
+    return [200, { jobs: db.jobs }];
+  },
   "/v2/graph/node": (db, { id }) => {
     if (!/^n_[A-Za-z0-9]{12}$/.test(id)) return [400, { error: "id must be a proposition id." }];
     const d = detail(db, id);
@@ -400,7 +407,7 @@ const routes = {
       createdAt: iso(),
       updatedAt: iso(),
     };
-    db.jobs.push(job);
+    db.jobs.unshift(job);
     return [200, { source, job }];
   },
   "/v2/graph/extract": (db, { chatId }) => {
@@ -414,7 +421,7 @@ const routes = {
       createdAt: iso(),
       updatedAt: iso(),
     };
-    db.jobs.push(job);
+    db.jobs.unshift(job);
     return [200, { job }];
   },
   "/v2/graph/delete": (db, body) => {
@@ -472,7 +479,8 @@ const routes = {
       ...(note ? { read: { state: "done", at, rev: note.rev } } : {}),
       check: { state: "done", at },
     };
-    return [200, { job: { id: "job_" + ++db.seq, kind: note ? "note" : "check", target: id, state: "done", createdAt: at, updatedAt: at } }];
+    db.jobs.unshift({ id: "job_" + ++db.seq, kind: note ? "note" : "check", target: id, state: "done", createdAt: at, updatedAt: at });
+    return [200, { job: db.jobs[0] }];
   },
   "/v2/notes/checks": (db, { id }) => [200, db.checks[id] ?? { claims: [] }],
   "/v2/notes/dismiss": (db, { id, claim, dismissed }) => {

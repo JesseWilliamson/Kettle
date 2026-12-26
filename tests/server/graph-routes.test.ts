@@ -17,6 +17,34 @@ beforeAll(() => {
   useClients({ s3: fakeS3() as any, vectors: fakeVectors() as any, sign: fakeSign("https://storage.test"), ai: {} as any });
 });
 
+test("a page can follow the jobs without loading the graph", async () => {
+  const { graph } = services();
+  const s3 = services().s3 as unknown as ReturnType<typeof fakeS3>;
+  for (const [target, state, error] of [
+    ["c_queued", "queued"],
+    ["c_running", "running"],
+    ["c_done", "done"],
+    ["c_partly", "done", "This part couldn't be processed."],
+    ["c_failed", "failed"],
+  ] as const) {
+    const { id } = await graph.jobs.add(account, { kind: "chat", target });
+    await graph.jobs.update(account, id, { state, error });
+  }
+  const seen = async (minutes = 0) => {
+    if (minutes) vi.useFakeTimers({ now: Date.now() + minutes * 60_000, toFake: ["Date"] });
+    return (await post("/jobs", {})).body.jobs.map((j: { target: string; state: string }) => j.target + " " + j.state);
+  };
+  const send = vi.spyOn(s3, "send");
+  expect(await seen()).toEqual(["c_failed failed", "c_partly done", "c_done done", "c_running running", "c_queued queued"]);
+  expect(send, "one small read").toHaveBeenCalledTimes(1);
+  send.mockRestore();
+  // What was done is news for a while, and what went wrong for a day.
+  expect(await seen(11)).toEqual(["c_failed failed", "c_partly done", "c_running running", "c_queued queued"]);
+  expect(await seen(25 * 60)).toEqual([]);
+  vi.useRealTimers();
+  s3.objects.clear();
+});
+
 test("graph routes validate what they are sent", async () => {
   const { graph } = services();
   await graph.upsertSource(account, {

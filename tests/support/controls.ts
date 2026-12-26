@@ -34,6 +34,8 @@ export function controls(page: Page) {
         .filter({ has: page.getByRole("link", { name, exact: true }) }),
     /** A list in the sidebar. */
     section: (name: "Recents" | "Chats" | "Notes") => nav.getByRole("region", { name }),
+    /** The agents at work, at the bottom of the sidebar. */
+    working: page.getByRole("region", { name: "Activity" }),
     noteTitle: page.getByRole("textbox", { name: "Title" }),
     noteText: page.getByRole("textbox", { name: "Note text" }),
     /** The ring at the bottom of the sidebar. */

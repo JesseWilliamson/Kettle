@@ -9,10 +9,12 @@ import {
   type Chain,
   type ChatSummary,
   type GraphSnapshot,
+  type Job,
   type Proposition,
   type Source,
   type Usage,
 } from "./api";
+import { atWork } from "./schema/graph";
 import { voice } from "./voice";
 
 export type GraphIndex = {
@@ -33,6 +35,10 @@ type State = {
   graph?: GraphSnapshot;
   index?: GraphIndex;
   graphError?: string;
+  /** Background jobs, as last heard: those at work and those that ended lately. */
+  jobs: Job[];
+  /** Asking after them has failed for a while, so nobody knows how they are now. */
+  jobsLost?: boolean;
   /** Propositions fetched one by one; null when they no longer exist. */
   cache: Map<string, Proposition | null>;
   cacheVersion: number;
@@ -43,6 +49,7 @@ type State = {
 export const useApp = create<State>()(() => ({
   hidden: [],
   busy: [],
+  jobs: [],
   cache: new Map(),
   cacheVersion: 0,
   signedOut: false,
@@ -165,21 +172,28 @@ function buildIndex(g: GraphSnapshot): GraphIndex {
 }
 export function setGraph(graph: GraphSnapshot) {
   setApp({ graph, index: buildIndex(graph), graphError: undefined });
-  schedulePoll();
+  follow();
 }
 let graphRequest: Promise<void> | undefined;
 let graphLoadedAt = 0;
 export function loadGraph() {
-  graphRequest ??= api
+  if (graphRequest) return graphRequest;
+  const turn = ++asked;
+  graphRequest = api
     .graph()
     .then(
       (g) => {
         graphLoadedAt = Date.now();
+        graphMisses = 0;
+        reached(true);
+        hear(g.jobs, turn);
         setGraph(g);
       },
       (e) => {
+        graphMisses++;
+        reached(false);
         setApp({ graphError: failure(e, "Couldn’t load your graph.") });
-        schedulePoll();
+        follow();
       },
     )
     .finally(() => (graphRequest = undefined));
@@ -191,29 +205,106 @@ export function ensureGraph(maxAge = 15000) {
   return Promise.resolve();
 }
 /** True while imports or answers are still being read into the graph. */
-export function working(g?: GraphSnapshot) {
+export const working = (g?: GraphSnapshot) =>
+  !!g && (getApp().jobs.some(atWork) || g.sources.some((s) => s.status === "queued" || s.status === "extracting"));
+
+// Background jobs ------------------------------------------------------------
+// While something is at work, a small request every few seconds asks how far the
+// jobs are. The whole graph, which is large, is loaded again when one has ended,
+// and now and then while someone watches it grow. Nothing is asked in a hidden tab.
+const SOON = 1000;
+const OFTEN = 3000;
+const SELDOM = 10000;
+let timer = 0;
+/** When it goes off. */
+let due = Infinity;
+let watching = false;
+/** Answers that crossed on the way: requests are counted, and an older one's news is dropped. */
+let asked = 0;
+let heard = 0;
+/** Requests that failed in a row, and of those for the graph alone: it can fail while the small ones don't. */
+let misses = 0;
+let graphMisses = 0;
+/** When each job at work was first heard of, by this computer's clock. */
+let since = new Map<string, number>();
+function hear(jobs: Job[], turn: number) {
+  if (turn < heard) return;
+  heard = turn;
+  since = new Map(jobs.filter(atWork).map(({ id }) => [id, since.get(id) ?? Date.now()]));
+  setApp({ jobs });
+}
+function reached(ok: boolean) {
+  misses = ok ? 0 : misses + 1;
+  setApp({ jobsLost: misses > 2 });
+}
+/** A job that was just started from here, so there is a connection again. */
+export function startedJob(job: Job) {
+  reached(true);
+  hear([job, ...getApp().jobs.filter((j) => j.id !== job.id)], ++asked);
+  follow();
+}
+/** Whether the graph is from before a job ended or, for someone watching it, before one got further. */
+function behind({ graph, jobs } = getApp()) {
+  if (!graph) return false;
+  const known = new Map(graph.jobs.map((j) => [j.id, j]));
+  const now = new Set(jobs.filter(atWork).map((j) => j.id));
   return (
-    !!g &&
-    (g.jobs.some((j) => j.state === "queued" || j.state === "running") ||
-      g.sources.some((s) => s.status === "queued" || s.status === "extracting"))
+    jobs.some((j) => known.get(j.id)?.state !== j.state && (watching || !atWork(j))) ||
+    graph.jobs.some((j) => atWork(j) && !now.has(j.id))
   );
 }
-// Poll while extraction runs: often on Graph and Library, slowly elsewhere,
-// never in a hidden tab.
-let pollTimer = 0;
-let watching = false;
+/** Asks how the background jobs are, and loads the graph again if one has ended. */
+export async function checkJobs(): Promise<void> {
+  rest();
+  if (getApp().signedOut) return;
+  const old = () => Date.now() - graphLoadedAt;
+  const busy = () => getApp().jobs.some(atWork);
+  // Of a large import only the newest jobs are kept: the graph says how the other files are.
+  if ((watching || !busy()) && working(getApp().graph) && old() >= SELDOM) return loadGraph();
+  const turn = ++asked;
+  try {
+    hear(await api.jobs(), turn);
+    reached(true);
+  } catch {
+    reached(false);
+  }
+  // With more at work, another may end soon: load it once for some of them.
+  if (behind() && (!busy() || old() >= (watching ? OFTEN : SELDOM))) return loadGraph();
+  follow();
+}
+/** Whether there is anything to ask about. */
+const going = ({ graph, jobs, signedOut } = getApp()) => !signedOut && (working(graph) || jobs.some(atWork) || behind());
+function rest() {
+  window.clearTimeout(timer);
+  due = Infinity;
+}
+function follow() {
+  if (document.hidden || !going()) return rest();
+  const at = Date.now() + pause();
+  // Files imported one after another would otherwise put it off until the last.
+  if (at >= due) return;
+  rest();
+  due = at;
+  timer = window.setTimeout(() => void checkJobs(), at - Date.now());
+}
+/** Most jobs start within a second and take less than a minute. */
+function pause() {
+  const { jobs } = getApp();
+  const missed = jobs.some(atWork) ? misses : Math.max(misses, graphMisses);
+  if (missed) return Math.min(60_000, OFTEN * 2 ** missed);
+  if (behind() && !jobs.some(atWork)) return SOON;
+  const age = Date.now() - Math.max(...jobs.map((j) => since.get(j.id) ?? 0));
+  if (age < 2 * SOON && jobs.some((j) => j.state === "queued")) return SOON;
+  return Math.min(SELDOM, Math.max(OFTEN, age / 8));
+}
+/** Someone looks at the graph, or at what is read into it. */
 export function watchGraph(active: boolean) {
   watching = active;
-  schedulePoll();
-}
-function schedulePoll() {
-  window.clearTimeout(pollTimer);
-  if (!working(getApp().graph) || document.hidden) return;
-  pollTimer = window.setTimeout(() => void loadGraph(), watching ? 3000 : 10000);
+  follow();
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && working(getApp().graph)) void loadGraph();
-  else schedulePoll();
+  if (document.hidden) rest();
+  else if (going()) void checkJobs();
 });
 
 /** A proposition by id, from the graph or from single lookups. */

@@ -67,6 +67,8 @@ export const Job = z.object({
   error: z.string().optional(),
 });
 export type Job = z.infer<typeof Job>;
+/** Waiting for a worker, or in the hands of one. */
+export const atWork = ({ state }: Pick<Job, "state">) => state === "queued" || state === "running";
 
 /** What is known about propositions and notes beside the graph itself, by id. */
 export type Knowledge = {

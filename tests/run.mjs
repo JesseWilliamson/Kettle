@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 const areas = {
   chat: {
     files: /^(components\/chat|lib\/(sessions|chat-stream|markdown|schema\/chat))/,
-    tests: ["chat", "chat-history", "knowledge"],
+    tests: ["chat", "chat-history", "knowledge", "at-work"],
     pictures: ["start", "chat", "reply on its way", "attaching propositions"],
   },
   graph: {
@@ -52,6 +52,7 @@ const areas = {
     pictures: ["library", "sidebar"],
   },
   notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes", "knowledge"] },
+  "at-work": { files: /^(components\/shell\/at-work|lib\/at-work)/, tests: ["at-work"], pictures: ["agents at work"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(components\/lab|app\/(v2\/)?lab|lib\/(lab|figures|schema\/lab|server\/(dev|fakes|lab))|instrumentation)/, tests: ["dev-server"], pictures: [] },

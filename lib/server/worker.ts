@@ -37,9 +37,11 @@ export async function worker(event?: WorkerEvent, context?: Context) {
         await enqueue(account, job);
         return { ok: true, next: 0 };
       }
-      await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
-      // Reading comes first, so that a check knows which propositions the claims became.
+      // Reading comes first, so that a check knows which propositions the claims
+      // became. The check starts before this job ends: a page that follows the
+      // jobs then always sees one at work.
       if (job.kind === "note") await checkFacts(account, job.target);
+      await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
       return { ok: !error };
     }
     if (job.kind === "source") {
@@ -52,8 +54,8 @@ export async function worker(event?: WorkerEvent, context?: Context) {
         return { ok: true, next: stats.next };
       }
       const state = stats.failed && !stats.processed ? "failed" : "done";
-      await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
       if (!stats.gone && stats.processed) await checkFacts(account, job.target);
+      await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
       return { ok: state === "done", stats };
     }
     const stats = await extraction.extractChat(account, job.target, control.signal, { until });

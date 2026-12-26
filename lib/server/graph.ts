@@ -17,6 +17,7 @@ import { cosine, embed } from "../../dense.mjs";
 import { JobKind, type Chain, type Job, type Proposition, type Provenance, type Source } from "../schema/graph";
 import type { Clients, Storage } from "./clients";
 import { Invalid } from "./errors";
+import { jobNow, sourceNow } from "./jobs";
 
 export type GraphDoc = {
   version: 1;
@@ -600,7 +601,8 @@ export function createGraph({
   }
   async function snapshot(account: string) {
     const [{ nodes, chains, sources }, jobs] = await Promise.all([read(account), listJobs(account)]);
-    return { nodes: Object.values(nodes), chains: Object.values(chains), sources: Object.values(sources), jobs };
+    const at = Date.parse(iso());
+    return { nodes: Object.values(nodes), chains: Object.values(chains), sources: Object.values(sources).map((s) => sourceNow(s, jobs, at)), jobs };
   }
   async function getNode(account: string, id: unknown) {
     if (!isNodeId(id)) return null;
@@ -704,8 +706,10 @@ export function createGraph({
     return out.found ? { nodes: out.dropped.length, chains: out.chains } : null;
   }
 
+  /** Newest first, as they are now: see jobs.ts. */
   async function listJobs(account: string) {
-    return (await load(jobsKey(account), jobsShape)).doc.jobs;
+    const at = Date.parse(iso());
+    return (await load(jobsKey(account), jobsShape)).doc.jobs.map((j) => jobNow(j, at));
   }
   const jobs = {
     async add(account: string, job: Pick<Job, "kind" | "target"> & Partial<Pick<Job, "state" | "error">>) {

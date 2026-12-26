@@ -10,7 +10,7 @@ import { preferences } from "./account";
 import { api, ApiError, failure, type Note, type NoteSummary } from "./api";
 import { getRoute, navigate } from "./route";
 import { noteName, titleLimit } from "./schema/notes";
-import { getApp, loadGraph } from "./store";
+import { getApp, loadGraph, startedJob } from "./store";
 
 type Words = { title: string; text: string };
 export type Doc = Words & {
@@ -249,8 +249,7 @@ export async function settle(id: string) {
   j.unread = false;
   window.clearTimeout(j.reading);
   try {
-    await api.readNote(id);
-    void loadGraph();
+    startedJob((await api.readNote(id)).job);
   } catch {
     j.unread = true;
   }

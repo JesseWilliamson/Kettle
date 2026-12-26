@@ -94,7 +94,7 @@ type Job = {
   state: "queued" | "running" | "done" | "failed";
   createdAt: string;
   updatedAt: string;
-  error?: string;
+  error?: string;        // of a job that is done: a part of it couldn't be
 };
 type ChatMessage = {
   id: string;            // "m_…"
@@ -351,8 +351,12 @@ message is the one that assesses an answer that could show understanding, it
 triggers extraction (asynchronous invoke of the worker function). An ordinary
 reply never does, however long.
 
-Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_sources()`,
+Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_fading()` (for a
+review that names no topic: what they are least likely to recall, and what they
+have yet to show, out of the whole graph), `list_sources()`,
 `read_source(id, offset?)`, `add_proposition` (`TEACHER.md`; not over MCP). `list_sources` and `read_source` also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
+`read_source` also says which claims in that part are disputed: one known to be
+false is left out of the graph, so nothing else would tell the teacher.
 
 NDJSON events, in order:
 `{type:"chat", id, title}` (first; the chat id, new or existing) →
@@ -367,6 +371,20 @@ Event `{ account, job }`. Runs `extractSource` or `extractChat`, updating the
 job and source status. Invoked asynchronously by the API and the chat function.
 A chat has one active job at a time; an answer assessed while it runs is picked
 up by a new job as soon as it ends.
+
+A worker that dies can't say so. A job not heard from for longer than one can
+take (16 minutes running, 65 waiting) therefore reads as failed, and so do the
+file and the steps of a note it was busy with (`lib/server/jobs.ts`). That is
+worked out on reading and never stored.
+
+### Following the jobs (`lib/store.ts`, `lib/at-work`)
+
+While something is at work the page asks `/v2/graph/jobs`, which is one small
+read: after 1 s for a job that waits for its worker, then every 3 s, and every
+10 s once it has run for over a minute. When a job ends the page loads the whole
+graph, once; while someone looks at the graph, the Library or a note it does so
+every 10 s as well, to show them growing. It asks nothing while nothing works or
+the tab is hidden, and less often while requests fail.
 
 ### Learning pathways
 
@@ -383,6 +401,7 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/chats/delete` | `{ id }` | `{ ok: true }` (graph provenance is kept) |
 | `/v2/chats/drawing` | `{ id, drawing, part }`, part a picture's position or `"scene"` | the PNG, or the drawing as gzipped JSON; 404 unless it is this account's |
 | `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs, notes, recall, disputes, checks }` |
+| `/v2/graph/jobs` | `{}` | `{ jobs }`: those at work, those done in the last 10 minutes, and what went wrong in the last day |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
 | `/v2/graph/import` | `{ path, text }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
@@ -405,8 +424,17 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 
 ## Web app
 
-- Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
-  or Chats (the full chat history), and the account.
+- Sidebar: New chat, New note, Library, Graph, then recent chats and notes, the
+  agents at work, and the account.
+- Agents at work: a row for each reply being written (**Teacher**, also in a chat
+  that isn't open) and for each kind of job, with what it works on: **Graph
+  builder** (`chat`; `source` and `note`), **Fact checker** (`check`), **Review
+  planner** (`memory`). A click goes there. There is no progress bar, because
+  nobody knows how long a job takes. Work that is over within a moment doesn't
+  show. What stopped says why for a day, to be tried again or dismissed. With
+  nothing at work the list takes no room, and with the sidebar closed a dot on its
+  button tells of it. "Agent access" in the settings is something else: other
+  programs that use the account.
 - Under a reply, what the graph got with it: propositions Claude added, and gaps
   the answer before it showed (from the graph's provenance), each with Remove.
 - Main window: a chat. A new chat is a greeting over a blank composer. Its +

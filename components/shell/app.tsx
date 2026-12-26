@@ -17,6 +17,7 @@ import { sessionFor, startChat } from "@/lib/sessions";
 import { loadChats, loadGraph, loadUsage, useApp } from "@/lib/store";
 import { isVoiceShortcut, voice } from "@/lib/voice";
 import { AppSidebar } from "./app-sidebar";
+import { AtWorkAnnouncer } from "./at-work";
 import { SessionLock } from "./session-lock";
 
 const GraphView = dynamic(() => import("@/components/graph/graph-view"));
@@ -69,6 +70,7 @@ export default function App() {
       </main>
       <Toaster />
       <VoiceAnnouncer />
+      <AtWorkAnnouncer />
       <SessionLock />
     </SidebarProvider>
   );

@@ -290,6 +290,21 @@ test("recall falls with time, is worked out when it is read, and lasts longer af
   expect((await memory.read(account)).nodes[node].reviews).toHaveLength(4);
 });
 
+test("the teacher can ask what is fading in the whole graph, the least likely first", async () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
+  const { graph, memory, mcp } = services();
+  const claims = ["Fresh", "Faded", "Fading", "Missing", "Untested"].map((name, i) => ({ id: "p" + i, name, statement: name + " is a claim." }));
+  await graph.merge(account, { origin: { source: "note:" + id }, propositions: claims });
+  const answers: [name: string, day: number, grade: 1 | 3][] = [["Fresh", 200, 3], ["Faded", 1, 3], ["Fading", 100, 3], ["Missing", 150, 1]];
+  for (const [name, n, grade] of answers) await memory.record(account, [{ node: (await named(name)).id, review: { chat: "c_1", message: "m_" + name, at: day(n), grade } }]);
+  vi.useFakeTimers({ now: new Date(day(201)), toFake: ["Date"] });
+  const listed = (await mcp.call("list_fading", {}, { account, agent: { scope: "read" } })) as any;
+  expect(listed.fading.map((p: any) => p.name)).toEqual(["Faded", "Fading"]);
+  expect(listed.not_shown).toMatchObject([{ name: "Missing", recall: expect.stringMatching(/^0 %: a gap/) }]);
+  // Someone without answers has nothing to review.
+  expect(await mcp.call("list_fading", {}, { account: other, agent: { scope: "read" } })).toEqual({ fading: [], not_shown: [] });
+});
+
 test("a wrong answer lowers recall at once, more each time, and a right one restores it", async () => {
   const { memory } = services();
   const node = "n_Lapse0000001";
@@ -309,6 +324,86 @@ test("a wrong answer lowers recall at once, more each time, and a right one rest
   expect(await at("2026-01-20T01:00:00.000Z")).toBeCloseTo(before / 4, 2);
   await answer("2026-01-21T00:00:00.000Z", 3);
   expect(await at("2026-01-21T00:00:00.000Z")).toBeGreaterThan(0.95);
+});
+
+test("the teacher is told once what was recorded from the answers in its chat, by id", async () => {
+  await services().graph.merge(account, { origin: { source: "note:" + id }, propositions: [{ id: "p1", name: "Meiosis", statement: MEIOSIS }] });
+  const { chats, graph, knowledge } = services();
+  const { chat, asked } = await answered({ choice: 0, confidence: 80, thinking: "Every division halves the cell twice" });
+  const told = async () => {
+    const current = (await chats.get(account, chat))!;
+    return (await knowledge.feature.begin!({ account, chat: current, input: {}, emit: () => {} }))?.context;
+  };
+  expect(await told(), "nothing has been read yet").toBeUndefined();
+  const lacking = [{ id: "p2", name: "Halving", statement: "Mitosis keeps the number of chromosomes.", aliases: [], messageId: asked, quote: "halves the cell twice", stated: true }];
+  script = [tool("submit_findings", { ...found([asked, "Mitosis", MITOSIS]).content[0].input as object, missed: [], lacking }), links()];
+  await post("/v2/graph/extract", { chatId: chat });
+  await work();
+  const [mitosis, halving] = [await named("Mitosis"), await named("Halving")];
+  const context = (await told())!;
+  expect(context.split("\n").slice(1).sort()).toEqual([`- ${mitosis.id} Mitosis: they showed that they understand it`, `- ${halving.id} Halving: a gap`].sort());
+  // It is kept with their message, so it isn't told again.
+  await chats.append(account, chat, { role: "user", text: "Go on", context });
+  expect(await told()).toBeUndefined();
+  // Another chat is told only what came from its own answers, and a graph that can't be read stops nothing.
+  const other = await answered({ choice: 0 });
+  expect(await knowledge.feature.begin!({ account, chat: (await chats.get(account, other.chat))!, input: {}, emit: () => {} })).toBeUndefined();
+  vi.spyOn(graph, "read").mockRejectedValueOnce(Error("offline"));
+  expect(await told()).toBeUndefined();
+});
+
+test("the teacher hears what is disputed in a note it reads, also when it isn't in the graph", async () => {
+  const claim = "Mitosis makes four cells.";
+  const text = claim + "\n\n" + "Cells divide. ".repeat(1000) + "\n\n" + MEIOSIS;
+  await write(text);
+  script = [found(["s3", "Meiosis", MEIOSIS]), results({ quote: claim, result: "disputed", reason: "It makes two.", correction: "Mitosis makes two cells." }, { passage: "s3", quote: MEIOSIS })];
+  await read();
+  expect((await nodes()).map((n) => n.name)).toEqual(["Meiosis"]);
+  const { mcp } = services();
+  const part = async (offset: number) => (await mcp.call("read_source", { id, offset }, { account, agent: { scope: "read" } })) as any;
+  expect((await part(0)).disputed).toEqual([{ claim, reason: "It makes two.", suggested_wording: "Mitosis makes two cells." }]);
+  // Only in the part it is in, or begins in.
+  expect((await part(5)).disputed).toHaveLength(1);
+  expect(await part(100)).not.toHaveProperty("disputed");
+  expect((await part(0)).next_offset).toBe(12000);
+});
+
+test("a note's check starts before its reading ends, and a check that died reads as failed", async () => {
+  await write(MITOSIS);
+  const states = async () => (await post("/v2/graph/jobs", {})).body.jobs.map((j: Job) => j.kind + " " + j.state);
+  script = [found(["s1", "Mitosis", MITOSIS]), results()];
+  await post("/v2/notes/read", { id });
+  const { jobs } = services().graph;
+  const { update } = jobs;
+  let before: string[] = [];
+  jobs.update = async (account, job, patch) => {
+    if (patch.state === "done") before = await states();
+    return update(account, job, patch);
+  };
+  await worker(queued.shift());
+  jobs.update = update;
+  expect(before).toEqual(["check queued", "note running"]);
+  expect(await states()).toEqual(["check queued", "note done"]);
+
+  await services().checks.progress(account, id, "check", { state: "running" });
+  expect((await detail()).check.state).toBe("running");
+  vi.useFakeTimers({ now: Date.now() + 17 * 60_000, toFake: ["Date"] });
+  expect((await detail()).check).toMatchObject({ state: "failed", error: expect.stringMatching(/stopped/) });
+  expect((await post("/v2/graph", {})).body.checks[id].check.state).toBe("failed");
+});
+
+test("grading old answers isn't started again each time the graph is loaded after it failed", async () => {
+  await answered({ choice: 0 });
+  const { memory } = services();
+  const backfill = vi.spyOn(memory, "backfill").mockRejectedValue(Error("broken"));
+  await post("/v2/graph", {});
+  await work();
+  expect((await post("/v2/graph", {})).body.jobs).toMatchObject([{ kind: "memory", state: "failed" }]);
+  expect(queued).toEqual([]);
+  backfill.mockRestore();
+  vi.useFakeTimers({ now: Date.now() + 25 * 60 * 60_000, toFake: ["Date"] });
+  await post("/v2/graph", {});
+  expect(queued.map((q) => q.job.kind)).toEqual(["memory"]);
 });
 
 test("answers from before they were graded are added from the stored chats, without Claude", async () => {

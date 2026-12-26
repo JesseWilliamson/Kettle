@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { ChevronDown, CircleDot, CirclePlus, FileText, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleDot, CirclePlus, FileText, History, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { Step } from "@/lib/schema/chat";
 
 // How a tool shows in a reply. A tool that isn't listed gets a wrench.
 const icons: Record<string, LucideIcon> = {
   search_graph: Search,
   get_proposition: CircleDot,
+  list_fading: History,
   list_sources: Library,
   read_source: FileText,
   start_pathway: Waypoints,
@@ -28,6 +29,7 @@ export function summarise(steps: Step[]) {
   if (count("search_graph")) phrases.push("searched your graph" + (count("search_graph") > 1 ? " " + count("search_graph") + " times" : ""));
   if (count("get_proposition"))
     phrases.push("looked at " + count("get_proposition") + (count("get_proposition") === 1 ? " proposition" : " propositions"));
+  if (count("list_fading")) phrases.push("looked for what to review");
   if (count("list_sources")) phrases.push("listed your sources");
   const read = new Set(steps.filter((s) => s.tool === "read_source").map((s) => s.detail || s.label)).size;
   if (read) phrases.push("read " + (read === 1 ? "a source" : read + " sources"));

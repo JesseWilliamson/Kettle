@@ -251,7 +251,7 @@ test("MCP agents search and read the graph and, with write access, import source
   const notification = await agentRequest("POST", { authorization: "Bearer " + reader }, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
   assert.equal(notification.statusCode, 202);
   const readTools = (await rpc(reader, "tools/list")).result.tools;
-  assert.deepEqual(readTools.map((t) => t.name), ["search_graph", "get_proposition", "list_sources", "read_source"]);
+  assert.deepEqual(readTools.map((t) => t.name), ["search_graph", "get_proposition", "list_fading", "list_sources", "read_source"]);
   assert.ok(readTools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === "object"));
   assert.deepEqual((await rpc(writer, "tools/list")).result.tools.map((t) => t.name).at(-1), "import_source");
 
@@ -394,6 +394,7 @@ test("AI chat answers from the graph, keeps history on the server and never extr
   assert.deepEqual(first.tools.map((t) => t.name), [
     "search_graph",
     "get_proposition",
+    "list_fading",
     "list_sources",
     "read_source",
     // Only the new server has pathways, diagrams and sketches.

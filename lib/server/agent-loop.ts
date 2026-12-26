@@ -62,7 +62,7 @@ export function createLoop({
     run: Run,
     params: Omit<Anthropic.Beta.MessageCreateParamsNonStreaming, "model" | "thinking">,
   ) {
-    if (!run.room) throw new LimitReached("The monthly AI budget is used up, so extraction stopped. It resets on the 1st (UTC).");
+    if (!run.room) throw new LimitReached("The monthly AI budget is used up, so this stopped. It resets on the 1st (UTC).");
     run.signal?.throwIfAborted();
     const stream = client.beta.messages.stream(
       { model, ...params, thinking: { type: "adaptive" }, ...FALLBACK },

@@ -51,7 +51,9 @@ test("two files are imported one at a time and followed into the graph", async (
     await expect(alpha.getByText("2 propositions")).toBeVisible({ timeout: 100 });
   }).toPass();
   await ui.row("Beta.txt").getByText("1 proposition").waitFor();
-  expect(db.graphCalls, "polled while the source was read").toBeGreaterThanOrEqual(3);
+  // It asked with a small request, and loaded the graph again when something had been read.
+  expect(db.jobCalls).toBeGreaterThanOrEqual(1);
+  expect(db.graphCalls).toBeLessThanOrEqual(3);
   await page.getByRole("button", { name: "Done" }).click();
   // Deleting explains what goes with it.
   await alpha.getByRole("button", { name: "Options for Alpha.md" }).click();

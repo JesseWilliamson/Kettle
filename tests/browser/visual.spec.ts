@@ -387,6 +387,29 @@ state("sidebar", async ({ open, shot, phone }) => {
   await page.mouse.move(700, 1);
   await shot(page, "sidebar-hidden");
 });
+state("agents at work", async ({ open, shot, phone }) => {
+  const db = fullLibrary();
+  const job = (kind: string, target: string, state: string, error?: string) =>
+    ({ id: "job_" + kind, kind, target, state, createdAt: iso(now), updatedAt: iso(now), ...(error ? { error } : {}) }) as any;
+  db.jobs = [
+    job("chat", "c_Look30000000", "running"),
+    job("source", sourceId("Notes/Rings.md"), "running"),
+    job("check", sourceId("Notes/Sets.md"), "failed", "The service was busy. Try again later."),
+  ];
+  const { page, ui } = await open({ db, live: true, at: "/c/c_PrimeSeed001" });
+  await ui.message.fill("Can you draw why it works?");
+  await ui.send.click();
+  await stream(page, { type: "chat", id: "c_PrimeSeed001", title: "Prime numbers" }, { type: "diagram" });
+  await page.clock.runFor(1000);
+  // With the sidebar out of sight a dot tells of them.
+  if (!phone) await page.getByRole("button", { name: "Hide sidebar" }).click();
+  await page.mouse.move(700, 1);
+  await shot(page, "at-work-hidden");
+  await page.getByRole("button", { name: phone ? "Open menu" : "Show sidebar" }).click();
+  await page.getByRole("listitem").filter({ hasText: "drawing a diagram" }).waitFor();
+  await page.mouse.move(700, 1);
+  await shot(page, "at-work");
+});
 state("library", async ({ open, shot }) => {
   const { page } = await open({ db: fullLibrary(), at: "/library" });
   const main = page.getByRole("main");

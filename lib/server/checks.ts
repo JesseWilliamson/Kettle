@@ -6,6 +6,7 @@ import type { CheckSettings, CheckSummary, Claim, Dispute, NoteChecks, Progress 
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
 import { Invalid } from "./errors";
+import { RUN_MS, STOPPED } from "./jobs";
 
 type Passage = { at: string; claims: Claim[] };
 export type NoteEntry = Omit<NoteChecks, "claims"> & { passages: Record<string, Passage> };
@@ -72,10 +73,16 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
       }))
     ).settings;
   }
+  /** How far the steps have come now. One whose worker died would look busy for ever (jobs.ts). */
+  function steps({ read, check }: NoteEntry): Pick<NoteChecks, "read" | "check"> {
+    const at = new Date(now()).getTime();
+    const asOf = <P extends Progress>(step: P): P =>
+      step.state === "running" && at - Date.parse(step.at) > RUN_MS ? { ...step, state: "failed", error: STOPPED } : step;
+    return { ...(read ? { read: asOf(read) } : {}), ...(check ? { check: asOf(check) } : {}) };
+  }
   const detail = async (account: string, id: string): Promise<NoteChecks> => {
     const entry = (await document.read(account)).notes[id] ?? { passages: {} };
-    const { passages: _, ...rest } = entry;
-    return { ...rest, claims: claimsOf(entry) };
+    return { ...steps(entry), claims: claimsOf(entry) };
   };
   /** For the whole graph: a summary of each note, and what is disputed about each proposition. */
   async function overview(account: string) {
@@ -83,8 +90,7 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
     const checks: Record<string, CheckSummary> = {};
     const disputes: Record<string, Dispute[]> = {};
     for (const [note, entry] of Object.entries(doc.notes)) {
-      const { passages: _, ...rest } = entry;
-      const count: CheckSummary = { ...rest, holds: 0, disputed: 0, unverified: 0 };
+      const count: CheckSummary = { ...steps(entry), holds: 0, disputed: 0, unverified: 0 };
       for (const c of claimsOf(entry)) {
         if (c.verdict !== "disputed" || !c.dismissedAt) count[c.verdict]++;
         if (c.verdict !== "disputed") continue;

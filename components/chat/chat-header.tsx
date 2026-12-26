@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { api, failure } from "@/lib/api";
 import { navigate } from "@/lib/route";
 import type { Session } from "@/lib/sessions";
-import { deleteChat, getApp, renameChat, setGraph, useApp } from "@/lib/store";
+import { deleteChat, renameChat, startedJob, useApp } from "@/lib/store";
 
 /** The chat's name in the header. Click it to rename the chat. */
 export function ChatTitle({ id, title }: { id: string; title: string }) {
@@ -85,8 +85,7 @@ export function ChatMenu({ id, session }: { id: string; session: Session }) {
               try {
                 const { job } = await api.extractChat(id);
                 if (!job) return void toast("Nothing new to add. Answer a question in this chat, or ask for an idea to be added.");
-                const g = getApp().graph;
-                if (g) setGraph({ ...g, jobs: [job, ...g.jobs.filter((j) => j.id !== job.id)] });
+                startedJob(job);
                 toast("Checking your answers for what you understand and what’s still to learn. Follow along in Library.");
               } catch (e) {
                 toast(failure(e, "Couldn’t check your answers. Try again."), { tone: "error" });

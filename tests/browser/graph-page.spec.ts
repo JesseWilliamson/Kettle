@@ -163,8 +163,9 @@ test("one engine draws the graph through navigation, themes and new data", async
   await page.keyboard.press("Escape");
   await at(page, "/graph");
   await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
+  // While a job runs, the graph that is looked at grows now and then.
   db.nodes.push({ ...db.nodes[0], id: "n_Arrival00001", name: "Arrival" });
-  await page.clock.fastForward(3000);
+  await page.clock.fastForward(10_000);
   await expect(ui.graph).toHaveAttribute("data-nodes", "7");
   expect(await page.evaluate(() => (window as any).engines)).toBe(1);
 });

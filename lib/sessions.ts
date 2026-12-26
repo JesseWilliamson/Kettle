@@ -10,7 +10,7 @@ import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
 import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
-import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
+import { checkJobs, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
 import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft } from "./draw/pads";
 import { continueDrawing } from "./draw/reopen";
@@ -221,7 +221,9 @@ export class Session {
           break;
         case "tool":
           flush();
+          // Also when a drawing didn't come out.
           this.patchMessage(replyId, (m) => ({
+            sketching: undefined,
             steps: [...(m.steps || []), { tool: event.name, label: event.label || event.name, detail: event.detail }],
           }));
           break;
@@ -303,11 +305,11 @@ export class Session {
     void loadUsage();
     // The question, what the user sent, and this reply. Typed text may be an answer too.
     if (("answer" in turn && taken) || this.view.messages.at(-3)?.question) this.unassessed = true;
-    // The server reads an answer into the graph once Claude has assessed it, so
-    // refresh the graph to show that job.
+    // The server has started to read an answer into the graph by the time the
+    // reply that assessed it ends.
     if (this.unassessed && !this.view.messages.find((m) => m.id === replyId)?.state) {
       this.unassessed = false;
-      if (getApp().graph) window.setTimeout(() => void loadGraph(), 2500);
+      void checkJobs();
     }
   }
 
@@ -420,6 +422,7 @@ export function startChat(attachments: Proposition[] = []) {
 export function forgetSession(chatId: string) {
   sessions.get(chatId)?.close();
   sessions.delete(chatId);
+  setBusy(chatId, false);
   forgetDrafts(chatId);
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);

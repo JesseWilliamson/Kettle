@@ -761,12 +761,12 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: nu
 // A short, safe explanation for a job or source record.
 export function explainExtraction(e: any, signal?: AbortSignal): string {
   if (e instanceof LimitReached || e instanceof Invalid || e instanceof Unusable) return e.message;
-  if (signal?.aborted) return "Extraction ran out of time and stopped. Run it again to continue.";
+  if (signal?.aborted) return "It ran out of time and stopped. Try again to continue.";
   if (e instanceof CredentialsError || e?.status === 401 || e?.status === 403)
-    return "Extraction isn't connected yet. Check the workload identity rule in the Console.";
+    return "The AI isn't connected yet. Check the workload identity rule in the Console.";
   if (e?.status === 429 || e?.status === 529) return "The service was busy. Try again later.";
   if (e instanceof APIError) return "This part couldn't be processed.";
-  return "Extraction failed.";
+  return "Something went wrong.";
 }
 
 export { Unusable };

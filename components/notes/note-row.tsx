@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
 import { DeleteFile, ItemIcon } from "@/components/library/item-parts";
-import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,14 +21,12 @@ export function NoteRow({ item, active }: { item: NoteItem; active: boolean }) {
   const { closeDrawer } = useSidebar();
   const [confirming, setConfirming] = useState(false);
   const leave = () => active && navigate({ view: "library" }, { replace: true });
-  const reading = item.kind === "file" && ["queued", "extracting"].includes(item.source.status);
   return (
     <SidebarMenuItem data-active={active || undefined}>
       <SidebarMenuButton asChild className="h-[34px] pr-[34px] font-normal">
         <ViewLink to={linkTo(item)} aria-current={active ? "page" : undefined} title={item.name} onClick={closeDrawer}>
           <ItemIcon kind={item.kind} />
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{item.name}</span>
-          {reading && <Spinner label="Adding to your graph" className="size-3 text-brand" />}
         </ViewLink>
       </SidebarMenuButton>
       <DropdownMenu modal={false}>

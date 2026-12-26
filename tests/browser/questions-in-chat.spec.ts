@@ -26,10 +26,9 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   expect(db.turns.at(-1).text).toBe(undefined);
   await expect(submit, "the card collapsed").toHaveCount(0);
   await expect(ui.sent, "the answer has no bubble of its own").toHaveCount(1);
-  // Once the answer is assessed the graph is loaded again, to show its job.
-  const loads = db.graphCalls;
-  await page.clock.runFor(2600);
-  await expect.poll(() => db.graphCalls).toBeGreaterThan(loads);
+  // Once the answer is assessed the page asks after the job that reads it.
+  await expect.poll(() => db.jobCalls).toBe(1);
+  db.still = true;
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
   await page.getByText("Checking your answers for what you understand and what’s still to learn. Follow along in Library.").waitFor();

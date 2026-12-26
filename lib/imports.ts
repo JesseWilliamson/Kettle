@@ -4,7 +4,7 @@
 import { unzipSync } from "fflate";
 import { create } from "zustand";
 import { api, failure, importLimit, type Job, type Source } from "./api";
-import { getApp, setGraph } from "./store";
+import { getApp, setGraph, startedJob } from "./store";
 
 export const acceptedFiles = ".md,.markdown,.mdown,.mkd,.txt,.text,.zip";
 const textFile = /\.(md|markdown|mdown|mkd|txt|text)$/i;
@@ -148,12 +148,8 @@ export function enqueue(files: Readable[], skipped: Skipped[]) {
 }
 function received(source: Source, job?: Job | null) {
   const g = getApp().graph;
-  if (g)
-    setGraph({
-      ...g,
-      sources: [source, ...g.sources.filter((s) => s.id !== source.id)],
-      jobs: job ? [job, ...g.jobs.filter((j) => j.id !== job.id)] : g.jobs,
-    });
+  if (g) setGraph({ ...g, sources: [source, ...g.sources.filter((s) => s.id !== source.id)] });
+  if (job) startedJob(job);
 }
 /** Imports a file again from its stored text, to read the parts that failed. */
 export async function readAgain(source: Source) {

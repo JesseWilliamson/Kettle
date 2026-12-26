@@ -284,7 +284,10 @@ calls `lib/server/teacher.ts` at these points:
    keeps `tool_result` blocks first. Don't replay earlier turns' thinking
    blocks: this history is rebuilt from text, so they would fail the API's
    history check. Within a turn, append each round's `message.content`
-   unchanged, as today.
+   unchanged, as today. What the extractor recorded from the answers in this
+   chat is part of that context, once, with the next message: a line for each
+   proposition, "they showed that they understand it" or "a gap", with its id to
+   cite or to test (`recorded` in `lib/server/knowledge.ts`).
 3. **Each model round**, after the `refusal` and `max_tokens` checks and before
    the round and budget limits (a question costs nothing more):
    `const t = teacherRound(message)`.

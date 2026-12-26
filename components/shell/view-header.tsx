@@ -7,11 +7,13 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { mod } from "@/lib/keys";
 import { startChat } from "@/lib/sessions";
 import { AccountButton } from "./account-menu";
+import { AtWorkDot, useOutOfSight } from "./at-work";
 
 /** The bar at the top of each view. Shows the sidebar and New chat buttons
     when the sidebar is out of sight. */
 export function ViewHeader({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   const { mode, toggle } = useSidebar();
+  const atWork = useOutOfSight();
   const drawer = mode === "drawer";
   return (
     <header className="relative z-3 flex h-[52px] flex-none items-center gap-2 px-3 max-sm:h-[50px] max-sm:gap-1 max-sm:px-1.5">
@@ -22,9 +24,12 @@ export function ViewHeader({ title, children }: { title?: ReactNode; children?: 
             size="icon"
             onClick={toggle}
             aria-label={drawer ? "Open menu" : "Show sidebar"}
+            aria-describedby={atWork && "at-work-dot"}
             title={drawer ? "Menu" : "Show sidebar (" + mod + "+Shift+S)"}
+            className="relative"
           >
             {drawer ? <Menu /> : <PanelLeftOpen />}
+            {atWork && <AtWorkDot id="at-work-dot" state={atWork} />}
           </Button>
           <Button
             variant="ghost"

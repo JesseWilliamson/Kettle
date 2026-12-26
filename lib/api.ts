@@ -138,6 +138,8 @@ export const api = {
         checks: g.checks ?? {},
       }),
     ),
+  /** `/v2/graph/jobs` — the background jobs at work and those that ended lately, newest first. */
+  jobs: () => call<{ jobs: Job[] }>("/v2/graph/jobs").then((r) => list<Job>(r.jobs)),
   /** `/v2/graph/node` — null when the proposition no longer exists. */
   node: (id: string) =>
     call<NodeDetail | { node: null }>("/v2/graph/node", { id }).then(

@@ -39,7 +39,7 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 ## Tests
 
 - `npm run test:changed`: what your uncommitted changes can affect (`npm run test:changed main` for a whole branch). Use this while working.
-- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `interactive`, `sketch`, `pathway`, `library`, `notes`, `settings`, `sign-in`, `dev`).
+- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `interactive`, `sketch`, `pathway`, `library`, `notes`, `at-work`, `settings`, `sign-in`, `dev`).
 - `npm test`: everything, before committing.
 - `npm run test:watch`: server and unit tests on save.
 - `npm run test:visual -- -u` updates the pictures. Only for an intended change to the design.

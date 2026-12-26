@@ -19,7 +19,7 @@ import { spokenFeature } from "./spoken";
 import { createSketches } from "./sketches";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
-import type { Job, Source } from "@/lib/schema/graph";
+import { atWork, type Job, type Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats, isChatId } from "./chats";
 import { productionClients, type Clients } from "./clients";
@@ -31,6 +31,7 @@ import { createBuilder } from "./interactive/build";
 import { createInteractives } from "./interactive/feature";
 import { s3Files } from "./interactive/s3";
 import { createStore as createInteractiveStore } from "./interactive/store";
+import { DAY, RUN_MS } from "./jobs";
 import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
 import { keyTerms } from "./key-terms";
@@ -39,8 +40,6 @@ import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
-// A queued or running job not heard from in this long has died.
-const STALE_JOB_MS = 16 * 60 * 1000;
 
 // A note not changed for this long is no longer being edited, whatever its page said.
 const SETTLED_MS = 10 * 60 * 1000;
@@ -104,13 +103,7 @@ function build(clients: Clients) {
     { reuse = false }: { reuse?: boolean } = {},
   ): Promise<Job> {
     if (reuse) {
-      const active = (await graph.jobs.list(account)).find(
-        (j) =>
-          j.kind === kind &&
-          j.target === target &&
-          (j.state === "queued" || j.state === "running") &&
-          Date.now() - Date.parse(j.updatedAt) < STALE_JOB_MS,
-      );
+      const active = (await graph.jobs.list(account)).find((j) => j.kind === kind && j.target === target && atWork(j));
       if (active) return active;
     }
     const job: Job = await graph.jobs.add(account, { kind, target });
@@ -164,14 +157,17 @@ function build(clients: Clients) {
       const read = entries[n.id]?.read;
       if (Date.now() - Date.parse(n.updatedAt) < SETTLED_MS) return false;
       if (!read || read.rev < n.rev) return true;
-      if (read.state === "running") return Date.now() - Date.parse(read.at) > STALE_JOB_MS;
+      if (read.state === "running") return Date.now() - Date.parse(read.at) > RUN_MS;
       return read.state === "budget" && read.at.slice(0, 7) < month;
     });
     for (const n of waiting.slice(0, UPKEEP_NOTES)) await startJob(account, "note", n.id, { reuse: true });
-    if (!backfilled && (await chats.list(account)).length) await startJob(account, "memory", "answers", { reuse: true });
+    if (backfilled || !(await chats.list(account)).length) return;
+    // One that fails would otherwise start again each time the graph is loaded.
+    const last = (await graph.jobs.list(account)).find((j) => j.kind === "memory");
+    if (last?.state !== "failed" || Date.now() - Date.parse(last.updatedAt) > DAY) await startJob(account, "memory", "answers", { reuse: true });
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools = graphTools({ graph, notes, knowledge: knowledge.read, importSource });
+  const tools = graphTools({ graph, notes, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
   const pathways = createPathways({ chats, graph, recall: async (account) => (await knowledge.recall(account)).recall });
   const chatModel = process.env.AI_MODEL || "claude-opus-5-6";
   const { verify } = clients;

@@ -18,7 +18,6 @@ import { cn } from "cn";
 import { ItemIcon } from "@/components/library/item-parts";
 import { Logo } from "@/components/logo";
 import { NoteRow } from "@/components/notes/note-row";
-import { Spinner } from "@/components/spinner";
 import { PathwayProgress } from "@/components/pathway/pathway-progress";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,8 +46,9 @@ import { mixed, useChatItems, useNoteItems, type Item } from "@/lib/library";
 import { loadNotes, newNote, useNotes } from "@/lib/notes";
 import { navigate, useRoute, type Target } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
-import { deleteChat, loadChats, loadGraph, renameChat, useApp, working } from "@/lib/store";
+import { deleteChat, loadChats, loadGraph, renameChat, useApp } from "@/lib/store";
 import { AccountRow } from "./account-menu";
+import { AtWork } from "./at-work";
 
 export function AppSidebar() {
   const { mode, close, closeDrawer } = useSidebar();
@@ -75,6 +75,7 @@ export function AppSidebar() {
         </Button>
       </SidebarHeader>
       <Lists />
+      <AtWork />
       <SidebarFooter>
         <AccountRow />
       </SidebarFooter>
@@ -137,19 +138,10 @@ function Lists() {
             <ViewLink to={{ view: "library" }} aria-current={current(route.view === "library")} onClick={closeDrawer}>
               <Library />
               <span>Library</span>{" "}
-              {working(graph) ? (
-                <SidebarMenuBadge title="Adding to your graph">
-                  <Spinner className="size-[13px] text-brand" />
-                  <span className="sr-only">Adding to your graph</span>
+              {!!chats && !!notes && count > 0 && (
+                <SidebarMenuBadge aria-label={count + (count === 1 ? " item" : " items")}>
+                  {count.toLocaleString()}
                 </SidebarMenuBadge>
-              ) : (
-                !!chats &&
-                !!notes &&
-                count > 0 && (
-                  <SidebarMenuBadge aria-label={count + (count === 1 ? " item" : " items")}>
-                    {count.toLocaleString()}
-                  </SidebarMenuBadge>
-                )
               )}
             </ViewLink>
           </SidebarMenuButton>
@@ -221,7 +213,6 @@ function Section({
 }) {
   const route = useRoute();
   const { closeDrawer } = useSidebar();
-  const busy = useApp((s) => s.busy);
   const active = route.view === "chat" ? route.chatId : route.view === "note" ? route.noteId : undefined;
   const id = "sidebar-" + title.toLowerCase();
   const [open, setOpen] = useState(() => !folded().includes(title));
@@ -269,7 +260,7 @@ function Section({
             <SidebarMenu>
               {items.slice(0, few).map((item) =>
                 item.kind === "chat" ? (
-                  <ChatItem key={item.id} chat={item.chat} active={item.id === active} busy={busy.includes(item.id)} />
+                  <ChatItem key={item.id} chat={item.chat} active={item.id === active} />
                 ) : (
                   <NoteRow key={item.id} item={item} active={item.id === active} />
                 ),
@@ -302,15 +293,7 @@ const Failed = ({ error, retry }: { error: string; retry: () => void }) => (
   </div>
 );
 
-function ChatItem({
-  chat,
-  active,
-  busy,
-}: {
-  chat: ChatSummary;
-  active: boolean;
-  busy: boolean;
-}) {
+function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
   const { closeDrawer } = useSidebar();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(chat.title);
@@ -363,8 +346,7 @@ function ChatItem({
         >
           <ItemIcon kind="chat" />
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{name}</span>
-          {!busy && <PathwayProgress pathway={chat.pathway} />}
-          {busy && <Spinner label="Replying" className="size-3 text-brand" />}
+          <PathwayProgress pathway={chat.pathway} />
         </ViewLink>
       </SidebarMenuButton>
       <DropdownMenu modal={false}>

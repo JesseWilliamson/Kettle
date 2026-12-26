@@ -740,9 +740,47 @@ test("Jobs keep the newest hundred, newest first", async () => {
   assert.equal(list[0].target, "c_103");
   assert.equal(list[99].target, "c_4");
   assert.ok(!list.some((j: any) => j.id === first.id));
-  assert.deepEqual(JSON.parse(s3.objects.get("v2/" + account + "/graph/jobs.json").body.toString()).jobs, list);
+  assert.deepEqual(JSON.parse(s3.objects.get("v2/" + account + "/graph/jobs.json")!.body.toString()).jobs, list);
   assert.equal(await graph.jobs.update(account, first.id, { state: "done" }), null);
   assert.deepEqual((await graph.snapshot(account)).jobs, list);
+});
+
+test("A job whose worker died reads as failed, and so does the file it left busy", async () => {
+  const s3 = fakeS3();
+  const minutes = (n: number) => createGraph({ s3, bucket, now: () => Date.parse(at) + n * 60_000 });
+  const early = minutes(0);
+  const file = sourceFor("Maths/Primes.md", "extracting");
+  await early.upsertSource(account, file);
+  await early.upsertSource(account, { ...sourceFor("Maths/Lost.md", "queued"), stats: { propositions: 2, chains: 0, linked: 0 } });
+  const read = await early.jobs.add(account, { kind: "source", target: file.id });
+  await early.jobs.update(account, read.id, { state: "running" });
+  await early.jobs.add(account, { kind: "chat", target: "c_1" });
+  const stored = s3.objects.get("v2/" + account + "/graph/jobs.json")!.body.toString();
+  const seen = async (n: number) => {
+    const { jobs, sources } = await minutes(n).snapshot(account);
+    return [...jobs.map((j: any) => j.kind + " " + j.state), ...sources.map((s: any) => s.name + " " + s.status)];
+  };
+  assert.deepEqual(await seen(15), ["chat queued", "source running", "Primes extracting", "Lost queued"]);
+  // A worker has 15 minutes; a job may wait an hour for one.
+  assert.deepEqual(await seen(17), ["chat queued", "source failed", "Primes failed", "Lost queued"]);
+  assert.deepEqual(await seen(66), ["chat failed", "source failed", "Primes failed", "Lost queued"]);
+  // No job is kept for this one, so nothing says when it stopped.
+  assert.deepEqual((await seen(200)).at(-1), "Lost partial");
+  assert.match((await minutes(17).snapshot(account)).sources[0].error, /stopped/);
+  assert.equal(s3.objects.get("v2/" + account + "/graph/jobs.json")!.body.toString(), stored, "nothing is written");
+  // It was only late.
+  await minutes(18).jobs.update(account, read.id, { state: "running" });
+  assert.deepEqual((await seen(19)).slice(1, 3), ["source running", "Primes extracting"]);
+  // Imported again since: what the old job came to says nothing about the new text.
+  await minutes(20).jobs.update(account, read.id, { state: "failed", error: "No" });
+  await early.upsertSource(account, { ...file, status: "queued", importedAt: new Date(Date.parse(at) + 21 * 60_000).toISOString() });
+  assert.equal((await seen(21))[2], "Primes queued");
+  // Not for ever: its own job may never have been written down.
+  assert.equal((await seen(21 + 181))[2], "Primes failed");
+  assert.match((await minutes(202).snapshot(account)).sources[0].error, /stopped/);
+  // The file and the jobs are two reads. A file from just before the job that read it ended is not one that stopped.
+  await minutes(22).jobs.update(account, read.id, { state: "done" });
+  assert.equal((await seen(23))[2], "Primes queued");
 });
 
 test("Sources are validated records with their text stored beside the graph", async () => {
