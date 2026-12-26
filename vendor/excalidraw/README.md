@@ -14,6 +14,7 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
 - Actions have no label, icon or panel of their own: those are in `components/draw`. Changing the font doesn't try fonts on while hovering. The opacity takes `{ opacity, live }`, so that Undo takes back a whole move of the slider. *Zoom to the selection* is on Shift+2 as well as Shift+3.
 - `components/App.tsx`: `render()` draws the canvases and then its children, our controls. `state.contextMenu` says where our menu opens. The keys that opened upstream's panels (`?`, S, G, Shift+F) call `onAsk`, and `covered` says what our controls cover when a drawing is brought into view. The page's pinch gestures are only taken on the canvas, and there is no `unload` listener.
 - *Snap points.* A straight or curved arrow snaps to the middle of a shape's sides (`snapArrowEnd` in `element/binding.ts`), as upstream does since after 0.18.1. The binding then has a `fixedPoint` beside `focus` and `gap`, so the arrow stays there when the shape moves.
+- *Keys.* As upstream after 0.18.1: Tab changes a shape (`actionConvertShape`), I, Shift+S and Shift+G take a colour from the screen, Ctrl+Delete clears, Alt+W fits a box to its text, E gives the last tool back, and Escape selects nothing.
 - Strokes follow the pressure of a pen only: fingers drew twice as thick as a mouse.
 - Text on the canvas gives the focus up when something else takes it.
 - `scene/export.ts` paints with the colours it is given.

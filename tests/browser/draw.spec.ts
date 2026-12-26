@@ -544,6 +544,42 @@ test("the menu at the pointer copies a style and moves things back and forth", a
   expect(all.map((m: any) => [m.type, m.strokeColor])).toEqual([["rectangle", "$orange"], ["ellipse", "$orange"]]);
 });
 
+test("keys change a shape, take a colour from the screen and clear", async ({ open }) => {
+  const opened = await open({ ...primes, width: 1900 });
+  const { page } = opened;
+  await page.emulateMedia({ colorScheme: "dark" });
+  // The blue of the dark theme.
+  await page.addInitScript(() => Object.assign(window, { EyeDropper: class { open = async () => ({ sRGBHex: "#6cb2f7" }) } }));
+  await page.reload();
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  await pad.stroke([[0.45, 0.2], [0.75, 0.5]]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("mg");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+S");
+  await expect(pad.surface.getByRole("button", { name: "Colour: Blue" })).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(pad.surface.getByRole("button", { name: "Background: Blue" })).toBeVisible();
+  await page.keyboard.press("Control+Delete");
+  await expect(pad.going).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(pad.going).toBeVisible();
+  // With nothing selected, Tab goes on as everywhere. The first Escape puts the tool down.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(pad.focus).not.toBeFocused();
+  const [shape, text] = await sent(opened);
+  expect(shape).toMatchObject({ type: "diamond", strokeColor: "$blue", backgroundColor: "$blue", roundness: { type: 2 } });
+  expect(text).toMatchObject({ type: "text", containerId: shape.id, text: "mg" });
+  expect(Math.abs(text.x + text.width / 2 - shape.x - shape.width / 2)).toBeLessThan(2);
+});
+
 test("the keys are Excalidraw's, and the message box keeps its own", async ({ open }) => {
   const { page, ui } = await open(primes);
   const pad = drawing(page);
@@ -554,6 +590,12 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
     await page.keyboard.press(key);
     await expect(pad.tool(name), key).toHaveAttribute("aria-pressed", "true");
   }
+  await page.keyboard.press("e");
+  await expect(pad.tool("Text"), "E again gives back the tool from before").toHaveAttribute("aria-pressed", "true");
+  // The bar says so, as Excalidraw's does.
+  const bar = page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("button");
+  expect(await bar.allInnerTexts()).toEqual([..."QHVRDOALPTE"]);
+  await expect(pad.tool("Rectangle")).toHaveAttribute("title", "Rectangle — R or 2");
   // Keeping the tool in hand.
   await page.keyboard.press("r");
   await page.keyboard.press("q");

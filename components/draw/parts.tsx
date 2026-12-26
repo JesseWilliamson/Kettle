@@ -8,7 +8,17 @@ import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuShortcut } from
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useApp, useExcalidrawAppState } from "@excalidraw/excalidraw";
 
-export const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** Keys written as "Ctrl+Shift+Z", as this computer writes them. */
+export const keysOf = (keys: string) =>
+  mac ? keys.replaceAll("Ctrl+", "⌘").replaceAll("Alt+", "⌥").replace(/Shift\+(?!click|drag)/g, "⇧").replace(/^Del$/, "⌫") : keys;
+const all = (of: "[" | "]") => (mac ? "Ctrl+Alt+" : "Ctrl+Shift+") + of;
+export const TO_BACK = all("[");
+export const TO_FRONT = all("]");
+/** Excalidraw's keys for Redo; the first is the one to name. */
+export const REDO = /^Win/.test(navigator.platform) ? ["Ctrl+Y", "Ctrl+Shift+Z"] : ["Ctrl+Shift+Z"];
+/** The name of a button with its keys, as Excalidraw writes it. */
+export const titled = (name: string, keys?: string) => (keys ? `${name} — ${keysOf(keys)}` : name);
 export type Engine = ReturnType<typeof useApp>;
 type Action = Parameters<Engine["actionManager"]["executeAction"]>[0];
 
@@ -63,7 +73,7 @@ export function Act({ name, hint, onClick, ...props }: { name: string; hint?: st
   return (
     <Tap
       aria-label={name}
-      title={hint ? `${name} (${hint})` : name}
+      title={titled(name, hint)}
       onClick={(e) => {
         onClick();
         back(e);
@@ -103,7 +113,7 @@ export function Choices<T>({ label, options, value, onChoose, className }: {
 }
 
 // Popovers. A key can open one too (S and G for the colours), so which is open is kept here.
-export type Panel = "help" | "stroke" | "background" | "font";
+export type Panel = "help" | "stroke" | "background" | "font" | "pick-stroke" | "pick-background" | "clear";
 export const Popups = createContext<{
   open: string | null;
   setOpen: (id: string | null) => void;
@@ -164,12 +174,12 @@ export const Item = ({ icon, shortcut, children, ...props }: { icon?: ReactNode;
   <DropdownMenuItem className="data-[inset]:pl-9 pointer-coarse:h-11" {...props}>
     {icon}
     {children}
-    {shortcut && <DropdownMenuShortcut className="pointer-coarse:hidden">{shortcut}</DropdownMenuShortcut>}
+    {shortcut && <DropdownMenuShortcut className="pointer-coarse:hidden">{keysOf(shortcut)}</DropdownMenuShortcut>}
   </DropdownMenuItem>
 );
 export const Check = ({ shortcut, children, ...props }: { shortcut?: string } & ComponentProps<typeof DropdownMenuCheckboxItem>) => (
   <DropdownMenuCheckboxItem className="h-[34px] rounded-[7px] pl-9 text-[13.5px] pointer-coarse:h-11 [&>span:first-child]:left-2.5" {...props}>
     {children}
-    {shortcut && <DropdownMenuShortcut className="pointer-coarse:hidden">{shortcut}</DropdownMenuShortcut>}
+    {shortcut && <DropdownMenuShortcut className="pointer-coarse:hidden">{keysOf(shortcut)}</DropdownMenuShortcut>}
   </DropdownMenuCheckboxItem>
 );

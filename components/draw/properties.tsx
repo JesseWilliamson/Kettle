@@ -116,7 +116,7 @@ import {
   UnlockedIcon,
 } from "./excalidraw-icons";
 import { FillIcon, HeadIcon, SloppyIcon } from "./icons";
-import { Act, bar, Choices, mod, Pop, Section, useActions, type Engine } from "./parts";
+import { Act, bar, Choices, Pop, Section, TO_BACK, TO_FRONT, useActions, type Engine } from "./parts";
 
 const fills = [
   { value: "hachure", name: "Hachure", icon: <FillIcon fill="hachure" /> },
@@ -272,40 +272,40 @@ function useParts() {
   const seen = <Opacity value={opacity} />;
   const layers = (
     <Section label="Layers">
-      <Act name="Send to back" onClick={() => run(actionSendToBack)}>{SendToBackIcon}</Act>
-      <Act name="Send backward" hint={mod + "["} onClick={() => run(actionSendBackward)}>{SendBackwardIcon}</Act>
-      <Act name="Bring forward" hint={mod + "]"} onClick={() => run(actionBringForward)}>{BringForwardIcon}</Act>
-      <Act name="Bring to front" onClick={() => run(actionBringToFront)}>{BringToFrontIcon}</Act>
+      <Act name="Send to back" hint={TO_BACK} onClick={() => run(actionSendToBack)}>{SendToBackIcon}</Act>
+      <Act name="Send backward" hint="Ctrl+[" onClick={() => run(actionSendBackward)}>{SendBackwardIcon}</Act>
+      <Act name="Bring forward" hint="Ctrl+]" onClick={() => run(actionBringForward)}>{BringForwardIcon}</Act>
+      <Act name="Bring to front" hint={TO_FRONT} onClick={() => run(actionBringToFront)}>{BringToFrontIcon}</Act>
     </Section>
   );
   const align = several && can(actionAlignLeft) && (
     <Section label="Align" className="grid w-max grid-cols-4">
-      <Act name="Align left" onClick={() => run(actionAlignLeft)}>{AlignLeftIcon}</Act>
+      <Act name="Align left" hint="Ctrl+Shift+←" onClick={() => run(actionAlignLeft)}>{AlignLeftIcon}</Act>
       <Act name="Centre horizontally" onClick={() => run(actionAlignHorizontallyCentered)}>{CenterHorizontallyIcon}</Act>
-      <Act name="Align right" onClick={() => run(actionAlignRight)}>{AlignRightIcon}</Act>
+      <Act name="Align right" hint="Ctrl+Shift+→" onClick={() => run(actionAlignRight)}>{AlignRightIcon}</Act>
       {targets.length > 2 ? (
-        <Act name="Distribute horizontally" onClick={() => run(actionDistributeHorizontally)}>{DistributeHorizontallyIcon}</Act>
+        <Act name="Distribute horizontally" hint="Alt+H" onClick={() => run(actionDistributeHorizontally)}>{DistributeHorizontallyIcon}</Act>
       ) : (
         <span />
       )}
-      <Act name="Align top" onClick={() => run(actionAlignTop)}>{AlignTopIcon}</Act>
+      <Act name="Align top" hint="Ctrl+Shift+↑" onClick={() => run(actionAlignTop)}>{AlignTopIcon}</Act>
       <Act name="Centre vertically" onClick={() => run(actionAlignVerticallyCentered)}>{CenterVerticallyIcon}</Act>
-      <Act name="Align bottom" onClick={() => run(actionAlignBottom)}>{AlignBottomIcon}</Act>
-      {targets.length > 2 && <Act name="Distribute vertically" onClick={() => run(actionDistributeVertically)}>{DistributeVerticallyIcon}</Act>}
+      <Act name="Align bottom" hint="Ctrl+Shift+↓" onClick={() => run(actionAlignBottom)}>{AlignBottomIcon}</Act>
+      {targets.length > 2 && <Act name="Distribute vertically" hint="Alt+V" onClick={() => run(actionDistributeVertically)}>{DistributeVerticallyIcon}</Act>}
     </Section>
   );
-  const duplicate = selected && <Act name="Duplicate" hint={mod + "D"} onClick={() => run(actionDuplicateSelection)}>{DuplicateIcon}</Act>;
+  const duplicate = selected && <Act name="Duplicate" hint="Ctrl+D" onClick={() => run(actionDuplicateSelection)}>{DuplicateIcon}</Act>;
   const remove = selected && <Act name="Delete" hint="Del" onClick={() => run(actionDeleteSelected)}>{TrashIcon}</Act>;
   const others = (
     <>
-      {can(actionGroup) && <Act name="Group" hint={mod + "G"} onClick={() => run(actionGroup)}>{GroupIcon}</Act>}
-      {can(actionUngroup) && <Act name="Ungroup" hint={mod + "Shift+G"} onClick={() => run(actionUngroup)}>{UngroupIcon}</Act>}
+      {can(actionGroup) && <Act name="Group" hint="Ctrl+G" onClick={() => run(actionGroup)}>{GroupIcon}</Act>}
+      {can(actionUngroup) && <Act name="Ungroup" hint="Ctrl+Shift+G" onClick={() => run(actionUngroup)}>{UngroupIcon}</Act>}
       <Act name="Flip horizontally" hint="Shift+H" onClick={() => run(actionFlipHorizontal)}>{FlipHorizontalIcon}</Act>
       <Act name="Flip vertically" hint="Shift+V" onClick={() => run(actionFlipVertical)}>{FlipVerticalIcon}</Act>
-      <Act name="Copy style" hint={mod + "Alt+C"} onClick={() => run(actionCopyStyles)}>{PaintIcon}</Act>
-      <Act name="Paste style" hint={mod + "Alt+V"} disabled={copiedStyles === "{}"} onClick={() => run(actionPasteStyles)}>{PasteIcon}</Act>
-      {can(actionToggleLinearEditor) && <Act name="Edit the points" hint={mod + "Enter"} onClick={() => run(actionToggleLinearEditor)}>{LineEditorIcon}</Act>}
-      <Act name={lock ? "Unlock" : "Lock"} hint={mod + "Shift+L"} onClick={() => run(actionToggleElementLock)}>{lock ? UnlockedIcon : LockedIcon}</Act>
+      <Act name="Copy style" hint="Ctrl+Alt+C" onClick={() => run(actionCopyStyles)}>{PaintIcon}</Act>
+      <Act name="Paste style" hint="Ctrl+Alt+V" disabled={copiedStyles === "{}"} onClick={() => run(actionPasteStyles)}>{PasteIcon}</Act>
+      {can(actionToggleLinearEditor) && <Act name="Edit the points" hint="Ctrl+Enter" onClick={() => run(actionToggleLinearEditor)}>{LineEditorIcon}</Act>}
+      <Act name={lock ? "Unlock" : "Lock"} hint="Ctrl+Shift+L" onClick={() => run(actionToggleElementLock)}>{lock ? UnlockedIcon : LockedIcon}</Act>
     </>
   );
   return {

@@ -3,10 +3,8 @@
 // Every shortcut of the pad.
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useApp } from "@excalidraw/excalidraw";
-import { mod } from "./parts";
+import { keysOf, mac, REDO, TO_BACK, TO_FRONT } from "./parts";
 
-const mac = mod === "⌘";
-const front = mac ? "⌘Alt+" : "Ctrl+Shift+";
 const groups: [string, [string, ...string[]][]][] = [
   ["Tools", [
     ["Hand", "H"],
@@ -17,52 +15,60 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Arrow", "A", "5"],
     ["Next kind of arrow", "A again"],
     ["Line", "L", "6"],
-    ["Pen", "P", "7"],
+    ["Pen", "P", "X", "7"],
     ["Text", "T", "8"],
     ["Eraser", "E", "0"],
+    ["Colour from the screen, for lines", "Shift+S"],
+    ["Colour from the screen, for backgrounds", "I", "Shift+G"],
     ["Keep the tool after drawing", "Q"],
     ["Colour", "S"],
     ["Background", "G"],
     ["Font", "Shift+F"],
     ["Curved line or arrow", "Click for each point"],
     ["Write in a shape", "Enter"],
-    ["Edit the points of a line", mod + "Enter"],
-    ["Don’t attach an arrow", "Hold " + (mac ? "⌘" : "Ctrl")],
+    ["Change a rectangle, diamond or ellipse", "Tab", "Shift+Tab"],
+    ["Edit the points of a line", "Ctrl+Enter"],
+    ["Don’t attach an arrow", mac ? "Hold ⌘" : "Hold Ctrl"],
   ]],
   ["View", [
-    ["Zoom in", mod + "+"],
-    ["Zoom out", mod + "−"],
-    ["Actual size", mod + "0"],
+    ["Zoom in", "Ctrl++"],
+    ["Zoom out", "Ctrl+−"],
+    ["Actual size", "Ctrl+0"],
     ["Show the whole drawing", "Shift+1"],
-    ["Show the selection", "Shift+2"],
+    ["Show the selection", "Shift+2", "Shift+3"],
     ["Move around", "Space+drag", "Wheel"],
     ["Up or down a page", "PgUp", "PgDn"],
-    ["Grid", mod + "'"],
+    ["Left or right a page", "Shift+PgUp", "Shift+PgDn"],
+    ["Grid", "Ctrl+'"],
     ["Snap to objects", "Alt+S"],
     ["Shortcuts", "?"],
   ]],
   ["Editing", [
-    ["Undo", mod + "Z"],
-    ["Redo", mod + "Shift+Z"],
-    ["Select all", mod + "A"],
+    ["Undo", "Ctrl+Z"],
+    ["Redo", ...(REDO as [string])],
+    ["Select all", "Ctrl+A"],
     ["Add to the selection", "Shift+click"],
-    ["Select inside a group", mod + "click"],
-    ["Cut, copy, paste", mod + "X", mod + "C", mod + "V"],
+    ["Select inside a group", "Ctrl+click"],
+    ["Cut, copy, paste", "Ctrl+X", "Ctrl+C", "Ctrl+V"],
+    ["Paste as plain text", "Ctrl+Shift+V"],
     ["Copy as image", "Shift+Alt+C"],
-    ["Copy style", mod + "Alt+C"],
-    ["Paste style", mod + "Alt+V"],
-    ["Duplicate", mod + "D", "Alt+drag"],
+    ["Copy style", "Ctrl+Alt+C"],
+    ["Paste style", "Ctrl+Alt+V"],
+    ["Duplicate", "Ctrl+D", "Alt+drag"],
     ["Delete", "Del"],
-    ["Group", mod + "G"],
-    ["Ungroup", mod + "Shift+G"],
-    ["Send backward", mod + "["],
-    ["Bring forward", mod + "]"],
-    ["Send to back", front + "["],
-    ["Bring to front", front + "]"],
-    ["Align", mod + "Shift+arrow"],
+    ["Clear", "Ctrl+Delete"],
+    ["Group", "Ctrl+G"],
+    ["Ungroup", "Ctrl+Shift+G"],
+    ["Send backward", "Ctrl+["],
+    ["Bring forward", "Ctrl+]"],
+    ["Send to back", TO_BACK],
+    ["Bring to front", TO_FRONT],
+    ["Align", "Ctrl+Shift+arrow"],
+    ["Distribute", "Alt+H", "Alt+V"],
     ["Flip", "Shift+H", "Shift+V"],
-    ["Lock or unlock", mod + "Shift+L"],
-    ["Text smaller or larger", mod + "Shift+<", mod + "Shift+>"],
+    ["Lock or unlock", "Ctrl+Shift+L"],
+    ["Fit the box to its text", "Alt+W"],
+    ["Text smaller or larger", "Ctrl+Shift+<", "Ctrl+Shift+>"],
   ]],
 ];
 
@@ -90,7 +96,7 @@ export function Help({ open, onClose }: { open: boolean; onClose: () => void }) 
                     <dd className="flex flex-wrap justify-end gap-1">
                       {keys.map((key) => (
                         <kbd key={key} className="rounded-[5px] border bg-secondary px-1.5 font-sans text-[11.5px] leading-[1.6] whitespace-nowrap text-muted-foreground">
-                          {key}
+                          {keysOf(key)}
                         </kbd>
                       ))}
                     </dd>

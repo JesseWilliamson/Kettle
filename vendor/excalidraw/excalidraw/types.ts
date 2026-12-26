@@ -272,7 +272,16 @@ export interface ExcalidrawProps {
   /** What our controls cover at each side, kept free when a drawing is brought into view. */
   covered?: () => Offsets;
   /** A key asked for one of our own panels: "?", or S, G and Shift+F for a colour or font. */
-  onAsk?: (panel: "help" | "stroke" | "background" | "font") => void;
+  onAsk?: (
+    panel:
+      | "help"
+      | "stroke"
+      | "background"
+      | "font"
+      | "pick-stroke"
+      | "pick-background"
+      | "clear",
+  ) => void;
   onPointerDown?: (
     activeTool: AppState["activeTool"],
     pointerDownState: PointerDownState,

@@ -7,9 +7,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { currentAppearance } from "@/lib/appearance";
 import { layout, type ToolName } from "@/lib/draw/layout";
 import { levelOf, WIDTHS } from "@/lib/draw/options";
-import { actionFinalize, actionResetZoom, actionZoomIn, actionZoomOut } from "@excalidraw/excalidraw";
+import { actionChangeBackgroundColor, actionChangeStrokeColor, actionFinalize, actionResetZoom, actionZoomIn, actionZoomOut } from "@excalidraw/excalidraw";
 import {
   ArrowIcon,
   DiamondIcon,
@@ -29,9 +30,10 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "./excalidraw-icons";
+import { pickFromScreen } from "./colors";
 import { Help } from "./help";
 import { Context, copyAsImage, MainMenu } from "./menus";
-import { Act, bar, Item, mod, Popups, Tap, useActions, useBack, useTouch, type Panel } from "./parts";
+import { Act, bar, Item, Popups, REDO, Tap, titled, useActions, useBack, useTouch, type Panel } from "./parts";
 import { hasOptions, PropertiesPanel, PropertiesStrip } from "./properties";
 
 const tools: Record<Exclude<ToolName, "lock">, { name: string; letter: string; digit?: string; icon: ReactNode; filled?: boolean }> = {
@@ -75,6 +77,15 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   useEffect(() => {
     if (!asked) return;
     keys.current = false;
+    if (asked.panel === "clear") return onClear();
+    if (asked.panel === "pick-stroke" || asked.panel === "pick-background") {
+      const kind = asked.panel === "pick-stroke" ? "stroke" : "background";
+      if (!pickFromScreen) return setOpen(options ? kind : null);
+      return void pickFromScreen(currentAppearance().accent).then((color) => {
+        if (color && kind === "stroke") run(actionChangeStrokeColor, { currentItemStrokeColor: color });
+        else if (color) run(actionChangeBackgroundColor, { currentItemBackgroundColor: color });
+      });
+    }
     if (asked.panel === "font" && at.form === "panel")
       app.excalidrawContainerValue.container?.querySelector<HTMLElement>('[data-options] [aria-label="Font"] button')?.focus();
     else setOpen(asked.panel);
@@ -102,10 +113,10 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
 
   const undo = (
     <div className="flex gap-0.5" role="group" aria-label="History">
-      <Act name="Undo" hint={mod + "Z"} disabled={app.history.isUndoStackEmpty} onClick={() => run(app.actionManager.actions.undo)}>
+      <Act name="Undo" hint="Ctrl+Z" disabled={app.history.isUndoStackEmpty} onClick={() => run(app.actionManager.actions.undo)}>
         {UndoIcon}
       </Act>
-      <Act name="Redo" hint={mod + "Shift+Z"} disabled={app.history.isRedoStackEmpty} onClick={() => run(app.actionManager.actions.redo)}>
+      <Act name="Redo" hint={REDO[0]} disabled={app.history.isRedoStackEmpty} onClick={() => run(app.actionManager.actions.redo)}>
         {RedoIcon}
       </Act>
     </div>
@@ -114,13 +125,13 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   const corner = (
     <div className="flex gap-2">
       <div className={cn(bar, "flex gap-0.5 p-0.5")} role="group" aria-label="Zoom">
-        <Act name="Zoom out" hint={mod + "−"} onClick={() => run(actionZoomOut)}>
+        <Act name="Zoom out" hint="Ctrl+−" onClick={() => run(actionZoomOut)}>
           {ZoomOutIcon}
         </Act>
-        <Act name={`${percent} %, back to actual size`} hint={mod + "0"} className="w-12 text-xs tabular-nums pointer-coarse:w-13" onClick={() => run(actionResetZoom)}>
+        <Act name={`${percent} %, back to actual size`} hint="Ctrl+0" className="w-12 text-xs tabular-nums pointer-coarse:w-13" onClick={() => run(actionResetZoom)}>
           {percent}%
         </Act>
-        <Act name="Zoom in" hint={mod + "+"} onClick={() => run(actionZoomIn)}>
+        <Act name="Zoom in" hint="Ctrl++" onClick={() => run(actionZoomIn)}>
           {ZoomInIcon}
         </Act>
       </div>
@@ -182,6 +193,13 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   );
 }
 
+/** The key of a tool, in its corner. */
+const Badge = ({ children }: { children: string }) => (
+  <span className="absolute right-[3px] bottom-px text-[9px] leading-[1.2] font-normal text-muted-foreground opacity-80 pointer-coarse:hidden" aria-hidden="true">
+    {children}
+  </span>
+);
+
 function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName[]; tap: number }) {
   const { app, state } = useActions();
   const back = useBack();
@@ -209,7 +227,7 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
         tabIndex={stop === type ? 0 : -1}
         aria-label={name}
         aria-keyshortcuts={digit ? `${letter} ${digit}` : letter}
-        title={`${name} (${letter}${digit ? ` or ${digit}` : ""})`}
+        title={titled(name, digit ? `${letter} or ${digit}` : letter)}
         aria-pressed={now === type}
         onClick={(e) => {
           app.setActiveTool({ type });
@@ -217,11 +235,7 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
         }}
       >
         {icon}
-        {digit && (
-          <span className="absolute right-[3px] bottom-px text-[9px] leading-[1.2] font-normal text-muted-foreground opacity-80 pointer-coarse:hidden" aria-hidden="true">
-            {digit}
-          </span>
-        )}
+        <Badge>{letter}</Badge>
       </Tap>
     );
   };
@@ -231,6 +245,7 @@ function Toolbar({ tools: list, more, tap }: { tools: ToolName[]; more: ToolName
         <>
           <Act name={LOCK} hint="Q" style={size} tabIndex={-1} aria-pressed={locked} onClick={() => app.toggleLock()}>
             {locked ? LockedIcon : UnlockedIcon}
+            <Badge>Q</Badge>
           </Act>
           <i className="mx-[3px] h-[15px] w-px flex-none bg-border" />
         </>
