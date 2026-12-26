@@ -6,7 +6,7 @@ import { SignIn } from "@/components/auth/sign-in";
 import { ClientApp } from "@/components/shell/client-app";
 import { scopeOf } from "@/lib/account";
 import { parse } from "@/lib/route-path";
-import { authenticate } from "@/lib/server/auth";
+import { authenticate, displayName } from "@/lib/server/auth";
 import { chatEnabled, interactiveUrl } from "@/lib/server/site";
 
 export default async function Page({ params }: PageProps<"/[[...view]]">) {
@@ -21,6 +21,7 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
   return (
     <>
       <meta name="fillament-account" content={who.account} />
+      <meta name="fillament-name" content={displayName(who)} />
       <meta name="fillament-chat" content={chatEnabled() ? "1" : ""} />
       <meta name="fillament-interactive" content={interactiveUrl()} />
       <script

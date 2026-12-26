@@ -9,6 +9,7 @@ import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
 import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
+import { voice, type Said } from "./voice";
 import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
 
@@ -103,10 +104,11 @@ export class Session {
     this.set({ title });
   }
 
-  /** Sends a message. Returns false when nothing could be sent. */
+  /** Sends a message, with whatever was said aloud since the last one.
+      Returns false when nothing could be sent. */
   send(text = this.view.draft, attachments = this.view.attachments, jump?: string, keepDraft = !!jump) {
     const message = text.trim();
-    if (!message || this.view.busy || !chatAvailable) return false;
+    if (!(message || voice.has(this.uid)) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
     const userId = localId("m_");
     const user: LocalMessage = {
@@ -118,7 +120,9 @@ export class Session {
       ...(attachments.length ? { attachments: attachments.map((a) => a.id), attached: attachments } : {}),
       ...(jump ? { jump } : {}),
     };
-    this.begin(user, { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}) }, 
+    this.begin(
+      user,
+      { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}) },
       // Choosing a piece leaves what is being written alone.
       keepDraft ? {} : { draft: "", attachments: [] },
     );
@@ -157,6 +161,12 @@ export class Session {
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}) {
+    // The one place words said aloud leave the listener for a message.
+    const said = voice.take(this.uid);
+    if (said) {
+      user = { ...user, spoken: said.text };
+      turn = { ...turn, spoken: said.text };
+    }
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
     if (used.length) turn = { ...turn, interactives: used };
@@ -168,16 +178,17 @@ export class Session {
       busy: true,
     });
     if (this.view.chatId) setBusy(this.view.chatId, true);
-    void this.stream(replyId, turn);
+    void this.stream(replyId, turn, said);
   }
 
-  private async stream(replyId: string, turn: ChatTurn) {
+  private async stream(replyId: string, turn: ChatTurn, said?: Said) {
     const controller = new AbortController();
     this.controller = controller;
     const timeout = window.setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), 300000);
     let failed = "";
     // Whether the server took the message. It stores it before the reply starts,
-    // so any part of a reply, or a stored reply, shows that it did.
+    // so any part of a reply, or a stored reply, shows that it did. With speech
+    // it says so at once.
     let taken = false;
     const flush = () => {
       cancelAnimationFrame(this.frame);
@@ -191,7 +202,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -259,6 +270,7 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
+    if (said && !taken) this.unsay(replyId, said);
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;
     if (id) {
@@ -301,6 +313,20 @@ export class Session {
     this.set({ messages: this.view.messages.filter((_, k) => k !== i && k !== i - 1) });
     return question;
   }
+  /** Speech that wasn't taken waits for the next message again. */
+  private unsay(replyId: string, said: Said) {
+    voice.giveBack(this.uid, said);
+    const i = this.view.messages.findIndex((m) => m.id === replyId);
+    const sent = this.view.messages[i - 1];
+    if (!sent || sent.answer) return;
+    this.patchMessage(sent.id, { spoken: undefined });
+    if (sent.text || sent.attachments?.length) return;
+    // Nothing else was in it: the words are by the composer again, so no
+    // empty message stays behind.
+    const { state, error } = this.view.messages[i];
+    this.takeBack(replyId);
+    if (state === "error") toast(error || "Couldn’t send that. Try again.", { tone: "error" });
+  }
   /** An answer that wasn't taken: the card reopens with what was entered. */
   private reopen(replyId: string) {
     const reply = this.view.messages.find((m) => m.id === replyId);
@@ -313,10 +339,11 @@ export class Session {
   }
   retry(replyId: string) {
     if (this.view.busy) return;
-    // The server already has the answer and takes only one, so ask for the
-    // reply to pick up from it.
+    // The server already has the answer and takes only one, and has the speech,
+    // which mustn't repeat. So ask for the reply to pick up from it.
     const i = this.view.messages.findIndex((m) => m.id === replyId);
-    if (this.view.messages[i - 1]?.answer) return void this.send("Please continue.", []);
+    const sent = this.view.messages[i - 1];
+    if (sent?.answer || sent?.spoken) return void this.send("Please continue.", []);
     const question = this.takeBack(replyId);
     if (question) this.send(question.text, attachedTo(question), question.jump);
   }
@@ -329,6 +356,7 @@ export class Session {
   close() {
     this.controller?.abort();
     this.controller = undefined;
+    voice.forget(this.uid);
   }
 }
 

@@ -1,6 +1,6 @@
 // The question card on its own terms: choosing, being sure, thinking, and how
 // an answered or skipped question reads. What the chat does around it is in
-// questions-in-chat.spec.ts; recording in the card is in question-voice.spec.ts.
+// questions-in-chat.spec.ts; thinking aloud is in voice.spec.ts.
 import { expect, stream, test } from "../support/app";
 import { ask, heavier, hostile, limit, pendulum, ramblingAnswer, seen } from "../support/questions";
 
@@ -21,7 +21,6 @@ test("a choice question has labelled options, I don't know, a slider and thinkin
   await expect(slider).toHaveAttribute("aria-valuetext", "50 %");
   await expect(form.locator("output")).toHaveText("50 %");
   const mic = form.getByRole("button", { name: "Think aloud" });
-  await expect(mic).toHaveAttribute("aria-keyshortcuts", "Control+Shift+M");
   await expect(mic, "a labelled button").toHaveText("Think aloud");
   await expect(form.getByText("or type. Half-formed thoughts are fine.")).toBeVisible();
   await expect(thinking).toHaveAttribute("placeholder", "How did you get there?");

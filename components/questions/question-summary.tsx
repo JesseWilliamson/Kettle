@@ -11,11 +11,14 @@ import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, Questio
 export function QuestionSummary({
   question,
   answer,
+  said,
   root,
 }: {
   question: Question;
   /** Missing when the user replied in the chat instead. */
   answer?: Answer;
+  /** What was said aloud with the answer. */
+  said?: string;
   root: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
@@ -69,6 +72,8 @@ export function QuestionSummary({
             )}
             {sure}
           </div>
+        ) : !answer.text ? (
+          <div className="mt-2 flex empty:hidden">{sure}</div>
         ) : (
           <Said
             label="Your answer"
@@ -85,6 +90,11 @@ export function QuestionSummary({
         {thinking && (
           <Said label="Your thinking" about={micTag}>
             <Expandable text={thinking} lines={2} />
+          </Said>
+        )}
+        {answer && said && (
+          <Said label="Said aloud" icon={<Mic aria-hidden="true" className="size-3 text-muted-foreground" />}>
+            <Expandable text={said} lines={2} quiet />
           </Said>
         )}
         {question.kind === "choice" && question.options.length > 0 && (
@@ -113,11 +123,14 @@ export function QuestionSummary({
   );
 }
 
-function Said({ label, about, children }: { label: string; about: ReactNode; children: ReactNode }) {
+function Said({ label, icon, about, children }: { label: string; icon?: ReactNode; about?: ReactNode; children: ReactNode }) {
   return (
     <div className="mt-3">
       <div className="mb-[3px] flex items-center gap-2">
-        <span className="text-xs leading-normal font-semibold text-muted-foreground">{label}</span>
+        <span className="flex items-center gap-1 text-xs leading-normal font-semibold text-muted-foreground">
+          {icon}
+          {label}
+        </span>
         {about}
       </div>
       {children}
@@ -126,7 +139,7 @@ function Said({ label, about, children }: { label: string; about: ReactNode; chi
 }
 
 // Long text, clamped to a few lines with a toggle when it doesn't fit.
-function Expandable({ text, lines }: { text: string; lines: number }) {
+function Expandable({ text, lines, quiet }: { text: string; lines: number; quiet?: boolean }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -145,7 +158,7 @@ function Expandable({ text, lines }: { text: string; lines: number }) {
       <p
         ref={ref}
         id={id}
-        className={cn("text-[14.5px] wrap-anywhere whitespace-pre-wrap", !expanded && "line-clamp-(--lines)")}
+        className={cn("text-[14.5px] wrap-anywhere whitespace-pre-wrap", quiet && "text-[13.5px] leading-normal text-muted-foreground", !expanded && "line-clamp-(--lines)")}
         style={{ "--lines": lines } as CSSProperties}
       >
         {text}

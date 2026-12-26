@@ -16,6 +16,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
 import { assessesAnswer } from "./extract";
+import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
@@ -150,10 +151,10 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
 
 // The answer as checked against the chat's open question; throws Invalid
 // (a 400 before the stream opens) when it isn't open or the answer is bad.
-function checkOpenAnswer(chat: StoredChat, answer: any) {
+function checkOpenAnswer(chat: StoredChat, answer: any, aloud: boolean) {
   const open = pendingQuestion(chat.messages);
   if (!open || open.question.id !== answer?.questionId) throw new Invalid("That question is no longer open.");
-  return { open, answer: checkAnswer(open.question, answer) };
+  return { open, answer: checkAnswer(open.question, answer, aloud) };
 }
 
 const blocks = (content: string | Block[]): Block[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
@@ -179,6 +180,8 @@ function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMes
       const content: Block[] = [...(context ? withContext(turn.content, context) : blocks(turn.content))];
       // A tool_result has to stay first.
       const more = extra.get(m.id);
+      // Nor does it say it was empty when there is something else in it.
+      if (more && !m.text.trim() && !Array.isArray(turn.content)) content.pop();
       if (more) content.splice(content[0]?.type === "tool_result" ? 1 : 0, 0, ...more);
       return { role: turn.role, content };
     });
@@ -312,7 +315,7 @@ export function createAi({
   async function prepare(account: string, input: unknown): Promise<Prepared> {
     const { chatId, answer } = checkInput(input, features);
     const chat = chatId ? await chats.get(account, chatId) : null;
-    if (answer && chat) checkOpenAnswer(chat, answer);
+    if (answer && chat) checkOpenAnswer(chat, answer, !!spokenIn(input as object));
     return { chat };
   }
 
@@ -332,9 +335,10 @@ export function createAi({
       if (!chat) throw new Invalid("This chat no longer exists. Start a new chat.");
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
+    const spoken = spokenIn(input);
     await usage.startTurn(account);
     if (!chat) {
-      chat = await chats.create(account, titleFrom(text));
+      chat = await chats.create(account, titleFrom(text.trim() || spoken));
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const contexts = [await context(account, attachments)];
@@ -350,14 +354,16 @@ export function createAi({
     let asked: NewMessage;
     let stored: StoredMessage;
     if (given) {
-      const { open, answer: checked } = checkOpenAnswer(chat, given);
+      const { open, answer: checked } = checkOpenAnswer(chat, given, !!spoken);
       asked = { role: "user", text: answerSummary(open.question, checked), answer: checked, ...about };
       // Checked again inside the write, so two answers can't both land.
-      stored = await chats.append(account, chat.id, asked, (current) => checkOpenAnswer(current, given));
+      stored = await chats.append(account, chat.id, asked, (current) => checkOpenAnswer(current, given, !!spoken));
     } else {
       asked = { role: "user", text, ...about };
       stored = await chats.append(account, chat.id, asked);
     }
+    // Lets the browser forget the words: from here on they are in the chat.
+    if (spoken) emit({ type: "heard" });
     const past = [...chat.messages, stored];
     const extra = new Map<string, Block[]>();
     for (const feature of features)

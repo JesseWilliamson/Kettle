@@ -15,14 +15,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { MicButton } from "@/components/voice/mic-button";
-import { useVoiceBox } from "@/components/voice/use-voice-box";
-import { VoiceControls, voiceRow } from "@/components/voice/voice-controls";
-import { VoiceNote } from "@/components/voice/voice-note";
-import { VoiceWords } from "@/components/voice/voice-words";
-import { appendText, useDictation } from "@/lib/dictation";
+import { useVoice, voice } from "@/lib/voice";
+import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
@@ -32,6 +29,11 @@ export type QuestionCardProps = {
   question: Question;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
+  /** What was said aloud with the answer. */
+  said?: string;
+  /** Words said aloud are waiting to go with the answer, so an open question
+   *  needs nothing written. */
+  spoken?: boolean;
   /** Read-only, e.g. while a reply streams. */
   disabled?: boolean;
   /** The user typed a message in the chat instead, which may or may not be an
@@ -46,47 +48,18 @@ const MAX_ANSWER_TEXT = 10_000;
 // As in the composer: on touch screens Return adds a line and the button sends.
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export function QuestionCard({ question, answered, disabled = false, skipped = false, onSubmit }: QuestionCardProps) {
+export function QuestionCard({ question, answered, said, spoken = false, disabled = false, skipped = false, onSubmit }: QuestionCardProps) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   const [confidence, setConfidence] = useState(50);
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
-  const [dictated, setDictated] = useState(false);
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const tools = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
-  const dictation = useDictation({
-    onText(words) {
-      setText((t) => appendText(t, words, MAX_ANSWER_TEXT));
-      setDictated(true);
-      setNudge("");
-    },
-    room: () => MAX_ANSWER_TEXT - text.length,
-  });
-  const { take, active: recording, words } = dictation;
-  const focusBox = useVoiceBox(dictation, root, box, disabled);
-  useEffect(() => {
-    if (answered || skipped) take();
-  }, [answered, skipped, take]);
-  // Starting, and as the words grow the box, keep its controls on screen,
-  // unless you scrolled away from them, say to reread the question.
-  useLayoutEffect(() => {
-    const scroller = tools.current?.closest("[data-scroller]");
-    if (!recording || !tools.current || !scroller) {
-      follow.current = true;
-      return;
-    }
-    const edge = scroller.getBoundingClientRect().bottom - 12;
-    const over = tools.current.getBoundingClientRect().bottom - edge;
-    if (over > 0 && follow.current) scroller.scrollTop += over;
-    follow.current = tools.current.getBoundingClientRect().bottom <= edge + 1;
-  }, [recording, words]);
   // A second Enter before the chat has taken the answer is ignored; once the
   // card is answered, reopened or re-enabled, sending works again.
   useEffect(() => {
@@ -102,8 +75,7 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
   }, [answered]);
 
   const open = question.kind === "open";
-  // Words still being recognised count: they're sent with the answer.
-  const valid = open ? !!(text.trim() || words) : choice !== null;
+  const valid = open ? !!text.trim() || spoken : choice !== null;
   const unknown = choice === "unknown";
 
   const choose = (to: number | "unknown") => {
@@ -115,29 +87,20 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
     if (!valid) {
-      setNudge(open ? "Write an answer first." : "Choose an answer first.");
+      setNudge(!open ? "Choose an answer first." : voice.supported ? "Write or say an answer first." : "Write an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
       return;
     }
-    const spoken = take();
-    const said = appendText(text, spoken, MAX_ANSWER_TEXT).trim();
-    const fromMic = dictated || !!spoken;
-    // Kept here too, in case the answer isn't taken and the card reopens.
-    if (spoken) {
-      setText(said);
-      setDictated(true);
-    }
+    const written = text.trim();
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
       if (question.confidence && !unknown) answer.confidence = confidence;
-      if (said) answer.thinking = said;
-      if (said && fromMic) answer.dictated = true;
+      if (written) answer.thinking = written;
     } else {
-      answer.text = said;
+      if (written) answer.text = written;
       if (question.confidence) answer.confidence = confidence;
-      if (fromMic) answer.dictated = true;
     }
     lastSent.current = Date.now();
     refocus.current = true;
@@ -154,7 +117,7 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
     submit();
   }
 
-  if (answered || skipped) return <QuestionSummary question={question} answer={answered} root={root} />;
+  if (answered || skipped) return <QuestionSummary question={question} answer={answered} said={said} root={root} />;
 
   const labelId = id + "label";
   const questionId = id + "question";
@@ -179,13 +142,10 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
       <div
         className={cn(
           "rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] pt-[9px] pr-2 pb-2 pl-3 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
-          recording && "border-brand-line shadow-[0_0_0_3px_var(--brand-soft)]",
         )}
       >
-        {recording && <VoiceWords dictation={dictation} text={text} className={writing} />}
         <textarea
           ref={box}
-          hidden={recording}
           id={textId}
           className={cn(writing, "resize-none placeholder:text-faint")}
           rows={3}
@@ -196,28 +156,13 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
           aria-describedby={open ? questionId : undefined}
           onChange={(e) => {
             setText(e.target.value);
-            if (!e.target.value) setDictated(false);
             setNudge("");
           }}
         />
         {/* Other ways to answer, such as a drawing, get their button in this row
             and show what they added between the text and the row. */}
-        {dictation.supported && (
-          <div className={cn(voiceRow, "mt-1 -ml-1 min-h-10 pointer-coarse:min-h-[46px]")} ref={tools}>
-            {recording ? (
-              <VoiceControls dictation={dictation} className="mr-0 @max-[440px]/voice:mr-0" />
-            ) : (
-              <>
-                <MicButton dictation={dictation} disabled={disabled} label="Think aloud" />
-                <span className="ml-3 min-w-0 text-[13px] text-faint">
-                  {text ? "to add more" : "or type. Half-formed thoughts are fine."}
-                </span>
-              </>
-            )}
-          </div>
-        )}
+        {voice.supported && <Invitation text={text} disabled={disabled} box={box} />}
       </div>
-      <VoiceNote dictation={dictation} refocus={focusBox} className="mt-2" />
     </div>
   );
 
@@ -324,7 +269,41 @@ export function QuestionCard({ question, answered, disabled = false, skipped = f
   );
 }
 
-/** The text area, and the words that stand in for it while recording. */
+/** The same switch as in the voice row below, where there's something to think about. */
+function Invitation({ text, disabled, box }: { text: string; disabled: boolean; box: RefObject<HTMLTextAreaElement | null> }) {
+  const status = useVoice((s) => s.status);
+  return (
+    <div className="mt-1 -ml-1 flex min-h-10 items-center pointer-coarse:min-h-[46px]">
+      {status === "off" ? (
+        <>
+          <button
+            type="button"
+            className="inline-flex h-10 flex-none items-center justify-center gap-2 rounded-full border border-brand-line bg-brand-soft pr-[18px] pl-3.5 text-sm font-semibold transition-[background-color,border-color,scale] duration-120 hover:not-disabled:border-brand hover:not-disabled:bg-[color-mix(in_srgb,var(--brand)_24%,transparent)] active:not-disabled:scale-98 disabled:opacity-45 pointer-coarse:h-[46px] pointer-coarse:text-[15px]"
+            aria-label="Think aloud"
+            disabled={disabled}
+            onClick={() => {
+              voice.start();
+              // The button goes away: carry on in the box, but bring up no keyboard.
+              if (!onTouch()) box.current?.focus();
+            }}
+          >
+            <Mic aria-hidden="true" className="size-[18px] text-brand-ink [stroke-width:2.1]" />
+            Think aloud
+          </button>
+          <span className="ml-3 min-w-0 text-[13px] text-faint">
+            {text ? "to add more" : "or type. Half-formed thoughts are fine."}
+          </span>
+        </>
+      ) : (
+        <p className="ml-1 flex items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">
+          <VoiceDot />
+          {status === "paused" ? "Voice is paused. You can type instead." : "Think aloud. What you say goes with your answer."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const writing =
   "block max-h-[min(280px,40dvh)] min-h-[66px] w-full field-sizing-content py-[3px] pr-1.5 text-[14.5px] leading-normal outline-none";
 

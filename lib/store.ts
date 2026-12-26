@@ -13,6 +13,7 @@ import {
   type Source,
   type Usage,
 } from "./api";
+import { voice } from "./voice";
 
 export type GraphIndex = {
   nodes: Map<string, Proposition>;
@@ -49,7 +50,10 @@ export const useApp = create<State>()(() => ({
 export const getApp = useApp.getState;
 export const setApp = useApp.setState;
 
-window.addEventListener("fillament:signed-out", () => setApp({ signedOut: true }));
+window.addEventListener("fillament:signed-out", () => {
+  setApp({ signedOut: true });
+  voice.stop({ now: true });
+});
 
 // Chats ---------------------------------------------------------------------
 let chatsRequest: Promise<void> | undefined;
@@ -283,9 +287,15 @@ export async function deleteSource(id: string) {
 }
 
 // Usage ---------------------------------------------------------------------
+let usageLoadedAt = 0;
 export function loadUsage() {
+  usageLoadedAt = Date.now();
   return api.usage().then(
     (usage) => setApp({ usage }),
     () => {},
   );
 }
+// Another device may have spent some of it, or a new month may have begun.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - usageLoadedAt > 300000) void loadUsage();
+});

@@ -59,7 +59,6 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
 
 state("start", async ({ open, shot, phone }) => {
   const { page, ui } = await open();
-  await page.getByText("$1.23 of $5.00 this month").waitFor();
   await shot(page, "start");
   if (!phone) return;
   await ui.openMenu.click();
@@ -72,7 +71,7 @@ state("chat", async ({ open, shot }) => {
   await ui.message.fill("Why are there infinitely many primes?");
   await ui.send.click();
   await ui.replies.getByText("Euclid proved").waitFor();
-  await page.getByText("$1.25 of $5.00 this month").waitFor();
+  await page.waitForLoadState("networkidle");
   await page.mouse.move(1, 1);
   await shot(page, "chat");
   await page.getByRole("button", { name: "Chat options" }).click();
@@ -136,7 +135,7 @@ state("questions", async ({ open, options, shot }) => {
   await shot(choice.page, "question-filled");
   const open_ = await asked(heavier);
   await open_.submit.click({ force: true });
-  await open_.page.getByText("Write an answer first.").waitFor();
+  await open_.page.getByText("Write or say an answer first.").waitFor();
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
@@ -152,33 +151,52 @@ state("answered questions", async ({ open, options, shot }) => {
   await shot((await asked(pendulum, { typed: "Just show me" })).page, "question-replied");
 });
 
-state("recording a message", async ({ open, shot }) => {
-  const { page } = await open();
+state("thinking aloud", async ({ open, shot }) => {
+  const { page, ui } = await open();
   const v = voice(page);
-  await v.mic.click();
+  await v.start.click();
   await page.getByRole("note").waitFor();
-  await shot(page, "recording-first-time");
+  await shot(page, "voice-first-time");
   await page.getByRole("button", { name: "Got it" }).click();
   await say(page, "so um the thing I don't get is why you add one", maybe("at the end"));
   await page.clock.runFor(1000);
-  await shot(page, "recording");
-  await page.clock.runFor(6000);
-  await v.quiet.waitFor();
-  await shot(page, "recording-quiet");
+  await shot(page, "voice-start");
+  await ui.send.click();
+  await ui.replies.getByText("Euclid proved").waitFor();
   await say(page, ramble, maybe("so that's it"));
-  await shot(page, "recording-long");
-  await speechCall(page, "fail", "network");
-  await page.getByRole("alert").waitFor();
-  await shot(page, "recording-error");
+  await page.clock.runFor(1000);
+  await shot(page, "voice-chat");
+  await v.line.click();
+  await v.panel.waitFor();
+  await page.clock.runFor(1000);
+  await shot(page, "voice-words");
 });
-state("recording an answer", async ({ open, options, shot }) => {
-  const { page, form, ui } = await ask(open as any, pendulum, options);
-  await ui.option("It doubles").click();
-  const v = voice(page, form);
-  await v.mic.click();
+state("answering aloud", async ({ open, options, shot }) => {
+  const { page, ui, summary, submit } = await ask(open as any, pendulum, options);
+  await voice(page).start.click();
   await page.getByRole("button", { name: "Got it" }).click();
+  await ui.option("It doubles").click();
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
-  await shot(page, "question-recording");
+  await page.clock.runFor(1000);
+  await shot(page, "voice-question");
+  await submit.click();
+  await summary.getByText("Said aloud").waitFor();
+  await page.getByText("Right, and your reason holds").waitFor();
+  await page.clock.runFor(1000);
+  await shot(page, "voice-answered");
+});
+state("voice in trouble", async ({ open, shot }) => {
+  const { page } = await open({ at: "/c/c_PrimeSeed001" });
+  await voice(page).start.click();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await say(page, "the first half of my thought");
+  await speechCall(page, "fail", "network");
+  await page.getByRole("button", { name: "Try now" }).waitFor();
+  await shot(page, "voice-paused");
+  const { page: refused } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });
+  await voice(refused).start.click();
+  await refused.getByRole("alert").waitFor();
+  await shot(refused, "voice-blocked");
 });
 
 state("pathway", async ({ open, shot, phone }) => {
@@ -320,6 +338,25 @@ state("settings", async ({ open, shot }) => {
     await go(page, "/settings/" + section);
     await (section === "appearance" ? page.getByRole("radio", { name: ready }) : page.getByText(ready).first()).waitFor();
     await shot(page, "settings-" + section);
+  }
+});
+
+state("account and usage", async ({ open, shot, phone }) => {
+  for (const [name, usd] of [
+    ["low", 0.05],
+    ["high", 4.25],
+    ["full", 5],
+  ] as const) {
+    const { page, ui } = await open({ db: { ...seed(), usd } });
+    if (name === "full") await page.getByText("You’ve used this month’s $5.00 AI budget.").waitFor();
+    if (phone) await ui.openMenu.click();
+    await ui.usage.click();
+    await page.getByRole("group", { name: "Usage this month" }).waitFor();
+    await shot(page, "usage-" + name);
+    if (name !== "low") continue;
+    await ui.accountMenu.click();
+    await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
+    await shot(page, "account-menu");
   }
 });
 

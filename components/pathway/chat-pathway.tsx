@@ -27,6 +27,13 @@ export function ChatPathway({ session, children }: { session: Session; children:
   const [selected, setSelected] = useState<string>();
   const beside = useMedia("(min-width: 1180px)");
   const { pathway, chatId, busy } = view;
+  // A new map opens beside the chat by itself: the reply it comes with usually
+  // ends in a question, which scrolls the one in the conversation out of view.
+  const [had, setHad] = useState(!!pathway);
+  if (had !== !!pathway) {
+    setHad(!!pathway);
+    if (pathway && busy && beside) setOpen(true);
+  }
   const go = (piece: Piece) => {
     session.goTo(piece);
     setSelected(undefined);
