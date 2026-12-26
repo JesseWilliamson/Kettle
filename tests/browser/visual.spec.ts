@@ -178,6 +178,8 @@ state("answering aloud", async ({ open, options, shot }) => {
   await ui.option("It doubles").click();
   await slider.fill("70");
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
+  // Clicking an option may have scrolled the chat.
+  await page.locator("[data-scroller]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.clock.runFor(1000);
   await shot(page, "voice-question");
   await submit.click();
