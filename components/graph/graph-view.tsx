@@ -338,8 +338,9 @@ function GraphCanvas({
             }
             aria-describedby={hint}
             aria-keyshortcuts="Enter /"
-            data-nodes={count}
-            data-chains={data.chains.length}
+            data-nodes={progress < 1 ? count : data.items.length - notes}
+            data-chains={arguments_}
+            data-notes={notes}
             onKeyDown={(e) => {
               if (e.ctrlKey || e.metaKey || e.altKey) return;
               if (e.key === "Enter" || e.key === "/") {

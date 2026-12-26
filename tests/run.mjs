@@ -16,8 +16,8 @@ const areas = {
     pictures: ["start", "chat", "reply on its way", "attaching propositions"],
   },
   graph: {
-    files: /^(components\/graph|lib\/(graph|schema\/graph))/,
-    tests: ["graph-look", "graph-motion", "graph-page", "graph-touch-and-keys"],
+    files: /^(components\/graph|lib\/(graph|schema\/(graph|knowledge)))/,
+    tests: ["graph-look", "graph-motion", "graph-page", "graph-touch-and-keys", "knowledge"],
     pictures: ["small graph", "200 propositions", "empty graph"],
   },
   questions: {
@@ -31,7 +31,7 @@ const areas = {
     tests: ["library", "sidebar"],
     pictures: ["library", "sidebar"],
   },
-  notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar"], pictures: ["notes"] },
+  notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },

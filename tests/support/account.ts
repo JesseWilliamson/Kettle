@@ -164,6 +164,10 @@ export function seed({ empty = false } = {}) {
         ],
     /** Notes written in the app, as `Note` in lib/schema/notes.ts. */
     notes: [],
+    /** What is known: `Recall` by proposition, `NoteChecks` by note, the switches in Settings (lib/schema/knowledge.ts). */
+    recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
+    checks: {},
+    checkSettings: { facts: true, web: true },
     usd: 1.23,
     seq: 0,
     log: [],
@@ -269,6 +273,26 @@ function removeSource(db, id) {
   db.chains = db.chains.filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
 }
 
+const noteList = (db) =>
+  db.notes
+    .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+/** Counts and disputes, as `overview` in lib/server/checks.ts works them out. */
+function knownOf(db) {
+  const checks = {};
+  const disputes = {};
+  for (const [note, { claims, ...rest }] of Object.entries<any>(db.checks)) {
+    const count = (checks[note] = { ...rest, holds: 0, disputed: 0, unverified: 0 });
+    for (const c of claims) {
+      if (!c.dismissedAt) count[c.verdict]++;
+      if (c.verdict !== "disputed") continue;
+      for (const id of c.propositions)
+        (disputes[id] ??= []).push({ note, claim: c.quote, reason: c.reason, ...(c.dismissedAt ? { dismissed: true } : {}) });
+    }
+  }
+  return { checks, disputes };
+}
+
 /** Each route is (db, input, { origin }) => [status, JSON]. */
 const routes = {
   "/v2/chats": (db) => [
@@ -302,6 +326,9 @@ const routes = {
         chains: db.chains,
         sources: db.sources,
         jobs: db.jobs,
+        notes: noteList(db),
+        recall: db.recall,
+        ...knownOf(db),
       },
     ];
   },
@@ -378,9 +405,7 @@ const routes = {
   "/v2/notes": (db) => [
     200,
     {
-      notes: db.notes
-        .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      notes: noteList(db),
     },
   ],
   "/v2/notes/get": (db, { id }) => {
@@ -404,6 +429,26 @@ const routes = {
     db.notes = db.notes.filter((n) => n.id !== id);
     return [200, { ok: true }];
   },
+  "/v2/notes/read": (db, { id }) => {
+    const note = db.notes.find((n) => n.id === id);
+    if (!note && !db.sources.some((s) => s.id === id)) return [404, { error: "No such note." }];
+    const at = iso();
+    db.checks[id] = {
+      claims: [],
+      ...db.checks[id],
+      ...(note ? { read: { state: "done", at, rev: note.rev } } : {}),
+      check: { state: "done", at },
+    };
+    return [200, { job: { id: "job_" + ++db.seq, kind: note ? "note" : "check", target: id, state: "done", createdAt: at, updatedAt: at } }];
+  },
+  "/v2/notes/checks": (db, { id }) => [200, db.checks[id] ?? { claims: [] }],
+  "/v2/notes/dismiss": (db, { id, claim, dismissed }) => {
+    const found = db.checks[id]?.claims.find((c) => c.id === claim);
+    if (!found) return [404, { error: "This claim has changed." }];
+    found.dismissedAt = dismissed ? iso() : undefined;
+    return [200, { ok: true }];
+  },
+  "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
   "/v2/usage": (db) => [200, usage(db)],
   "/v2/ai": (_db, _input, { origin }) => [
     200,
