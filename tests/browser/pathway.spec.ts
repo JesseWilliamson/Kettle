@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { publicPathway } from "../../lib/server/pathways";
+import { createPathway, publicPathway } from "../../lib/server/pathways";
 import { expect, noOverflow, stream, test } from "../support/app";
 import { chatId, fresh, splitRatios, trigonometry, underWay } from "../support/pathway";
 
@@ -165,6 +165,23 @@ for (const width of [1280, 1440, 2560])
     await expect(async () => clear()).toPass();
     await noOverflow(page);
   });
+
+test("the window widens for a wide map, and still covers nothing", async ({ open }) => {
+  const wide = createPathway({
+    topic: "Trigonometry",
+    pieces: ["root", "one", "two", "three", "four"].map((id) => ({ id, title: "Piece " + id, goal: "Goal.", needs: id === "root" ? [] : ["root"], propositions: [], known: "" })),
+    first: "root",
+  });
+  const { page, ui } = await open({ ...trigonometry(wide), width: 1440 });
+  await expect(async () => {
+    const m = await box(map(page));
+    for (const id of ["one", "four"]) {
+      const piece = await box(map(page).getByRole("button", { name: new RegExp("^Piece " + id) }));
+      expect(piece.x >= m.x && piece.x + piece.width <= m.x + m.width).toBe(true);
+    }
+    expect(apart(await box(panel(page)), await box(ui.composer))).toBe(true);
+  }).toPass();
+});
 
 test("the window moves, resizes, and stays where it was put", async ({ open }) => {
   const { page } = await open(trigonometry());

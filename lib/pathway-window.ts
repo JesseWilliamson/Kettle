@@ -56,7 +56,7 @@ export function layout({ folded, place = {}, size }: Saved, area: Size, drawing?
   // By itself the window is as large as its map, in the space beside the
   // conversation; where that is narrow, the conversation gives some up.
   const beside = (area.w - COLUMN) / 2 - 16 - GAP;
-  const most = Math.max(Math.min(380, area.w - 568), Math.min(560, beside));
+  const most = Math.max(290, Math.min(520, area.w - 636), Math.min(560, beside));
   const tallest = area.h - 50;
   const inner = { w: most - 2 - PAD * 2, h: tallest - BAR - ZOOM_ROOM - PAD * 2 };
   const scale = drawing ? Math.max(READABLE, Math.min(1, inner.w / drawing.w, inner.h / drawing.h)) : 1;
