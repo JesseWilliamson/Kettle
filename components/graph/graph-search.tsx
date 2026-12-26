@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Statement } from "@/components/statement";
 import { api, type Proposition } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { linkToNote } from "@/lib/library";
@@ -155,7 +156,7 @@ export function GraphSearch({
                   onClick={() => pick(n)}
                 >
                   <strong className="text-[13.5px] font-semibold">{n.name}</strong>
-                  <span className="line-clamp-2 text-[12.5px] text-muted-foreground">{n.statement}</span>
+                  <span className="line-clamp-2 text-[12.5px] text-muted-foreground"><Statement text={n.statement} /></span>
                 </li>
               ))}
             </ul>

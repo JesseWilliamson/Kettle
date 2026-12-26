@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Check, ChevronRight, CircleHelp, CircleX, RotateCw, SearchCheck } from "lucide-react";
 import { Spinner } from "@/components/spinner";
+import { Statement } from "@/components/statement";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
@@ -96,13 +97,12 @@ export function InGraph({ id, source }: { id: string; source?: Source }) {
               <ViewLink
                 to={{ view: "graph", nodeId: node.id }}
                 className="block rounded-md px-2 py-1.5 hover:bg-accent"
-                title={node.statement}
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="truncate text-[13.5px] font-[530]">{node.name}</span>
                   {!graph.recall?.[node.id] && !node.provenance.some(fromAnswers) && <span className="flex-none text-[12.5px] text-faint">Not tested yet</span>}
                 </span>
-                <span className="block truncate text-[13px] text-muted-foreground">{node.statement}</span>
+                <span className="block truncate text-[13px] text-muted-foreground"><Statement text={node.statement} /></span>
               </ViewLink>
             </li>
           ))}

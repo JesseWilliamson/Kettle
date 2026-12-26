@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, MessageSquarePlus, Trash2, X } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { Spinner } from "@/components/spinner";
+import { Statement } from "@/components/statement";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { api, failure, type Chain, type NodeDetail as Detail } from "@/lib/api";
@@ -57,8 +58,8 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
   const open = (nid: string) => navigate({ view: "graph", nodeId: nid });
   return (
     <aside
-      // Beside the canvas when there is room, over it when not.
-      className="flex min-h-0 w-96 flex-none animate-[graph-panel_180ms_var(--ease)] flex-col overflow-y-auto overscroll-contain border-l bg-background max-[1100px]:absolute max-[1100px]:top-16 max-[1100px]:right-3 max-[1100px]:bottom-3 max-[1100px]:z-4 max-[1100px]:w-[min(372px,calc(100%-24px))] max-[1100px]:rounded-2xl max-[1100px]:border max-[1100px]:border-input max-[1100px]:bg-raised max-[1100px]:shadow-pop dark:max-[1100px]:bg-[#242424] max-[640px]:inset-x-0 max-[640px]:top-auto max-[640px]:bottom-0 max-[640px]:max-h-[58%] max-[640px]:w-auto max-[640px]:animate-[graph-panel-up_180ms_var(--ease)] max-[640px]:rounded-t-[18px] max-[640px]:rounded-b-none max-[640px]:border-b-0 max-[640px]:pb-[env(safe-area-inset-bottom)]"
+      // A card over the graph, below its buttons; a sheet on phones.
+      className="absolute top-[102px] right-3 z-4 flex max-h-[calc(100%-114px)] w-[min(372px,calc(100%-24px))] animate-[graph-panel_180ms_var(--ease)] flex-col overflow-y-auto overscroll-contain rounded-2xl border border-input bg-raised shadow-pop max-[640px]:inset-x-0 max-[640px]:top-auto max-[640px]:bottom-0 max-[640px]:max-h-[58%] max-[640px]:w-auto max-[640px]:animate-[graph-panel-up_180ms_var(--ease)] max-[640px]:rounded-t-[18px] max-[640px]:rounded-b-none max-[640px]:border-b-0 max-[640px]:pb-[env(safe-area-inset-bottom)] dark:bg-[#242424]"
       aria-labelledby={titleId}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
@@ -97,7 +98,9 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
           >
             {node.name}
           </h2>
-          <p className="mb-[18px] text-[15px] leading-[1.62] text-pretty">{node.statement}</p>
+          <p className="mb-[18px] text-[15px] leading-[1.62] text-pretty">
+            <Statement text={node.statement} />
+          </p>
           <Disputed disputes={disputes ?? []} />
           <HowWell recall={recall} provenance={node.provenance} />
           <ProvenanceList provenance={node.provenance} />
@@ -112,7 +115,7 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
                     key={a}
                     className="rounded-[7px] bg-secondary px-[9px] py-[3px] text-[12.5px] text-muted-foreground"
                   >
-                    {a}
+                    <Statement text={a} />
                   </li>
                 ))}
               </ul>

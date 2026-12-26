@@ -91,6 +91,8 @@ export function graphEngine(
   activate: (key: string | undefined, tab: boolean) => void,
   /** A long touch. */
   hold: (key: string | undefined) => void,
+  /** What the pointer is over changed. */
+  over: (key: string | undefined) => void,
 ) {
   const ctx = el.getContext("2d")!,
     reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -296,7 +298,6 @@ export function graphEngine(
           key: c.id,
           junction: true,
           label: "",
-          title: "",
           time: 0,
           source: 0,
           text: "",
@@ -649,8 +650,8 @@ export function graphEngine(
       ctx.strokeStyle = blend(ordinary, accent, b.hot);
       ctx.stroke(b.path);
       if (arrowOpacity) {
-        ctx.fillStyle = text;
-        ctx.globalAlpha = b.alpha * arrowOpacity;
+        ctx.fillStyle = blend(text, accent, b.hot);
+        ctx.globalAlpha = b.alpha * arrowOpacity * (1 + b.hot);
         ctx.fill(b.tips);
       }
     }
@@ -723,8 +724,7 @@ export function graphEngine(
   function cursor(n?: Particle) {
     hover = n;
     el.style.cursor = drag ? "grabbing" : n ? "pointer" : "grab";
-    const title = n?.title ?? "";
-    if (el.title !== title) el.title = title;
+    over(drag ? undefined : n?.key);
     schedule();
   }
   function stopDrag() {

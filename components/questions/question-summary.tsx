@@ -5,7 +5,7 @@ import { Check, ChevronDown, CornerDownRight, Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import type { Answer, Question } from "@/lib/schema/chat";
-import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
+import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 
 /** A question once it's answered, or replied to in the chat. */
 export function QuestionSummary({
@@ -24,7 +24,6 @@ export function QuestionSummary({
   said?: string;
   root: RefObject<HTMLElement | null>;
 }) {
-  const id = useId();
   const { choice, confidence, thinking, dictated } = answer ?? { questionId: question.id };
   const sure = typeof confidence === "number" && (
     <span className="ml-auto self-center text-[12.5px] font-semibold whitespace-nowrap text-muted-foreground tabular-nums">
@@ -44,15 +43,14 @@ export function QuestionSummary({
       // It takes the focus after sending, so keyboard users stay in place.
       tabIndex={-1}
       className={cn(shell, answer && "animate-in duration-200 ease-app fade-in-40")}
-      aria-labelledby={id + "label"}
+      aria-label="Question"
     >
       <div className={cn(inner, "px-4 pt-3.5 pb-3.5 @max-[460px]/card:pt-[13px] @max-[460px]/card:pb-[13px]")}>
-        <Head id={id + "label"} className="mb-1.5">
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-[550] text-muted-foreground">
-            {answer ? <Check aria-hidden="true" /> : <CornerDownRight aria-hidden="true" />}
-            {answer ? "Answered" : "Replied in chat"}
-          </span>
-        </Head>
+        {/* Beside the question's first line. */}
+        <span className="float-right ml-4 inline-flex items-center gap-1.5 text-[12.5px] leading-[22.5px] font-[550] text-muted-foreground [&_svg]:size-[15px] [&_svg]:[stroke-width:2.1]">
+          {answer ? <Check aria-hidden="true" /> : <CornerDownRight aria-hidden="true" />}
+          {answer ? "Answered" : "Replied in chat"}
+        </span>
         <QuestionText
           text={question.question}
           className="text-[14.5px] leading-[1.55] font-medium text-muted-foreground @max-[460px]/card:text-[14.5px]"

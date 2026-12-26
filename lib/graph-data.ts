@@ -8,7 +8,6 @@ export type GraphItem = {
   key: string;
   label: string;
   /** Shown when pointing at the node. */
-  title: string;
   time: number;
   /** Where in the order of sources its first source comes. */
   source: number;
@@ -96,7 +95,6 @@ export function network(
     items: nodes.map((n) => ({
       key: n.id,
       label: n.name,
-      title: n.statement,
       time: Date.parse(n.createdAt) || 0,
       source: slot.get(firstSource(n)) ?? 0,
       text: [n.name, n.statement, ...n.aliases].join("\n").toLowerCase(),
@@ -148,7 +146,6 @@ export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string
     items.push({
       key,
       label: page + name + (disputed ? " \u00b7 " + disputed + " disputed" : ""),
-      title: "Note",
       time: Date.parse(at) || 0,
       source: slot.get(origin) ?? 0,
       text: name.toLowerCase(),

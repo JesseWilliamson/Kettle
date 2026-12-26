@@ -23,7 +23,7 @@ import { useVoice, voice } from "@/lib/voice";
 import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { finishDraft, padInUse, usePad, type PadDraft } from "@/lib/thinkpad/pads";
-import { chosen, chosenUnknown, Head, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
+import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
 
@@ -151,7 +151,6 @@ export function QuestionCard({
   if (answered || skipped)
     return <QuestionSummary question={question} answer={answered} drawing={drawing} said={said} root={root} />;
 
-  const labelId = id + "label";
   const questionId = id + "question";
   const textId = id + "text";
   const sliderId = id + "confidence";
@@ -214,13 +213,12 @@ export function QuestionCard({
       ref={root as RefObject<HTMLFormElement | null>}
       data-question-card
       className={shell}
-      aria-labelledby={labelId}
+      aria-label="Question"
       noValidate
       onSubmit={submit}
       onKeyDown={onKeyDown}
     >
       <fieldset className={inner} disabled={disabled}>
-        <Head id={labelId} />
         <QuestionText id={questionId} text={question.question} />
         {question.kind === "choice" && (
           <div className={cn("mt-4 grid gap-2", quiet)} role="radiogroup" aria-labelledby={questionId}>

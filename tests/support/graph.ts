@@ -74,13 +74,16 @@ export function spy() {
             lines: [],
             labels: [],
             tips: 0,
+            tipColors: [],
           };
           window.history60.push(el.trace);
         }
         const alpha = this.globalAlpha;
         if (method === "fill") {
-          if (args[0]) el.trace.tips += args[0].tips || 0;
-          else if (el.trace.arc)
+          if (args[0]) {
+            el.trace.tips += args[0].tips || 0;
+            if (args[0].tips) el.trace.tipColors.push(this.fillStyle);
+          } else if (el.trace.arc)
             el.trace.dots.push({
               ...el.trace.arc,
               alpha,

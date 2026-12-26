@@ -20,6 +20,7 @@ import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { ViewHeader } from "@/components/shell/view-header";
 import { Spinner } from "@/components/spinner";
+import { Statement } from "@/components/statement";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { ViewLink } from "@/components/view-link";
@@ -49,6 +50,7 @@ import { GraphButton } from "./graph-button";
 import { GraphSearch } from "./graph-search";
 import { GraphSettings } from "./graph-settings";
 import { GraphSheet } from "./graph-sheet";
+import { HoverCard } from "./hover-card";
 import { NodeDetail } from "./node-detail";
 import { useMedia } from "./use-media";
 import "./graph.css";
@@ -143,12 +145,14 @@ function GraphCanvas({
   const chats = useApp((s) => s.chats);
   const compact = useMedia(narrowQuery);
   const phone = useMedia("(max-width: 639px)");
-  const overlayPanel = useMedia("(max-width: 1099px)");
   const [o, setSettings] = useState(loadSettings);
   const [panel, setPanel] = useState(false);
   const [sections, expand] = useState<Record<string, boolean>>({ Filters: true });
   const [menu, setMenu] = useState<string>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [held, setHeld] = useState<Held>();
+  const [over, setOver] = useState<string>();
+  const pointer = useRef({ x: 0, y: 0 });
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(1);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -201,6 +205,7 @@ function GraphCanvas({
         setHeld({ key });
         setPlaying(false);
       },
+      setOver,
     );
     return () => {
       mounted.current = false;
@@ -212,8 +217,8 @@ function GraphCanvas({
     };
   }, []);
   useEffect(() => {
-    engine.current?.cover(nodeId && overlayPanel && !phone ? 380 : 0, nodeId && phone ? innerHeight * 0.55 : 0);
-  }, [nodeId, overlayPanel, phone]);
+    engine.current?.cover(nodeId && !phone ? 384 : 0, nodeId && phone ? innerHeight * 0.55 : 0);
+  }, [nodeId, phone]);
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
@@ -231,8 +236,8 @@ function GraphCanvas({
   useEffect(() => saveSettings(o), [o]);
   useEffect(() => {
     // The settings and the details take the same corner.
-    if (nodeId && overlayPanel && !compact) setPanel(false);
-  }, [nodeId, overlayPanel, compact]);
+    if (nodeId && !compact) setPanel(false);
+  }, [nodeId, compact]);
   useEffect(() => {
     if (!playing) return;
     const duration = Math.max(3000, Math.min(55000, data.items.length * 135)),
@@ -253,6 +258,10 @@ function GraphCanvas({
     e.preventDefault();
     chosen.current();
     chosen.current = undefined;
+  };
+  const showSettings = (show: boolean) => {
+    if (show && nodeId && !compact) open(undefined);
+    setPanel(show);
   };
   const patch = (changes: Partial<Options>) => setSettings((s) => ({ ...s, ...changes }));
   const animate = () => {
@@ -276,7 +285,7 @@ function GraphCanvas({
       : [
           ["Search propositions", browse],
           ["Fit graph to view", () => engine.current?.fit()],
-          ["Graph settings", () => setPanel(true)],
+          ["Graph settings", () => showSettings(true)],
         ];
   };
   const icon = compact ? "size-[19px]" : "size-6 w-[17px]";
@@ -321,7 +330,7 @@ function GraphCanvas({
   const player = playing || progress < 1;
   return (
     <div className="graph-surface @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
-      <ContextMenu>
+      <ContextMenu onOpenChange={setMenuOpen}>
         <ContextMenuTrigger asChild>
           <canvas
             ref={canvas}
@@ -348,6 +357,10 @@ function GraphCanvas({
                 browse();
               } else if (e.key === "Escape" && nodeId) open(undefined);
             }}
+            onPointerMove={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+            }}
             onContextMenuCapture={(e) => {
               if ((e.nativeEvent as unknown as PointerEvent).pointerType === "touch" || held) {
                 e.preventDefault();
@@ -367,6 +380,7 @@ function GraphCanvas({
           ))}
         </ContextMenuContent>
       </ContextMenu>
+      <HoverCard text={over && over !== nodeId && !menuOpen ? index?.nodes.get(over)?.statement : undefined} at={pointer.current} />
       <p id={hint} className="sr-only">
         Search to find a proposition or a note. With the graph focused, arrow keys pan, plus and minus zoom, and 0 fits everything
         in view.
@@ -449,7 +463,7 @@ function GraphCanvas({
             className={cornerButton}
             title="Graph settings"
             aria-label="Graph settings"
-            onClick={() => setPanel(!panel)}
+            onClick={() => showSettings(!panel)}
           >
             <Settings className={cornerIcon} />
           </GraphButton>
@@ -477,7 +491,7 @@ function GraphCanvas({
           )}
         </div>
       )}
-      {legend.length > 0 && !phone && !(nodeId && overlayPanel) && (
+      {legend.length > 0 && !phone && !nodeId && (
         <ul
           className="absolute right-3 bottom-3 grid max-w-[calc(50%-130px)] gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
           aria-label="Sources"
@@ -488,7 +502,7 @@ function GraphCanvas({
           {sources.length > legend.length && <LegendRow name={plural(sources.length - legend.length, "more source")} />}
         </ul>
       )}
-      {o.recall && !phone && !(nodeId && overlayPanel) && (
+      {o.recall && !phone && !nodeId && (
         <ul
           className="absolute right-3 bottom-3 grid gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
           aria-label="How well you know it"
@@ -556,7 +570,9 @@ function GraphCanvas({
         >
           <div className="overflow-auto overscroll-contain">
             {held.key && (
-              <p className="mb-2.5 wrap-anywhere text-(--graph-muted)">{index?.nodes.get(held.key)?.statement}</p>
+              <p className="mb-2.5 wrap-anywhere text-(--graph-muted)">
+                <Statement text={index?.nodes.get(held.key)?.statement ?? ""} />
+              </p>
             )}
             {actions(held.key).map(([name, run]) => (
               <GraphButton

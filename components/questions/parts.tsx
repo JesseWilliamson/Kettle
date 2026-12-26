@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-import { CircleHelp } from "lucide-react";
 import { cn } from "cn";
 import { renderInline, renderMarkdown } from "./question-markdown";
 
@@ -8,26 +6,6 @@ import { renderInline, renderMarkdown } from "./question-markdown";
 export const shell =
   "group/card @container/card block rounded-2xl border bg-raised text-left text-sm leading-normal focus-visible:outline-brand-line";
 export const inner = "min-w-0 px-5 pt-[18px] pb-4 @max-[460px]/card:px-3.5 @max-[460px]/card:pt-[15px] @max-[460px]/card:pb-3.5";
-
-export function Head({ id, className, children }: { id: string; className?: string; children?: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "mb-2.5 flex items-center justify-between gap-2.5 [&_svg]:size-[15px] [&_svg]:[stroke-width:2.1]",
-        className,
-      )}
-    >
-      <span
-        className="inline-flex items-center gap-1.5 text-[11.5px] font-[650] tracking-[0.07em] text-brand-ink uppercase"
-        id={id}
-      >
-        <CircleHelp aria-hidden="true" />
-        Question
-      </span>
-      {children}
-    </div>
-  );
-}
 
 export function QuestionText({ id, text, className }: { id?: string; text: string; className?: string }) {
   return (

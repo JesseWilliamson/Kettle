@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { FileText, MessageSquare, NotebookPen, SearchCheck } from "lucide-react";
 import { cn } from "cn";
+import { Statement } from "@/components/statement";
 import { ViewLink } from "@/components/view-link";
 import { parseOrigin, type Dispute, type Provenance, type Recall } from "@/lib/api";
 import { ago, plural } from "@/lib/format";
@@ -58,7 +59,7 @@ export function Disputed({ disputes }: { disputes: Dispute[] }) {
       <h3 className="flex items-center gap-2 font-[550]">
         <SearchCheck className="size-[15px] flex-none text-warn" aria-hidden="true" /> A fact check disputes this
       </h3>
-      <p className="mt-1.5 text-pretty text-muted-foreground">{d.reason}</p>
+      <p className="mt-1.5 text-pretty text-muted-foreground"><Statement text={d.reason} /></p>
       <ViewLink className="mt-1.5 inline-block text-brand-ink underline" to={linkToNote(d.note)}>
         {d.dismissed ? "You kept your wording. See the note" : "See it in the note"}
       </ViewLink>
