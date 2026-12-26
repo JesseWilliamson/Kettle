@@ -7,7 +7,7 @@
 //   /library[/<tab>]        chats and notes
 //   /note[/<id>]            a new note; a written one (note_…) or an imported file (src_…)
 //   /settings[/<section>]   settings
-export const sections = ["account", "usage", "agents", "appearance"] as const;
+export const sections = ["account", "usage", "notes", "agents", "appearance"] as const;
 export type Section = (typeof sections)[number];
 export const tabs = ["notes", "chats"] as const;
 /** What the Library shows; everything without one. */

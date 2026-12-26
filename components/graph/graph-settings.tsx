@@ -44,7 +44,7 @@ export function GraphSettings({
     compact ? "text-sm" : "text-xs leading-[normal]",
     button,
   );
-  const toggle = (name: string, k: "orphans" | "sources" | "arrows") => (
+  const toggle = (name: string, k: "orphans" | "notes" | "sources" | "recall" | "arrows") => (
     <label className={row}>
       {name}
       <Switch
@@ -133,6 +133,7 @@ export function GraphSettings({
             value={o.search}
             onChange={(e) => patch({ search: e.target.value })}
           />
+          {toggle("Notes", "notes")}
           {toggle("Orphans", "orphans")}
         </>,
       )}
@@ -189,6 +190,7 @@ export function GraphSettings({
             New group
           </GraphButton>
           {toggle("Colour by source", "sources")}
+          {toggle("Colour by recall", "recall")}
         </>,
       )}
       {section(

@@ -4,6 +4,7 @@
 import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
+import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Agent } from "./schema/agents";
 import type { Note, NoteSave, NoteSummary } from "./schema/notes";
@@ -12,6 +13,7 @@ import type { Usage } from "./schema/usage";
 export type * from "./schema/agents";
 export type * from "./schema/chat";
 export type * from "./schema/graph";
+export type * from "./schema/knowledge";
 export type * from "./schema/notes";
 export type * from "./schema/usage";
 
@@ -99,7 +101,7 @@ export const api = {
   /** `/v2/pathway/mark` — null takes the mark back. */
   markPiece: (chatId: string, piece: string, mark: Mark | null) =>
     call<{ pathway: Pathway }>("/v2/pathway/mark", { chatId, piece, mark }).then((r) => r.pathway),
-  /** `/v2/graph` — the whole graph with sources and recent jobs. */
+  /** `/v2/graph` — the whole graph with sources, recent jobs, and what is known about it all. */
   graph: () =>
     call<GraphSnapshot>("/v2/graph", {}, 30000).then(
       (g): GraphSnapshot => ({
@@ -107,6 +109,10 @@ export const api = {
         chains: list<Chain>(g.chains),
         sources: list<Source>(g.sources),
         jobs: list<Job>(g.jobs),
+        notes: list<NoteSummary>(g.notes),
+        recall: g.recall ?? {},
+        disputes: g.disputes ?? {},
+        checks: g.checks ?? {},
       }),
     ),
   /** `/v2/graph/node` — null when the proposition no longer exists. */
@@ -148,8 +154,18 @@ export const api = {
   saveNote: (note: NoteSave) => call<Note>("/v2/notes/save", note, 60000),
   /** `/v2/notes/delete` */
   deleteNote: (id: string) => call<{ ok: true }>("/v2/notes/delete", { id }),
+  /** `/v2/notes/read` — editing is over: reads a written note's changes into the
+      graph and checks them. Checks an imported note. */
+  readNote: (id: string) => call<{ job: Job }>("/v2/notes/read", { id }),
+  /** `/v2/notes/checks` — what reading and checking a note found. */
+  noteChecks: (id: string) => call<NoteChecks>("/v2/notes/checks", { id }),
+  /** `/v2/notes/dismiss` — keeps the note's words for a disputed claim, or takes that back. */
+  dismissClaim: (id: string, claim: string, dismissed: boolean) =>
+    call<{ ok: true }>("/v2/notes/dismiss", { id, claim, dismissed }),
+  /** `/v2/notes/settings` — reads them, after changing any that are given. */
+  noteSettings: (change: Partial<CheckSettings> = {}) => call<CheckSettings>("/v2/notes/settings", change),
   /** Sent while the page closes. Browsers allow 64 KB for these. */
-  leaving: (path: "/v2/notes/save" | "/v2/notes/delete", body: object) =>
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read", body: object) =>
     void accountFetch(path, {
       method: "POST",
       keepalive: true,
@@ -169,8 +185,8 @@ export const api = {
   chatGrant: () => call<ChatGrant>("/v2/ai"),
 };
 
-/** `chat:<id>` → chat id, `src:<id>` → source id. */
-export function parseOrigin(source: string): { kind: "chat" | "source"; id: string } | null {
-  const m = /^(chat|src):(.+)$/.exec(source);
-  return m ? { kind: m[1] === "chat" ? "chat" : "source", id: m[2] } : null;
+/** `chat:<id>` → chat; `note:<id>` → a note written here; `src:<id>` → an imported one. */
+export function parseOrigin(source: string): { kind: "chat" | "note" | "source"; id: string } | null {
+  const m = /^(chat|note|src):(.+)$/.exec(source);
+  return m ? { kind: m[1] === "src" ? "source" : (m[1] as "chat" | "note"), id: m[2] } : null;
 }

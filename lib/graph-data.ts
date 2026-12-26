@@ -1,7 +1,7 @@
 // What the graph shows: propositions and reasoning chains as items and edges,
 // the settings that filter and colour them, and how those are saved.
 import { preferences } from "./account";
-import { type Chain, type Proposition } from "./api";
+import { type Chain, type GraphSnapshot, type Proposition, type Recall } from "./api";
 import { forcePosition } from "./graph-layout";
 
 export type GraphItem = {
@@ -15,8 +15,11 @@ export type GraphItem = {
   /** Lower-case text that filters and colour groups look in. */
   text: string;
   sourceText: string;
+  /** It stands for a note, not a proposition. */
+  note?: true;
 };
-/** A chain with one premise is a link; with more, a junction joins them. */
+/** A chain with one premise is a link; with more, a junction joins them. A
+    note's link to a proposition is one too. */
 export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion">;
 export type Network = { items: GraphItem[]; chains: GraphChain[] };
 
@@ -26,8 +29,10 @@ export type ColourGroup = { query: string; color: string };
 export const defaults = {
   search: "",
   orphans: true,
+  notes: true,
   groups: [] as ColourGroup[],
   sources: true,
+  recall: false,
   size: 1,
   fade: 0,
   arrows: true,
@@ -101,6 +106,73 @@ export function network(
   };
 }
 
+// Notes and knowledge ---------------------------------------------------------
+// The engine draws items, links and colour groups, and knows nothing of notes.
+// A note is an item whose links lead to the propositions it holds; marks in
+// `sourceText`, which nobody can type, let colour groups pick notes out and
+// show how well something is known.
+const mark = (name: string) => "\u0001" + name;
+export type Band = "likely" | "fading" | "lost" | "untested";
+/** How well something is known, in the words and colours the graph uses. */
+export const bands: { band: Band; label: string; color?: string }[] = [
+  { band: "likely", label: "Likely to recall", color: "#62bbad" },
+  { band: "fading", label: "Fading", color: "#ecae68" },
+  { band: "lost", label: "Probably forgotten", color: "#e07b77" },
+  { band: "untested", label: "Not tested yet" },
+];
+export const bandOf = (recall?: Recall): Band =>
+  !recall ? "untested" : recall.now >= 0.8 ? "likely" : recall.now >= 0.5 ? "fading" : "lost";
+
+export const isNote = (key?: string) => !!key && /^(note|src)_/.test(key);
+const noteKey = (source: string) => source.slice(source.indexOf(":") + 1);
+/** A page with lines: a note's label says what it is without its colour. */
+const page = "\u25A4 ";
+
+/** The graph with its notes, linked to the propositions they hold, and marks for what is known. */
+export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string[]): Network {
+  const { nodes, sources, notes = [], recall = {}, disputes = {}, checks = {} } = snapshot;
+  const slot = new Map(order.map((k, i) => [k, i]));
+  const items = graph.items.map((item) => ({
+    ...item,
+    label: item.label + (disputes[item.key]?.some((d) => !d.dismissed) ? " \u00b7 disputed" : ""),
+    sourceText: item.sourceText + "\n" + mark(bandOf(recall[item.key])),
+  }));
+  const held = new Map<string, Set<string>>();
+  for (const n of nodes) for (const { source } of n.provenance) held.set(source, (held.get(source) ?? new Set()).add(n.id));
+  const links: GraphChain[] = [];
+  const add = (origin: string, name: string, at: string) => {
+    const key = noteKey(origin);
+    for (const id of held.get(origin) ?? []) links.push({ id: "in_" + key + id, premises: [key], conclusion: id });
+    const disputed = checks[key]?.disputed;
+    items.push({
+      key,
+      label: page + name + (disputed ? " \u00b7 " + disputed + " disputed" : ""),
+      title: "Note",
+      time: Date.parse(at) || 0,
+      source: slot.get(origin) ?? 0,
+      text: name.toLowerCase(),
+      sourceText: name.toLowerCase() + "\n" + mark("note"),
+      note: true,
+    });
+  };
+  for (const s of sources) add("src:" + s.id, s.name, s.importedAt);
+  for (const n of notes) add("note:" + n.id, n.name, n.createdAt);
+  return { items, chains: [...graph.chains, ...links] };
+}
+/** The settings as the engine takes them: notes and recall as colour groups. */
+export function colouring(o: GraphSettings, noteColour: string): GraphSettings {
+  const group = (name: string, color: string) => ({ query: 'source:"' + mark(name) + '"', color });
+  return {
+    ...o,
+    sources: o.sources && !o.recall,
+    groups: [
+      group("note", noteColour),
+      ...o.groups,
+      ...(o.recall ? bands.flatMap((b) => (b.color ? [group(b.band, b.color)] : [])) : []),
+    ],
+  };
+}
+
 /**
  * Matches every word or "quoted phrase" against a proposition's name,
  * statement and other phrasings. `source:name` looks at where it came from,
@@ -128,7 +200,19 @@ export function matcher(query: string): (n: GraphItem) => boolean {
 export function filter(data: Network, o: GraphSettings, open = ""): Network {
   const test = matcher(o.search);
   const allowed = new Set<string>();
-  for (const n of data.items) if (n.key === open || test(n)) allowed.add(n.key);
+  for (const n of data.items) if (!n.note && (n.key === open || test(n))) allowed.add(n.key);
+  if (o.notes) {
+    // A note stays with what it holds. One that holds nothing is an orphan.
+    const holds = new Set<string>();
+    const kept = new Set<string>();
+    for (const n of data.items) if (n.note && o.search && test(n)) kept.add(n.key);
+    for (const c of data.chains)
+      if (isNote(c.premises[0])) {
+        holds.add(c.premises[0]);
+        if (allowed.has(c.conclusion)) kept.add(c.premises[0]);
+      }
+    for (const n of data.items) if (n.note && (kept.has(n.key) || (!o.search && !holds.has(n.key)))) allowed.add(n.key);
+  }
   // A chain with a hidden premise would read as a different argument.
   const chains = data.chains.filter((c) => allowed.has(c.conclusion) && c.premises.every((p) => allowed.has(p)));
   const linked = new Set(chains.flatMap((c) => [...c.premises, c.conclusion]));

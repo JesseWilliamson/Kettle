@@ -1,24 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowRight, FileText, MessageSquare, MessageSquarePlus, Trash2, X } from "lucide-react";
-import { cn } from "cn";
+import { ArrowRight, MessageSquarePlus, Trash2, X } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
-import { ViewLink } from "@/components/view-link";
-import { api, failure, parseOrigin, type Chain, type NodeDetail as Detail } from "@/lib/api";
+import { api, failure, type Chain, type NodeDetail as Detail } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { deleteNode, lookup, remember, requestNodes, useApp } from "@/lib/store";
-
-const originRow = "-mx-2 flex items-center gap-[9px] rounded-[7px] px-2 py-1.5 text-[13.5px]";
-const originLink = cn(originRow, "hover:bg-accent");
+import { Disputed, HowWell, ProvenanceList } from "./knowledge";
 
 /** The panel of one proposition: what it says, its chains and where it came from. */
 export function NodeDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const index = useApp((s) => s.index);
-  const chats = useApp((s) => s.chats);
+  const recall = useApp((s) => s.graph?.recall?.[id]);
+  const disputes = useApp((s) => s.graph?.disputes?.[id]);
   useApp((s) => s.cacheVersion);
   const [fetched, setFetched] = useState<Detail | null>();
   const [error, setError] = useState("");
@@ -58,13 +55,6 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
   const gone = fetched === null && !inGraph;
   const name = (nid: string) => lookup(nid)?.name;
   const open = (nid: string) => navigate({ view: "graph", nodeId: nid });
-  const origins = useMemo(() => {
-    const seen = new Set<string>();
-    return (node?.provenance || []).filter((p) => {
-      const k = p.source + "|" + (p.messageId || "");
-      return !seen.has(k) && seen.add(k);
-    });
-  }, [node]);
   return (
     <aside
       // Beside the canvas when there is room, over it when not.
@@ -108,6 +98,9 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
             {node.name}
           </h2>
           <p className="mb-[18px] text-[15px] leading-[1.62] text-pretty">{node.statement}</p>
+          <Disputed disputes={disputes ?? []} />
+          <HowWell recall={recall} />
+          <ProvenanceList provenance={node.provenance} />
           {node.aliases.length > 0 && (
             <section className="border-t pt-3.5 pb-4">
               <h3 className="mb-2 flex items-baseline gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
@@ -151,65 +144,6 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
               </ul>
             ) : (
               <p className="text-[13.5px] text-muted-foreground">It doesn’t support anything else yet.</p>
-            )}
-          </section>
-          <section className="border-t pt-3.5 pb-4">
-            <h3 className="mb-2 flex items-baseline gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
-              Came from
-            </h3>
-            {origins.length ? (
-              <ul className="grid gap-px">
-                {origins.slice(0, 20).map((p, i) => {
-                  const origin = parseOrigin(p.source);
-                  if (origin?.kind === "chat") {
-                    const chat = chats?.find((c) => c.id === origin.id);
-                    return (
-                      <li key={i}>
-                        {chat || !chats ? (
-                          <ViewLink
-                            className={originLink}
-                            to={{ view: "chat", chatId: origin.id, messageId: p.messageId }}
-                          >
-                            <MessageSquare className="size-[15px] text-muted-foreground" />
-                            <span className="truncate">{chat?.title || "Chat"}</span>
-                          </ViewLink>
-                        ) : (
-                          <span className={cn(originRow, "text-faint")}>
-                            <MessageSquare className="size-[15px] text-muted-foreground" />
-                            <span className="truncate">Deleted chat</span>
-                          </span>
-                        )}
-                      </li>
-                    );
-                  }
-                  if (origin?.kind === "source") {
-                    const source = index?.sources.get(origin.id);
-                    return (
-                      <li key={i}>
-                        {source || !index ? (
-                          <ViewLink className={originLink} to={{ view: "sources", sourceId: origin.id }}>
-                            <FileText className="size-[15px] text-muted-foreground" />
-                            <span className="truncate">{source?.path || source?.name || "Source"}</span>
-                          </ViewLink>
-                        ) : (
-                          <span className={cn(originRow, "text-faint")}>
-                            <FileText className="size-[15px] text-muted-foreground" />
-                            <span className="truncate">Deleted source</span>
-                          </span>
-                        )}
-                      </li>
-                    );
-                  }
-                  return null;
-                })}
-                {origins.length > 20 && (
-                  <li className="py-1 text-[12.5px] text-muted-foreground">
-                    And {plural(origins.length - 20, "more place")}
-                  </li>
-                )}
-              </ul>
-            ) : (
-              <p className="text-[13.5px] text-muted-foreground">No record of where this came from.</p>
             )}
           </section>
           <div className="flex flex-wrap justify-between gap-2 border-t pt-4">

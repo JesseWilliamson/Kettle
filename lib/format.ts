@@ -14,3 +14,17 @@ export function when(iso: string) {
 }
 export const plural = (n: number, one: string, many = one + "s") =>
   n.toLocaleString() + " " + (n === 1 ? one : many);
+const span = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+/** "today", "yesterday", "3 days ago", "2 months ago". */
+export function ago(iso: string) {
+  const then = new Date(iso);
+  const midnight = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  const days = Math.max(0, Math.round((midnight(new Date()) - midnight(then)) / day));
+  return days < 14
+    ? span.format(-days, "day")
+    : days < 60
+      ? span.format(-Math.round(days / 7), "week")
+      : days < 700
+        ? span.format(-Math.round(days / 30.4), "month")
+        : span.format(-Math.round(days / 365), "year");
+}

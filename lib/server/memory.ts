@@ -36,9 +36,14 @@ const AGAIN: Grade = 1;
 const HARD: Grade = 2;
 const GOOD: Grade = 3;
 const EASY: Grade = 4;
-/** The confidence slider starts here, so below it the person said they were unsure. */
+/** Up to here the person said they were unsure. */
 const UNSURE = 50;
+/** Before this day the slider started at 50 %, so 50 % may never have been chosen. */
+const SLIDER_UNSET = "2026-12-26";
 const SURE = 90;
+
+/** What the person said of their confidence, if they did. */
+const stated = (confidence: number | undefined, at: string) => (confidence === UNSURE && at < SLIDER_UNSET ? undefined : confidence);
 
 /** Wrong for certain, without anyone having to read the answer. */
 export function failed({ asked, answer }: Exchange) {
@@ -54,10 +59,10 @@ export function failed({ asked, answer }: Exchange) {
  * must also have shown why, which an answer in their own words does. What an
  * open microphone picked up is too loose to count as that.
  */
-export function gradeShown({ asked, answer }: Exchange): Grade {
-  if (!answer) return GOOD;
-  const confidence = answer.confidence ?? UNSURE;
-  if (confidence < UNSURE) return HARD;
+export function gradeShown({ asked, answer }: Exchange, at: string): Grade {
+  const confidence = stated(answer?.confidence, at);
+  if (!answer || confidence === undefined) return GOOD;
+  if (confidence <= UNSURE) return HARD;
   return confidence >= SURE && (answer.thinking || asked.question.kind === "open") ? EASY : GOOD;
 }
 
@@ -81,15 +86,17 @@ export function testedIn(
     const { answer, asked } = x;
     const right = failed(x) ? [] : (shown.get(asked.id) ?? []);
     const wrong = [...(failed(x) ? (asked.tests ?? []) : []), ...missed.filter((m) => m.message === asked.id).map((m) => m.node)];
+    const { at } = chat.messages[chat.messages.indexOf(asked) + 1];
+    const confidence = stated(answer?.confidence, at);
     const review = (grade: Grade): Review => ({
       chat: chat.id,
       message: asked.id,
-      at: chat.messages[chat.messages.indexOf(asked) + 1].at,
+      at,
       grade,
-      ...(answer?.confidence === undefined ? {} : { confidence: answer.confidence }),
+      ...(confidence === undefined ? {} : { confidence }),
       ...(answer?.thinking || answer?.text ? { reasoned: true as const } : {}),
     });
-    for (const node of right) out.push({ node, review: review(gradeShown(x)) });
+    for (const node of right) out.push({ node, review: review(gradeShown(x, at)) });
     for (const node of new Set(wrong)) if (Object.hasOwn(nodes, node) && !right.includes(node)) out.push({ node, review: review(AGAIN) });
   }
   return out;

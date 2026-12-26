@@ -192,9 +192,12 @@ test("a proposition the person has shown they know outlives the note it came fro
 
 test("answers are graded from correctness, confidence and reasoning", () => {
   const question = { kind: "choice" } as Question;
-  const grade = (answer: Partial<Answer> | null, asked = question) => gradeShown({ asked: { question: asked }, answer } as any);
+  const grade = (answer: Partial<Answer> | null, asked = question, at = "2027-01-01T00:00:00.000Z") => gradeShown({ asked: { question: asked }, answer } as any, at);
   expect(grade({ choice: 0, confidence: 30, thinking: "Because…" })).toBe(2);
-  expect(grade({ choice: 0, confidence: 50 })).toBe(3);
+  expect(grade({ choice: 0, confidence: 50 })).toBe(2);
+  // The slider used to start at 50 %, so then it may not have been chosen.
+  expect(grade({ choice: 0, confidence: 50 }, question, "2026-12-25T23:59:59.000Z")).toBe(3);
+  expect(grade({ choice: 0, confidence: 51 })).toBe(3);
   expect(grade({ choice: 0, confidence: 100 })).toBe(3);
   expect(grade({ choice: 0, confidence: 90, thinking: "Because…" })).toBe(4);
   expect(grade({ text: "Two", confidence: 95 }, { kind: "open" } as Question)).toBe(4);
