@@ -27,14 +27,16 @@ export function Conversation({ session, messageId }: { session: Session; message
   const count = view.messages.length;
   const last = view.messages[count - 1];
   // Follow the reply as it streams, unless you scrolled up to read.
-  useLayoutEffect(() => {
+  const toEnd = useRef(() => {});
+  toEnd.current = () => {
     const el = scroller.current;
     if (!el || !pinned.current) return;
     el.scrollTop = el.scrollHeight;
     // A question taller than the window starts at its first line instead.
     const card = last?.question && document.getElementById("m-" + last.id)?.querySelector("[data-question-card]");
     if (card) el.scrollTop += Math.min(0, card.getBoundingClientRect().top - el.getBoundingClientRect().top - 12);
-  }, [view.messages]);
+  };
+  useLayoutEffect(() => toEnd.current(), [view.messages]);
   useLayoutEffect(() => {
     pinned.current = true;
     const el = scroller.current;
@@ -54,15 +56,21 @@ export function Conversation({ session, messageId }: { session: Session; message
     watch.observe(over.current);
     return () => watch.disconnect();
   }, []);
-  // The composer grows as you type: stay at the end if you were there.
+  // The composer grows as you type, and the thinkpad narrows the column:
+  // stay at the end if you were there.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     let height = el.clientHeight;
+    let width = el.clientWidth;
     const watch = new ResizeObserver(() => {
       const shrunk = height - el.clientHeight;
+      const wrapped = width !== el.clientWidth;
       height = el.clientHeight;
-      if (pinned.current && shrunk > 0) el.scrollTop += shrunk;
+      width = el.clientWidth;
+      if (!pinned.current) return;
+      if (wrapped) toEnd.current();
+      else if (shrunk > 0) el.scrollTop += shrunk;
     });
     watch.observe(el);
     return () => watch.disconnect();
