@@ -51,7 +51,8 @@ export function failed({ asked, answer }: Exchange) {
  * reason (mayShow in extract.ts, and its prompt). What is left to tell is how
  * easily it came. Good is the ordinary case. Unsure means it was hard to
  * recall. Easy lengthens the memory a lot, so being sure isn't enough: they
- * must also have shown why, which an answer in their own words does.
+ * must also have shown why, which an answer in their own words does. What an
+ * open microphone picked up is too loose to count as that.
  */
 export function gradeShown({ asked, answer }: Exchange): Grade {
   if (!answer) return GOOD;

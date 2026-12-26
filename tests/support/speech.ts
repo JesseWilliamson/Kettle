@@ -167,12 +167,8 @@ export const say = (page, ...parts) =>
 export const maybe = (text) => ({ text, final: false });
 export const speechCall = (page, method, ...args) =>
   page.evaluate(([method, args]) => window.__speech.instances.at(-1)[method](...args), [method, args]);
-/** Waits until a new recording has the microphone. */
-export const listening = (page) =>
-  page
-    .getByText(/^Listening/)
-    .first()
-    .waitFor();
+/** Waits until the microphone is open. */
+export const listening = (page) => page.getByRole("group", { name: "Voice", exact: true }).locator("canvas").waitFor();
 export const tracks = (page) =>
   page.evaluate(() => window.__speech.streams.flatMap((s) => s.getTracks().map((t) => t.readyState)));
 export const running = (page) => page.evaluate(() => window.__speech.instances.filter((r) => r.running).length);

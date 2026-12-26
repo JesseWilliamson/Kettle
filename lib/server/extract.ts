@@ -126,6 +126,7 @@ A wrong entry is worse than a missing one: the teacher relies on the graph to kn
 - <tests>: propositions already in the graph that the teacher wrote the question to test, if any, each with its id.
 - <result>: facts recorded by the app: the choice, and how confident they were. Wrong choices and "I don't know" on the question's card are left out before you see them, but an open answer may be wrong. So may a message typed in the chat instead of on the card, which <result> says it is.
 - <user_answer> and <user_thinking>: the user's own words.
+- <user_spoken>: what a microphone they had left on heard them say before they answered. It is raw and continuous, so it may include asides, other people's voices, the question read aloud and ideas they dropped. Where it shows their own reasoning, it is evidence on the same terms as <user_thinking>; ignore everything else in it.
 - <assessment>: the teacher's reply to the answer.
 
 The evidence is the choice in <result> and the user's own words. Everything the teacher wrote is there only so that you can understand and judge that evidence.
@@ -473,13 +474,14 @@ function documentPrompt(source: Source, part: Part): Block[] {
 
 // The facts about an answer, from the server's record. Options are named by
 // letter only, so nothing quoted elsewhere can pose as one of these lines.
-function resultLines(question: Question, answer: Answer | null) {
+function resultLines(question: Question, answer: Answer | null, typed?: string) {
+  if (!answer && !typed?.trim()) return "Replied aloud in the chat instead of using the question's card, so it may not be an answer.";
   if (!answer) return "Typed a message in the chat instead of using the question's card, so it may not be an answer.";
   const lines: string[] = [];
   if (question.kind === "choice") {
     // Only correct choices get this far (mayShow).
     lines.push("Chose " + LETTERS[answer.choice as number] + ", the correct option.");
-  } else lines.push("Answered in their own words.");
+  } else lines.push(answer.text ? "Answered in their own words." : "Answered aloud, in their own words: <user_spoken> is their answer.");
   if (answer.confidence === SURE) lines.push("Confidence: 50 %, where the slider starts, so it may not have been set.");
   else if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
   if (answer.dictated) lines.push("Some of the words were dictated, so expect filler and misheard words.");
@@ -489,12 +491,12 @@ function resultLines(question: Question, answer: Answer | null) {
 // pick and an unsure pick without reasoning cannot, so they are settled here,
 // without asking Claude. Whether a typed message answers the question takes
 // reading it, so that is left to the extractor.
-export function mayShow({ asked, answer }: Exchange) {
+export function mayShow({ asked, answer, spoken }: Exchange) {
   const { question } = asked;
   const hidden = hiddenOf(asked);
   if (!answer || question.kind !== "choice") return true;
   if (answer.choice !== hidden?.correct) return false;
-  return Boolean(answer.thinking) || (answer.confidence ?? SURE) >= SURE;
+  return Boolean(answer.thinking || spoken) || (answer.confidence ?? SURE) >= SURE;
 }
 // The assessed answers in a chat that could show understanding, oldest first.
 // Each is identified by the message that holds its question card, which is
@@ -505,7 +507,7 @@ const evidence = (chat: Pick<StoredChat, "messages">): Evidence[] =>
     .map((x) => ({
       ...x,
       id: x.asked.id,
-      fp: fingerprint(JSON.stringify([x.asked.question, hiddenOf(x.asked)?.correct ?? null, hiddenOf(x.asked)?.explanation ?? null, x.answer ?? { typed: x.typed }])),
+      fp: fingerprint(JSON.stringify([x.asked.question, hiddenOf(x.asked)?.correct ?? null, hiddenOf(x.asked)?.explanation ?? null, x.answer ?? { typed: x.typed }, ...(x.spoken ? [x.spoken] : [])])),
     }));
 // Whether this reply is the one that assesses such an answer.
 export const assessesAnswer = (messages: StoredMessage[], replyId: string) => evidence({ messages }).some((x) => x.reply.id === replyId);
@@ -524,7 +526,7 @@ const start = (text: string, max: number) => (text.length > max ? text.slice(0, 
 const end = (text: string, max: number) => (text.length > max ? "…" + text.slice(-max).toWellFormed() : text);
 // One exchange as evidence. Everything Claude or the user wrote is quoted and
 // HTML-escaped, so none of it can close its element or add to the facts.
-function exchangeText({ id, asked, before, answer, typed, reply }: Evidence, nodes: Record<string, Proposition>) {
+function exchangeText({ id, asked, before, answer, typed, spoken, reply }: Evidence, nodes: Record<string, Proposition>) {
   const { question } = asked;
   const hidden = hiddenOf(asked);
   const options = question.kind === "choice" ? question.options : [];
@@ -538,9 +540,10 @@ function exchangeText({ id, asked, before, answer, typed, reply }: Evidence, nod
     ...said("question", [question.question, ...options.map((o, i) => LETTERS[i] + ". " + o)].join("\n")),
     ...said("teacher_note", correct + (hidden?.explanation ?? "")),
     ...said("tests", (asked.tests ?? []).flatMap((id) => (nodes[id] ? [id + ": " + nodes[id].statement] : [])).join("\n")),
-    "<result>\n" + resultLines(question, answer) + "\n</result>",
+    "<result>\n" + resultLines(question, answer, typed) + "\n</result>",
     ...said("user_answer", answer ? answer.text : start(typed!, LIMITS.answer)),
     ...said("user_thinking", answer?.thinking),
+    ...said("user_spoken", spoken),
     ...said("assessment", start(uncited(reply.text ?? ""), ASSESSMENT_CHARS)),
     "</exchange>",
   ].join("\n");

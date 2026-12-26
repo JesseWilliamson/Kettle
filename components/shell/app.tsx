@@ -2,18 +2,20 @@
 
 // The signed-in app in the browser: the sidebar and the current view.
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { ChatView } from "@/components/chat/chat-view";
 import { Toaster } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { VoiceAnnouncer } from "@/components/voice/voice-button";
 import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
 import { loadNotes, renewFresh, useNotes } from "@/lib/notes";
 import { followOldLink, useRoute, type Route } from "@/lib/route";
 import { sessionFor, startChat } from "@/lib/sessions";
 import { loadChats, loadGraph, loadUsage, useApp } from "@/lib/store";
+import { isVoiceShortcut, voice } from "@/lib/voice";
 import { AppSidebar } from "./app-sidebar";
 import { SessionLock } from "./session-lock";
 
@@ -64,6 +66,7 @@ export default function App() {
         <CurrentView />
       </main>
       <Toaster />
+      <VoiceAnnouncer />
       <SessionLock />
     </SidebarProvider>
   );
@@ -72,6 +75,11 @@ export default function App() {
 function CurrentView() {
   const route = useRoute();
   usePageTitle(route);
+  // What is said belongs to the chat on screen, or else the last one that was.
+  const chat = route.view === "chat" ? sessionFor(route.chatId).uid : undefined;
+  useLayoutEffect(() => {
+    if (chat !== undefined || voice.store.getState().target === undefined) voice.listenFor(chat ?? sessionFor().uid);
+  }, [chat]);
   switch (route.view) {
     case "chat":
       // A new chat keeps its view, and its focus, when it gets an id.
@@ -125,6 +133,11 @@ function Shortcuts() {
   useEffect(closeDrawer, [route]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isVoiceShortcut(e)) {
+        e.preventDefault();
+        if (!e.repeat) voice.toggle();
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
       const key = e.key.toLowerCase();
       if (key !== "o" && key !== "s") return;

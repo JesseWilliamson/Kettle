@@ -13,6 +13,7 @@ import { createMemory } from "./memory";
 import { createNoteReader } from "./note-reader";
 import { createNotes } from "./notes";
 import { createSearch } from "./search";
+import { spokenFeature } from "./spoken";
 import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
@@ -155,7 +156,7 @@ function build(clients: Clients) {
   const tools = graphTools({ graph, notes, knowledge: knowledge.read, importSource });
   const pathways = createPathways({ chats, graph, recall: async (account) => (await memory.recall(account)).recall });
   // What the chat can do beyond that: see ChatFeature in ai.ts.
-  const features: ChatFeature[] = [pathways.feature, knowledge.feature];
+  const features: ChatFeature[] = [spokenFeature, pathways.feature, knowledge.feature];
   return {
     store,
     search,

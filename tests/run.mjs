@@ -21,9 +21,9 @@ const areas = {
     pictures: ["small graph", "200 propositions", "empty graph"],
   },
   questions: {
-    files: /^(components\/(questions|voice)|lib\/(voice|dictation))/,
-    tests: ["question-card", "question-voice", "questions-in-chat", "voice"],
-    pictures: ["questions", "answered questions", "recording a message", "recording an answer"],
+    files: /^(components\/(questions|voice)|lib\/voice)/,
+    tests: ["question-card", "questions-in-chat", "voice"],
+    pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
   },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
   library: {
