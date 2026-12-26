@@ -226,10 +226,16 @@ test("the model and its thinking are chosen in the message box, and kept", async
   await expect(menu).toHaveAccessibleName("Model: Opus 5.6, thinking: Medium");
   await send("Why are there infinitely many primes?");
   await menu.click();
-  await page.getByRole("menuitemradio", { name: /Haiku 5\.5/ }).click();
+  await expect(menu).toHaveText("Select effort");
+  await page.getByRole("button", { name: "Change model, now Opus 5.6" }).click();
+  await page.getByRole("button", { name: "Haiku 5.5" }).click();
+  // Picking a model leads back to how hard it thinks.
+  const slider = page.getByRole("slider", { name: "Thinking" });
+  await expect(slider).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Low");
+  await page.keyboard.press("Enter");
   await expect(ui.message, "back to writing").toBeFocused();
-  await menu.click();
-  await page.getByRole("menuitemradio", { name: "Low" }).click();
   await expect(menu).toHaveAccessibleName("Model: Haiku 5.5, thinking: Low");
   await send("And twin primes?");
   await page.reload();
@@ -243,25 +249,37 @@ test("the model and its thinking are chosen in the message box, and kept", async
 test("with other makers' models connected Kimi answers first, and each offers the thinking it has", async ({ open }) => {
   const { page, ui, db } = await open({ otherModels: true });
   const menu = page.getByRole("button", { name: /^Model: / });
-  const levels = () => page.getByRole("menuitemradio", { name: /^(Low|Medium|High|Extra high)$/ }).allTextContents();
+  const slider = page.getByRole("slider", { name: "Thinking" });
+  const pick = async (name: string) => {
+    await page.getByRole("button", { name: /^Change model/ }).click();
+    await fitsWindow(page);
+    await page.getByRole("button", { name }).click();
+  };
   await expect(menu).toHaveAccessibleName("Model: Kimi K3.1 Pro, thinking: Low");
   await ui.message.fill("Why are there infinitely many primes?");
   await ui.send.click();
   await expect.poll(() => db.minds).toEqual([{ model: "moonshotai/kimi-k3.1-pro", effort: "low" }]);
   await menu.click();
-  expect(await levels()).toEqual(["Low", "High"]);
-  // The list scrolls when the window is low; the thinking stays in sight.
-  await expect(page.getByRole("menuitemradio", { name: "High" })).toBeInViewport({ ratio: 1 });
-  await fitsWindow(page);
-  await page.getByRole("menuitemradio", { name: /GPT-6\.2 Sol/ }).click();
-  await menu.click();
-  expect(await levels()).toEqual(["Low", "Medium", "High", "Extra high"]);
-  await page.getByRole("menuitemradio", { name: "Medium" }).click();
-  await expect(menu).toHaveAccessibleName("Model: GPT-6.2 Sol, thinking: Medium");
-  // Kimi has no Medium.
-  await menu.click();
-  await page.getByRole("menuitemradio", { name: /Kimi/ }).click();
+  await expect(slider).toHaveAttribute("max", "1");
+  await expect(page.getByRole("button", { name: "Back to the default" })).toHaveCount(0);
+  await pick("GPT-6.2 Sol");
+  await expect(slider).toHaveAttribute("max", "3");
+  // A click on each stop's dot chooses it, and the handle goes there.
+  const box = (await slider.boundingBox())!;
+  for (const [i, name] of ["Low", "Medium", "High", "Extra high"].entries()) {
+    const x = 12 + ((box.width - 24) * i) / 3;
+    await slider.click({ position: { x, y: box.height / 2 } });
+    await expect(slider).toHaveAttribute("aria-valuetext", name);
+    await expect.poll(() => slider.evaluate((el) => { const r = el.nextElementSibling!.getBoundingClientRect(); return Math.round(r.x + r.width / 2 - el.getBoundingClientRect().x); })).toBe(Math.round(x));
+  }
+  // Kimi has no Extra high.
+  await pick("Kimi K3.1 Pro");
+  await expect(menu).toHaveAccessibleName("Model: Kimi K3.1 Pro, thinking: High");
+  await page.getByRole("button", { name: "Back to the default" }).click();
   await expect(menu).toHaveAccessibleName("Model: Kimi K3.1 Pro, thinking: Low");
+  await expect(slider).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ui.message).toBeFocused();
 });
 
 test("a small phone has room for the model beside the other buttons", async ({ open }) => {
