@@ -152,10 +152,14 @@ export function createBuilder({ client, model, verify, usage, maxUsd = 0.5, tota
           messages.push({ role: "user", content: "Hand the page in with submit_page." });
           continue;
         }
-        const answer = (content: any) =>
+        // The API refuses pictures in a result marked as an error.
+        const answer = (first: string | object[]) =>
           messages.push({
             role: "user",
-            content: calls.map((c, i) => ({ type: "tool_result", tool_use_id: c.id, is_error: true, content: i ? "Send one call at a time." : content })),
+            content: calls.map((c, i) => {
+              const content = i ? "Send one call at a time." : first;
+              return { type: "tool_result", tool_use_id: c.id, content, ...(typeof content === "string" ? { is_error: true } : {}) };
+            }),
           });
         try {
           const { name, input } = calls[0];

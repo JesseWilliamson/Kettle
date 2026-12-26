@@ -80,7 +80,7 @@ describe("building", () => {
     const [one, two] = client.calls;
     assert.match(errorIn(two), /too wide.* image/s);
     assert.deepEqual(two.messages.slice(0, one.messages.length), one.messages);
-    assert.equal(two.messages.at(-1).content[0].is_error, true);
+    assert(!two.messages.at(-1).content[0].is_error, "the API refuses pictures in an error");
   });
   test("after two repairs it gives up and returns no page", async () => {
     const { result, client } = await build({ answers: [submit(), fix(), fix({ edits: [{ find: "<b id=", replace: "<i id=" }] }), submit()], reports: [bad("check", "Fact 0 fails")] });

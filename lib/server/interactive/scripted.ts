@@ -6,6 +6,14 @@ let ids = 0;
 export const use = (name: string, input: any) => ({ type: "tool_use", id: "toolu_" + ++ids, name, input });
 export const say = (text: string) => ({ type: "text", text });
 
+// The API refuses pictures in a result marked as an error, so this does too.
+const refused = (params: any) =>
+  (params.messages ?? []).some(
+    (m: any) =>
+      Array.isArray(m.content) &&
+      m.content.some((b: any) => b.type === "tool_result" && b.is_error && Array.isArray(b.content) && b.content.some((c: any) => c.type !== "text")),
+  );
+
 export function scripted(reply: (params: any, call: number) => any): any {
   const calls: any[] = [];
   const stream = (params: any, { signal }: { signal?: AbortSignal } = {}) => {
@@ -13,6 +21,7 @@ export function scripted(reply: (params: any, call: number) => any): any {
     const on: Record<string, any> = {};
     const run = (async () => {
       await pause(0);
+      if (refused(params)) throw Object.assign(Error("all content must be type `text` if `is_error` is true"), { status: 400 });
       let answer = await reply(params, calls.length - 1);
       if (Array.isArray(answer)) answer = { content: answer };
       if (answer.error) throw answer.error;
