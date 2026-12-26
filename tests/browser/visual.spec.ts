@@ -8,7 +8,7 @@ import { voice } from "../support/controls";
 import { graph } from "../support/graph";
 import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known } from "../support/knowledge";
-import { trigonometry } from "../support/pathway";
+import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { block, thinkpad } from "../support/thinkpad";
 import { maybe, ramble, say, speechCall } from "../support/speech";
@@ -240,17 +240,18 @@ state("voice in trouble", async ({ open, shot }) => {
   await shot(refused, "voice-blocked");
 });
 
-state("pathway", async ({ open, shot, phone }) => {
-  const { page } = await open(trigonometry());
-  if (phone) {
-    await shot(page, "pathway");
-    await page.getByRole("button", { name: /^Trigonometry pathway/ }).click();
-  }
-  const circle = page.getByRole("group", { name: "Map of Trigonometry" }).getByRole("button", { name: /^The unit circle/ });
-  await circle.waitFor();
-  await shot(page, phone ? "pathway-sheet" : "pathway");
-  await circle.click();
-  await page.getByRole("button", { name: "Work on this" }).waitFor();
+state("pathway", async ({ open, shot }) => {
+  const { page, ui } = await open(trigonometry(wide()));
+  const inline = page.getByRole("group", { name: "Map of Trigonometry" });
+  await inline.locator(".node").first().waitFor();
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  await shot(page, "pathway");
+  await page.getByRole("button", { name: /^Open the map of/ }).click();
+  const large = page.getByRole("dialog").getByRole("group", { name: "Map of Trigonometry" });
+  await large.locator(".node").first().waitFor();
+  await shot(page, "pathway-map");
+  await large.getByRole("button", { name: /^The unit circle/ }).click();
+  await page.getByRole("region", { name: "The unit circle" }).waitFor();
   await shot(page, "pathway-piece");
 });
 

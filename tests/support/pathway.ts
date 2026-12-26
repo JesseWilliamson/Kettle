@@ -16,6 +16,24 @@ export const pieces = [
   piece("laws", "Laws of sines and cosines", "Solve a triangle that has no right angle.", ["inverse", "identity"]),
 ];
 export const fresh = () => createPathway({ topic: "Trigonometry", pieces: pieces.map((p) => ({ ...p, known: "" })), first: "similar" });
+/** As wide as a real one gets: five pieces beside each other. */
+export const wide = () =>
+  createPathway({
+    topic: "Trigonometry",
+    pieces: [
+      piece("similar", "Same angles, same shape", "Explain why equal angles give equal ratios."),
+      piece("ratios", "Sine, cosine and tangent", "Name the three ratios.", ["similar"]),
+      piece("side", "Finding a missing side", "Find a side.", ["ratios"]),
+      piece("inverse", "Finding a missing angle", "Find an angle.", ["ratios"]),
+      piece("circle", "The unit circle", "Read them off a circle.", ["ratios"]),
+      piece("identity", "Linking sine and cosine", "Derive the identity.", ["ratios"]),
+      piece("exact", "Exact values", "Find them for 30, 45 and 60 degrees.", ["ratios"]),
+      piece("radians", "Radians", "Measure angles by arc length.", ["circle"]),
+      piece("waves", "Sine and cosine graphs", "Sketch them.", ["radians"]),
+      piece("laws", "Triangles without right angles", "Use both laws.", ["side", "inverse"]),
+    ].map((p) => ({ ...p, known: "" })),
+    first: "similar",
+  });
 /** One piece shown, one current, one begun, one known and one skipped. */
 export function underWay() {
   let p = changePathway(

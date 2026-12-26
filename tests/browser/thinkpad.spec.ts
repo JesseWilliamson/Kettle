@@ -267,17 +267,18 @@ test("a drawing sent while a new chat starts belongs to that chat, and a failed 
   expect(db.turns[1].drawing.images.length).toBe(1);
 });
 
-test("a pathway's floating map makes way for the thinkpad, and comes back", async ({ open }) => {
+test("opening a pathway's map leaves the thinkpad and its draft alone", async ({ open }) => {
   const { page } = await open(trigonometry());
-  const map = page.getByRole("complementary", { name: "Map" });
   const pad = thinkpad(page);
-  await map.waitFor();
   await pad.open();
-  await expect(map).toHaveCount(0);
   await pad.block();
-  // Asking for the map closes the thinkpad, which keeps its draft.
-  await page.getByRole("button", { name: /^Trigonometry pathway/ }).click();
-  await expect(map).toBeVisible();
-  await expect(pad.surface).toHaveCount(0);
+  await page.getByRole("button", { name: /^Open the map of Trigonometry/ }).click();
+  const map = page.getByRole("dialog", { name: "Map of Trigonometry" });
+  await map.waitFor();
+  await page.keyboard.press("Escape");
+  await expect(map).toHaveCount(0);
+  await expect(pad.surface).toBeVisible();
+  // Closing it shows what was drawn.
+  await pad.surface.getByRole("button", { name: "Done" }).click();
   await expect(pad.draft).toBeVisible();
 });

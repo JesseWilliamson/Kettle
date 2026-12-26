@@ -4,7 +4,6 @@ import { Maximize2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { describe, isDone, statusOf } from "@/lib/pathway";
 import { draw, shapeOf, type Drawing } from "@/lib/pathway-map";
-import { PAD, READABLE, ZOOM_ROOM, type Size } from "@/lib/pathway-window";
 import type { Pathway } from "@/lib/schema/pathway";
 import { PieceList } from "./piece-list";
 import { statusGlyph } from "./status-icon";
@@ -35,17 +34,34 @@ function badge(group: SVGGElement) {
 
 type View = { x: number; y: number; k: number };
 const MAX_ZOOM = 2;
+/** A map opens no smaller than this. If it doesn't fit, it opens around the chosen or current piece. */
+const READABLE = 0.59;
+const PAD = 14;
+/** Kept clear for the zoom buttons. */
+const ZOOM_ROOM = 44;
 
-/** The pathway drawn as a map, fitted to the space it has until the person moves it. */
+/** Rows times their usual height. */
+function roughHeight({ pieces }: Pathway) {
+  const row = new Map<string, number>();
+  // Pieces come after the ones they need.
+  for (const p of pieces) row.set(p.id, 1 + Math.max(0, ...p.needs.map((id) => row.get(id) ?? 0)));
+  return Math.max(...row.values()) * 80;
+}
+
+/**
+ * The pathway drawn as a map. `still` is the copy in the conversation: it
+ * doesn't pan or zoom, so it can't catch the page's scrolling.
+ */
 export function PathwayMap({
   pathway,
+  narrow,
+  still,
   selected,
   onSelect,
-  onDrawn,
 }: {
   pathway: Pathway;
-  /** Told the drawing's own size. */
-  onDrawn?: (size: Size) => void;
+  narrow: boolean;
+  still?: boolean;
   selected?: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -57,21 +73,20 @@ export function PathwayMap({
   const [view, setView] = useState<View>();
   const [gliding, setGliding] = useState(false);
   const moved = useRef(false);
-  const latest = useRef({ pathway, onDrawn });
-  latest.current = { pathway, onDrawn };
+  const latest = useRef({ pathway, onSelect });
+  latest.current = { pathway, onSelect };
   const shape = shapeOf(pathway);
 
   // Draw again only when pieces, titles or prerequisites change.
   useEffect(() => {
     let live = true;
-    draw(latest.current.pathway).then(
+    draw(latest.current.pathway, narrow).then(
       (next) => {
         if (!live) return;
         next.nodes.forEach(badge);
         moved.current = false;
         setFailed(false);
         setDrawing(next);
-        latest.current.onDrawn?.({ w: next.width, h: next.height });
       },
       (e) => {
         console.warn("The map couldn’t be drawn:", e);
@@ -81,7 +96,7 @@ export function PathwayMap({
     return () => {
       live = false;
     };
-  }, [shape]);
+  }, [shape, narrow]);
 
   useLayoutEffect(() => {
     if (!drawing || !layer.current) return;
@@ -122,7 +137,7 @@ export function PathwayMap({
   const fitted = (least: number): View | undefined => {
     if (!drawing || !size.width) return;
     const height = size.height - ZOOM_ROOM;
-    const whole = Math.min(1, (size.width - PAD * 2) / drawing.width, (height - PAD * 2) / drawing.height);
+    const whole = Math.min(1, (size.width - PAD * 2) / drawing.width, still ? 1 : (height - PAD * 2) / drawing.height);
     const k = Math.max(whole, least);
     const at = pathway.pieces.findIndex((p) => p.id === (selected ?? pathway.current ?? pathway.next));
     const centre = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(drawing.nodes[at]?.getAttribute("transform") ?? "");
@@ -131,7 +146,7 @@ export function PathwayMap({
       if (slack >= 0 || !focus) return slack / 2;
       return Math.min(PAD, Math.max(slack - PAD, room / 2 - Number(focus) * k));
     };
-    return { k, x: place(size.width, drawing.width, centre?.[1]), y: place(height, drawing.height, centre?.[2]) };
+    return { k, x: place(size.width, drawing.width, centre?.[1]), y: still ? PAD : place(height, drawing.height, centre?.[2]) };
   };
   const fit = fitted(READABLE);
   const fitKey = fit && [fit.k, fit.x, fit.y].join();
@@ -162,7 +177,7 @@ export function PathwayMap({
   // Drag to pan, pinch or wheel to zoom.
   useEffect(() => {
     const box = frame.current;
-    if (!box || !drawing) return;
+    if (!box || still || !drawing) return;
     const touches = new Map<number, { x: number; y: number }>();
     let travelled = 0;
     const local = (e: { clientX: number; clientY: number }) => {
@@ -216,7 +231,7 @@ export function PathwayMap({
       box.removeEventListener("click", click, true);
       box.removeEventListener("wheel", wheel);
     };
-  }, [!!drawing]);
+  }, [still, !!drawing]);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
@@ -242,12 +257,12 @@ export function PathwayMap({
     if (to < 0) return;
     e.preventDefault();
     drawing.nodes.forEach((g, k) => g.setAttribute("tabindex", k === to ? "0" : "-1"));
-    drawing.nodes[to].focus({ preventScroll: true });
+    drawing.nodes[to].focus({ preventScroll: !still });
     reveal(to);
   };
   /** Brings a piece that is out of sight into the map. */
   const reveal = (i: number) => {
-    if (!drawing?.nodes[i] || !frame.current) return;
+    if (still || !drawing?.nodes[i] || !frame.current) return;
     const box = frame.current.getBoundingClientRect();
     const r = drawing.nodes[i].getBoundingClientRect();
     if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
@@ -257,21 +272,30 @@ export function PathwayMap({
       });
   };
 
-  // The details of a chosen piece take some of the map's height.
+  // The details of a chosen piece take some of the map's room.
   useEffect(() => {
     if (selected && moved.current) reveal(pathway.pieces.findIndex((p) => p.id === selected));
   }, [selected, size.width, size.height]);
 
   if (failed || !drawing)
     return (
-      <div className="h-full overflow-y-auto" aria-busy={!failed}>
+      <div
+        className={failed ? "h-full overflow-y-auto" : "h-full animate-in overflow-hidden fill-mode-backwards delay-700 fade-in-0"}
+        // About the height the map will have, so that little moves when it comes.
+        style={still && !failed ? { height: roughHeight(pathway) } : undefined}
+        aria-busy={!failed}
+      >
         <PieceList pathway={pathway} selected={selected} onSelect={onSelect} />
       </div>
     );
+  const cropped = still && !!fit && drawing.width * fit.k > size.width;
   return (
     <div
       ref={frame}
       className="pw-map"
+      data-still={still || undefined}
+      data-cropped={cropped || undefined}
+      style={still && fit ? { height: drawing.height * fit.k + PAD * 2 } : undefined}
       role="group"
       aria-label={"Map of " + pathway.topic}
       onKeyDown={onKeyDown}
@@ -286,32 +310,30 @@ export function PathwayMap({
         data-gliding={gliding || undefined}
         style={{ width: drawing.width, height: drawing.height, transform: view && `translate(${view.x}px, ${view.y}px) scale(${view.k})`, visibility: view ? undefined : "hidden" }}
       />
-      <div
-        className="absolute right-1.5 bottom-1.5 flex rounded-lg border bg-sidebar text-muted-foreground *:size-[27px] pointer-coarse:*:size-10 [&_svg]:size-3.5!"
-        role="group"
-        aria-label="Zoom"
-      >
-        <Button variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => glide(() => zoom(1.3))}>
-          <Plus />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => glide(() => zoom(1 / 1.3))}>
-          <Minus />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Fit the map"
-          title="Fit the map"
-          onClick={() =>
-            glide(() => {
-              moved.current = true;
-              setView(fitted(0));
-            })
-          }
-        >
-          <Maximize2 />
-        </Button>
-      </div>
+      {!still && (
+        <div className="absolute right-2 bottom-2 flex rounded-lg border bg-raised" role="group" aria-label="Zoom">
+          <Button variant="ghost" size="icon" aria-label="Zoom in" title="Zoom in" onClick={() => glide(() => zoom(1.3))}>
+            <Plus />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Zoom out" title="Zoom out" onClick={() => glide(() => zoom(1 / 1.3))}>
+            <Minus />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Fit the map"
+            title="Fit the map"
+            onClick={() =>
+              glide(() => {
+                moved.current = true;
+                setView(fitted(0));
+              })
+            }
+          >
+            <Maximize2 />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
