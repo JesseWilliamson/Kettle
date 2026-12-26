@@ -6,7 +6,8 @@ export default defineConfig({
   snapshotPathTemplate: "tests/browser/__screenshots__/{testFileName}/{arg}{ext}",
   outputDir: "node_modules/.cache/playwright/" + process.pid,
   fullyParallel: true,
-  workers: process.env.CI ? "50%" : 6,
+  // Fewer (TEST_WORKERS=2) when other agents keep the machine busy.
+  workers: Number(process.env.TEST_WORKERS) || (process.env.CI ? "50%" : 6),
   forbidOnly: !!process.env.CI,
   timeout: 30_000,
   expect: { timeout: 6_000, toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled" } },
