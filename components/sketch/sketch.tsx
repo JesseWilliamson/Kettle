@@ -4,11 +4,12 @@
 // page's colours by the drawing pad's engine, which is loaded with the first one.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useStyle } from "@/lib/figures/use-style";
 import { useLarge } from "@/components/interactive/enlarge";
 import { Button } from "@/components/ui/button";
 import { colors } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
-import { LEAST_SCALE, type SketchRef } from "@/lib/schema/sketch";
+import { layoutIn, LEAST_SCALE, type SketchRef } from "@/lib/schema/sketch";
 import "@/components/interactive/interactive.css";
 import "./sketch.css";
 
@@ -17,9 +18,9 @@ const MOST_PIXELS = 12_000_000;
 const LARGEST_SCALE = 2.2;
 
 /** Which of the two layouts to show in this room, and how big. */
-function fit({ wide, narrow }: SketchRef, room: { width: number; height?: number }) {
+function fit(data: SketchRef, room: { width: number; height?: number }) {
   const scaleOf = (p: SketchRef["wide"]) => Math.min(room.width / p.w, room.height ? Math.max(room.height / p.h, LEAST_SCALE) : 1, room.height ? LARGEST_SCALE : 1);
-  const picture = room.width / wide.w >= 0.85 ? wide : narrow;
+  const picture = data[layoutIn(room.width, data.wide)];
   return { picture, scale: Math.max(LEAST_SCALE, scaleOf(picture)) };
 }
 
@@ -29,6 +30,7 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
   const sheet = useRef<HTMLSpanElement>(null);
   const { large, place, toggle, close } = useLarge(card);
   const look = useLook();
+  const { hand } = useStyle();
   const [room, setRoom] = useState<{ width: number; height?: number }>();
   const [sharp, setSharp] = useState(1);
   const [failed, setFailed] = useState(false);
@@ -64,7 +66,7 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
     let current = true;
     const pixels = Math.min(scale * sharp, Math.sqrt(MOST_PIXELS / (picture.w * picture.h)));
     import("@/lib/sketch/paint")
-      .then(({ paint }) => paint(picture, pixels, colors(look)))
+      .then(({ paint }) => paint(picture, pixels, colors(look), hand))
       .then((canvas) => {
         if (!current) return;
         canvas.removeAttribute("style");
@@ -77,7 +79,7 @@ export const SketchFigure = memo(function SketchFigure({ data }: { data: SketchR
     return () => {
       current = false;
     };
-  }, [picture, scale, sharp, look, failed, run]);
+  }, [picture, scale, sharp, look, hand, failed, run]);
 
   if (failed)
     return (

@@ -5,6 +5,7 @@ import { Problems } from "@/lib/diagram/model";
 import { plainText } from "@/lib/interactive/dress";
 import { MATHS } from "@/lib/maths/find";
 import type { SketchRef } from "@/lib/schema/sketch";
+import { style } from "@/lib/figures/style";
 import { drawSketch, type Pictures } from "@/lib/sketch/check";
 import { sayMaths } from "@/lib/voice/maths";
 import type { ChatFeature, ToolContext } from "./ai";
@@ -16,8 +17,6 @@ import { MERMAID_TOOL, SKETCH_PROMPT, SKETCH_TOOL } from "./sketch-prompt";
 type Chat = { messages: { sketches?: SketchRef[] }[] };
 export const newestSketch = (chat: Chat | null, reply: SketchRef[] = [], id: unknown) =>
   [...(chat?.messages ?? []).flatMap((m) => m.sketches ?? []), ...reply].filter((s) => s.id === id).sort((a, b) => b.version - a.version)[0];
-const MOST = 3;
-const TRIES = 5;
 const ALT = 600;
 /** Chats are stored whole, so a picture has to stay small. */
 const BYTES = 60_000;
@@ -33,8 +32,9 @@ export function createSketches({ chats }: { chats: { get(account: string, id: st
     const made = ctx.reply.sketches ?? [];
     const tried = (tries.get(ctx.reply) ?? 0) + 1;
     tries.set(ctx.reply, tried);
-    if (made.length >= MOST) throw new Invalid(`A reply holds at most ${MOST} sketches. Go on without another.`);
-    if (tried > TRIES) throw new Invalid("That is enough tries for one reply. Explain it in words this time.");
+    const { most, tries: enough, again } = style().teacher;
+    if (made.length >= most) throw new Invalid(`A reply holds at most ${most} sketches. Go on without another.`);
+    if (tried > enough) throw new Invalid("That is enough tries for one reply. Explain it in words this time.");
     const base = input.base ? newestSketch(await chats.get(ctx.account, ctx.chatId), made, input.base) : undefined;
     if (input.base && !base) throw new Invalid("There is no sketch with that id in this chat. Leave base out to make a new one.");
     const source = typeof input[field] === "string" ? (input[field] as string).toWellFormed() : "";
@@ -55,7 +55,7 @@ export function createSketches({ chats }: { chats: { get(account: string, id: st
       return refuse(e.list);
     }
     // Said once: a crowded sketch is better than none.
-    if (pictures.advice && !warned.has(ctx.reply)) {
+    if (again && pictures.advice && !warned.has(ctx.reply)) {
       warned.add(ctx.reply);
       return refuse(pictures.advice, "wasn’t shown yet, because it can be better. Send it whole again");
     }

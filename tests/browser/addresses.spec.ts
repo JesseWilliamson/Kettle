@@ -1,4 +1,5 @@
 // What the built server answers at addresses that look like files.
+import { account } from "../support/account";
 import { test, expect } from "../support/app";
 
 test.skip(process.env.TEST_APP === "old", "The old app had one address.");
@@ -21,4 +22,19 @@ test("unknown addresses are 404 and every page carries the policy", async ({ req
   expect(chat.status).toBe(200);
   expect(chat.policy).toContain("default-src 'none'");
   expect((await get("/images/google.png")).status).toBe(200);
+});
+
+test("the drawing lab isn't in a build", async ({ request, site }) => {
+  const cookie = "__Secure-neon-auth.session_token=test";
+  for (const path of ["/lab", "/lab/sketch/triangle"]) {
+    const response = await request.get(site.origin + path, { headers: { cookie } });
+    expect(response.status(), path).toBe(404);
+    expect(await response.text(), path).not.toMatch(/drawing lab/i);
+  }
+  // As a page that is signed in sends them: proxy.ts lets nothing else through. The route itself says no, without a word.
+  for (const what of ["contents", "draw", "given", "keep", "note"]) {
+    const response = await request.post(`${site.origin}/v2/lab/${what}`, { data: {}, headers: { cookie, origin: site.origin, "x-slate-account": account } });
+    expect(response.status(), what).toBe(404);
+    expect(await response.text(), what).toBe("");
+  }
 });

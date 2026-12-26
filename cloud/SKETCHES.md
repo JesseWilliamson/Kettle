@@ -102,8 +102,9 @@ Mermaid. The source stays on the server; `read_diagram` gives it to the teacher.
 `base` makes a new version on the new reply.
 
 `{ type: "sketch" }` says that one is being drawn, `{ type: "sketch", ref }`
-brings it. At most three in a reply and five tries. One that is much too wide for a
-phone, or has labels without room, goes back once and is then shown as it is.
+brings it. At most three in a reply and five tries; [the lab](LAB.md) can change
+that, and all sizes. One that is much too wide for a phone, or has labels without
+room, goes back once and is then shown as it is.
 
 The browser takes `narrow` when `wide` would have to shrink below 85%. The hand's
 chance is seeded from each mark, so a sketch is the same picture every time.

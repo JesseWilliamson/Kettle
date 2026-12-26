@@ -137,8 +137,8 @@ export function fill(text: Text, memory: Memory, strict = false): Filled {
   }
   return { html, plain: plain.replace(/\s+/g, " ").trim() };
 }
-/** Simple TeX as words, for a screen reader. */
-function spoken(tex: string) {
+/** Simple TeX as words, for a screen reader. A diagram's margins depend on how long they are (lay.ts). */
+export function spoken(tex: string) {
   return tex
     // Braces that only group, so that a fraction's own are seen.
     .replace(/(?<![A-Za-z}])\{([^{}]*)\}/g, "$1")

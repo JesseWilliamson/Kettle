@@ -85,6 +85,10 @@ describe("the language", () => {
     expect(narrow.w).toBeLessThan(320);
     expect(text(narrow, "Producer").y).toBeLessThan(text(narrow, "Decomposer").y);
   });
+  test("labels without room are named to the teacher in its own words", async () => {
+    const { advice } = await drawSketch(Array.from({ length: 30 }, (_, i) => `dot (${i % 6}, ${Math.floor(i / 6)}): $\\theta_{${i}}$ has a long name`).join("\n"));
+    expect(advice?.join()).toMatch(/no room for the labels “theta_\d+ has a long name”/);
+  });
   test("maths is set with its true size, and stands on the line of its words", async () => {
     const { wide } = await drawSketch("dot (0, 0): height $\\frac{1}{2}$\ndot (3, 1): $x$");
     const [half, x] = formulas(wide);

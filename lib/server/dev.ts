@@ -162,6 +162,9 @@ const verifyPage: Clients["verify"] = async (html, checks, signal) => {
   return verify(html, checks, { executablePath: await chromium.executablePath(), signal, timeoutMs: 100_000 });
 };
 
+/** Where local dev keeps everything. */
+export const dataFolder = () => resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+
 export async function startDev() {
   if (held.fillamentDev) return;
   const origin = "http://localhost:" + (process.env.PORT || 3000);
@@ -181,7 +184,7 @@ export async function startDev() {
 
   await interactivePages(origin);
 
-  const folder = resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+  const folder = dataFolder();
   const file = join(folder, "state.bin");
   const bucket = fakeS3();
   const vectors = fakeVectors();

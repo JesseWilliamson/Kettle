@@ -29,6 +29,14 @@ export type BoundElement = Readonly<{
   type: "arrow" | "text";
 }>;
 
+/** Ours: what a sketch may say about an element beside its own fields. It is never stored. */
+export type SketchHand = Readonly<{
+  /** How big arrowheads are beside the usual. */
+  headScale?: number;
+  /** Lines are drawn once and not twice. */
+  once?: boolean;
+}>;
+
 type _ExcalidrawElementBase = Readonly<{
   id: string;
   x: number;

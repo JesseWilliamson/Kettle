@@ -37,12 +37,12 @@ const areas = {
     pictures: ["interactive page"],
   },
   diagram: {
-    files: /^(components\/(diagram|interactive\/enlarge)|lib\/(diagram|server\/diagram|schema\/diagram))/,
+    files: /^(components\/(diagram|interactive\/enlarge)|lib\/(diagram|figures|server\/diagram|schema\/diagram))/,
     tests: ["diagram"],
     pictures: ["diagram"],
   },
   sketch: {
-    files: /^(components\/(sketch|interactive\/enlarge)|lib\/(sketch|maths|draw\/palette|server\/(sketch|mermaid)|schema\/sketch)|vendor\/excalidraw)/,
+    files: /^(components\/(sketch|interactive\/enlarge)|lib\/(sketch|figures|maths|draw\/palette|server\/(sketch|mermaid)|schema\/sketch)|vendor\/excalidraw)/,
     tests: ["sketch"],
     pictures: ["sketch"],
   },
@@ -54,7 +54,7 @@ const areas = {
   notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes", "knowledge"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
-  dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },
+  dev: { files: /^(components\/lab|app\/(v2\/)?lab|lib\/(lab|figures|schema\/lab|server\/(dev|fakes|lab))|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };
 // Anything else the page is made of can affect every area.
 const shared = /^(components|hooks|lib\/(?!server)|app\/(\(app\)|[^/]+$)|proxy|next\.config|public|tests\/support)/;

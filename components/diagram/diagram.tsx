@@ -13,8 +13,8 @@ import { createModel, Problems, settle, type Edits, type Model, type State } fro
 import { typeset, type Filled } from "@/lib/diagram/text";
 import { noteUse } from "@/lib/interactive/used";
 import type { Control, DiagramRef } from "@/lib/schema/diagram";
-import type { Session } from "@/lib/sessions";
 import { Figure } from "./figure";
+import { useStyle, varsOf } from "@/lib/figures/use-style";
 import "katex/dist/katex.min.css";
 import "@/components/interactive/interactive.css";
 import "@/components/questions/question-card.css";
@@ -32,12 +32,14 @@ function attempt(diagram: DiagramRef["diagram"], edits: Edits): { model?: Model;
   }
 }
 
-export const DiagramCard = memo(function DiagramCard({ data, session }: { data: DiagramRef; session: Session }) {
+/** `session` is the chat it is in, which hears how it was left. */
+export const DiagramCard = memo(function DiagramCard({ data, session }: { data: DiagramRef; session?: { view: { chatId?: string } } }) {
   const { id, version, title, diagram } = data;
   const key = id + "@" + version;
   const card = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const { large, place, toggle, close } = useLarge(card);
+  const { live } = useStyle();
   const [edits, setEdits] = useState<Edits>(() => left.get(key)?.edits ?? {});
   const [changed, setState] = useState<State | undefined>(() => left.get(key)?.state);
   // Starting over also empties the formulas' fields.
@@ -53,7 +55,7 @@ export const DiagramCard = memo(function DiagramCard({ data, session }: { data: 
     latest.current = next;
     setState(next);
     left.set(key, { state: next, edits: formulas });
-    if (session.view.chatId) noteUse(session.view.chatId, { id, version }, { ...next, ...formulas });
+    if (session?.view.chatId) noteUse(session.view.chatId, { id, version }, { ...next, ...formulas });
   };
   const [playing, setPlaying] = useState<string>();
   useEffect(() => {
@@ -96,7 +98,7 @@ export const DiagramCard = memo(function DiagramCard({ data, session }: { data: 
   const touched = JSON.stringify(state) !== JSON.stringify(model.start) || !!Object.keys(edits).length;
   /** A drawing takes no more than a screen, with its controls. */
   const tallest = (width: number) => {
-    if (!large) return Math.min(420, Math.max(240, width * 0.95), window.innerHeight * 0.62);
+    if (!large) return Math.min(live.height, Math.max(240, width * 0.95), window.innerHeight * 0.62);
     const around = (card.current?.querySelector<HTMLElement>(".ia-head")?.offsetHeight ?? 0) + (panel.current?.offsetHeight ?? 0);
     return Math.max(220, window.innerHeight - around - (window.innerWidth < 640 ? 2 : 52));
   };
@@ -106,6 +108,7 @@ export const DiagramCard = memo(function DiagramCard({ data, session }: { data: 
       <dialog
         open
         className="ia-card dg-card"
+        style={varsOf(live)}
         ref={card}
         role={large ? "dialog" : "figure"}
         aria-label={title}

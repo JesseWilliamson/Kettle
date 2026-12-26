@@ -4,6 +4,8 @@
 // something moves.
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Line = [number, number, number, number];
+/** Words that were placed, with the size of their letters. */
+export type Word = Rect & { text: string; size: number };
 export type Wanted = {
   key: string;
   w: number;
@@ -11,9 +13,9 @@ export type Wanted = {
   /** Centres to choose from, the best first. */
   spots: { x: number; y: number; cost?: number }[];
 };
-const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+export const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** How much of a line is inside a box, in pixels. */
-function through([x1, y1, x2, y2]: Line, r: Rect) {
+export function through([x1, y1, x2, y2]: Line, r: Rect) {
   let [from, to] = [0, 1];
   const [dx, dy] = [x2 - x1, y2 - y1];
   for (const [p, q] of [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]]) {

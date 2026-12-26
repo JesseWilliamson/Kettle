@@ -4,11 +4,12 @@
 // above it. Labels are placed after each change, once their size is known.
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { dragTo, nudge, type Spot } from "@/lib/diagram/drag";
-import { countsInPi, fit, isEqual, ticks, type Bounds, type Fit } from "@/lib/diagram/frame";
+import { fit, isEqual, type Bounds } from "@/lib/diagram/frame";
 import { placeLabels, type Wanted } from "@/lib/diagram/labels";
-import { layOut, paddingOf } from "@/lib/diagram/lay";
+import { axesOf, isOutlined, layOut, paddingOf } from "@/lib/diagram/lay";
 import type { Dot, Model, State } from "@/lib/diagram/model";
 import { typeset, type Filled } from "@/lib/diagram/text";
+import { useStyle } from "@/lib/figures/use-style";
 
 export function Figure({
   model, bounds, state, alt, tallest, describedBy, onChange,
@@ -24,6 +25,7 @@ export function Figure({
 }) {
   const { diagram } = model;
   const { axes, grid } = diagram.view;
+  const { live } = useStyle();
   const stage = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const clip = useId();
@@ -38,18 +40,20 @@ export function Figure({
     return () => watch.disconnect();
   }, []);
 
-  const padding = useMemo(() => paddingOf(model, bounds, width || 600), [model, bounds, width]);
+  const padding = useMemo(() => paddingOf(model, bounds, width || 600, live), [model, bounds, width, live]);
   const high = tallest(width);
-  const { view, laid, dots, labels, lines, blocks } = layOut(model, state, fit(bounds, width || 600, high, isEqual(model), padding));
+  const { view, laid, dots, labels, lines, blocks } = layOut(model, state, fit(bounds, width || 600, high, isEqual(model), padding), live);
   const chosen = useRef(new Map<string, number>());
   const sizes = useRef(new Map<string, { w: number; h: number }>());
+  const sized = useRef(live.label);
   const lastWidth = useRef(0);
   useLayoutEffect(() => {
     if (!width) return;
     if (lastWidth.current !== width) chosen.current.clear();
     lastWidth.current = width;
     const nodes = new Map([...layer.current!.children].map((n) => [(n as HTMLElement).dataset.key!, n as HTMLElement]));
-    if (sizes.current.size > 400) sizes.current.clear();
+    if (sizes.current.size > 400 || sized.current !== live.label) sizes.current.clear();
+    sized.current = live.label;
     const wanted: Wanted[] = labels.map((l) => {
         let size = sizes.current.get(l.text.html);
         if (!size) sizes.current.set(l.text.html, (size = { w: nodes.get(l.key)!.offsetWidth, h: nodes.get(l.key)!.offsetHeight }));
@@ -121,16 +125,16 @@ export function Figure({
           <clipPath id={clip}>
             <rect width={view.width} height={view.height} />
           </clipPath>
-          {(axes || grid) && <Axes view={view} axes={!!axes} named={!!diagram.view.xlabel} titled={!!diagram.view.ylabel} grid={!!grid} pi={[countsInPi(diagram.view.x), countsInPi(diagram.view.y)]} />}
+          {(axes || grid) && <Axes at={axesOf(model, view, live.apart)} width={view.width} height={view.height} axes={!!axes} grid={!!grid} />}
           <g clipPath={`url(#${clip})`}>
             {laid.map((l) => l.area && <path key={l.shape.key} className="dg-area" data-color={l.shape.style.color} d={l.area} />)}
             {laid.map((l) => (
               <g key={l.shape.key} data-color={l.shape.style.color} data-type={l.shape.type}>
-                {l.stroke && !(l.shape.type === "polygon" && l.shape.box && l.shape.style.fill && l.shape.key.includes(":")) && <path className="dg-line" data-dashed={l.shape.style.dashed} d={l.stroke} />}
+                {l.stroke && isOutlined(l) && <path className="dg-line" data-dashed={l.shape.style.dashed} d={l.stroke} />}
                 {l.head && <path className="dg-head" d={l.head} />}
               </g>
             ))}
-            {dots.map((d) => d.dot && !d.drag && <circle key={d.name} className="dg-dot" data-color={d.color} cx={d.spot.x} cy={d.spot.y} r={4.5} />)}
+            {dots.map((d) => d.dot && !d.drag && <circle key={d.name} className="dg-dot" data-color={d.color} cx={d.spot.x} cy={d.spot.y} r={live.dot} />)}
           </g>
         </svg>
       )}
@@ -180,28 +184,20 @@ function AxisName({ at, text }: { at: CSSProperties; text: Filled }): ReactNode 
   return <span className="dg-axis-name" style={at} aria-hidden="true" dangerouslySetInnerHTML={{ __html: text.html }} />;
 }
 
-function Axes({ view, axes, named, titled, grid, pi }: { /** The y axis has a name above it. */ titled: boolean; view: Fit; axes: boolean; /** The x axis has a name under it. */ named: boolean; grid: boolean; pi: [boolean, boolean] }) {
-  const { width, height, bounds } = view;
-  const xs = ticks(bounds.x, 56 / view.unit[0], pi[0]);
-  const ys = ticks(bounds.y, 40 / view.unit[1], pi[1]);
-  // The axes go through 0, or along the edge nearest to it.
-  const x0 = Math.min(width - 14, Math.max(34, view.x(0)));
-  const y0 = Math.min(height - (named ? 40 : 22), Math.max(14, view.y(0)));
-  const outside = view.x(0) < 34;
-  const top = titled ? 26 : 0;
+function Axes({ at, width, height, axes, grid }: { at: ReturnType<typeof axesOf>; width: number; height: number; axes: boolean; grid: boolean }) {
   return (
     <g aria-hidden="true">
       {grid && (
-        <path className="dg-grid" d={xs.map((t) => `M${view.x(t.at).toFixed(1)} 0V${height}`).join("") + ys.map((t) => `M0 ${view.y(t.at).toFixed(1)}H${width}`).join("")} />
+        <path className="dg-grid" d={at.grid.xs.map((x) => `M${x.toFixed(1)} 0V${height}`).join("") + at.grid.ys.map((y) => `M0 ${y.toFixed(1)}H${width}`).join("")} />
       )}
       {axes && (
         <>
-          <path className="dg-axis" d={`M${outside ? x0 : 0} ${y0}H${width}M${x0} ${top}V${view.y(0) > height - (named ? 40 : 22) ? y0 : height}`} />
-          {xs.map((t) => view.x(t.at) > 12 && view.x(t.at) < width - 12 && Math.abs(view.x(t.at) - x0) > 10 && (
-            <text key={"x" + t.at} className="dg-tick" x={view.x(t.at)} y={y0 + 16} textAnchor="middle">{t.label}</text>
+          <path className="dg-axis" d={at.line} />
+          {at.under.map((t) => (
+            <text key={"x" + t.at} className="dg-tick" x={t.x} y={t.y} textAnchor="middle">{t.label}</text>
           ))}
-          {ys.map((t) => view.y(t.at) > top + 10 && view.y(t.at) < height - 8 && Math.abs(view.y(t.at) - y0) > 10 && (
-            <text key={"y" + t.at} className="dg-tick" x={x0 - 7} y={view.y(t.at) + 4} textAnchor="end">{t.label}</text>
+          {at.left.map((t) => (
+            <text key={"y" + t.at} className="dg-tick" x={t.x} y={t.y} textAnchor="end">{t.label}</text>
           ))}
         </>
       )}

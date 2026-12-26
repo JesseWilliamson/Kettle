@@ -1,14 +1,15 @@
 // Text in a sketch, laid out in the handwriting: words, and maths written as
 // $LaTeX$, which lib/maths sets. Words become text at a place and a size, a
 // formula becomes one mark with its true size, and both stand on the same line.
+import { spoken } from "@/lib/diagram/text";
 import type { Formula } from "@/lib/maths/formula";
 import { holdsMaths, partsOf } from "@/lib/maths/find";
 import { loadTypesetter, setFormula, typesetterReady } from "@/lib/maths/load";
 import { widthOf } from "./font";
 
 type Run = { x: number; y: number; w: number; size: number } & ({ text: string } | { formula: Formula });
-/** Around its own middle: runs are centred on x, y. */
-export type Laid = { w: number; h: number; runs: Run[]; plain: string };
+/** Around its own middle: runs are centred on x, y. `plain` is what the teacher hears of it, and `read` is as it looks, for the drawing lab. */
+export type Laid = { w: number; h: number; runs: Run[]; plain: string; read: string };
 /** From its left, around the middle of its line. */
 type Piece = { w: number; up: number; down: number; runs: Run[] };
 
@@ -84,6 +85,15 @@ function chunks(line: string, size: number): Piece[] {
   return out.filter((c) => c.length).map(row);
 }
 
+const GREEK: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", theta: "θ", lambda: "λ", mu: "μ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", varphi: "φ", omega: "ω", Delta: "Δ", Sigma: "Σ", Omega: "Ω" };
+/** Words with their maths as far as letters can show it: θ and 30°. */
+const legible = (source: string) =>
+  partsOf(source)
+    .map((p) => ("text" in p ? p.text.replace(/<br\s*\/?>|\\n(?![a-z])/g, " ") : spoken(p.tex.replace(/\s*\^\s*\{?\s*\\circ\s*\}?/g, "°").replace(/\\([a-zA-Z]+)/g, (all, name: string) => GREEK[name] ?? all + " "))))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /** The text laid out, wrapped where it would be wider than `most`. */
 export function typeset(source: string, size: number, most = Infinity): Laid {
   const lines: Piece[] = [];
@@ -109,5 +119,5 @@ export function typeset(source: string, size: number, most = Infinity): Laid {
     y += l.up + l.down;
     return at;
   });
-  return { w, h, runs: placed.flatMap((l) => l.runs), plain: source.replace(/<br\s*\/?>|\\n(?![a-z])/g, " ").replace(/[$\\{}]/g, "") };
+  return { w, h, runs: placed.flatMap((l) => l.runs), plain: source.replace(/<br\s*\/?>|\\n(?![a-z])/g, " ").replace(/[$\\{}]/g, ""), read: legible(source) };
 }

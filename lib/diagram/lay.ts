@@ -1,9 +1,10 @@
 // A diagram in pixels: the paths to draw, and where its labels can go. The
 // browser draws from this, and the server uses it to see whether the labels fit
 // on a phone.
-import { frameOf, isEqual, fit, trace, type Bounds, type Fit, type Pad } from "./frame";
+import { countsInPi, frameOf, isEqual, fit, ticks, trace, type Bounds, type Fit, type Pad } from "./frame";
 import type { Spot } from "./drag";
-import { crowdedLabels, type Line } from "./labels";
+import { style, type Style } from "@/lib/figures/style";
+import { crowdedLabels, placeLabels, type Line, type Word } from "./labels";
 import type { Drawn, Model, State, XY } from "./model";
 import type { Filled } from "./text";
 
@@ -35,14 +36,17 @@ export function alongLine(a: XY, b: XY, middle: Spot, room = 5): Spots {
 
 /** A shape in pixels: paths to draw, lines to keep labels off, and where its label can go. */
 type Laid = { shape: Drawn; stroke?: string; area?: string; head?: string; lines: Line[]; spots: Spots };
+/** Filled boxes in a row are cells: they have no outline. */
+export const isOutlined = ({ shape }: Laid) => !(shape.type === "polygon" && shape.box && shape.style.fill && shape.key.includes(":"));
 const joined = (points: XY[], closed = false): Line[] => points.flatMap((p, i) => (i ? [[...points[i - 1], ...p] as Line] : closed ? [[...points.at(-1)!, ...p] as Line] : []));
 
-function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
+/** `air` is how much of the usual room labels have around them. */
+function lay(shape: Drawn, view: Fit, middle: Spot, air: number): Laid | undefined {
   const at = ([x, y]: XY): XY => [view.x(x), view.y(y)];
   const far = 4 * (view.width + view.height);
   const sane = (points: XY[]) => points.every((p) => Math.abs(p[0]) < far && Math.abs(p[1]) < far);
   const around = (c: XY, r: number, turns: number[]) => (w: number, h: number) =>
-    turns.map((t, i) => beside([c[0] + r * Math.cos(t), c[1] - r * Math.sin(t)], [Math.cos(t), -Math.sin(t)], w, h, 6, i * 2));
+    turns.map((t, i) => beside([c[0] + r * Math.cos(t), c[1] - r * Math.sin(t)], [Math.cos(t), -Math.sin(t)], w, h, 6 * air, i * 2));
 
   if (shape.type === "curve") {
     const pieces = trace(shape, view.bounds.y[1] - view.bounds.y[0], Math.min(320, Math.ceil(view.width / 2.5))).map((piece) => piece.map(([x, y]): XY => at([x, Math.max(-1e6, Math.min(1e6, y))])).map(([x, y]): XY => [x, Math.max(-far, Math.min(far, y))]));
@@ -60,7 +64,7 @@ function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
           const [p, a, b] = [inside[n], inside[Math.max(0, n - 4)], inside[Math.min(inside.length - 1, n + 4)]];
           if (!p) return [];
           const [ux, uy] = unit(a, b);
-          return [beside(p, [uy, -ux], w, h, 7, i * 3), beside(p, [-uy, ux], w, h, 7, i * 3 + 2)];
+          return [beside(p, [uy, -ux], w, h, 7 * air, i * 3), beside(p, [-uy, ux], w, h, 7 * air, i * 3 + 2)];
         }),
     };
   }
@@ -104,13 +108,13 @@ function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
       stroke: right ? path([out(ua), [v[0] + (ua[0] + ub[0]) * size, v[1] + (ua[1] + ub[1]) * size], out(ub)]) : `M${xy(out(ua))}A${size} ${size} 0 0 ${sweep} ${xy(out(ub))}`,
       ...(shape.style.fill ? { area: `M${xy(v)}L${xy(out(ua))}A${size} ${size} 0 0 ${sweep} ${xy(out(ub))}Z` } : {}),
       lines: [],
-      spots: (w, h) => [size + 5, size + 16, size + 30].map((d, i) => beside(out(way, d), way, w, h, 0, i * 4)).concat(beside(v, [-way[0], -way[1]], w, h, 8, 14)),
+      spots: (w, h) => [5, 16, 30].map((d) => size + d * air).map((d, i) => beside(out(way, d), way, w, h, 0, i * 4)).concat(beside(v, [-way[0], -way[1]], w, h, 8 * air, 14)),
     };
   }
   if (shape.type === "polygon") {
     const c: XY = [points.reduce((t, p) => t + p[0], 0) / points.length, points.reduce((t, p) => t + p[1], 0) / points.length];
     const top = Math.min(...points.map((p) => p[1]));
-    return { shape, stroke: path(points, true), ...(shape.style.fill ? { area: path(points, true) } : {}), lines: joined(points, true), spots: (_, h) => [{ x: c[0], y: c[1] }, { x: c[0], y: top - h / 2 - 5, cost: 4 }, { x: c[0], y: c[1] + 14, cost: 4 }] };
+    return { shape, stroke: path(points, true), ...(shape.style.fill ? { area: path(points, true) } : {}), lines: joined(points, true), spots: (_, h) => [{ x: c[0], y: c[1] }, { x: c[0], y: top - h / 2 - 5 * air, cost: 4 }, { x: c[0], y: c[1] + 14, cost: 4 }] };
   }
   const middleLeg = Math.floor((points.length - 1) / 2);
   const [a, b] = [points[middleLeg], points[middleLeg + 1]];
@@ -126,21 +130,22 @@ function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
     const [u, w] = [unit(points[1], points[0]), unit(points.at(-2)!, points.at(-1)!)];
     points = [[points[0][0] + u[0] * far, points[0][1] + u[1] * far], ...points.slice(1, -1), [points.at(-1)![0] + w[0] * far, points.at(-1)![1] + w[1] * far]];
   }
-  return { shape, stroke: path(points), head, lines: joined(points), spots: alongLine(a, b, middle) };
+  return { shape, stroke: path(points), head, lines: joined(points), spots: alongLine(a, b, middle, 5 * air) };
 }
 
 export type Label = { key: string; text: Filled; color: string; order: number; spots: Laid["spots"] };
 const ORDER = { text: 0, angle: 2, arc: 3, line: 4, curve: 5, polygon: 6, circle: 7 };
 
 /** Room around the drawing for labels. The same whatever the controls say, so that the view stays still. */
-export function paddingOf(model: Model, bounds: Bounds, width: number): Pad {
+export function paddingOf(model: Model, bounds: Bounds, width: number, { margin, label }: Style["live"] = style().live): Pad {
   const { diagram } = model;
   const { axes } = diagram.view;
   const { xlabel, ylabel } = diagram.view;
   // The names of the axes have strips of their own, clear of the curves.
   if (axes) return { left: bounds.x[0] >= 0 ? 38 : 16, right: 16, top: ylabel ? 30 : 16, bottom: (bounds.y[0] >= 0 ? 28 : 16) + (xlabel ? 18 : 0) };
   // Room beside the drawing for labels that can be at its edge.
-  const sides = { left: 22, right: 22 };
+  const sides = { left: margin, right: margin };
+  const letter = (label * 7) / 13.5;
   const [from, to] = bounds.x;
   for (const at of [model.start, ...diagram.controls.flatMap((c) => [c.min, c.max].map((v) => ({ ...model.start, [c.name]: v })))]) {
     const { dots, shapes } = model.evaluate(at);
@@ -149,16 +154,16 @@ export function paddingOf(model: Model, bounds: Bounds, width: number): Pad {
       ...shapes.flatMap((s): [number, string][] => (s.type === "line" && s.label ? [[(s.points[0][0] + s.points.at(-1)![0]) / 2, s.label.plain]] : [])),
     ];
     for (const [x, words] of labelled) {
-      const room = Math.min(width * 0.18, words.length * 7 + 14);
+      const room = Math.min(width * 0.18, words.length * letter + 14);
       if (x < from + (to - from) * 0.12) sides.left = Math.max(sides.left, room);
       if (x > to - (to - from) * 0.12) sides.right = Math.max(sides.right, room);
     }
   }
-  return { ...sides, top: 28, bottom: 28 };
+  return { ...sides, top: margin + 6, bottom: margin + 6 };
 }
 
 /** Everything about one state of a diagram. Curves are traced here, as they read the model as it was last evaluated. */
-export function layOut(model: Model, state: State, view: Fit) {
+export function layOut(model: Model, state: State, view: Fit, { gap, dot }: Style["live"] = style().live) {
   const { axes } = model.diagram.view;
   const scene = model.evaluate(state);
   const spot = (p: XY): Spot => ({ x: view.x(p[0]), y: view.y(p[1]) });
@@ -166,29 +171,31 @@ export function layOut(model: Model, state: State, view: Fit) {
   // Curves read the model as it was just evaluated, so they are laid out now.
   const corners = scene.shapes.flatMap((s) => (s.type === "line" || s.type === "polygon" ? s.points : [])).map(spot).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const middle = corners.length ? { x: corners.reduce((t, p) => t + p.x, 0) / corners.length, y: corners.reduce((t, p) => t + p.y, 0) / corners.length } : { x: view.width / 2, y: view.height / 2 };
-  const laid = scene.shapes.map((s) => lay(s, view, middle)).filter((l): l is Laid => !!l);
+  const laid = scene.shapes.map((s) => lay(s, view, middle, gap)).filter((l): l is Laid => !!l);
 
   const labels: Label[] = [
     ...laid.flatMap((l) => (l.shape.label ? [{ key: l.shape.key, text: l.shape.label, color: l.shape.style.color, order: ORDER[l.shape.type], spots: l.spots }] : [])),
-    ...dots.flatMap((d) => (d.label ? [{ key: "." + d.name, text: d.label, color: "ink", order: 1, spots: dotSpots(d, middle) }] : [])),
+    ...dots.flatMap((d) => (d.label ? [{ key: "." + d.name, text: d.label, color: "ink", order: 1, spots: dotSpots(d, middle, gap) }] : [])),
   ];
   labels.sort((a, b) => a.order - b.order);
   const lines = laid.flatMap((l) => l.lines);
   if (axes) lines.push([0, view.y(0), view.width, view.y(0)], [view.x(0), 0, view.x(0), view.height]);
-  const blocks = dots.filter((d) => d.dot).map((d) => ({ ...d.spot, r: d.drag ? HANDLE + 3 : 5 }));
+  const blocks = dots.filter((d) => d.dot).map((d) => ({ ...d.spot, r: d.drag ? HANDLE + 3 : dot + 0.5 }));
   return { view, laid, dots, labels, lines, blocks };
 }
 
+/** About as big as a label turns out, where there is no page to measure it on. */
+const about = (words: string, label: number): [number, number] => [(words.length * 7.2 * label) / 13.5 + 6, (19 * label) / 13.5];
 /** Labels without room on a narrow phone, in any of these states, by their text. */
-export function crowded(model: Model, states: State[]): string[] {
+export function crowded(model: Model, states: State[], live = style().live): string[] {
   const bounds = frameOf(model);
   const width = 308;
-  const view = fit(bounds, width, 293, isEqual(model), paddingOf(model, bounds, width));
+  const view = fit(bounds, width, 293, isEqual(model), paddingOf(model, bounds, width, live));
   let worst: string[] = [];
   for (const state of states) {
-    const { labels, lines, blocks } = layOut(model, state, view);
+    const { labels, lines, blocks } = layOut(model, state, view, live);
     const wanted = labels.map((l) => {
-      const [w, h] = [l.text.plain.length * 7.2 + 6, 19];
+      const [w, h] = about(l.text.plain, live.label);
       return { key: l.key, w, h, spots: l.spots(w, h) };
     });
     const keys = crowdedLabels(wanted, lines, blocks, view);
@@ -197,10 +204,10 @@ export function crowded(model: Model, states: State[]): string[] {
   return worst;
 }
 
-export function dotSpots({ spot, drag, dot }: { spot: Spot; drag?: string[]; dot: boolean }, middle: Spot): Spots {
+export function dotSpots({ spot, drag, dot }: { spot: Spot; drag?: string[]; dot: boolean }, middle: Spot, air = 1): Spots {
   const length = Math.hypot(spot.x - middle.x, spot.y - middle.y) || 1;
   const away = [(spot.x - middle.x) / length, (spot.y - middle.y) / length];
-  const gap = drag ? HANDLE + 6 : dot ? 7 : 3;
+  const gap = (drag ? HANDLE + 6 : dot ? 7 : 3) * air;
   const ways = Array.from({ length: 8 }, (_, i) => [Math.round(Math.cos((i * Math.PI) / 4) * 1.4) , Math.round(Math.sin((i * Math.PI) / 4) * 1.4)]);
   return (w, h) =>
     ways.map(([dx, dy]) => {
@@ -209,3 +216,54 @@ export function dotSpots({ spot, drag, dot }: { spot: Spot; drag?: string[]; dot
     });
 }
 
+/** Where the axes and their numbers go. They run through 0, or along the edge nearest to it. */
+export function axesOf(model: Model, view: Fit, apart = style().live.apart) {
+  const { x, y, xlabel, ylabel } = model.diagram.view;
+  const { width, height, bounds } = view;
+  const xs = ticks(bounds.x, apart / view.unit[0], countsInPi(x));
+  const ys = ticks(bounds.y, (apart - 16) / view.unit[1], countsInPi(y));
+  const foot = xlabel ? 40 : 22;
+  const top = ylabel ? 26 : 0;
+  const x0 = Math.min(width - 14, Math.max(34, view.x(0)));
+  const y0 = Math.min(height - foot, Math.max(14, view.y(0)));
+  return {
+    grid: { xs: xs.map((t) => view.x(t.at)), ys: ys.map((t) => view.y(t.at)) },
+    line: `M${view.x(0) < 34 ? x0 : 0} ${y0}H${width}M${x0} ${top}V${view.y(0) > height - foot ? y0 : height}`,
+    /** Each at its foot: in the middle of it under the x axis, at its end beside the y axis. */
+    under: xs.flatMap((t) => (view.x(t.at) > 12 && view.x(t.at) < width - 12 && Math.abs(view.x(t.at) - x0) > 10 ? [{ ...t, x: view.x(t.at), y: y0 + 16 }] : [])),
+    left: ys.flatMap((t) => (view.y(t.at) > top + 10 && view.y(t.at) < height - 8 && Math.abs(view.y(t.at) - y0) > 10 ? [{ ...t, x: x0 - 7, y: view.y(t.at) + 4 }] : [])),
+  };
+}
+
+/** How big a label is, and the most height a drawing may take: only a browser knows. */
+export type Seen = { sizeOf: (text: Filled) => [w: number, h: number]; high: number };
+/** Where a diagram's words, lines and dots are at this width, and the labels left out. Without a browser that is about right. */
+export function placedAt(model: Model, state: State, width: number, live = style().live, { sizeOf, high }: Seen = { sizeOf: (text) => about(text.plain, live.label), high: Infinity }) {
+  const bounds = frameOf(model);
+  const tallest = Math.min(live.height, Math.max(240, width * 0.95), high);
+  const view = fit(bounds, width, tallest, isEqual(model), paddingOf(model, bounds, width, live));
+  const { labels, lines, blocks, laid } = layOut(model, state, view, live);
+  const words: Word[] = [];
+  const left: string[] = [];
+  const wanted = labels.map((l) => {
+    const [w, h] = sizeOf(l.text);
+    return { key: l.key, w, h, spots: l.spots(w, h) };
+  });
+  const placed = placeLabels(wanted, lines, blocks, view);
+  for (const [i, { key, w, h }] of wanted.entries()) {
+    const text = labels[i].text.plain;
+    const at = placed.get(key);
+    if (at) words.push({ text, x: at.x - w / 2 + 3, y: at.y - h / 2, w: w - 6, h, size: live.label });
+    else left.push(text);
+  }
+  if (model.diagram.view.axes) {
+    const { under, left: beside } = axesOf(model, view, live.apart);
+    const number = (t: { label: string; x: number; y: number }, share: number): Word => {
+      const w = t.label.length * live.number * 0.56;
+      return { text: t.label, x: t.x - w * share, y: t.y - live.number * 0.9, w, h: live.number * 1.1, size: live.number };
+    };
+    words.push(...under.map((t) => number(t, 0.5)), ...beside.map((t) => number(t, 1)));
+  }
+  const bare = laid.filter((l) => !isOutlined(l)).flatMap((l) => l.lines);
+  return { view, words, lines: lines.filter((l) => !bare.includes(l)), /** Edges of what is only filled. */ edges: bare, dots: blocks, left };
+}

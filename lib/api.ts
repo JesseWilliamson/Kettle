@@ -51,7 +51,7 @@ const fallback = (status: number) =>
             ? "Fillament had a problem. Try again in a moment."
             : "That didn’t work. Try again.";
 
-async function call<T>(path: string, body: object = {}, timeout = 20000, signal?: AbortSignal): Promise<T> {
+export async function call<T>(path: string, body: object = {}, timeout = 20000, signal?: AbortSignal): Promise<T> {
   let r: Response;
   try {
     r = await accountFetch(path, {

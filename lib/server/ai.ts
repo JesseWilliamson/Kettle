@@ -298,7 +298,8 @@ export function createAi({
   // so the tool list (and with it the prompt cache) never changes mid-chat.
   toolParams.push(...teacherTools.map((t: any) => features.reduce((tool, f) => f.questionTool?.(tool) ?? tool, structuredClone(t))));
   // The chat prompt and the teaching section: constant, so it stays cached.
-  const prompt = [system, TEACHER_PROMPT, ...features.flatMap((f) => f.prompt ?? [])].join("\n\n");
+  const sections = [system, TEACHER_PROMPT, ...features.flatMap((f) => f.prompt ?? [])];
+  const prompt = sections.join("\n\n");
 
   const promptFor = (model: string) => introduce(prompt, model);
 
@@ -593,5 +594,7 @@ export function createAi({
       console.error("chat extraction", e?.name, e?.message);
     }
   }
-  return { run, prepare, checkInput, runTool, SYSTEM: prompt };
+  /** For the drawing lab (cloud/LAB.md). */
+  const given = { sections, tools: toolParams, limits: { rounds: MAX_ROUNDS, history: MAX_HISTORY_CHARS, message: MAX_MESSAGE_CHARS, attachments: MAX_ATTACHMENTS, usd: turnUsd } };
+  return { run, prepare, checkInput, runTool, SYSTEM: prompt, given };
 }

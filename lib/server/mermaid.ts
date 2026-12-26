@@ -8,6 +8,7 @@ import type { InitializeConfig, Mermaid, MermaidPlugin } from "mermaid";
 import { Mistake } from "@/lib/diagram/expression";
 import { Problems } from "@/lib/diagram/model";
 import { fillName, parts, strokeName } from "@/lib/draw/palette";
+import { style, type Style } from "@/lib/figures/style";
 import type { Mark, Picture } from "@/lib/schema/sketch";
 import { MATHS, partsOf } from "@/lib/maths/find";
 import { loadTypesetter, setFormula } from "@/lib/maths/load";
@@ -70,13 +71,16 @@ const maths: MermaidPlugin = {
 };
 const MATHS_HERE = "fillament-maths";
 
-const SIZES = {
-  wide: { text: 18, width: 600 },
-  narrow: { text: 16, width: 330 },
-};
-const config = (size: keyof typeof SIZES): InitializeConfig => {
-  const [{ text }, narrow] = [SIZES[size], size === "narrow"];
-  const around = { nodeSpacing: narrow ? 22 : 36, rankSpacing: narrow ? 34 : 46, padding: narrow ? 9 : 13, wrappingWidth: narrow ? 96 : 170 };
+type Size = { text: number; width: number };
+const sizes = (look: Style["boxes"]) => ({
+  wide: { text: look.text, width: 600 },
+  narrow: { text: look.phoneText, width: 330 },
+});
+const config = (size: "wide" | "narrow", look: Style["boxes"]): InitializeConfig => {
+  const [{ text }, narrow] = [sizes(look)[size], size === "narrow"];
+  /** On a phone everything is closer together, by as much as it usually is. */
+  const room = (value: number, phone: number, usual: number) => (narrow ? Math.round((value * phone) / usual) : value);
+  const around = { nodeSpacing: room(look.beside, 22, 36), rankSpacing: room(look.below, 34, 46), padding: room(look.padding, 9, 13), wrappingWidth: room(look.wrap, 96, 170) };
   return {
     startOnLoad: false,
     securityLevel: "strict",
@@ -127,6 +131,12 @@ function problemsOf(e: unknown, source: string): string[] {
   return found.length ? [...new Set(found)].slice(0, 8) : [at(line, shortMessage ?? message ?? "It can’t be read.")];
 }
 
+/** What the first line of a source says it is, if it is Mermaid. */
+export const kindOf = (source: string) => {
+  const first = source.split("\n").find((l) => l.trim() && !l.trim().startsWith("%%"));
+  const kind = /^\s*([\w-]+)/.exec(first ?? "")?.[1] ?? "";
+  return KINDS.test(kind) ? kind : undefined;
+};
 /** Refused before Mermaid sees it, and `swimlane` spelled as Mermaid does. */
 function prepared(source: string): string {
   if (source.length > LIMITS.source) throw new Problems([`It has ${source.length} characters; keep it to ${LIMITS.source}.`]);
@@ -141,18 +151,19 @@ function prepared(source: string): string {
   return lines.join("\n");
 }
 
-export async function drawMermaid(written: string): Promise<Pictures> {
+export async function drawMermaid(written: string, look: Style["boxes"] = style().boxes): Promise<Pictures> {
+  const SIZES: Record<"wide" | "narrow", Size> = sizes(look);
   const source = prepared(written);
   const mermaid = await load();
   if (written.includes("$")) await loadTypesetter();
-  const draw = async (size: keyof typeof SIZES): Promise<Picture> => {
+  const draw = async (size: "wide" | "narrow"): Promise<Picture> => {
     if (size === "narrow" && /^\s*(mindmap|timeline)/m.test(source)) {
-      const { parse } = await mermaid.prepare(source, { config: config(size) });
+      const { parse } = await mermaid.prepare(source, { config: config(size, look) });
       const root = treeOf(parse.model);
       if (root) return framed(outline(root, SIZES.narrow.text));
     }
     const drawn = async (text: string) => {
-      const { svg } = await mermaid.render("sketch", text, { config: config(size), availableWidth: SIZES[size].width });
+      const { svg } = await mermaid.render("sketch", text, { config: config(size, look), availableWidth: SIZES[size].width });
       const marks = convert(svg, SIZES[size].text);
       if (!marks.some((m) => m.type !== "text")) throw new Problems(["Nothing is drawn."]);
       const lanes = /^\s*swimlane/m.test(source);

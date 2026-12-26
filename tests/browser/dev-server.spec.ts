@@ -157,3 +157,67 @@ test("a sketch and a flow are drawn by the stand-in on the server, and are there
   await expect(page.getByRole("figure", { name: /^An order going from the customer/ })).toBeVisible();
   await page.close();
 });
+
+test("the drawing lab shows what the teacher drew, tries a style on it and says what is wrong with a source", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(60_000);
+  const thrown: string[] = [];
+  page.on("pageerror", (e) => thrown.push(e.message));
+  const ui = controls(page);
+  await page.goto(origin);
+  await ui.message.fill("Show me a sketch of the lanes");
+  await ui.send.click();
+  await expect(page.locator(".sk-sheet canvas")).toHaveCount(1);
+  await expect(ui.stop).toHaveCount(0);
+
+  await page.goto(origin + "/lab");
+  await expect(page).toHaveURL(origin + "/lab/chats");
+  const list = page.getByRole("navigation", { name: "Drawings" });
+  await list.getByRole("link", { name: /^An order going from the customer/ }).first().click();
+  await expect(page).toHaveURL(/\/lab\/chats\/s_\w+$/);
+  const drawing = page.getByRole("region", { name: "On a computer" }).getByRole("figure");
+  await expect(drawing).toBeVisible();
+  // A style is only tried here until it is kept, which this test must not do: that writes into the project.
+  const height = async () => (await drawing.boundingBox())!.height;
+  const usual = await height();
+  const words = page.getByRole("region", { name: "Box diagrams" }).getByRole("slider", { name: "Words", exact: true });
+  await words.fill("26");
+  await expect(page.getByText("1 change only seen here")).toBeVisible();
+  await expect.poll(height).toBeGreaterThan(usual);
+  await page.reload();
+  await expect(words).toHaveValue("26");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(height).toBe(usual);
+
+  await page.getByRole("tab", { name: "Source" }).click();
+  const source = page.getByRole("textbox", { name: "What the teacher wrote" });
+  await expect(source).toHaveValue(/^swimlane LR/);
+  await source.fill("circle (0, 0) 2\nscribble (1, 2)");
+  await expect(page.getByRole("status").getByText("“scribble” isn’t something to draw")).toBeVisible();
+  await page.getByRole("button", { name: "Put back" }).click();
+  await expect(drawing).toBeVisible();
+
+  // The examples that come with it, with what is wrong with them.
+  await list.getByRole("link", { name: "Parabola" }).click();
+  await page.getByRole("tab", { name: "To look at 1" }).click();
+  await page.getByRole("tabpanel").getByRole("button", { name: "“(1, 0)” phone" }).click();
+  await expect(page.getByRole("radio", { name: "Phone" })).toBeChecked();
+  await expect(page.locator("[data-looked]")).toBeInViewport();
+  await page.getByRole("textbox", { name: "What you see" }).fill("Too close to the curve");
+  await expect(list.getByRole("link", { name: "Parabola" }).getByLabel("Has a note")).toBeVisible();
+  // The place it is about stays marked.
+  await expect(page.locator("[data-looked]")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "What you see" })).toBeHidden();
+  await page.getByRole("tab", { name: "To look at 1" }).click();
+  await expect(page.getByRole("textbox", { name: "What you see" })).toHaveValue("Too close to the curve");
+
+  await list.getByRole("link", { name: "Instructions" }).click();
+  await page.getByText("Teaching", { exact: true }).click();
+  await expect(page.getByRole("main")).toContainText("words in all");
+  await list.getByRole("link", { name: "Interactive diagrams 5" }).click();
+  await expect(page.getByRole("main").getByRole("article")).toHaveCount(5);
+  expect(thrown).toEqual([]);
+  await page.close();
+});

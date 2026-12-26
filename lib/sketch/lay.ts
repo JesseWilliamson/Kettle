@@ -1,16 +1,20 @@
 // A sketch in pixels. The teacher gives places in the subject's units; the
 // scale, the sizes, the frame and the sides of labels are chosen here, for a
 // width. What comes out is a list of marks that lib/sketch/paint.ts draws.
-import { placeLabels, type Line, type Rect } from "@/lib/diagram/labels";
+import { placeLabels, type Line, type Rect, type Word } from "@/lib/diagram/labels";
 import { alongLine, beside, dotSpots, unit, type Spots } from "@/lib/diagram/lay";
+import type { Style as Look } from "@/lib/figures/style";
 import type { Head, Mark, Picture } from "@/lib/schema/sketch";
 import { widthOf as letters } from "./font";
 import { cut, type Box, type Curve, type Item, type Scene, type Side, type Spot, type Style, type XY } from "./read";
 import { typeset, type Laid } from "./text";
 
-export type Size = { width: number; height: number; text: number; /** Where the words of a box wrap. */ wrap: number; /** Names with a line to what they name stand beside it, or above and below. */ beside: boolean };
-export const WIDE: Size = { width: 560, height: 380, text: 20, wrap: 170, beside: true };
-export const NARROW: Size = { width: 320, height: 340, text: 17, wrap: 112, beside: false };
+export type Size = { width: number; height: number; text: number; /** Where the words of a box wrap. */ wrap: number; /** Names with a line to what they name stand beside it, or above and below. */ beside: boolean; look: Look["sketch"] };
+/** For a reply on a computer, and for a phone. */
+export const sizes = (look: Look["sketch"]): { wide: Size; narrow: Size } => ({
+  wide: { width: look.width, height: look.height, text: look.text, wrap: look.wrap, beside: true, look },
+  narrow: { width: 320, height: look.phoneHeight, text: look.phoneText, wrap: Math.round((look.wrap * 112) / 170), beside: false, look },
+});
 const PAD = 10;
 /** Marks are drawn in this order: areas, faint lines, lines, dots, words. */
 const enum Layer { Area, Faint, Line, Box, Dot, Words }
@@ -45,10 +49,12 @@ const extentOf = (m: Mark): [number, number, number, number] => {
 };
 /** How wide and high words or a formula are, before they are turned. */
 export const roomOf = (m: Extract<Mark, { type: "text" | "maths" }>): [number, number] => (m.type === "text" ? [letters(m.text, m.size), m.size * 1.2] : [(m.w * m.size) / 1000, ((m.up + m.down) * m.size) / 1000]);
-/** Marks moved so that they start at the edge, with a little room. */
+/** Where the frame around marks begins, with a little room. */
+const cornerOf = (all: number[][]): XY => [Math.min(...all.map((e) => e[0])) - PAD, Math.min(...all.map((e) => e[1])) - PAD];
+/** Marks moved so that they start at the edge. */
 export function framed(marks: Mark[]): Picture {
   const all = marks.map(extentOf);
-  const [left, top] = [Math.min(...all.map((e) => e[0])) - PAD, Math.min(...all.map((e) => e[1])) - PAD];
+  const [left, top] = cornerOf(all);
   const [right, bottom] = [Math.max(...all.map((e) => e[2])) + PAD, Math.max(...all.map((e) => e[3])) + PAD];
   return {
     w: Math.ceil(right - left),
@@ -73,8 +79,14 @@ export function stepFor(range: number, about: number) {
 }
 const WAYS: Record<Exclude<Side, "inside">, XY> = { left: [-1, 0], right: [1, 0], above: [0, -1], below: [0, 1] };
 
+/** What ended up where, for finding what can't be read (lib/figures/issues.ts). */
+export type Placed = { words: Word[]; lines: Line[]; dots: { x: number; y: number; r: number }[] };
+const wordAt = (text: Laid, x: number, y: number): Word => ({ text: text.read, x: x - text.w / 2, y: y - text.h / 2, w: text.w, h: text.h, size: Math.max(...text.runs.map((r) => r.size)) });
+
 type Laying = {
   marks: { layer: Layer; mark: Mark }[];
+  /** Those that have their place already. */
+  words: Word[];
   lines: Line[];
   taken: Rect[];
   dots: { x: number; y: number; r: number }[];
@@ -85,10 +97,17 @@ type PlacedBox = Box & { x: number; y: number; w: number; h: number; text: Laid 
 
 /** Everything at one scale. */
 function at(scene: Scene, size: Size, sx: number, sy: number) {
-  const out: Laying = { marks: [], lines: [], taken: [], dots: [], wanted: [], callouts: [] };
+  const out: Laying = { marks: [], words: [], lines: [], taken: [], dots: [], wanted: [], callouts: [] };
+  const { look } = size;
+  /** Room around labels. */
+  const air = look.gap;
   const px = ([x, y]: XY): XY => [x * sx, -y * sy];
   const put = (layer: Layer, ...marks: Mark[]) => marks.forEach((mark) => out.marks.push({ layer, mark }));
   const words = (label: string, scale = 1, most?: number) => typeset(label, size.text * scale, most);
+  const say = (text: Laid, x: number, y: number, color: string) => {
+    put(Layer.Words, ...wordMarks(text, x, y, color));
+    out.words.push(wordAt(text, x, y));
+  };
   const boxes = scene.boxes.map((b): PlacedBox => ({ ...b, ...boxSize(b, size), x: b.at[0] * sx, y: -b.at[1] * sy }));
   const boxOf = new Map(boxes.map((b) => [b.name, b]));
 
@@ -116,7 +135,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     const look = { color, width: widthOf(b.style), ...(b.style.dash ? { dash: b.style.dash } : {}), ...(b.style.fill || b.style.color ? { fill: softOf(b.style) } : {}) };
     const rect = { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
     put(Layer.Box, b.oval ? { type: "ellipse", ...rect, ...look } : { type: "rect", round: true, ...rect, ...look });
-    put(Layer.Words, ...wordMarks(b.text, b.x, b.y, "$ink"));
+    say(b.text, b.x, b.y, "$ink");
     out.taken.push(rect);
   }
 
@@ -184,7 +203,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     if (style.ticks) ticksOn(a, b, style.ticks, style);
     const centre = lerp(a, b, 0.5);
     // Beside a short arrow the words would touch its head.
-    const gap = style.ticks ? 11 : kind === "arrow" && Math.hypot(b[0] - a[0], b[1] - a[1]) < 70 ? 14 : 8;
+    const gap = (style.ticks ? 11 : kind === "arrow" && Math.hypot(b[0] - a[0], b[1] - a[1]) < 70 ? 14 : 8) * air;
     want(item, 4, sided(style.side, centre, gap, alongLine(a, b, middleBy(a, b), gap)));
   }
   function ticksOn(a: XY, b: XY, many: number, style: Style) {
@@ -198,7 +217,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     }
   }
   const around = (c: XY, rx: number, ry: number, turns: number[]): Spots => (w, h) =>
-    turns.map((t, i) => beside([c[0] + rx * Math.cos(t), c[1] - ry * Math.sin(t)], [Math.cos(t), -Math.sin(t)], w, h, 6, i * 2));
+    turns.map((t, i) => beside([c[0] + rx * Math.cos(t), c[1] - ry * Math.sin(t)], [Math.cos(t), -Math.sin(t)], w, h, 6 * air, i * 2));
   const areaOf = (style: Style) => ({ color: inkOf(style), width: widthOf(style, style.muted ? 1 : 2), ...(style.dash ? { dash: style.dash } : {}), ...(style.fill ? { fill: softOf(style) } : {}) });
 
   function shape(item: Item) {
@@ -214,7 +233,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       const centre: XY = kind === "rect" ? [(xs[0] + xs[1]) / 2, (ys[0] + ys[2]) / 2] : [xs.reduce((t, x) => t + x, 0) / xs.length, ys.reduce((t, y) => t + y, 0) / ys.length];
       const edge: Record<string, XY> = { left: [Math.min(...xs), centre[1]], right: [Math.max(...xs), centre[1]], above: [centre[0], Math.min(...ys)], below: [centre[0], Math.max(...ys)] };
       const inside = (w: number, h: number) => (w < Math.max(...xs) - Math.min(...xs) - 6 && h < Math.max(...ys) - Math.min(...ys) - 4 ? 0 : 60);
-      want(item, 1, style.side && style.side !== "inside" ? sided(style.side, edge[style.side], 6, () => []) : (w, h) => [{ x: centre[0], y: centre[1], cost: inside(w, h) }, beside(edge.above, WAYS.above, w, h, 5, 14), beside(edge.below, WAYS.below, w, h, 5, 16), beside(edge.right, WAYS.right, w, h, 6, 18)]);
+      want(item, 1, style.side && style.side !== "inside" ? sided(style.side, edge[style.side], 6 * air, () => []) : (w, h) => [{ x: centre[0], y: centre[1], cost: inside(w, h) }, beside(edge.above, WAYS.above, w, h, 5 * air, 14), beside(edge.below, WAYS.below, w, h, 5 * air, 16), beside(edge.right, WAYS.right, w, h, 6 * air, 18)]);
     } else if (kind === "circle" || kind === "ellipse") {
       const [rx, ry] = [numbers[0] * sx, (numbers[1] ?? numbers[0]) * sy];
       put(layer, { type: "ellipse", x: p[0] - rx, y: p[1] - ry, w: 2 * rx, h: 2 * ry, ...areaOf(style) });
@@ -224,7 +243,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       const outer = around(p, rx, ry, [1, 3, 5, 7, 2, 6].map((k) => (k * Math.PI) / 4));
       // A filled one is a thing with a name in it; an outline is named beside it.
       const within: Spots = (w, h) => (Math.hypot(w / 2 / rx, h / 2 / ry) < 0.95 ? [{ x: p[0], y: p[1] }, { x: p[0], y: p[1] + ry * 0.55, cost: 4 }, { x: p[0], y: p[1] - ry * 0.55, cost: 4 }] : []);
-      want(item, style.fill ? 2 : 5, style.side && style.side !== "inside" ? sided(style.side, edge[style.side], 6, () => []) : style.fill || style.side === "inside" ? (w, h) => [...within(w, h), ...outer(w, h).map((s) => ({ ...s, cost: (s.cost ?? 0) + 12 }))] : outer);
+      want(item, style.fill ? 2 : 5, style.side && style.side !== "inside" ? sided(style.side, edge[style.side], 6 * air, () => []) : style.fill || style.side === "inside" ? (w, h) => [...within(w, h), ...outer(w, h).map((s) => ({ ...s, cost: (s.cost ?? 0) + 12 }))] : outer);
     } else if (kind === "arc") {
       const [r, from, to] = [numbers[0], (numbers[1] * Math.PI) / 180, (numbers[2] * Math.PI) / 180];
       const n = Math.max(4, Math.min(24, Math.ceil(Math.abs(to - from) / 0.26)));
@@ -267,7 +286,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
         put(Layer.Line, { type: "path", points: [v[0] + (r - 5) * Math.cos(t), v[1] + (r - 5) * Math.sin(t), v[0] + (r + 5) * Math.cos(t), v[1] + (r + 5) * Math.sin(t)], ...look });
       }
     }
-    want(item, 2, (w, h) => [...[r + 4, r + 14, r + 28, r + 44].map((d, i) => beside([v[0] + way[0] * d, v[1] + way[1] * d], way, w, h, 0, i * 4)), beside(v, [-way[0], -way[1]], w, h, 8, 14)], 0.92);
+    want(item, 2, (w, h) => [...[4, 14, 28, 44].map((d) => r + d * air).map((d, i) => beside([v[0] + way[0] * d, v[1] + way[1] * d], way, w, h, 0, i * 4)), beside(v, [-way[0], -way[1]], w, h, 8 * air, 14)], 0.92);
   }
   /** A battery, a lamp and so on, in the middle of a wire. */
   function part(item: Item) {
@@ -295,7 +314,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     out.lines.push([...a, ...b] as Line);
     const reach = { battery: 19, resistor: 11, lamp: 16, switch: item.style.open ? 19 : 6 }[item.kind as "lamp"];
     out.taken.push({ x: c[0] - reach, y: c[1] - reach, w: 2 * reach, h: 2 * reach });
-    want(item, 1, sided(item.style.side, c, reach + 5, alongLine(a, b, middle, reach + 5)));
+    want(item, 1, sided(item.style.side, c, reach + 5 * air, alongLine(a, b, middle, reach + 5 * air)));
   }
 
   const plane = scene.items.find((i) => i.kind === "axes" || i.kind === "numberline")?.kind;
@@ -305,7 +324,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
   const numberAt = (v: number, x: number, y: number, side: "below" | "left", scale: number) => {
     const text = words(String(Number(v.toPrecision(6))).replace("-", "−"), scale);
     const spot = side === "below" ? { x, y: y + text.h / 2 + 7 } : { x: x - text.w / 2 - 8, y };
-    put(Layer.Words, ...wordMarks(text, spot.x, spot.y, "$ink-strong"));
+    say(text, spot.x, spot.y, "$ink-strong");
     out.taken.push({ x: spot.x - text.w / 2, y: spot.y - text.h / 2, w: text.w, h: text.h });
   };
   function axes(item: Item) {
@@ -318,18 +337,18 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     const [rx, ty]: [XY, XY] = [[right[0] + 34, right[1]], [top[0], top[1] - 34]];
     put(Layer.Faint, { type: "path", points: [...left, ...rx], ends, ...faint, color: "$ink-strong" }, { type: "path", points: [...bottom, ...ty], ends, ...faint, color: "$ink-strong" });
     out.lines.push([...left, ...rx] as Line, [...bottom, ...ty] as Line);
-    const [stepX, stepY] = [stepFor(x1 - x0, Math.max(2, ((x1 - x0) * sx) / 44)), stepFor(y1 - y0, Math.max(2, ((y1 - y0) * sy) / 38))];
+    const [stepX, stepY] = [stepFor(x1 - x0, Math.max(2, ((x1 - x0) * sx) / look.apart)), stepFor(y1 - y0, Math.max(2, ((y1 - y0) * sy) / (look.apart - 6)))];
     for (let v = Math.ceil(x0 / stepX) * stepX; v <= x1 + 1e-9; v += stepX) {
       if (Math.abs(v - cx) < stepX / 1e3 && y0 < 0) continue;
       const [x, y] = px([v, cy]);
       put(Layer.Faint, { type: "path", points: [x, y - 4, x, y + 4], ...faint });
-      numberAt(Math.abs(v) < stepX / 1e6 ? 0 : v, x, y, "below", 0.72);
+      numberAt(Math.abs(v) < stepX / 1e6 ? 0 : v, x, y, "below", look.numbers / 100);
     }
     for (let v = Math.ceil(y0 / stepY) * stepY; v <= y1 + 1e-9; v += stepY) {
       if (Math.abs(v - cy) < stepY / 1e3) continue;
       const [x, y] = px([cx, v]);
       put(Layer.Faint, { type: "path", points: [x - 4, y, x + 4, y], ...faint });
-      numberAt(Math.abs(v) < stepY / 1e6 ? 0 : v, x, y, "left", 0.72);
+      numberAt(Math.abs(v) < stepY / 1e6 ? 0 : v, x, y, "left", look.numbers / 100);
     }
     const [nx, ny] = item.label ? cut(item.label, /,/).map((n) => n.trim()) : ["x", "y"];
     for (const [name, spot, way] of [[nx, rx, "x"], [ny, ty, "y"]] as const) {
@@ -337,7 +356,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       const text = words(name, 0.9);
       // A long name of the upright axis starts at it, so that it needs no room beside the drawing.
       const p: XY = way === "x" ? (text.w > 40 ? [spot[0] - text.w / 2, spot[1] + text.h / 2 + 28] : [spot[0] + text.w / 2 + 8, spot[1]]) : [Math.max(spot[0], spot[0] + (text.w > 60 ? text.w / 2 - 20 : 0)), spot[1] - text.h / 2 - 5];
-      put(Layer.Words, ...wordMarks(text, ...p, "$ink-strong"));
+      say(text, ...p, "$ink-strong");
       out.taken.push({ x: p[0] - text.w / 2, y: p[1] - text.h / 2, w: text.w, h: text.h });
     }
   }
@@ -347,10 +366,11 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     const step = item.numbers[2] ?? stepFor(range, Math.min(range <= 12 && Number.isInteger(range) ? range : 10, (range * sx) / 26));
     const [a, b] = [px([from, 0]), px([to, 0])];
     const [left, right] = [a[0] - 20, b[0] + 20];
+    const small = 0.85 * (look.numbers / 72);
     put(Layer.Line, { type: "path", points: [left, 0, right, 0], ends: ["arrow", "arrow"], color: "$ink", width: 2 });
     out.lines.push([left, 0, right, 0]);
     // Every mark, and as many numbers as have room.
-    const widest = Math.max(...[from, to].map((v) => words(String(Number(v.toFixed(6))), 0.85).w)) + 9;
+    const widest = Math.max(...[from, to].map((v) => words(String(Number(v.toFixed(6))), small).w)) + 9;
     const every = Math.max(1, Math.ceil(widest / (step * sx)));
     // The number 0 is among those written, or else the first.
     const zero = from < 0 && to > 0 ? Math.round(-from / step) % every : 0;
@@ -359,7 +379,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       if (v > to + 1e-9) break;
       const [x] = px([v, 0]);
       put(Layer.Line, { type: "path", points: [x, -7, x, 7], color: "$ink", width: 1 });
-      if (i % every === zero) numberAt(Number(v.toFixed(6)), x, 4, "below", 0.85);
+      if (i % every === zero) numberAt(Number(v.toFixed(6)), x, 4, "below", small);
     }
     if (item.label) want(item, 3, (w, h) => [{ x: right + w / 2 + 8, y: 0 }, { x: (left + right) / 2, y: h / 2 + 42, cost: 3 }]);
   }
@@ -399,7 +419,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       [0.94, 0.84, 0.74, 0.6, 0.45, 0.3, 0.16, 0.05].flatMap((k, i) => {
         const at = Math.round(k * (all.length - 1));
         const [ux, uy] = unit(all[Math.max(0, at - 4)], all[Math.min(all.length - 1, at + 4)]);
-        return [beside(all[at], [uy, -ux], w, h, 8, i * 3), beside(all[at], [-uy, ux], w, h, 8, i * 3 + 2)];
+        return [beside(all[at], [uy, -ux], w, h, 8 * air, i * 3), beside(all[at], [-uy, ux], w, h, 8 * air, i * 3 + 2)];
       }));
     return true;
   }
@@ -428,12 +448,12 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
         // A place named where it is defined has no dot.
         const bare = item.style.weight === "thin" && !item.style.open;
         if (!bare) {
-          const r = item.style.weight === "thick" ? 7 : 5.5;
+          const r = item.style.weight === "thick" ? look.dot + 1.5 : look.dot;
           const color = inkOf(item.style);
           put(Layer.Dot, { type: "ellipse", x: x - r, y: y - r, w: 2 * r, h: 2 * r, color, fill: item.style.open ? "$surface" : color, width: item.style.open ? 2 : 1 });
           out.dots.push({ x, y, r: r + 1 });
         }
-        want(item, 1, sided(item.style.side, [x, y], bare ? 5 : 10, plane === "numberline" ? (w, h) => [beside([x, y], [0, -1], w, h, 12), beside([x, y], [0, -1], w, h, 30, 8)] : further(dotSpots({ spot: { x, y }, dot: !bare }, middleBy([x, y])), [x, y])));
+        want(item, 1, sided(item.style.side, [x, y], (bare ? 5 : 10) * air, plane === "numberline" ? (w, h) => [beside([x, y], [0, -1], w, h, 12 * air), beside([x, y], [0, -1], w, h, 30 * air, 8)] : further(dotSpots({ spot: { x, y }, dot: !bare }, middleBy([x, y]), air), [x, y])));
       }
     } else shape(item);
   }
@@ -502,7 +522,7 @@ function draw(scene: Scene, size: Size, sx: number, sy: number) {
   const [ox, oy] = [ROOM - edge[0], ROOM - edge[1]];
   const sheet = { width: edge[2] - edge[0] + 2 * ROOM, height: edge[3] - edge[1] + 2 * ROOM };
   const wanted = laying.wanted.map((w, i) => ({ ...w, key: String(i), w: w.text.w + 4, h: w.text.h })).sort((a, b) => a.order - b.order);
-  const placed = placeLabels(
+  const found = placeLabels(
     wanted.map(({ key, w, h, spots }) => ({ key, w, h, spots: spots(w, h).map((s) => ({ ...s, x: s.x + ox, y: s.y + oy })) })),
     laying.lines.map(([a, b, c, d]): Line => [a + ox, b + oy, c + ox, d + oy]),
     laying.dots.map((d) => ({ ...d, x: d.x + ox, y: d.y + oy })),
@@ -510,15 +530,18 @@ function draw(scene: Scene, size: Size, sx: number, sy: number) {
     undefined,
     laying.taken.map((r) => ({ ...r, x: r.x + ox, y: r.y + oy })),
   );
+  const words = [...laying.words];
+  const lines = [...laying.lines];
   const boxes: Rect[] = [];
   for (const w of wanted) {
-    const spot = placed.get(w.key);
+    const spot = found.get(w.key);
     if (!spot) {
       crowded.push(w.text.plain);
       continue;
     }
     const [x, y] = [spot.x - ox, spot.y - oy];
     for (const m of wordMarks(w.text, x, y, w.color)) put(m);
+    words.push(wordAt(w.text, x, y));
     boxes.push({ x: x - w.w / 2, y: y - w.h / 2, w: w.w, h: w.h });
   }
 
@@ -531,15 +554,23 @@ function draw(scene: Scene, size: Size, sx: number, sy: number) {
       put({ type: "path", points: [...from, ...c.at], color, width: 1 });
       put({ type: "ellipse", x: c.at[0] - 2.5, y: c.at[1] - 2.5, w: 5, h: 5, color, fill: color, width: 1 });
       for (const m of wordMarks(c.text, x, y, c.color)) put(m);
+      words.push(wordAt(c.text, x, y));
+      lines.push([...from, ...c.at]);
     };
     (size.beside ? columns : rows)(laying.callouts, all, size, say);
   }
   marks.sort((a, b) => a.layer - b.layer || a.i - b.i);
-  return { picture: framed(marks.map((m) => m.mark)), crowded, empty: laying.empty };
+  const [left, top] = cornerOf(marks.map((m) => extentOf(m.mark)));
+  const placed: Placed = {
+    words: words.map((w) => ({ ...w, x: w.x - left, y: w.y - top })),
+    lines: lines.map(([a, b, c, d]): Line => [a - left, b - top, c - left, d - top]),
+    dots: laying.dots.map((d) => ({ ...d, x: d.x - left, y: d.y - top })),
+  };
+  return { picture: framed(marks.map((m) => m.mark)), crowded, empty: laying.empty, placed };
 }
 
 const ROUND = ["circle", "arc", "angle", "ellipse", "polygon"];
-export type LaidOut = { picture: Picture; crowded: string[]; /** Lines whose curve is out of view. */ empty: number[] };
+export type LaidOut = { picture: Picture; crowded: string[]; /** Lines whose curve is out of view. */ empty: number[]; placed: Placed };
 /** The biggest it can be in the room there is, words and all. */
 export function layOut(scene: Scene, size: Size, turned = false): LaidOut {
   const places: XY[] = [];
@@ -564,7 +595,7 @@ export function layOut(scene: Scene, size: Size, turned = false): LaidOut {
   const plane = scene.items.some((i) => i.kind === "axes");
   // Boxes alone aren't to scale: each way gets the room it needs. Nor is a graph.
   const loose = scene.boxes.length > 0 && scene.items.every((i) => i.kind !== "curve" && (["text", "label"].includes(i.kind) || (["line", "arrow"].includes(i.kind) && i.spots.every((s) => s.box))));
-  const free = loose || (plane && !scene.items.some((i) => ROUND.includes(i.kind) && !(i.kind === "polygon" && Math.max(w / h, h / w) > 2.5)));
+  const free = loose || (plane && !scene.items.some((i) => ROUND.includes(i.kind) && !(i.kind === "polygon" && Math.max(w / h, h / w) > size.look.stretch)));
   const [needX, needY] = needs(scene, size);
 
   if (loose) {

@@ -29,6 +29,8 @@ export type Picture = z.infer<typeof Picture>;
 
 /** Made smaller than this, its words are hard to read: it scrolls sideways instead. */
 export const LEAST_SCALE = 0.68;
+/** Which of its two layouts a sketch is shown in, where there is this much room. */
+export const layoutIn = (width: number, wide: Picture) => (width / wide.w >= 0.85 ? "wide" : "narrow");
 
 /** On a stored reply. */
 export const SketchRef = z.object({

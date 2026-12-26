@@ -56,8 +56,8 @@ the teacher narrows a range, or hides the shape with `show`. Curves may have gap
 
 `advice` lays the diagram out 340 px wide. Labels without room, or a start that
 fills little of the view, are sent back once per reply; after that it is shown as
-it is. After five calls the teacher goes on in words. A diagram that fails is
-never sent to the browser.
+it is. After five calls the teacher goes on in words. ([The lab](LAB.md) can change
+both.) A diagram that fails is never sent to the browser.
 
 The tool's schema is plain, not `strict`: strict mode limits a schema's
 complexity, doesn't check lengths or meaning, and we validate anyway. The result

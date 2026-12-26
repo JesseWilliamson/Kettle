@@ -3,6 +3,7 @@
 // draws it. Nothing else is stored, and nothing generated is run.
 import { advice, checkDiagram, summary } from "@/lib/diagram/check";
 import { createModel, Problems, type Edits, type Model } from "@/lib/diagram/model";
+import { style } from "@/lib/figures/style";
 import { plainText } from "@/lib/interactive/dress";
 import type { DiagramRef } from "@/lib/schema/diagram";
 import type { UsedInteractive } from "@/lib/schema/interactive";
@@ -17,8 +18,6 @@ import { newestSketch } from "./sketches";
 type Chat = { messages: { diagrams?: DiagramRef[]; sketches?: SketchRef[] }[] };
 const refsOf = (chat: Chat | null, more: DiagramRef[] = []) => [...(chat?.messages ?? []).flatMap((m) => m.diagrams ?? []), ...more];
 const newest = (refs: DiagramRef[], id: unknown) => refs.filter((r) => r.id === id).sort((a, b) => b.version - a.version)[0];
-const MOST = 3;
-const TRIES = 5;
 
 /** What may leave the server, field by field: the fields of the format. */
 export const publicDiagrams = (refs: DiagramRef[]): DiagramRef[] =>
@@ -49,8 +48,9 @@ export function createDiagrams({ chats }: { chats: { get(account: string, id: st
     const made = ctx.reply.diagrams ?? [];
     const tried = (tries.get(ctx.reply) ?? 0) + 1;
     tries.set(ctx.reply, tried);
-    if (made.length >= MOST) throw new Invalid(`A reply holds at most ${MOST} diagrams. Go on without another.`);
-    if (tried > TRIES) throw new Invalid("That is enough tries for one reply. Explain it in words this time.");
+    const { most, tries: enough, again } = style().teacher;
+    if (made.length >= most) throw new Invalid(`A reply holds at most ${most} diagrams. Go on without another.`);
+    if (tried > enough) throw new Invalid("That is enough tries for one reply. Explain it in words this time.");
     const base = input.base ? newest(refsOf(await chats.get(ctx.account, ctx.chatId), made), input.base) : undefined;
     if (input.base && !base) throw new Invalid("There is no diagram with that id in this chat. Leave base out to make a new one.");
     let checked;
@@ -63,7 +63,7 @@ export function createDiagrams({ chats }: { chats: { get(account: string, id: st
     }
     const { title, diagram, model, ignored } = checked;
     // Said once: a crowded diagram is better than none.
-    const better = warned.has(ctx.reply) ? [] : advice(model);
+    const better = !again || warned.has(ctx.reply) ? [] : advice(model);
     if (better.length) {
       warned.add(ctx.reply);
       console.warn("diagram refused:", better.join("\n"));
@@ -116,7 +116,7 @@ export function createDiagrams({ chats }: { chats: { get(account: string, id: st
 }
 
 /** A stored diagram in the words of the tool. */
-function asWritten({ diagram }: DiagramRef) {
+export function asWritten({ diagram }: DiagramRef) {
   return {
     ...diagram,
     controls: diagram.controls.map(({ kind, min, max, step, value, ...c }) => (kind === "slider" ? { ...c, min, max, step, value } : { ...c, value: kind === "switch" ? value === 1 : value })),

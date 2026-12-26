@@ -35,21 +35,21 @@
 .dg-line {
   fill: none;
   stroke: var(--dg);
-  stroke-width: 1.75;
+  stroke-width: calc(var(--dg-line) * 1px);
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 [data-type="curve"] > .dg-line {
-  stroke-width: 2.25;
+  stroke-width: calc(var(--dg-line) * 1px + 0.5px);
 }
 [data-type="angle"] > .dg-line {
-  stroke-width: 1.4;
+  stroke-width: calc(var(--dg-line) * 0.8px);
 }
 .dg-line[data-dashed="true"] {
   stroke-dasharray: 5 5;
 }
 .dg-area {
-  fill: color-mix(in srgb, var(--dg) 14%, transparent);
+  fill: color-mix(in srgb, var(--dg) var(--dg-fill), transparent);
 }
 .dg-head {
   fill: var(--dg);
@@ -70,7 +70,7 @@
 }
 .dg-tick {
   fill: var(--faint);
-  font-size: 11px;
+  font-size: var(--dg-number);
   font-variant-numeric: tabular-nums;
   paint-order: stroke;
   stroke: var(--background);
@@ -83,7 +83,7 @@
   padding: 0 3px;
   visibility: hidden;
   color: var(--dg);
-  font-size: 13.5px;
+  font-size: var(--dg-label);
   line-height: 1.35;
   white-space: nowrap;
   pointer-events: none;

@@ -4,6 +4,7 @@
 import { COLORS, type Color, type Control, type Diagram, type Place, type Point, type Shape, type Value } from "@/lib/schema/diagram";
 import { FUNCTION_NAMES, isName, isTaken, Mistake, parse, compile } from "./expression";
 import { extent, frameOf, trace } from "./frame";
+import type { Style } from "@/lib/figures/style";
 import { crowded } from "./lay";
 import { typeset } from "./text";
 import { createModel, Problems, samples, settle, type Model, type Scene, type State } from "./model";
@@ -309,10 +310,10 @@ function fills(model: Model) {
 const tooSmall = (share: number) => `At the start the drawing fills only ${Math.round(100 * share)} % of the view, which has room for the biggest the controls can make it. Narrow their ranges, make the options closer in size, or start on a bigger one.`;
 
 /** What would make a diagram that works better, above all on a phone. */
-export function advice(model: Model): string[] {
+export function advice(model: Model, live?: Style["live"]): string[] {
   const { controls } = model.diagram;
   const states = [model.start, ...controls.flatMap((c) => (c.kind === "slider" ? [c.min, c.max] : Array.from({ length: c.max + 1 }, (_, v) => v)).map((v) => ({ ...model.start, [c.name]: v })))];
-  const labels = crowded(model, states);
+  const labels = crowded(model, states, live);
   const filled = fills(model);
   return [
     ...(filled < 0.4 ? [tooSmall(filled)] : []),

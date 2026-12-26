@@ -61,10 +61,11 @@ light.addEventListener("change", () => {
   listeners.forEach((l) => l());
 });
 
-export function setAppearance(patch: Partial<Appearance>) {
+/** Without `keep` it lasts until the page is reloaded. */
+export function setAppearance(patch: Partial<Appearance>, keep = true) {
   current = { ...current, ...patch };
   try {
-    preferences.setItem(key, JSON.stringify(current));
+    if (keep) preferences.setItem(key, JSON.stringify(current));
   } catch {}
   applyAppearance();
   listeners.forEach((l) => l());

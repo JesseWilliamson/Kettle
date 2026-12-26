@@ -4,6 +4,7 @@ import { examples, mast, tangent } from "./examples";
 import { dragTo, nudge, spotOf } from "./drag";
 import { fit, frameOf, isEqual, ticks, trace } from "./frame";
 import { placeLabels } from "./labels";
+import { paddingOf } from "./lay";
 import { createModel, Problems, samples } from "./model";
 
 const problems = (input: any): string[] => {
@@ -121,6 +122,11 @@ describe("the view", () => {
     const f = fit(frameOf(model), 340, 420, true, { left: 20, right: 20, top: 20, bottom: 20 });
     expect(f.unit[0]).toBe(f.unit[1]);
     expect(f.back(f.x(2), f.y(0.5))[0]).toBeCloseTo(2);
+  });
+  test("has the same room beside it as when it was drawn first", () => {
+    // Diagrams in chats are laid out anew each time, so the words of a label mustn't change either.
+    const { model } = checkDiagram(small({ points: [{ ...dot, at: [0, 0], label: "$\\sin\\theta$" }, { ...dot, name: "Q" }] }));
+    expect(paddingOf(model, frameOf(model), 600)).toEqual({ left: 70, right: 22, top: 28, bottom: 28 });
   });
   test("ticks are round numbers, or parts of π", () => {
     expect(ticks([-1, 1], 0.45).map((t) => t.label)).toEqual(["−1.0", "−0.5", "0", "0.5", "1.0"]);

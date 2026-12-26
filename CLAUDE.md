@@ -10,9 +10,10 @@ Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS 
 | Where | What |
 | --- | --- |
 | `app/` | Routes only. `(app)/[[...view]]` is the one page behind every address of the signed-in app; the rest are route handlers |
-| `components/{shell,chat,graph,questions,interactive,sketch,pathway,voice,library,notes,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
+| `components/{shell,chat,graph,questions,interactive,sketch,diagram,draw,pathway,voice,library,notes,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
 | `lib/` | Browser code without markup: stores (zustand), API calls (`api.ts`), addresses (`route-path.ts`) |
 | `lib/schema/` | zod schemas and types both sides share |
+| `components/lab`, `lib/figures` | The drawing lab at http://localhost:8787/lab, only in dev: every drawing, the options of their style (`lib/figures/style.ts`), and what is hard to read in them. See `cloud/LAB.md` |
 | `lib/server/` | Server code. `services.ts` builds everything once; never import this from a client component |
 | `proxy.ts` | Runs before every request: hosts, origins, staging password, content security policy |
 | `cloud/` | AWS template, Terraform, packaging, and the old server (`*.mjs`), which uses the modules in `lib/server` |
