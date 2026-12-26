@@ -25,7 +25,6 @@ export function joined(words: string[]) {
 }
 export const needsOf = (piece: Piece, pathway: Pathway) =>
   piece.needs.map((id) => pathway.pieces.find((p) => p.id === id)).filter((p): p is Piece => !!p);
-export const leadsTo = (piece: Piece, pathway: Pathway) => pathway.pieces.filter((p) => p.needs.includes(piece.id));
 export const missingFor = (piece: Piece, pathway: Pathway) => needsOf(piece, pathway).filter((p) => !isDone(p));
 
 /** Everything the map shows about a piece, for a screen reader. */

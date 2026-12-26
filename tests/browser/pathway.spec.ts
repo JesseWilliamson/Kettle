@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { publicPathway } from "../../lib/server/pathways";
 import { expect, noOverflow, stream, test } from "../support/app";
-import { chatId, fresh, splitRatios, trigonometry, underWay, wide } from "../support/pathway";
+import { chatId, everyState, fresh, longest, splitRatios, trigonometry, underWay, wide } from "../support/pathway";
 
 /** The map in the reply that started the pathway. */
 const map = (page: Page) => page.getByRole("log").getByRole("group", { name: "Map of Trigonometry" });
@@ -63,6 +63,9 @@ test("a piece opens in the large map, and can be started, marked and taken back"
   await map(page).getByRole("button", { name: /^The unit circle/ }).click();
   const circle = modal(page).getByRole("region", { name: "The unit circle" });
   await expect(circle).toContainText("You can start here, but it builds on Sine, cosine and tangent, which you haven’t shown yet.");
+  // The map beside it shows what it builds on and leads to.
+  await expect(circle.getByText(/^(Builds on|Leads to)$/)).toHaveCount(0);
+  await expect(circle.getByRole("button")).toHaveText(["", "Work on this", "I know this already", "Skip"]);
   // Known and skipped are the person's word; both can be taken back.
   await circle.getByRole("button", { name: "I know this already" }).click();
   await expect(circle).toContainText("You said you know this");
@@ -86,6 +89,95 @@ test("a piece opens in the large map, and can be started, marked and taken back"
   await modal(page).getByRole("button", { name: "Similar triangles keep ratios" }).click();
   await expect(page).toHaveURL(/n_SimilarTri01$/);
   await expect(modal(page)).toHaveCount(0);
+});
+
+// The buttons in each state, row by row.
+const choices: [piece: string, ...rows: string[][]][] = [
+  ["The unit circle", ["Work on this"], ["I know this already", "Skip"]],
+  ["Radians", ["Work on this"], ["I know this already", "Skip"]],
+  ["Naming the sides", ["I know this already", "Skip"]],
+  ["Pythagoras’ theorem", ["Work on this"], ["I’m not sure of it"]],
+  ["Laws of sines and cosines", ["Work on this"], ["Put it back"]],
+  ["Similar triangles", ["Go over this again"]],
+  [longest.title, ["Work on this"], ["I know this already", "Skip"]],
+];
+for (const width of [1360, 390, 320])
+  test(`a piece's buttons line up, at one place for every piece, ${width} px wide`, async ({ open }) => {
+    const phone = width < 768;
+    const { page } = await open({ ...trigonometry(everyState()), phone, width });
+    await strip(page).click();
+    await modal(page).getByRole("button", { name: "Show as a list" }).click();
+    await modal(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const list = modal(page).getByRole("list", { name: "Pieces of Trigonometry" });
+    const box = async (of: Locator) => (await of.boundingBox())!;
+    const ends = new Set<number>();
+    for (const [name, ...rows] of choices) {
+      await list.getByRole("button", { name }).first().click();
+      const details = modal(page).getByRole("region", { name, exact: true });
+      const buttons = details.locator("[data-slot=button]", { hasText: /\S/ });
+      await expect(buttons, name).toHaveText(rows.flat());
+      const panel = await box(details);
+      ends.add(Math.round(panel.y + panel.height));
+      const boxes = await Promise.all((await buttons.all()).map(box));
+      const height = phone ? 44 : 36;
+      rows.forEach((row, i) => {
+        const line = boxes.splice(0, row.length);
+        const at = { left: line[0].x - panel.x, right: panel.x + panel.width - line.at(-1)!.x - line.at(-1)!.width };
+        const under = panel.y + panel.height - line[0].y - line[0].height;
+        expect([at.left, at.right, under, ...line.map((b) => b.height)].map(Math.round), name + ", row " + (i + 1)).toEqual([
+          18,
+          18,
+          18 + (rows.length - 1 - i) * (height + 8),
+          ...row.map(() => height),
+        ]);
+      });
+      await expect(buttons.last()).toBeInViewport({ ratio: 1 });
+      const [close, title] = [await box(details.getByRole("button", { name: "Close details" })), await box(details.getByRole("heading"))];
+      expect(title.y, "the title is clear of the close button").toBeGreaterThanOrEqual(close.y + close.height);
+      await noOverflow(page);
+    }
+    expect(ends.size, "the panel ends at one place").toBe(1);
+    // The longest text goes on above the buttons.
+    const details = modal(page).getByRole("region", { name: longest.title });
+    const last = details.getByRole("definition");
+    await last.scrollIntoViewIfNeeded();
+    const [text, first] = [await box(last), await box(details.getByRole("button", { name: "Work on this" }))];
+    expect(text.y + text.height).toBeLessThanOrEqual(first.y);
+  });
+
+test("on a phone on its side a piece's buttons can be reached", async ({ open }) => {
+  const { page } = await open({ ...trigonometry(), phone: true, width: 568, height: 320 });
+  await strip(page).click();
+  await large(page).getByRole("button", { name: /^Sine, cosine and tangent/ }).press("Enter");
+  await modal(page).getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(modal(page).getByRole("button", { name: "Put it back" })).toBeVisible();
+});
+
+test("the button that marks a piece takes the mark back, and keeps the focus", async ({ open }) => {
+  const { page } = await open(trigonometry());
+  await map(page).getByRole("button", { name: /^The unit circle/ }).click();
+  const button = (name: string) => modal(page).getByRole("region").getByRole("button", { name, exact: true });
+  for (const [mark, undo] of [["I know this already", "I’m not sure of it"], ["Skip", "Put it back"]]) {
+    await button(mark).focus();
+    await page.keyboard.press("Enter");
+    await expect(button(undo)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button(mark)).toBeFocused();
+  }
+});
+
+test("while a reply is on its way a piece can be marked but not started", async ({ open }) => {
+  const { page, ui } = await open({ ...trigonometry(), live: true });
+  await ui.message.fill("Go on");
+  await ui.send.click();
+  await map(page).getByRole("button", { name: /^The unit circle/ }).click();
+  const start = modal(page).getByRole("button", { name: "Work on this" });
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAttribute("title", "Wait for the reply to finish");
+  await modal(page).getByRole("button", { name: "I know this already" }).click();
+  await expect(modal(page).getByRole("region")).toContainText("You said you know this");
+  await stream(page, { type: "text", text: "On we go." }, { type: "done", messageId: "m_1" }, null);
+  await expect(start).toBeEnabled();
 });
 
 test("the bar opens the map, and closing it returns there", async ({ open }) => {

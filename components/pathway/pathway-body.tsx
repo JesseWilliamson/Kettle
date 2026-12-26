@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { List, Waypoints, X } from "lucide-react";
+import { List, Waypoints } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CoveredVoice } from "@/components/voice/talk";
 import { progressText } from "@/lib/pathway";
@@ -56,22 +56,19 @@ export function PathwayBody({
           )}
         </div>
         {piece && (
-          <div className={cn("relative overflow-y-auto overscroll-contain bg-sidebar", sheet ? "max-h-[55%] flex-none border-t" : "w-[340px] flex-none border-l")}>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-2 right-2 size-7 pointer-coarse:size-11"
-              aria-label="Close details"
-              title="Close details"
-              onClick={() => {
+          <div className={cn("flex min-h-0 flex-col bg-sidebar", sheet ? "max-h-[55%] border-t" : "w-[340px] flex-none border-l")}>
+            <PieceDetails
+              key={piece.id}
+              pathway={pathway}
+              piece={piece}
+              related={relatedTo(piece)}
+              onClose={() => {
                 // Back to the piece it was opened from.
                 map.current?.querySelector<SVGElement | HTMLElement>("[data-selected], [aria-pressed=true]")?.focus({ preventScroll: true });
                 onSelect(undefined);
               }}
-            >
-              <X />
-            </Button>
-            <PieceDetails key={piece.id} pathway={pathway} piece={piece} related={relatedTo(piece)} onSelect={onSelect} {...actions} />
+              {...actions}
+            />
           </div>
         )}
       </div>

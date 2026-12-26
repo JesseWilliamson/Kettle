@@ -48,6 +48,14 @@ export const splitRatios = (p: StoredPathway) =>
   changePathway(p, {
     split: [{ piece: "ratios", into: [piece("sides", "Naming the sides", "Name them."), piece("sine", "Sine as a ratio", "Use it.", ["sides"])] }],
   }).pathway;
+/** As much text as the server takes. */
+export const longest = {
+  title: "Sine as a ratio, in a triangle and on the circle",
+  goal: "Say what sine measures without a picture, find it for any angle in a right triangle and on the unit circle, and explain why it depends on the angle alone and never on how large the triangle is drawn.",
+};
+/** Every state a piece can have. One was split off, and has the longest text. */
+export const everyState = () =>
+  changePathway(splitRatios(underWay()), { change: [{ id: "sine", title: longest.title, goal: longest.goal, needs: ["sides", "radians"] }] }).pathway;
 
 export const chatId = "c_Trigonometry";
 /** The account's data with such a chat, and the routes and replies it needs. */
