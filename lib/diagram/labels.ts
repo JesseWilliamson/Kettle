@@ -28,8 +28,8 @@ function through([x1, y1, x2, y2]: Line, r: Rect) {
   return (to - from) * Math.hypot(dx, dy);
 }
 
-export function placeLabels(wanted: Wanted[], lines: Line[], dots: { x: number; y: number; r: number }[], size: { width: number; height: number }, before: Map<string, number> = new Map()) {
-  const taken: Rect[] = [];
+export function placeLabels(wanted: Wanted[], lines: Line[], dots: { x: number; y: number; r: number }[], size: { width: number; height: number }, before: Map<string, number> = new Map(), /** Where something is already. */ occupied: Rect[] = []) {
+  const taken: Rect[] = [...occupied];
   const out = new Map<string, { x: number; y: number; choice: number }>();
   for (const { key, w, h, spots } of wanted) {
     let best = { x: 0, y: 0, choice: -1 };

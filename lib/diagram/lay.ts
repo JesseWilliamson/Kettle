@@ -12,21 +12,35 @@ const MARK = 22;
 const HANDLE = 8;
 const xy = ([x, y]: XY) => x.toFixed(1) + " " + y.toFixed(1);
 const path = (points: XY[], closed = false) => "M" + points.map(xy).join("L") + (closed ? "Z" : "");
-const unit = (a: XY, b: XY): XY => {
+export const unit = (a: XY, b: XY): XY => {
   const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
 };
+/** Centres for a label of this size, the best first. */
+export type Spots = (w: number, h: number) => { x: number; y: number; cost?: number }[];
+/** Beside a place, on the side given by a direction. */
+export const beside = ([x, y]: XY, [dx, dy]: XY, w: number, h: number, gap: number, cost = 0) => ({ x: x + dx * gap + dx * (w / 2), y: y + dy * gap + dy * (h / 2), cost });
+/** Beside a line, first on the side away from the middle of the drawing. */
+export function alongLine(a: XY, b: XY, middle: Spot, room = 5): Spots {
+  const [ux, uy] = unit(a, b);
+  const outward = uy * (a[0] + b[0] - 2 * middle.x) - ux * (a[1] + b[1] - 2 * middle.y) >= 0 ? 1 : -1;
+  return (w, h) =>
+    [0.5, 0.38, 0.62, 0.25, 0.75].flatMap((k, i) => {
+      const p: XY = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      // Beyond the box's own reach towards the line.
+      const gap = (Math.abs(uy) * w + Math.abs(ux) * h) / 2 + room;
+      return [1, -1].map((side) => ({ x: p[0] + uy * outward * side * gap, y: p[1] - ux * outward * side * gap, cost: i * 3 + (side < 0 ? 5 : 0) }));
+    });
+}
 
 /** A shape in pixels: paths to draw, lines to keep labels off, and where its label can go. */
-type Laid = { shape: Drawn; stroke?: string; area?: string; head?: string; lines: Line[]; spots: (w: number, h: number) => { x: number; y: number; cost?: number }[] };
+type Laid = { shape: Drawn; stroke?: string; area?: string; head?: string; lines: Line[]; spots: Spots };
 const joined = (points: XY[], closed = false): Line[] => points.flatMap((p, i) => (i ? [[...points[i - 1], ...p] as Line] : closed ? [[...points.at(-1)!, ...p] as Line] : []));
 
 function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
   const at = ([x, y]: XY): XY => [view.x(x), view.y(y)];
   const far = 4 * (view.width + view.height);
   const sane = (points: XY[]) => points.every((p) => Math.abs(p[0]) < far && Math.abs(p[1]) < far);
-  /** Beside a place, on the side given by a direction. */
-  const beside = ([x, y]: XY, [dx, dy]: XY, w: number, h: number, gap: number, cost = 0) => ({ x: x + dx * gap + dx * (w / 2), y: y + dy * gap + dy * (h / 2), cost });
   const around = (c: XY, r: number, turns: number[]) => (w: number, h: number) =>
     turns.map((t, i) => beside([c[0] + r * Math.cos(t), c[1] - r * Math.sin(t)], [Math.cos(t), -Math.sin(t)], w, h, 6, i * 2));
 
@@ -112,18 +126,7 @@ function lay(shape: Drawn, view: Fit, middle: Spot): Laid | undefined {
     const [u, w] = [unit(points[1], points[0]), unit(points.at(-2)!, points.at(-1)!)];
     points = [[points[0][0] + u[0] * far, points[0][1] + u[1] * far], ...points.slice(1, -1), [points.at(-1)![0] + w[0] * far, points.at(-1)![1] + w[1] * far]];
   }
-  const [ux, uy] = unit(a, b);
-  const outward = (uy * (a[0] + b[0] - 2 * middle.x) - ux * (a[1] + b[1] - 2 * middle.y)) >= 0 ? 1 : -1;
-  return {
-    shape, stroke: path(points), head, lines: joined(points),
-    spots: (w, h) =>
-      [0.5, 0.38, 0.62, 0.25, 0.75].flatMap((k, i) => {
-        const p: XY = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-        // Beyond the box's own reach towards the line.
-        const gap = (Math.abs(uy) * w + Math.abs(ux) * h) / 2 + 5;
-        return [1, -1].map((side) => ({ x: p[0] + uy * outward * side * gap, y: p[1] - ux * outward * side * gap, cost: i * 3 + (side < 0 ? 5 : 0) }));
-      }),
-  };
+  return { shape, stroke: path(points), head, lines: joined(points), spots: alongLine(a, b, middle) };
 }
 
 export type Label = { key: string; text: Filled; color: string; order: number; spots: Laid["spots"] };
@@ -194,7 +197,7 @@ export function crowded(model: Model, states: State[]): string[] {
   return worst;
 }
 
-function dotSpots({ spot, drag, dot }: { spot: Spot; drag?: string[]; dot: boolean }, middle: Spot): Laid["spots"] {
+export function dotSpots({ spot, drag, dot }: { spot: Spot; drag?: string[]; dot: boolean }, middle: Spot): Spots {
   const length = Math.hypot(spot.x - middle.x, spot.y - middle.y) || 1;
   const away = [(spot.x - middle.x) / length, (spot.y - middle.y) / length];
   const gap = drag ? HANDLE + 6 : dot ? 7 : 3;
