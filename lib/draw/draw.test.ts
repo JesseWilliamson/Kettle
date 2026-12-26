@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { current, type PadDraft } from "./pads";
-import { colors, contrast, DARK_SURFACE, fillName, LIGHT_SURFACE, OLD_FILLS, OLD_STROKES, rgb, SHADES, strokeName, STROKES } from "./palette";
+import { colors, contrast, customIn, DARK_SURFACE, fillName, fromHex, fromScreen, known, LIGHT_SURFACE, OLD_FILLS, OLD_STROKES, rgb, SHADES, strokeName, STROKES } from "./palette";
 import { covered, layout, TOOLS } from "./layout";
-import { optionsOf, valid } from "./options";
+import { optionsOf, pinned, valid } from "./options";
 import { CHAT_MIN, PAD_MIN, widthIn } from "./panel";
 import { recolor } from "./recolor";
 
@@ -35,11 +35,27 @@ test("older colours get the nearest name", () => {
   expect([strokeName("transparent"), fillName("transparent"), fillName("#ffffff")]).toEqual(["transparent", "transparent", "$surface"]);
 });
 
+test("a colour of somebody's own turns round in the dark, and can be read back from the screen", () => {
+  const [light, dark] = [false, true].map((d) => colors({ dark: d, accent: "#339cff" }));
+  expect(fromHex("FFF", light)).toBe("$surface");
+  expect(fromHex("#c62828", light)).toBe("$red");
+  expect(fromHex("#12345", light)).toBeUndefined();
+  expect([customIn("$#ffffff", dark), customIn("$#000000", dark), customIn("$#7ab8f0", light)]).toEqual([dark.$surface, dark.$ink, "#7ab8f0"]);
+  expect(fromScreen(dark["$teal-soft"], dark, light)).toBe("$teal-soft");
+  for (const own of ["#7ab8f0", "#806040", "#b0c4a0"]) {
+    const back = rgb(fromScreen(customIn("$" + own, dark), dark, light)!.slice(1))!;
+    rgb(own)!.forEach((v, i) => expect(Math.abs(v - back[i]), own).toBeLessThan(4));
+  }
+  expect([strokeName("$#7ab8f0"), fillName("$#7ab8f0"), known("$#7ab8f"), known("$#7AB8F0")]).toEqual(["$#7ab8f0", "$#7ab8f0", false, false]);
+  expect(pinned(["a", "b", "c"], "d", 1)).toEqual(["a", "d", "c"]);
+  expect(pinned(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+});
+
 test("a picture takes the colours and the surface of the theme, old ones too", () => {
   const to = colors({ dark: true, accent: "#339cff" });
-  const paint = (hex: string, accent?: string) => {
+  const paint = (hex: string, accent?: string, custom?: string[]) => {
     const pixel = new Uint8ClampedArray([...rgb(hex)!, 255]);
-    recolor(pixel, accent, to, [46, 46, 46]);
+    recolor(pixel, { accent, custom }, to, [46, 46, 46]);
     return "#" + [...pixel.slice(0, 3)].map((v) => v.toString(16).padStart(2, "0")).join("");
   };
   for (const accent of ["#339cff", "#ff5fa2"]) {
@@ -53,6 +69,8 @@ test("a picture takes the colours and the surface of the theme, old ones too", (
       }
   }
   for (const [old, name] of Object.entries(OLD_STROKES)) expect(paint(old), old).toBe(to[name]);
+  // One that isn't of the list goes with it.
+  expect(paint("#7ab8f0", "#339cff", ["$#7ab8f0"])).toBe(customIn("$#7ab8f0", to));
   // The edge of a line stays half paper, half ink.
   expect(paint("#8e8e8f", "#339cff")).toBe("#8a8a8a");
 });

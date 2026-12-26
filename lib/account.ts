@@ -10,6 +10,8 @@ export const accountId = meta("account");
 export const accountName = meta("name");
 /** Whether this deployment can chat. */
 export const chatAvailable = meta("chat") === "1";
+/** Where sound goes to become text, or "" where the browser does that itself. */
+export const voiceHost = meta("voice");
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
 

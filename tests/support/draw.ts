@@ -93,7 +93,7 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
     /** Chooses something in a popover and closes it. */
     async choose(name: string, ...choices: string[]) {
       const popover = await pad.options(name);
-      for (const choice of choices) await popover.getByRole("button", { name: choice, exact: true }).click();
+      for (const choice of choices) await popover.getByRole("button", { name: choice, exact: true }).last().click();
       await page.keyboard.press("Escape");
       await expect(popover).toHaveCount(0);
     },

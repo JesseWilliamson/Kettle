@@ -168,6 +168,17 @@ export function seed({ empty = false } = {}) {
     recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
     checks: {},
     checkSettings: { facts: true, web: true },
+    /** `VoiceSettings` in lib/schema/voice.ts. */
+    voices: {
+      voice: "v_adam",
+      voices: [
+        { id: "v_adam", name: "Adam Tyler", about: "Friendly explainer · US Midwest accent", sample: true },
+        { id: "v_alex", name: "Alex Wright", about: "Clear and cheerful · American accent", sample: true },
+        { id: "v_talia", name: "Talia", about: "Warm soft guide · American accent", sample: false },
+      ],
+    },
+    /** How a sentence with maths is said, by how it is written. */
+    spokenMaths: {},
     usd: 1.23,
     seq: 0,
     log: [],
@@ -465,6 +476,14 @@ const routes = {
     return [200, { ok: true }];
   },
   "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
+  "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
+  // Half a second of silence.
+  "/v2/voice/sample": () => {
+    const size = Buffer.alloc(4);
+    size.writeUInt32LE(8000);
+    return [200, Buffer.concat([Buffer.from("52494646641f000057415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size, Buffer.alloc(8000)])];
+  },
+  "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
   "/v2/usage": (db) => [200, usage(db)],
   "/v2/ai": (_db, _input, { origin }) => [
     200,

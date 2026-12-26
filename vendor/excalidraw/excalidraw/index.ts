@@ -94,6 +94,7 @@ export {
   actionUnbindText,
   actionWrapTextInContainer,
 } from "./actions/actionBoundText";
+export { actionConvertShape } from "./actions/actionConvertShape";
 export { actionTextAutoResize } from "./actions/actionTextAutoResize";
 export { actionToggleLinearEditor } from "./actions/actionLinearEditor";
 export type { AppState, ExcalidrawImperativeAPI, ToolType } from "./types";

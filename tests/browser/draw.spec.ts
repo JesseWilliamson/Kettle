@@ -8,6 +8,7 @@ import { block, drawing } from "../support/draw";
 import { trigonometry } from "../support/pathway";
 import { square } from "../support/png";
 import { ask, pendulum } from "../support/questions";
+import { voice } from "../support/controls";
 import { say } from "../support/speech";
 
 // The app being replaced has no pad.
@@ -78,7 +79,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   expect(marks(sent).length).toBe(3);
 
   // The same from the server, after a reload.
-  await expect(ui.send).toBeVisible();
+  await expect(voice(page).talk, "the reply is over").toBeVisible();
   await page.reload();
   await expect(pad.sent.locator("img")).toBeVisible();
   await expect(pad.going).toHaveCount(0);
@@ -113,7 +114,7 @@ test("nothing drawn since the last send means nothing is sent, and Undo brings t
 });
 
 test("what is drawn can be left out, and stays on the pad", async ({ open }) => {
-  const { page, ui, db } = await open(primes);
+  const { page, ui, db } = await open({ ...primes, speech: "none" });
   const pad = drawing(page);
   await pad.ready();
   await pad.block();
@@ -335,8 +336,8 @@ test("each option changes the shape and the picture that is sent, and is there t
   await colors.getByRole("button", { name: "Teal", exact: true }).click();
   await expect(colors.getByRole("button", { name: "Soft", exact: true }), "another colour keeps the shade").toHaveAttribute("aria-pressed", "true");
   // Letters and digits choose too.
-  await page.keyboard.press("d");
-  await page.keyboard.press("4");
+  await page.keyboard.press("f");
+  await page.keyboard.press("Shift+Digit4");
   await page.keyboard.press("Escape");
   await expect(colors).toHaveCount(0);
   await press("Colour", "Ink");
@@ -367,6 +368,61 @@ test("each option changes the shape and the picture that is sent, and is there t
   const [line, again] = await sent(opened);
   expect(line).toMatchObject({ type: "freedraw", strokeWidth: 1.9, opacity: 70 });
   expect(again).toMatchObject({ backgroundColor: "$grape-strong", fillStyle: "cross-hatch", strokeWidth: 4, strokeStyle: "dashed", roughness: 0, roundness: null });
+});
+
+test("any colour can be typed, and dragged onto the five at hand", async ({ open }) => {
+  const opened = await open({ ...primes, width: 1900 });
+  const { page, db } = opened;
+  await page.emulateMedia({ colorScheme: "dark" });
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  const panel = pad.surface.getByRole("region", { name: "Options" });
+  const five = panel.locator('[data-picks="background"] button');
+  await panel.getByRole("button", { name: /^Background:/ }).click();
+  const all = pad.popover("Background");
+  const hex = all.getByRole("textbox", { name: "Hex code" });
+  await expect(all.getByText("This colour has no shades")).toBeVisible();
+  // Letters in the field are only letters, and a colour of the list keeps its name.
+  await hex.fill("#C62828");
+  await expect(all.getByRole("button", { name: "Red", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await hex.fill("7ab8f0");
+  await expect(all.getByText("This colour has no shades")).toBeVisible();
+  const drag = async (from: ReturnType<typeof all.getByRole>, to: number) => {
+    const [a, b] = [(await from.boundingBox())!, (await five.nth(to).boundingBox())!];
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  const at = () => five.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+  await drag(all.getByRole("button", { name: "Teal", exact: true }), 1);
+  expect(await at()).toEqual(["Transparent", "Teal, soft", "Red, soft", "Green, soft", "Orange, soft"]);
+  await drag(five.nth(4), 0);
+  expect(await at()).toEqual(["Orange, soft", "Transparent", "Teal, soft", "Red, soft", "Green, soft"]);
+  await expect(hex, "dragging chooses nothing").toHaveValue("7ab8f0");
+  await page.keyboard.press("Escape");
+  await panel.getByRole("group", { name: "Fill" }).getByRole("button", { name: "Solid" }).click();
+  await pad.stroke([[0.45, 0.2], [0.75, 0.5]]);
+  const [box] = await sent(opened);
+  expect(box.backgroundColor).toBe("$#7ab8f0");
+  const { images, custom } = db.turns[0].drawing;
+  expect(custom).toEqual(["$#7ab8f0"]);
+  expect((await picture(page, images[0].data))["7ab8f0"]).toBeGreaterThan(1000);
+  // In the chat it is the same blue for the dark theme, as on the pad.
+  await pad.sent.locator("img").first().waitFor();
+  const shown = await pad.sent.locator("img").first().evaluate((img: HTMLImageElement) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
+    const context = canvas.getContext("2d")!;
+    context.drawImage(img, 0, 0);
+    return [...context.getImageData(img.naturalWidth / 2, img.naturalHeight / 2, 1, 1).data.slice(0, 3)];
+  });
+  expect(shown[2] - shown[0], String(shown)).toBeGreaterThan(60);
+  expect(Math.max(...shown), String(shown)).toBeLessThan(170);
+  await page.reload();
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  expect(await at()).toEqual(["Orange, soft", "Transparent", "Teal, soft", "Red, soft", "Green, soft"]);
 });
 
 test("arrows and text have their own options", async ({ open }) => {
@@ -489,6 +545,42 @@ test("the menu at the pointer copies a style and moves things back and forth", a
   expect(all.map((m: any) => [m.type, m.strokeColor])).toEqual([["rectangle", "$orange"], ["ellipse", "$orange"]]);
 });
 
+test("keys change a shape, take a colour from the screen and clear", async ({ open }) => {
+  const opened = await open({ ...primes, width: 1900 });
+  const { page } = opened;
+  await page.emulateMedia({ colorScheme: "dark" });
+  // The blue of the dark theme.
+  await page.addInitScript(() => Object.assign(window, { EyeDropper: class { open = async () => ({ sRGBHex: "#6cb2f7" }) } }));
+  await page.reload();
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Rectangle").click();
+  await pad.stroke([[0.45, 0.2], [0.75, 0.5]]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("mg");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+S");
+  await expect(pad.surface.getByRole("button", { name: "Colour: Blue" })).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(pad.surface.getByRole("button", { name: "Background: Blue" })).toBeVisible();
+  await page.keyboard.press("Control+Delete");
+  await expect(pad.going).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(pad.going).toBeVisible();
+  // With nothing selected, Tab goes on as everywhere. The first Escape puts the tool down.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(pad.focus).not.toBeFocused();
+  const [shape, text] = await sent(opened);
+  expect(shape).toMatchObject({ type: "diamond", strokeColor: "$blue", backgroundColor: "$blue", roundness: { type: 2 } });
+  expect(text).toMatchObject({ type: "text", containerId: shape.id, text: "mg" });
+  expect(Math.abs(text.x + text.width / 2 - shape.x - shape.width / 2)).toBeLessThan(2);
+});
+
 test("the keys are Excalidraw's, and the message box keeps its own", async ({ open }) => {
   const { page, ui } = await open(primes);
   const pad = drawing(page);
@@ -499,6 +591,12 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
     await page.keyboard.press(key);
     await expect(pad.tool(name), key).toHaveAttribute("aria-pressed", "true");
   }
+  await page.keyboard.press("e");
+  await expect(pad.tool("Text"), "E again gives back the tool from before").toHaveAttribute("aria-pressed", "true");
+  // The bar says so, as Excalidraw's does.
+  const bar = page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("button");
+  expect(await bar.allInnerTexts()).toEqual([..."QHVRDOALPTE"]);
+  await expect(pad.tool("Rectangle")).toHaveAttribute("title", "Rectangle — R or 2");
   // Keeping the tool in hand.
   await page.keyboard.press("r");
   await page.keyboard.press("q");
@@ -508,7 +606,7 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
   // Colours, from the canvas and back to it.
   await page.keyboard.press("s");
   await expect(pad.popover("Colour")).toBeVisible();
-  await page.keyboard.press("t");
+  await page.keyboard.press("b");
   await page.keyboard.press("Escape");
   await expect(pad.focus).toBeFocused();
   await expect(pad.surface.getByRole("button", { name: "Colour: Red" })).toBeVisible();
@@ -881,23 +979,23 @@ test("a new accent colour is taken by what was drawn in the old one", async ({ o
 
 // Voice and touch -------------------------------------------------------------------
 for (const phone of [false, true])
-  test(`voice can be switched while drawing, and what is said goes along, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
+  test(`dictation goes on while drawing, and can be finished there, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
     const { page, form, submit, slider, db } = await ask(open, block, { phone, speech: "ok" });
     const pad = drawing(page, { touch: phone });
+    if (!phone) await pad.ready();
+    await form.getByRole("button", { name: "Dictate" }).click();
+    await expect(voice(page).finish).toBeVisible();
     if (phone) await pad.open(form.getByRole("button", { name: "Draw", exact: true }));
-    else await pad.ready();
     await pad.block();
-    // The switch is in view, and its shortcut works with the focus on the canvas.
-    await page.keyboard.press("Control+Shift+M");
-    const stop = (phone ? pad.surface : page).getByRole("button", { name: "Stop listening" });
-    await stop.click({ trial: true });
     await say(page, "friction has to point up the slope");
     await pad.stroke([[0.35, 0.5], [0.12, 0.5]]);
-    await stop.click();
+    // On a phone the pad covers the card, so it has a button of its own.
+    await (phone ? pad.surface : page).getByRole("button", { name: "Finish dictation" }).last().click();
     if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+    await expect(form.getByRole("textbox")).toHaveValue("friction has to point up the slope");
     await slider.fill("60");
     await submit.click();
-    await expect.poll(() => db.turns.at(-1)?.spoken).toBe("friction has to point up the slope");
+    await expect.poll(() => db.turns.at(-1)?.answer).toMatchObject({ dictated: true });
     expect(marks(db.turns.at(-1).drawing).length).toBe(3);
   });
 

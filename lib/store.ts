@@ -52,7 +52,7 @@ export const setApp = useApp.setState;
 
 window.addEventListener("fillament:signed-out", () => {
   setApp({ signedOut: true });
-  voice.stop({ now: true });
+  voice.stop();
 });
 
 // Chats ---------------------------------------------------------------------

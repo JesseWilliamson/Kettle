@@ -75,8 +75,13 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   const [run, setRun] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<{ message: string; load?: boolean }>();
-  const [height, setHeight] = useState(320);
+  /** What the page says it needs, in its place and enlarged. Each is kept, so that
+      closing it brings back its place at once and nothing moves. */
+  const [heights, setHeights] = useState<{ small: number; large?: number }>({ small: 320 });
   const { large, place, toggle: toggleLarge, close } = useLarge(card);
+  const isLarge = useRef(large);
+  isLarge.current = large;
+  const height = (large && heights.large) || heights.small;
 
   // Only pages near the screen are loaded; once loaded they stay.
   useEffect(() => {
@@ -109,7 +114,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
     const stored = run || !page.state ? undefined : JSON.stringify(page.state);
     host.current = openPage(frame.current!, { html: page.html, loaderUrl: interactiveUrl, look: { theme, brand }, state: run ? undefined : page.state }, {
       onReady: () => setReady(true),
-      onHeight: setHeight,
+      onHeight: (height) => setHeights((h) => (isLarge.current ? { ...h, large: height } : { ...h, small: height })),
       onState({ playing: _playing, ...next }) {
         state = next;
         const text = JSON.stringify(next);

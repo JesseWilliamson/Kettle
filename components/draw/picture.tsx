@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, type Drawing } from "@/lib/api";
 import { leaveOut, usePad, type PadDraft } from "@/lib/draw/pads";
+import type { Made } from "@/lib/draw/recolor";
 import { useThemed } from "@/lib/draw/theme";
 
-function Viewer({ src, accent, onClose, children }: { src?: string; accent?: string; onClose: () => void; children?: ReactNode }) {
-  const shown = useThemed(src, accent, "--raised");
+function Viewer({ src, made, onClose, children }: { src?: string; made: Made; onClose: () => void; children?: ReactNode }) {
+  const shown = useThemed(src, made, "--raised");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -48,7 +49,7 @@ function Viewer({ src, accent, onClose, children }: { src?: string; accent?: str
 export function GoingOut({ padKey }: { padKey: string }) {
   const pad = usePad(padKey);
   const [open, setOpen] = useState(false);
-  const shown = useThemed(pad.draft?.picture.src, pad.draft?.accent, "--raised", true);
+  const shown = useThemed(pad.draft?.picture.src, pad.draft ?? {}, "--raised", true);
   if (!pad.draft) return null;
   const { draft, out } = pad;
   return (
@@ -77,7 +78,7 @@ export function GoingOut({ padKey }: { padKey: string }) {
         {out ? <Plus /> : <X />}
       </Button>
       {out && <span className="truncate text-[13px] text-muted-foreground">Not sent</span>}
-      {open && <Viewer src={draft.picture.src} accent={draft.accent} onClose={() => setOpen(false)} />}
+      {open && <Viewer src={draft.picture.src} made={draft} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function SentDrawing({
   onContinue?: () => void;
   className?: string;
 }) {
-  const { id, images, text, accent } = drawing;
+  const { id, images, text } = drawing;
   const [fetchedSrc, setFetchedSrc] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -129,7 +130,7 @@ export function SentDrawing({
       current = false;
     };
   }, [chatId, id, tries, !sent]);
-  const shown = useThemed(src, accent, "--secondary");
+  const shown = useThemed(src, drawing, "--secondary");
   const { w, h } = images.at(-1)!;
   if (failed && !src)
     return (
@@ -149,7 +150,7 @@ export function SentDrawing({
         {shown && <img className="size-full object-contain" src={shown} alt="" />}
       </button>
       {open && (
-        <Viewer src={src} accent={accent} onClose={() => setOpen(false)}>
+        <Viewer src={src} made={drawing} onClose={() => setOpen(false)}>
           {onContinue && (
             <Button
               variant="outline"

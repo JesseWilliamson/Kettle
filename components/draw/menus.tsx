@@ -2,7 +2,7 @@
 
 // The main menu of the pad and the one at the pointer.
 import { useContext, type CSSProperties } from "react";
-import { ClipboardCopy, Download, Keyboard, Maximize, PanelRightClose, Settings, Trash } from "lucide-react";
+import { PanelRightClose, Settings } from "lucide-react";
 import { toast } from "@/components/toaster";
 import {
   DropdownMenu,
@@ -43,7 +43,14 @@ import {
   actionZoomToFitSelection,
   copiedStyles,
 } from "@excalidraw/excalidraw";
-import { Check, Item, mod, Popups, Tap, useActions, type Engine } from "./parts";
+import {
+  ExportImageIcon,
+  HelpIcon,
+  PngIcon,
+  TrashIcon,
+  ZoomAreaIcon,
+} from "./excalidraw-icons";
+import { Check, Item, Popups, TO_BACK, TO_FRONT, Tap, useActions, type Engine } from "./parts";
 
 const refused = (e: unknown) => {
   console.error("drawing", e);
@@ -83,14 +90,14 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
           app.focusContainer();
         }}
       >
-        <Item icon={<Download />} disabled={empty} onSelect={() => void saveImage(chosen(app)).catch(refused)}>
+        <Item icon={ExportImageIcon} disabled={empty} onSelect={() => void saveImage(chosen(app)).catch(refused)}>
           {some ? "Save selection as image" : "Save as image"}
         </Item>
-        <Item icon={<ClipboardCopy />} shortcut="Shift+Alt+C" disabled={empty} onSelect={() => copyAsImage(app)}>
+        <Item icon={PngIcon} shortcut="Shift+Alt+C" disabled={empty} onSelect={() => copyAsImage(app)}>
           {some ? "Copy selection as image" : "Copy as image"}
         </Item>
         <DropdownMenuSeparator />
-        <Item icon={<Maximize />} shortcut="Shift+1" disabled={empty} onSelect={() => run(actionZoomToFit)}>
+        <Item icon={ZoomAreaIcon} shortcut="Shift+1" disabled={empty} onSelect={() => run(actionZoomToFit)}>
           Show the whole drawing
         </Item>
         {some && (
@@ -98,11 +105,11 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
             Show the selection
           </Item>
         )}
-        <Item inset shortcut={mod + "0"} disabled={state.zoom.value === 1} onSelect={() => run(actionResetZoom)}>
+        <Item inset shortcut="Ctrl+0" disabled={state.zoom.value === 1} onSelect={() => run(actionResetZoom)}>
           Actual size
         </Item>
         <DropdownMenuSeparator />
-        <Check shortcut={mod + "'"} checked={state.gridModeEnabled} onCheckedChange={() => run(actionToggleGridMode)}>
+        <Check shortcut="Ctrl+'" checked={state.gridModeEnabled} onCheckedChange={() => run(actionToggleGridMode)}>
           Grid
         </Check>
         <Check shortcut="Alt+S" checked={state.objectsSnapModeEnabled} onCheckedChange={() => run(actionToggleObjectsSnapMode)}>
@@ -114,10 +121,10 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
           </Check>
         )}
         <DropdownMenuSeparator />
-        <Item icon={<Keyboard />} shortcut="?" onSelect={onHelp}>
+        <Item icon={HelpIcon} shortcut="?" onSelect={onHelp}>
           Shortcuts
         </Item>
-        <Item icon={<Trash />} disabled={empty} onSelect={onClear}>
+        <Item icon={TrashIcon} shortcut="Ctrl+Delete" disabled={empty} onSelect={onClear}>
           Clear
         </Item>
         <Item icon={<PanelRightClose />} onSelect={closePad}>
@@ -135,7 +142,7 @@ export function Context() {
   if (!contextMenu) return null;
   const locked = app.scene.getSelectedElements(state).every((e) => e.locked);
   const paste = (
-    <Item shortcut={mod + "V"} onSelect={() => run(actionPaste)}>
+    <Item shortcut="Ctrl+V" onSelect={() => run(actionPaste)}>
       Paste
     </Item>
   );
@@ -161,49 +168,49 @@ export function Context() {
       >
         {contextMenu.type === "element" ? (
           <>
-            <Item shortcut={mod + "X"} onSelect={() => run(actionCut)}>
+            <Item shortcut="Ctrl+X" onSelect={() => run(actionCut)}>
               Cut
             </Item>
-            <Item shortcut={mod + "C"} onSelect={() => run(actionCopy)}>
+            <Item shortcut="Ctrl+C" onSelect={() => run(actionCopy)}>
               Copy
             </Item>
             {paste}
             {picture}
             <DropdownMenuSeparator />
-            <Item shortcut={mod + "Alt+C"} onSelect={() => run(actionCopyStyles)}>
+            <Item shortcut="Ctrl+Alt+C" onSelect={() => run(actionCopyStyles)}>
               Copy style
             </Item>
-            <Item shortcut={mod + "Alt+V"} disabled={copiedStyles === "{}"} onSelect={() => run(actionPasteStyles)}>
+            <Item shortcut="Ctrl+Alt+V" disabled={copiedStyles === "{}"} onSelect={() => run(actionPasteStyles)}>
               Paste style
             </Item>
             <DropdownMenuSeparator />
             {can(actionGroup) && (
-              <Item shortcut={mod + "G"} onSelect={() => run(actionGroup)}>
+              <Item shortcut="Ctrl+G" onSelect={() => run(actionGroup)}>
                 Group
               </Item>
             )}
             {can(actionUngroup) && (
-              <Item shortcut={mod + "Shift+G"} onSelect={() => run(actionUngroup)}>
+              <Item shortcut="Ctrl+Shift+G" onSelect={() => run(actionUngroup)}>
                 Ungroup
               </Item>
             )}
-            {can(actionTextAutoResize) && <Item onSelect={() => run(actionTextAutoResize)}>Fit the box to its text</Item>}
+            {can(actionTextAutoResize) && <Item shortcut="Alt+W" onSelect={() => run(actionTextAutoResize)}>Fit the box to its text</Item>}
             {can(actionBindText) && <Item onSelect={() => run(actionBindText)}>Put the text in the shape</Item>}
             {can(actionUnbindText) && <Item onSelect={() => run(actionUnbindText)}>Take the text out</Item>}
             {can(actionWrapTextInContainer) && <Item onSelect={() => run(actionWrapTextInContainer)}>Put a box around the text</Item>}
             {can(actionToggleLinearEditor) && (
-              <Item shortcut={mod + "Enter"} onSelect={() => run(actionToggleLinearEditor)}>
+              <Item shortcut="Ctrl+Enter" onSelect={() => run(actionToggleLinearEditor)}>
                 Edit the points
               </Item>
             )}
-            <Item shortcut={mod + "["} onSelect={() => run(actionSendBackward)}>
+            <Item shortcut="Ctrl+[" onSelect={() => run(actionSendBackward)}>
               Send backward
             </Item>
-            <Item shortcut={mod + "]"} onSelect={() => run(actionBringForward)}>
+            <Item shortcut="Ctrl+]" onSelect={() => run(actionBringForward)}>
               Bring forward
             </Item>
-            <Item onSelect={() => run(actionSendToBack)}>Send to back</Item>
-            <Item onSelect={() => run(actionBringToFront)}>Bring to front</Item>
+            <Item shortcut={TO_BACK} onSelect={() => run(actionSendToBack)}>Send to back</Item>
+            <Item shortcut={TO_FRONT} onSelect={() => run(actionBringToFront)}>Bring to front</Item>
             <DropdownMenuSeparator />
             <Item shortcut="Shift+H" onSelect={() => run(actionFlipHorizontal)}>
               Flip horizontally
@@ -212,10 +219,10 @@ export function Context() {
               Flip vertically
             </Item>
             <DropdownMenuSeparator />
-            <Item shortcut={mod + "D"} onSelect={() => run(actionDuplicateSelection)}>
+            <Item shortcut="Ctrl+D" onSelect={() => run(actionDuplicateSelection)}>
               Duplicate
             </Item>
-            <Item shortcut={mod + "Shift+L"} onSelect={() => run(actionToggleElementLock)}>
+            <Item shortcut="Ctrl+Shift+L" onSelect={() => run(actionToggleElementLock)}>
               {locked ? "Unlock" : "Lock"}
             </Item>
             <Item variant="destructive" shortcut="Del" onSelect={() => run(actionDeleteSelected)}>
@@ -227,12 +234,12 @@ export function Context() {
             {paste}
             {picture}
             <DropdownMenuSeparator />
-            <Item shortcut={mod + "A"} onSelect={() => run(actionSelectAll)}>
+            <Item shortcut="Ctrl+A" onSelect={() => run(actionSelectAll)}>
               Select all
             </Item>
             {can(actionUnlockAllElements) && <Item onSelect={() => run(actionUnlockAllElements)}>Unlock everything</Item>}
             <DropdownMenuSeparator />
-            <Check shortcut={mod + "'"} checked={state.gridModeEnabled} onCheckedChange={() => run(actionToggleGridMode)}>
+            <Check shortcut="Ctrl+'" checked={state.gridModeEnabled} onCheckedChange={() => run(actionToggleGridMode)}>
               Grid
             </Check>
             <Check shortcut="Alt+S" checked={state.objectsSnapModeEnabled} onCheckedChange={() => run(actionToggleObjectsSnapMode)}>

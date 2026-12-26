@@ -44,6 +44,10 @@ function neonAuth() {
   });
 }
 
+/** Next also reads .env.local, in a build as in the built server, and what is
+    set already wins, even when it's empty: no test may reach a paid service. */
+export const noServices = { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "" };
+
 export async function startNext() {
   const server = join(root, ".next/standalone/server.js");
   if (!existsSync(server)) throw Error("Build the app first: npm run build");
@@ -69,6 +73,7 @@ export async function startNext() {
       ALLOWED_ACCOUNTS: sha256(user.email) + ":" + account,
       AWS_REGION: "ap-southeast-2",
       AWS_EC2_METADATA_DISABLED: "true",
+      ...noServices,
     },
   });
   await whenReady(origin, child);

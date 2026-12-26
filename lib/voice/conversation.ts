@@ -1,0 +1,425 @@
+// A conversation: listen, notice that the person has finished, send, read the
+// reply aloud while it streams, listen again. It knows a chat only as a Partner
+// (partner.ts) and sound only through the parts in types.ts, so it runs in
+// tests without a browser. See cloud/VOICE.md.
+import type { Question } from "@/lib/schema/chat";
+import { createReader, type NameOf, sayQuestion, type Sentence } from "./aloud";
+import type { VoiceEnvironment } from "./dictation";
+import { createHearing, createOverhearing } from "./hearing";
+import type { Mic } from "./mic";
+import { RATE } from "./pcm";
+import { createPhrasing } from "./phrasing";
+import { type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
+import { isEcho, unfinished } from "./words";
+
+/** writing: what was said is becoming text. paused: that failed, and can be tried again. */
+export type ConversationPhase = "starting" | "listening" | "writing" | "thinking" | "speaking" | "paused";
+export type Reply = {
+  /** Stays the same while the reply streams and after. */
+  key: string;
+  text: string;
+  streaming: boolean;
+  failed: boolean;
+  /** Pages and diagrams in it. */
+  shown: string[];
+  question?: Question;
+};
+export type Partner = {
+  /** The reply at the end of the chat, if this page asked for it. */
+  reply(): Reply | undefined;
+  busy(): boolean;
+  subscribe(changed: () => void): () => void;
+  /** Sends what was said, with whatever is attached. False when it couldn't. */
+  send(text: string): Promise<boolean>;
+  stop(): void;
+  nameOf: NameOf;
+};
+
+/** This much quiet ends a turn. People who learn stop to think, so it is longer
+    than an assistant's, and much longer after "because…" or "um". */
+export const PAUSE_MS = 1_700;
+export const THINKING_MS = 4_200;
+/** Quiet after a service has said that the person has finished: they may add
+    something, as people do who explain. */
+export const SURE_MS = 1_500;
+/** The longest quiet a service that decides itself is waited for. */
+const SILENT_MS = 8_000;
+/** A noise without a word for this long was nobody, and costs money. */
+const WORDLESS_MS = 12_000;
+/** Sound kept from before a voice was noticed, so its first word isn't cut. */
+const BEFORE_MS = 700;
+/** Quiet after its own voice, before it listens. */
+const BREATH_MS = 250;
+/** Sentences whose maths is put in words before they are due. */
+const AHEAD = 3;
+/** Nobody said anything for this long: it ends. */
+export const FORGOTTEN_MS = 10 * 60_000;
+
+export function createConversation(
+  { transcriber, openMic, shares, speaker, sayMaths }: VoiceEnvironment & { speaker: Speaker; sayMaths: (maths: string) => Promise<string | null> },
+  partner: Partner,
+  on: {
+    phase: (phase: ConversationPhase) => void;
+    /** Something to tell the person; the conversation goes on. */
+    trouble: (trouble: Trouble, again?: () => void) => void;
+    over: (trouble?: Trouble) => void;
+  },
+) {
+  const now = () => performance.now();
+  const hearing = createHearing();
+  const overhearing = createOverhearing();
+  let phase: ConversationPhase = "starting";
+  let ended = false;
+  let muted = false;
+  let mic: Mic | undefined;
+  let lastHeard = now();
+  /** Changes whenever what was under way no longer counts. */
+  let turn = 0;
+
+  // Hearing -------------------------------------------------------------------
+  let before: Float32Array[] = [];
+  let part: Utterance | undefined;
+  let words = "";
+  let wordsAt = 0;
+  /** The service says that the person has finished. */
+  let theirEnd = false;
+  /** The last piece had its words before it ended. */
+  let knew = false;
+  /** What was said in this turn, piece by piece; undefined while it is written. */
+  let said: (string | undefined)[] = [];
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+
+  // Reading -------------------------------------------------------------------
+  let seen = partner.reply()?.key;
+  let reader: ReturnType<typeof createReader> | undefined;
+  let finished = false;
+  let queue: Sentence[] = [];
+  const phrasing = createPhrasing(sayMaths, () => ended || readOn());
+  let reading: string | undefined;
+  /** The last things read, to know its own voice by. */
+  let readAloud: string[] = [];
+  /** Someone talked over it: it goes on if that was nothing. */
+  let held = false;
+  /** This browser can't read aloud: replies are only shown. */
+  let silent = false;
+  /** Resolves once a reply that was stopped has let go of the chat. */
+  let whenFree: (() => void) | undefined;
+
+  function to(next: ConversationPhase) {
+    if (ended || phase === next) return;
+    phase = next;
+    on.phase(next);
+  }
+  function drop() {
+    turn++;
+    clearTimeout(waiting);
+    part?.cancel();
+    part = undefined;
+    said = [];
+  }
+
+  function listen() {
+    drop();
+    held = false;
+    before = [];
+    hearing.again();
+    to("listening");
+    if (!muted) transcriber.prepare?.();
+    if (transcriber.ownMic && !muted) begin();
+  }
+  function begin() {
+    clearTimeout(waiting);
+    words = "";
+    wordsAt = now();
+    theirEnd = false;
+    const mine = transcriber.start({
+      words(text) {
+        if (part !== mine) return;
+        words = text;
+        theirEnd = false;
+        lastHeard = wordsAt = now();
+      },
+      turn() {
+        if (part !== mine) return;
+        theirEnd = true;
+        check();
+      },
+      trouble(code) {
+        if (part !== mine) return;
+        // It keeps what it had, which may be the whole of it.
+        if ((code === "service" || code === "long" || code === "down" || code === "limit") && words) endPart();
+        else if (code === "long") listen();
+        else if (mic && (code === "device" || code === "taken")) {
+          // The browser couldn't share the microphone after all: go without the level.
+          mic.close();
+          mic = undefined;
+          listen();
+        }
+        else end(code);
+      },
+    });
+    part = mine;
+    if (!transcriber.ownMic) before.forEach((samples) => mine.hear(samples));
+    before = [];
+    to("listening");
+  }
+  function heard(samples: Float32Array, db: number) {
+    if (ended || muted) return;
+    const at = now();
+    const ms = (samples.length / RATE) * 1000;
+    before.push(samples);
+    while (before.length * ms > BEFORE_MS) before.shift();
+    if (phase === "speaking") {
+      hearing.learn(db, at);
+      return void (overhearing.hear(db, at, ms) && interrupt(true));
+    }
+    if (phase === "starting" || phase === "paused") return;
+    const started = hearing.hear(db, at, ms);
+    if (hearing.talking()) lastHeard = Math.max(lastHeard, at - hearing.quietFor(at));
+    if (phase === "thinking") return void (started && interrupt(true));
+    if (part) part.hear(samples);
+    else if (started) begin();
+    check();
+  }
+  /** Ends the turn once it has been quiet for long enough. */
+  function check() {
+    if (ended || muted) return;
+    const at = now();
+    if (phase === "listening" && at - lastHeard > FORGOTTEN_MS) return end("quiet");
+    if (phase !== "listening" || !part) return;
+    if (!transcriber.ownMic) {
+      // A service that knows when the person has finished is asked, but nobody
+      // ends on "because". Without words, or when it says nothing, the pause
+      // decides after all.
+      if (!words && transcriber.turns && at - wordsAt > WORDLESS_MS) return held ? goOn() : listen();
+      const pause = unfinished(words) ? THINKING_MS : !transcriber.turns || !words ? PAUSE_MS : theirEnd ? SURE_MS : SILENT_MS;
+      return void (hearing.quietFor(at) >= pause && endPart());
+    }
+    if (!words) {
+      // A sound without words; it may still have been the page's own voice.
+      if (held && at - wordsAt > THINKING_MS) goOn();
+      return;
+    }
+    const pause = unfinished(words) ? THINKING_MS : PAUSE_MS;
+    // Words arrive after they are said, so without a level it waits a little
+    // more, and also for a voice too quiet to stand out from the room.
+    if (mic && hearing.talking() ? hearing.quietFor(at) >= pause && at - wordsAt >= 500 : at - wordsAt >= pause + 300) endPart();
+  }
+  function endPart() {
+    const mine = part;
+    if (!mine) return;
+    part = undefined;
+    knew = !!words;
+    hearing.again();
+    const slot = said.push(undefined) - 1;
+    to("writing");
+    const started = turn;
+    const write = () =>
+      mine.finish().then(
+        (text) => {
+          if (ended || started !== turn) return mine.cancel();
+          said[slot] = text.trim();
+          // They went on in the meantime.
+          if (part || said.includes(undefined)) return;
+          decide(said.filter(Boolean).join(" "));
+        },
+        (e) => {
+          if (ended || started !== turn) return;
+          if (troubleOf(e) === "limit" || troubleOf(e) === "down") return end(troubleOf(e));
+          to("paused");
+          on.trouble(troubleOf(e), () => {
+            if (ended || started !== turn) return;
+            to("writing");
+            void write();
+          });
+        },
+      );
+    void write();
+  }
+  function decide(text: string) {
+    if (!text || (held && isEcho(text, readAloud.join(" ")))) return held ? goOn() : listen();
+    // Where the words were known the pause was right already.
+    if (transcriber.ownMic || transcriber.turns || knew || muted || !unfinished(text)) return void submit(text);
+    // "It doubles, because…": more is probably coming.
+    to("listening");
+    waiting = setTimeout(() => void submit(text), THINKING_MS - PAUSE_MS);
+  }
+  async function submit(text: string) {
+    drop();
+    held = false;
+    queue = [];
+    // What is left of the last reply isn't read any more.
+    reader = undefined;
+    to("thinking");
+    if (!silent) speaker.prepare?.();
+    const mine = turn;
+    if (partner.busy()) {
+      partner.stop();
+      if (partner.busy()) await new Promise<void>((resolve) => (whenFree = resolve));
+    }
+    if (ended || mine !== turn) return;
+    lastHeard = now();
+    if (!(await partner.send(text)) && !ended && mine === turn) listen();
+  }
+
+  // The reply -------------------------------------------------------------------
+  function changed() {
+    if (ended) return;
+    if (!partner.busy()) whenFree?.();
+    const reply = partner.reply();
+    if (!reply) return;
+    if (reply.key !== seen) {
+      seen = reply.key;
+      // Also when it was typed, or answered on a card, in the meantime.
+      drop();
+      speaker.stop();
+      reading = undefined;
+      held = false;
+      queue = [];
+      readAloud = [];
+      finished = false;
+      reader = createReader(partner.nameOf);
+      hearing.again();
+      to("thinking");
+    }
+    if (!reader) return;
+    queue.push(...reader.read(reply.text, !reply.streaming));
+    if (!reply.streaming && !finished) {
+      finished = true;
+      queue.push(...reader.unplaced(reply.shown));
+      if (reply.failed) queue.push({ said: "That reply couldn’t be finished." });
+      else if (reply.question) queue.push(...sayQuestion(reply.question, partner.nameOf));
+    }
+    readOn();
+  }
+  function readOn() {
+    if (ended || held) return;
+    if (!silent) phrasing.ahead(queue.slice(0, AHEAD));
+    // Only the next one: what is asked for and not heard is paid all the same.
+    if (reading !== undefined) {
+      const words = queue.length ? phrasing.words(queue[0], true) : undefined;
+      if (words === undefined) return;
+      queue[0] = { said: words };
+      return void speaker.next?.(words);
+    }
+    if (phase === "listening" || phase === "writing" || phase === "paused") return;
+    if (silent) queue = [];
+    const next = queue.length ? phrasing.words(queue[0]) : undefined;
+    // Its words are on their way.
+    if (queue.length && next === undefined) return;
+    queue.shift();
+    if (next === undefined) {
+      if (!finished || !reader) return to("thinking");
+      const mine = ++turn;
+      reader = undefined;
+      speaker.done?.();
+      setTimeout(() => !ended && mine === turn && !held && listen(), phase === "speaking" ? BREATH_MS : 0);
+      return;
+    }
+    reading = next;
+    readAloud = [...readAloud.slice(-4), next];
+    if (phase !== "speaking") overhearing.begin(now());
+    to("speaking");
+    const mine = turn;
+    speaker.say(next).then(
+      () => {
+        if (ended || mine !== turn || reading !== next) return;
+        reading = undefined;
+        lastHeard = now();
+        readOn();
+      },
+      () => {
+        if (ended || mine !== turn) return;
+        reading = undefined;
+        silent = true;
+        on.trouble("mute");
+        readOn();
+      },
+    );
+    readOn();
+  }
+  function interrupt(byVoice: boolean) {
+    if (ended || (phase !== "speaking" && phase !== "thinking")) return;
+    const cut = reading;
+    drop();
+    reading = undefined;
+    speaker.stop();
+    if (!byVoice) {
+      reader = undefined;
+      queue = [];
+      return listen();
+    }
+    if (cut !== undefined) queue.unshift({ said: cut });
+    held = true;
+    hearing.again();
+    hearing.begin(now());
+    lastHeard = now();
+    begin();
+  }
+  /** What sounded like someone was nobody: back to the sentence it stopped at. */
+  function goOn() {
+    drop();
+    held = false;
+    hearing.again();
+    overhearing.begin(now(), true);
+    to("thinking");
+    if (!reader && !queue.length) return listen();
+    readOn();
+  }
+
+  // The whole ---------------------------------------------------------------------
+  function end(trouble?: Trouble) {
+    if (ended) return;
+    ended = true;
+    turn++;
+    clearInterval(ticking);
+    clearTimeout(waiting);
+    off();
+    part?.cancel();
+    speaker.stop();
+    mic?.close();
+    on.over(trouble);
+  }
+  const off = partner.subscribe(changed);
+  // Without the microphone's sound there is nothing else to go by.
+  const ticking = setInterval(() => !mic && check(), 200);
+  speaker.unlock();
+  on.phase("starting");
+  if (transcriber.ownMic && !shares) listen();
+  else
+    openMic({ calls: true, heard, ended: () => (transcriber.ownMic ? (mic = undefined) : end("taken")) }).then(
+      (opened) => {
+        if (ended) return opened.close();
+        mic = opened;
+        mic.mute(muted);
+        if (phase === "starting") listen();
+      },
+      (e) => {
+        if (ended) return;
+        // Recognition may still get it, without a level.
+        if (transcriber.ownMic && troubleOf(e) !== "blocked") listen();
+        else end(troubleOf(e));
+      },
+    );
+
+  return {
+    end: () => end(),
+    fail: end,
+    /** The person taps to talk now. */
+    interrupt: () => phase === "speaking" && interrupt(false),
+    /** Closes the microphone for a while. What was being said counts. */
+    mute(on: boolean) {
+      if (ended || muted === on) return;
+      muted = on;
+      mic?.mute(on);
+      lastHeard = now();
+      if (phase !== "listening") return;
+      if (!on) return said.length ? undefined : listen();
+      if (part && (transcriber.ownMic ? words : hearing.talking())) endPart();
+      else if (!said.length) drop();
+    },
+    level: () => mic?.level(),
+    reading: () => phase === "speaking",
+  };
+}
+export type Conversation = ReturnType<typeof createConversation>;

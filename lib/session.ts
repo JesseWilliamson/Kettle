@@ -12,7 +12,7 @@ let signingOut = false;
 /** Ends the session here and locks the account's other tabs. */
 export async function signOut() {
   signingOut = true;
-  voice.stop({ now: true });
+  voice.stop();
   try {
     const response = await accountFetch("/auth/logout", { method: "POST", redirect: "error" });
     if (!response.ok) throw Error();
@@ -42,7 +42,7 @@ export function useSessionLock() {
   }, []);
   // Nobody listens in a page that is locked.
   useEffect(() => {
-    if (locked) voice.stop({ now: true });
+    if (locked) voice.stop();
   }, [locked]);
   useEffect(() => {
     const ended = (e: MessageEvent) => {

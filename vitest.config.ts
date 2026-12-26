@@ -5,6 +5,8 @@ const shared = {
   // The server's tests change directory and environment, so each file gets a process.
   pool: "forks" as const,
   testTimeout: 15_000,
+  // No test may reach a paid service, also where the shell has its key.
+  env: { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "" },
   exclude: ["**/node_modules/**", "cloud/bundle/**"],
 };
 const alias = [{ find: /^@\//, replacement: root + "/" }];
@@ -18,7 +20,7 @@ export default defineConfig({
       {
         // The same tests on the new server; see tests/server/lambda.ts.
         resolve: { alias: [...alias, { find: /^.*\/bundle\/index\.cjs$/, replacement: root + "/tests/server/lambda.ts" }] },
-        test: { ...shared, name: "server", env: { NEXT_SERVER: "1" }, include: ["cloud/{test,v2-test}.mjs"] },
+        test: { ...shared, name: "server", env: { ...shared.env, NEXT_SERVER: "1" }, include: ["cloud/{test,v2-test}.mjs"] },
       },
     ],
   },

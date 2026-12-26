@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
+import { elevenService } from "../support/elevenlabs";
 import { graph } from "../support/graph";
 import { drawn, withDiagrams } from "../support/diagram";
 import { charted, sketched, withSketches } from "../support/sketch";
@@ -16,7 +17,7 @@ import { claim, id as noteId, known, learning } from "../support/knowledge";
 import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { block, drawing } from "../support/draw";
-import { maybe, ramble, say, speechCall } from "../support/speech";
+import { say } from "../support/speech";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
 const now = Date.parse("2026-12-26T10:00:00+11:00");
@@ -177,7 +178,7 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await pad.still();
   await shot(page, "draw-empty");
   await pad.block();
-  await (await pad.options("Colour")).getByRole("button", { name: "Red", exact: true }).click();
+  await (await pad.options("Colour")).getByRole("button", { name: "Red", exact: true }).last().click();
   await page.mouse.move(1, 1);
   await shot(page, "draw-colours");
   await page.keyboard.press("Escape");
@@ -217,55 +218,41 @@ state("options of a drawing", async ({ open, options, shot, phone }) => {
   await shot(page, "draw-menu");
 });
 
-state("thinking aloud", async ({ open, shot }) => {
-  const { page, ui } = await open();
-  const v = voice(page);
-  await v.start.click();
+state("dictation", async ({ open, options, shot }) => {
+  const { page } = await open();
+  await voice(page).mic.click();
   await page.getByRole("note").waitFor();
   await shot(page, "voice-first-time");
-  await page.getByRole("button", { name: "Got it" }).click();
-  await say(page, "so um the thing I don't get is why you add one", maybe("at the end"));
-  await page.clock.runFor(1000);
-  await shot(page, "voice-start");
-  await ui.send.click();
-  await ui.replies.getByText("Euclid proved").waitFor();
-  await say(page, ramble, maybe("so that's it"));
-  await page.clock.runFor(1000);
-  await shot(page, "voice-chat");
-  await v.line.click();
-  await v.panel.waitFor();
-  await page.clock.runFor(1000);
-  await shot(page, "voice-words");
+  const card = await ask(open as any, pendulum, options);
+  await card.form.getByRole("button", { name: "Dictate" }).click();
+  await page.waitForTimeout(100);
+  await card.page.getByRole("button", { name: "Got it" }).click();
+  await say(card.page, "the period goes with the root of the length");
+  await card.page.locator("[data-scroller]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await card.page.clock.runFor(1000);
+  await shot(card.page, "voice-question");
 });
-state("answering aloud", async ({ open, options, shot }) => {
-  const { page, ui, summary, submit, slider } = await ask(open as any, pendulum, options);
-  await voice(page).start.click();
+state("conversation", async ({ open, shot }) => {
+  const { page, ui } = await open({ at: "/c/c_PrimeSeed001", speech: "no-media" });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
   await page.getByRole("button", { name: "Got it" }).click();
-  await ui.option("It doubles").click();
-  await slider.fill("70");
-  await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
-  // Clicking an option may have scrolled the chat.
-  await page.locator("[data-scroller]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await page.clock.runFor(1000);
-  await shot(page, "voice-question");
-  await submit.click();
-  await summary.getByText("Said aloud").waitFor();
-  await page.getByText("Right, and your reason holds").waitFor();
-  await page.clock.runFor(1000);
-  await shot(page, "voice-answered");
+  await shot(page, "voice-listening");
+  await page.evaluate(() => void (window.__speech.pace = 1e6));
+  await say(page, "why are there infinitely many primes");
+  await page.clock.runFor(3000);
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await v.says(/^Speaking…/).waitFor();
+  await shot(page, "voice-speaking");
+  await ui.message.fill("Typed meanwhile");
+  await shot(page, "voice-typing");
 });
 state("voice in trouble", async ({ open, shot }) => {
-  const { page } = await open({ at: "/c/c_PrimeSeed001" });
-  await voice(page).start.click();
-  await page.getByRole("button", { name: "Got it" }).click();
-  await say(page, "the first half of my thought");
-  await speechCall(page, "fail", "network");
-  await page.getByRole("button", { name: "Try now" }).waitFor();
-  await shot(page, "voice-paused");
-  const { page: refused } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });
-  await voice(refused).start.click();
-  await refused.getByRole("alert").waitFor();
-  await shot(refused, "voice-blocked");
+  const { page } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });
+  await voice(page).mic.click();
+  await page.getByRole("alert").waitFor();
+  await shot(page, "voice-blocked");
 });
 
 state("pathway", async ({ open, shot }) => {
@@ -492,6 +479,9 @@ state("settings", async ({ open, shot }) => {
     await (section === "appearance" ? page.getByRole("radio", { name: ready }) : page.getByText(ready).first()).waitFor();
     await shot(page, "settings-" + section);
   }
+  const voices = await open({ at: "/settings/voice", service: elevenService() });
+  await voices.page.getByRole("radio", { name: "Adam Tyler" }).waitFor();
+  await shot(voices.page, "settings-voice");
 });
 
 state("account and usage", async ({ open, shot, phone }) => {

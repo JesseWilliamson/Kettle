@@ -96,7 +96,9 @@ export const SHAPES = [
   },
 ] as const;
 
-export const findShapeByKey = (key: string) => {
+export const findShapeByKey = (pressed: string) => {
+  // the same with Caps Lock on
+  const key = pressed.toLowerCase();
   const shape = SHAPES.find((shape, index) => {
     return (
       (shape.numericKey != null && key === shape.numericKey.toString()) ||

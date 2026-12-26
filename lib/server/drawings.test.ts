@@ -61,6 +61,7 @@ test("A turn's drawing is checked in full", () => {
   refused({ images: Array(6).fill(image()) }, /at most 5/);
   refused({ images: [{ data: "data:image/png;base64,AAAA" }] }, /couldn’t be read/);
   refused({ images: [{ data: "A".repeat(LIMITS.imageBytes * 2) }] }, /too large/);
+  for (const custom of ["$#112233", ["#112233"], ["$#11223g"], Array(41).fill("$#112233")]) refused({ images: [image()], custom }, /couldn’t be read/);
   for (const accent of ["blue", 3, "#339cff;"]) refused({ images: [image()], accent }, /couldn’t be read/);
   refused({ images: [image()], scene: b64(Buffer.from("not gzip")) }, /couldn’t be read/);
   refused({ images: [image()], scene: b64(gzipSync("{}")) }, /couldn’t be read/);
@@ -74,10 +75,10 @@ const [chatId, chat2] = ["c_" + "1".repeat(12), "c_" + "2".repeat(12)];
 test("Pictures are stored by account and chat, read back only there, and go with the chat", async () => {
   const s3 = fakeS3();
   const drawings = createDrawings({ s3: s3 as any, bucket: "b" });
-  const sent = checkDrawing({ images: [{ data: b64(png()) }], text: "x", scene: b64(gzipSync("[]")), accent: "#339cff" })!;
+  const sent = checkDrawing({ images: [{ data: b64(png()) }], text: "x", scene: b64(gzipSync("[]")), accent: "#339cff", custom: ["$#112233"] })!;
   const kept = await drawings.save(me, chatId, sent);
   assert.match(kept.id, /^d_[0-9A-Za-z]{12}$/);
-  assert.deepEqual(kept, { id: kept.id, images: [{ w: 40, h: 30 }], text: "x", scene: true, accent: "#339cff" });
+  assert.deepEqual(kept, { id: kept.id, images: [{ w: 40, h: 30 }], text: "x", scene: true, accent: "#339cff", custom: ["$#112233"] });
   assert([...s3.objects.keys()].every((k) => k.startsWith(`v2/${me}/drawings/${chatId}/${kept.id}/`)));
   assert.deepEqual(await drawings.read(me, chatId, kept.id, 0), png());
   assert((await drawings.read(me, chatId, kept.id, "scene"))?.length);

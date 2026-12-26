@@ -1,6 +1,6 @@
 // The question card on its own terms: choosing, being sure, thinking, and how
 // an answered or skipped question reads. What the chat does around it is in
-// questions-in-chat.spec.ts; thinking aloud is in voice.spec.ts.
+// questions-in-chat.spec.ts; dictating into it is in voice.spec.ts.
 import { expect, stream, test } from "../support/app";
 import { ask, heavier, hostile, limit, pendulum, ramblingAnswer, seen } from "../support/questions";
 
@@ -21,9 +21,8 @@ test("a choice question has labelled options, I don't know, a slider and thinkin
     await expect(radio(name)).toHaveCount(1);
   await expect(slider).toHaveAttribute("aria-valuetext", "Not set");
   await expect(form.locator("output")).toHaveText("Not set");
-  const mic = form.getByRole("button", { name: "Think aloud" });
-  await expect(mic, "a labelled button").toHaveText("Think aloud");
-  await expect(form.getByText("or type. Half-formed thoughts are fine.")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Dictate" })).toBeVisible();
+  await expect(form.getByText("Half-formed thoughts are fine.")).toBeVisible();
   await expect(thinking).toHaveAttribute("placeholder", "How did you get there?");
   await expect(form.locator(".katex").first(), "maths in the question").toBeVisible();
   await expect(page.getByText("Enter to submit")).toBeVisible();
@@ -188,7 +187,7 @@ test("until the reply is over, its question can't be used", async ({ open }) => 
     ...(await form.getByRole("radio").all()),
     form.getByRole("textbox", { name: "Your thinking" }),
     form.getByRole("slider"),
-    form.getByRole("button", { name: "Think aloud" }),
+    form.getByRole("button", { name: "Dictate" }),
   ];
   for (const c of [...controls, ui.submit]) await expect(c).toBeDisabled();
   await stream(page, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
@@ -258,7 +257,7 @@ test("on a phone targets are big and Return adds a line", async ({ open }) => {
   for (const target of [
     ...(await form.getByRole("radiogroup").locator("label").all()),
     submit,
-    form.getByRole("button", { name: "Think aloud" }),
+    form.getByRole("button", { name: "Dictate" }),
   ])
     expect((await target.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await expect(page.getByText("Enter to submit")).not.toBeVisible();

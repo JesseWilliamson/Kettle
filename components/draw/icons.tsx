@@ -1,5 +1,6 @@
-// The signs for the options of a drawing. The arrowheads, fills and sloppiness are
-// Excalidraw's (MIT, vendor/excalidraw/LICENSE).
+// The signs for the options that are drawn from data: arrowheads, fills and
+// sloppiness, after Excalidraw's (MIT, vendor/excalidraw/LICENSE). The rest are in
+// excalidraw-icons.tsx.
 import { useId, type ReactNode } from "react";
 
 const Svg = ({ box = 20, wide, className, children }: { box?: number; wide?: boolean; className?: string; children: ReactNode }) => (
@@ -14,12 +15,6 @@ const Svg = ({ box = 20, wide, className, children }: { box?: number; wide?: boo
   >
     {children}
   </svg>
-);
-
-export const LineIcon = ({ width, dash }: { width: number; dash?: string }) => (
-  <Svg>
-    <path d="M3 10h14" strokeWidth={width} strokeDasharray={dash} />
-  </Svg>
 );
 
 const box = "M5.9 2.6h8.2a3.3 3.3 0 0 1 3.3 3.3v8.2a3.3 3.3 0 0 1-3.3 3.3H5.9a3.3 3.3 0 0 1-3.3-3.3V5.9a3.3 3.3 0 0 1 3.3-3.3Z";
@@ -49,26 +44,6 @@ const sloppy = [
 export const SloppyIcon = ({ level }: { level: number }) => (
   <Svg>
     <path d={sloppy[level]} strokeWidth={1.25} />
-  </Svg>
-);
-
-export const EdgeIcon = ({ round }: { round: boolean }) => (
-  <Svg>
-    <path d={round ? "M3.3 10V8a4.7 4.7 0 0 1 4.7-4.7h2" : "M3.3 10V3.3H10"} strokeWidth={1.5} />
-    <path d="M13.3 3.3h0M16.7 3.3h0M16.7 6.7h0M16.7 10h0M3.3 13.3h0M16.7 13.3h0M3.3 16.7h0M6.7 16.7h0M10 16.7h0M13.3 16.7h0M16.7 16.7h0" strokeWidth={1.5} />
-  </Svg>
-);
-
-const arrows = {
-  sharp: ["M6 18 18 6", "M18 10V6h-4"],
-  round: ["m16 12 4-3-4-3", "M6 20C6 13.9 10.9 9 17 9h3"],
-  elbow: ["M4 19h6a2 2 0 0 0 2-2V9a2 2 0 0 1 2-2h7", "m18 4 3 3-3 3"],
-};
-export const ArrowIcon = ({ type }: { type: keyof typeof arrows }) => (
-  <Svg box={24}>
-    {arrows[type].map((d) => (
-      <path key={d} d={d} strokeWidth={1.6} />
-    ))}
   </Svg>
 );
 

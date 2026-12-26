@@ -75,6 +75,7 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 | AI chat history sent per request | 40 messages, 200,000 characters | `ai.mjs` |
 | Agent (MCP) tool calls per account per day | 5,000 | `MCP_DAILY_CALLS` |
 | Storage per account | 5 GiB, 50,000 files, 16 MiB per file | `STORAGE_BYTES`, `lib/server/store.ts` |
+| Passes for ElevenLabs per account per day | 500 | `VOICE_PASSES` in `lib/server/usage.ts` |
 | Agents per account | 20 | `lib/server/agents.ts` |
 | API Gateway | burst 20, 10 requests/s; static files burst 200, 100 requests/s | `stack.yaml` |
 

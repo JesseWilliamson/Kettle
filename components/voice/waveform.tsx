@@ -1,6 +1,7 @@
 "use client";
 
 // The picture of what the microphone hears, drawn on a canvas.
+// It shows while dictating.
 // With a microphone level: bars that scroll in from the right as you speak,
 // and dashes where it is silent.
 // Without one (phones, Safari, a refused level): dashes that ripple
@@ -52,7 +53,7 @@ export function Waveform() {
       const still = reduced();
       if (still && now - drawn < 200) return;
       drawn = now;
-      const live = voice.level();
+      const live = voice.level() ?? null;
       canvas.dataset.source = live === null ? "words" : "level";
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = color;
@@ -63,7 +64,7 @@ export function Waveform() {
         return;
       }
       if (live === null) {
-        const ripple = Math.exp(-Math.max(0, Date.now() - voice.spokeAt()) / 700);
+        const ripple = Math.exp(-Math.max(0, Date.now() - voice.wordsAt()) / 700);
         for (let i = 0; i < count; i++) {
           const wave = Math.max(0, Math.sin(now / 420 - i * 0.32));
           const middle = Math.exp(-(((i / count - 0.5) * 3.2) ** 2));

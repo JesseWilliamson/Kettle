@@ -22,6 +22,8 @@ export const Drawing = z.object({
   scene: z.boolean().optional(),
   /** The accent colour in the picture, so that it can be shown in another. */
   accent: z.string().optional(),
+  /** Its colours that aren't of the app's list, as "$#rrggbb", for the same. */
+  custom: z.array(z.string()).optional(),
 });
 export type Drawing = z.infer<typeof Drawing>;
 
@@ -59,13 +61,12 @@ export const Answer = z.object({
   confidence: z.number().optional(),
   /** Typed or dictated; may be long and messy. */
   thinking: z.string().optional(),
-  /** `thinking` came from the microphone. */
+  /** Some of it was dictated. */
   dictated: z.boolean().optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 
-/** The most of what was said aloud that goes with one message, in characters:
-    about half an hour. Longer speech keeps its most recent words. */
+/** The most a message keeps of what was said aloud with it (`spoken`), in characters. */
 export const maxSpoken = 24_000;
 
 /** A tool Claude used on the way to a reply. */
@@ -92,7 +93,7 @@ export const ChatMessage = z.object({
   answer: Answer.optional(),
   /** User messages: a drawing, as or with the answer or text. */
   drawing: Drawing.optional(),
-  /** User messages: what they said aloud since their last one, as heard. */
+  /** User messages, older ones only: what a microphone left on had heard since the one before. */
   spoken: z.string().optional(),
   /** Replies: the pathway piece the question is about. */
   piece: z.string().optional(),
@@ -145,6 +146,8 @@ export const ChatEvent = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
+/** The most colours of its own that a drawing is sent with. */
+export const MAX_CUSTOM = 40;
 /** A drawing on its way to the server. */
 export type DrawingTurn = {
   /** Its picture, a PNG, base64-encoded. */
@@ -153,12 +156,14 @@ export type DrawingTurn = {
   /** The editable drawing, gzipped and base64-encoded. */
   scene?: string;
   accent?: string;
+  custom?: string[];
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */
 export type ChatTurn = {
   chatId?: string;
-  spoken?: string;
+  /** Sent during a voice conversation, in which the reply is read aloud: whether it was said or typed. */
+  aloud?: "spoken" | "typed";
   drawing?: DrawingTurn;
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];

@@ -1,3 +1,4 @@
+import { actionConvertShape } from "../actions/actionConvertShape";
 import React, { useContext } from "react";
 import { flushSync } from "react-dom";
 
@@ -1885,6 +1886,45 @@ class App extends React.Component<AppProps, AppState> {
         }
       }
 
+      if (
+        event.key === KEYS.TAB &&
+        !event[KEYS.CTRL_OR_CMD] &&
+        !event.altKey &&
+        // elsewhere Tab moves the focus
+        document.activeElement === this.excalidrawContainerRef.current &&
+        actionConvertShape.predicate(
+          this.scene.getNonDeletedElements(),
+          this.state,
+        )
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.actionManager.executeAction(
+          actionConvertShape,
+          "keyboard",
+          event.shiftKey ? "previous" : "next",
+        );
+        return;
+      }
+
+      if (
+        event.key === KEYS.ESCAPE &&
+        this.state.activeTool.type === "selection" &&
+        !this.state.multiElement &&
+        !this.state.newElement &&
+        !this.state.editingLinearElement &&
+        Object.keys(this.state.selectedElementIds).length
+      ) {
+        event.stopPropagation();
+        this.setState((prevState) => ({
+          selectedElementIds: makeNextSelectedElementIds({}, prevState),
+          selectedGroupIds: {},
+          editingGroupId: null,
+          selectedLinearElement: null,
+        }));
+        return;
+      }
+
       if (this.actionManager.handleKeyDown(event)) {
         return;
       }
@@ -2039,8 +2079,24 @@ class App extends React.Component<AppProps, AppState> {
         !this.state.selectionElement &&
         !this.state.selectedElementsAreBeingDragged
       ) {
-        const shape = findShapeByKey(event.key);
-        if (shape) {
+        const shape = event.shiftKey ? null : findShapeByKey(event.key);
+        if (shape === "eraser") {
+          // a second time it gives back the tool from before
+          this.setActiveTool(
+            isEraserActive(this.state)
+              ? {
+                  ...(this.state.activeTool.lastActiveTool || {
+                    type: "selection",
+                  }),
+                  lastActiveToolBeforeEraser: null,
+                }
+              : {
+                  type: "eraser",
+                  lastActiveToolBeforeEraser: this.state.activeTool,
+                },
+          );
+          event.stopPropagation();
+        } else if (shape) {
           if (shape === "arrow" && this.state.activeTool.type === "arrow") {
             this.setState((prevState) => ({
               currentItemArrowType:
@@ -2120,6 +2176,23 @@ class App extends React.Component<AppProps, AppState> {
           this.props.onAsk?.("font");
         }
       }
+
+      if (
+        event[KEYS.CTRL_OR_CMD] &&
+        (event.key === KEYS.BACKSPACE || event.key === KEYS.DELETE)
+      ) {
+        event.preventDefault();
+        this.props.onAsk?.("clear");
+      }
+
+      if (!event[KEYS.CTRL_OR_CMD] && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (event.shiftKey && key === KEYS.S) {
+          this.props.onAsk?.("pick-stroke");
+        } else if (key === KEYS.I || (event.shiftKey && key === KEYS.G)) {
+          this.props.onAsk?.("pick-background");
+        }
+      }
     },
   );
 
@@ -2157,6 +2230,7 @@ class App extends React.Component<AppProps, AppState> {
   setActiveTool = (
     tool: ({ type: ToolType } | { type: "custom"; customType: string }) & {
       locked?: boolean;
+      lastActiveToolBeforeEraser?: AppState["activeTool"] | null;
     },
   ) => {
     const nextActiveTool = updateActiveTool(this.state, tool);

@@ -9,7 +9,6 @@ import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
 import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
-import { voice, type Said } from "./voice";
 import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
 import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft } from "./draw/pads";
@@ -54,6 +53,8 @@ export class Session {
   private unassessed = false;
   private pendingText = "";
   private frame = 0;
+  /** A voice conversation is on: the replies are read aloud (lib/voice/partner.ts). */
+  aloud = false;
   view: SessionView;
 
   constructor(chatId?: string) {
@@ -110,15 +111,15 @@ export class Session {
     this.set({ title });
   }
 
-  /** Sends a message, with whatever was said aloud since the last one.
-      Returns false when nothing could be sent. */
+  /** Sends a message. Returns false when nothing could be sent. `spoken`: it
+      was said in a conversation. */
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, keepDraft = !!jump }: { jump?: string; drawn?: PadDraft; keepDraft?: boolean } = {},
+    { jump, drawn, spoken = false, keepDraft = !!jump }: { jump?: string; drawn?: PadDraft; spoken?: boolean; keepDraft?: boolean } = {},
   ) {
     const message = text.trim();
-    if (!(message || drawn || voice.has(this.uid)) || this.view.busy || !chatAvailable) return false;
+    if (!(message || drawn) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
     const userId = localId("m_");
     const user: LocalMessage = {
@@ -132,8 +133,8 @@ export class Session {
       ...sentDrawing(drawn),
     };
     const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing(drawn) };
-    // Choosing a piece leaves what is being written alone.
-    this.begin(user, turn, keepDraft ? {} : { draft: "", attachments: [] });
+    // Choosing a piece leaves what is being written alone, and so does speech.
+    this.begin(user, turn, keepDraft ? {} : spoken ? { attachments: [] } : { draft: "", attachments: [] }, spoken);
     return true;
   }
   /** Sends a sentence of the app's own. */
@@ -170,13 +171,8 @@ export class Session {
     return true;
   }
 
-  private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}) {
-    // The one place words said aloud leave the listener for a message.
-    const said = voice.take(this.uid);
-    if (said) {
-      user = { ...user, spoken: said.text };
-      turn = { ...turn, spoken: said.text };
-    }
+  private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false) {
+    if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
     if (used.length) turn = { ...turn, interactives: used };
@@ -188,17 +184,16 @@ export class Session {
       busy: true,
     });
     if (this.view.chatId) setBusy(this.view.chatId, true);
-    void this.stream(replyId, turn, said);
+    void this.stream(replyId, turn);
   }
 
-  private async stream(replyId: string, turn: ChatTurn, said?: Said) {
+  private async stream(replyId: string, turn: ChatTurn) {
     const controller = new AbortController();
     this.controller = controller;
     const timeout = window.setTimeout(() => controller.abort(new DOMException("Timeout", "TimeoutError")), 300000);
     let failed = "";
     // Whether the server took the message. It stores it before the reply starts,
-    // so any part of a reply, or a stored reply, shows that it did. With speech
-    // it says so at once.
+    // so any part of a reply, or a stored reply, shows that it did.
     let taken = false;
     const flush = () => {
       cancelAnimationFrame(this.frame);
@@ -296,7 +291,6 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
-    if (said && !taken) this.unsay(replyId, said);
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;
     if (id) {
@@ -340,20 +334,6 @@ export class Session {
     this.set({ messages: this.view.messages.filter((_, k) => k !== i && k !== i - 1) });
     return question;
   }
-  /** Speech that wasn't taken waits for the next message again. */
-  private unsay(replyId: string, said: Said) {
-    voice.giveBack(this.uid, said);
-    const i = this.view.messages.findIndex((m) => m.id === replyId);
-    const sent = this.view.messages[i - 1];
-    if (!sent || sent.answer) return;
-    this.patchMessage(sent.id, { spoken: undefined });
-    if (sent.text || sent.attachments?.length) return;
-    // Nothing else was in it: the words are by the composer again, so no
-    // empty message stays behind.
-    const { state, error } = this.view.messages[i];
-    this.takeBack(replyId);
-    if (state === "error") toast(error || "Couldn’t send that. Try again.", { tone: "error" });
-  }
   /** An answer that wasn't taken: the card reopens with what was entered. */
   private reopen(replyId: string) {
     const reply = this.view.messages.find((m) => m.id === replyId);
@@ -367,14 +347,14 @@ export class Session {
   }
   retry(replyId: string) {
     if (this.view.busy) return;
-    // The server already has the answer and takes only one, and has the speech,
-    // which mustn't repeat. So ask for the reply to pick up from it.
+    // The server already has the answer and takes only one, or has words that
+    // can't be sent again (`spoken`). So ask for the reply to pick up from it.
     const i = this.view.messages.findIndex((m) => m.id === replyId);
     // A drawing sent before this page opened is there too, and not here.
     const sent = this.view.messages[i - 1];
     if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn)) return void this.send("Please continue.", []);
     const question = this.takeBack(replyId);
-    if (question) this.send(question.text, attachedTo(question), question);
+    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn });
   }
   edit(replyId: string) {
     if (this.view.busy) return;
@@ -388,7 +368,6 @@ export class Session {
   close() {
     this.controller?.abort();
     this.controller = undefined;
-    voice.forget(this.uid);
   }
 }
 
@@ -396,8 +375,8 @@ const turnDrawing = (drawn?: PadDraft) => (drawn ? { drawing: drawingTurn(drawn)
 /** The drawing as the message shows it until the chat is loaded again. */
 function sentDrawing(drawn?: PadDraft): Pick<LocalMessage, "drawing" | "drawn"> {
   if (!drawn) return {};
-  const { picture: { w, h }, text, accent } = drawn;
-  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}) } };
+  const { picture: { w, h }, text, accent, custom } = drawn;
+  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}), ...(custom ? { custom } : {}) } };
 }
 
 /** The propositions a user message was sent with, as far as they are known. */

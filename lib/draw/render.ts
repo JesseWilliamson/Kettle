@@ -2,7 +2,8 @@
 // on it, and the drawing itself so it can be opened again.
 import { exportToCanvas, restore } from "@excalidraw/excalidraw";
 import { currentAppearance } from "@/lib/appearance";
-import { colors, LIGHT_SURFACE } from "./palette";
+import { MAX_CUSTOM } from "@/lib/schema/chat";
+import { colors, isCustom, LIGHT_SURFACE } from "./palette";
 import type { Mark, PadDraft } from "./pads";
 
 // Handwriting stays legible at the size it was drawn. Claude pays by area:
@@ -62,12 +63,19 @@ export function typedText(scene: readonly Mark[], max = 4000): string {
     .toWellFormed();
 }
 
+/** The colours in it that aren't of the list. */
+const customOf = (scene: readonly Mark[]) =>
+  [...new Set((scene as readonly (Mark & { strokeColor?: string; backgroundColor?: string })[]).flatMap((m) => [m.strokeColor ?? "", m.backgroundColor ?? ""]))]
+    .filter(isCustom)
+    .slice(0, MAX_CUSTOM);
+
 /** Everything that would be sent for this state of the canvas. */
 export async function render(scene: readonly Mark[]): Promise<PadDraft | undefined> {
   if (!scene.length) return;
   const { accent } = currentAppearance();
   const [picture, packed] = await Promise.all([draw(scene, accent), pack(scene)]);
-  return { scene, picture, text: typedText(scene), ...(packed ? { packed } : {}), accent };
+  const custom = customOf(scene);
+  return { scene, picture, text: typedText(scene), ...(packed ? { packed } : {}), accent, ...(custom.length ? { custom } : {}) };
 }
 
 /** Elements stored at any time, as the editor has them now. */
