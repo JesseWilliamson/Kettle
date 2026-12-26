@@ -10,9 +10,9 @@ goal is a detailed picture of how the user reasons, not a score. This extends
 
 - **Multiple choice**: a question (Markdown, math allowed), 2–6 options, and
   an automatic "I don't know" option. The user picks one, sets a confidence
-  slider (0–100 %, default 50 %), and may write or dictate their thinking.
+  slider (0–100 %, unset at first and required to submit), and may write or dictate their thinking.
 - **Open question**: a question the user answers in free text (or dictation),
-  with an optional confidence slider. Used when Claude wants the user's own
+  with an optional confidence slider, required when shown. Used when Claude wants the user's own
   explanation, prediction or working, not a pick from options.
 
 **Opening a topic.** When the user opens a topic to learn it ("polynomials",

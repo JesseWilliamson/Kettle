@@ -172,10 +172,11 @@ state("thinking aloud", async ({ open, shot }) => {
   await shot(page, "voice-words");
 });
 state("answering aloud", async ({ open, options, shot }) => {
-  const { page, ui, summary, submit } = await ask(open as any, pendulum, options);
+  const { page, ui, summary, submit, slider } = await ask(open as any, pendulum, options);
   await voice(page).start.click();
   await page.getByRole("button", { name: "Got it" }).click();
   await ui.option("It doubles").click();
+  await slider.fill("70");
   await say(page, "um the period goes with the root of the length", maybe("so it doubles"));
   await page.clock.runFor(1000);
   await shot(page, "voice-question");
@@ -201,12 +202,16 @@ state("voice in trouble", async ({ open, shot }) => {
 
 state("pathway", async ({ open, shot, phone }) => {
   const { page } = await open(trigonometry());
+  if (phone) {
+    await shot(page, "pathway");
+    await page.getByRole("button", { name: /^Trigonometry pathway/ }).click();
+  }
   const circle = page.getByRole("group", { name: "Map of Trigonometry" }).getByRole("button", { name: /^The unit circle/ });
   await circle.waitFor();
-  await shot(page, "pathway");
-  await (phone ? page.getByRole("button", { name: /^Trigonometry pathway/ }) : circle).click();
-  await page.getByRole("button", { name: "Fit the map" }).waitFor();
-  await shot(page, "pathway-panel");
+  await shot(page, phone ? "pathway-sheet" : "pathway");
+  await circle.click();
+  await page.getByRole("button", { name: "Work on this" }).waitFor();
+  await shot(page, "pathway-piece");
 });
 
 /** 200 propositions over eight sources, in clusters. */

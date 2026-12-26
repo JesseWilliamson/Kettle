@@ -465,8 +465,7 @@ function resultLines(question: Question, answer: Answer | null, typed?: string) 
     // Only correct choices get this far (mayShow).
     lines.push("Chose " + LETTERS[answer.choice as number] + ", the correct option.");
   } else lines.push(answer.text ? "Answered in their own words." : "Answered aloud, in their own words: <user_spoken> is their answer.");
-  if (answer.confidence === SURE) lines.push("Confidence: 50 %, where the slider starts, so it may not have been set.");
-  else if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
+  if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
   if (answer.dictated) lines.push("Some of the words were dictated, so expect filler and misheard words.");
   return lines.join("\n");
 }
