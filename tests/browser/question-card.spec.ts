@@ -7,6 +7,8 @@ import { ask, heavier, hostile, limit, pendulum, ramblingAnswer, seen } from "..
 test("a choice question has labelled options, I don't know, a slider and thinking", async ({ open }) => {
   const { page, form, radio, slider, thinking } = await ask(open, pendulum, {
     speech: "ok",
+    // A card at its full width.
+    pad: "closed",
   });
   await expect(page.getByRole("radiogroup")).toHaveCount(1);
   for (const name of [
@@ -267,7 +269,7 @@ test("on a phone targets are big and Return adds a line", async ({ open }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.type("second");
   await expect(thinking).toHaveValue("first\nsecond");
-  expect(answers()).toEqual([]);
+  await expect.poll(answers).toEqual([]);
   await slider.tap();
   await submit.tap();
   await summary.waitFor();

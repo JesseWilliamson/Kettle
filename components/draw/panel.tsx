@@ -151,7 +151,7 @@ function Goes({ padKey }: { padKey: string }) {
           <Button
             variant="link"
             size="text"
-            className="inline text-[13px] whitespace-normal pointer-coarse:py-2"
+            className="relative inline text-[13px] leading-[inherit] whitespace-normal before:absolute before:-inset-2.5"
             onClick={() => leaveOut(padKey, !pad.out)}
           >
             {pad.out ? "Include it" : "Leave it out"}

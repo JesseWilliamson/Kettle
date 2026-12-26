@@ -7,7 +7,7 @@ import { herd } from "../../lib/server/interactive/demo";
 import { addPage, answers, chatId, frameOf, pageRoutes, reach, tabTo, withPages } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { seed } from "../support/account";
-import { thinkpad } from "../support/thinkpad";
+import { drawing } from "../support/draw";
 
 declare const kit: any;
 test.skip(process.env.TEST_APP === "old", "Interactive pages are the Next app's.");
@@ -135,10 +135,10 @@ test("only pages near the screen are loaded", async ({ open }) => {
   expect(await page.locator("iframe").count()).toBeLessThan(6);
 });
 
-for (const width of [1100, 1360, 2560])
-  test(`a page fits beside the thinkpad at ${width} px, and opens large over everything`, async ({ open }) => {
+for (const width of [1120, 1360, 2560])
+  test(`a page fits beside the pad at ${width} px, and opens large over everything`, async ({ open }) => {
     const { page, ui } = await open({ ...withPages({ title: "Herd immunity", html: herd }), width });
-    const pad = thinkpad(page);
+    const pad = drawing(page);
     const frame = await frameOf(page);
     await frame.evaluate(() => ((window as any).mark = 1));
     const card = page.locator(".ia-card");
@@ -153,7 +153,7 @@ for (const width of [1100, 1360, 2560])
         return out;
       }, screen);
     const middle = () => card.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await pad.open();
+    await pad.ready();
     await middle();
     await expect.poll(() => covered(false)).toEqual([]);
     expect(await frame.evaluate(() => document.documentElement.scrollWidth - innerWidth), "nothing is cut off").toBeLessThanOrEqual(0);

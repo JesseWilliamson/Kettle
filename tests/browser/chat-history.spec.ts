@@ -28,7 +28,7 @@ test("chats can be renamed and deleted from the history", async ({ open }) => {
   await at(page, "/");
   await expect(nav.getByRole("link", { name: "Primes", exact: true })).toHaveCount(0);
   await page.getByText("Chat deleted. Its propositions stay in your graph.").waitFor();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await nav.getByRole("link", { name: "Primes", exact: true }).waitFor();
   expect(db.log.includes("/v2/chats/delete"), "undo kept the chat").toBeFalsy();
   // It fades out, and the next one says the same.

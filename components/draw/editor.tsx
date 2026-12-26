@@ -50,6 +50,13 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
     });
     return () => setLive();
   }, [padKey]);
+  // Over the chat it slides in, and marks go where the canvas was last seen.
+  useEffect(() => {
+    const moving = root.current?.closest("section")?.getAnimations() ?? [];
+    void Promise.allSettled(moving.map((a) => a.finished)).then(() => pad.current?.moved());
+  }, []);
+  // Text is measured as it's typed, so the letters of formulas have to be here by then.
+  useEffect(() => void document.fonts.load('16px "Inter Variable"', "aéθΔ→≤√").catch(() => {}), []);
   // A layout effect, so it ends while the engine still has its drawing.
   useLayoutEffect(() => {
     const leave = () => void pad.current?.flush();
@@ -138,6 +145,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
       if (dirty && !busy(state) && !due) due = window.setTimeout(draw, SETTLE_MS);
     },
     flush: draw,
+    moved: () => api?.refresh(),
     clear(sent = true) {
       turn++;
       clearTimeout(due);

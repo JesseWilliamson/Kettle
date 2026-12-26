@@ -113,7 +113,7 @@ const Tap = ({ className, ...props }: ComponentProps<typeof Button>) => (
     variant="ghost"
     size="icon"
     className={cn(
-      "size-8 rounded-[7px] max-sm:size-8 aria-pressed:bg-brand-soft aria-pressed:text-brand-ink pointer-coarse:size-11 pointer-coarse:rounded-[9px] pointer-coarse:max-[380px]:size-10",
+      "size-8 rounded-[7px] max-sm:size-8 aria-pressed:bg-brand-soft! aria-pressed:text-brand-ink! pointer-coarse:size-11 pointer-coarse:rounded-[9px] pointer-coarse:max-[380px]:size-10",
       className,
     )}
     {...props}
@@ -202,7 +202,7 @@ export function Tools({ onClear }: { onClear: () => void }) {
             </div>
           )
         )}
-        <div className={cn(bar, "App-menu__left")} role="toolbar" aria-label="Drawing tools">
+        <div className={bar} role="toolbar" aria-label="Drawing tools">
           {tools.map(button)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

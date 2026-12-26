@@ -134,7 +134,7 @@ test("a note is deleted after a chance to undo", async ({ open }) => {
     await expect(ui.row("Why I like primes")).toHaveCount(0);
   };
   await remove();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await ui.row("Why I like primes").click();
   await ui.noteText.fill("Words typed just before deleting.");
   await remove();

@@ -32,7 +32,10 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
     async ready() {
       await canvas.waitFor({ timeout: 15_000 });
       await expect(pad.hint).toBeVisible();
+      await pad.still();
     },
+    /** Waits until it has slid into place. */
+    still: () => surface.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {})),
     async open(from = pad.opener.first()) {
       await from.click();
       await pad.ready();

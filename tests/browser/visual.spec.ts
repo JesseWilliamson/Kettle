@@ -12,7 +12,7 @@ import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known } from "../support/knowledge";
 import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
-import { block, thinkpad } from "../support/thinkpad";
+import { block, drawing } from "../support/draw";
 import { maybe, ramble, say, speechCall } from "../support/speech";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
@@ -44,6 +44,8 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
         clock: "paused",
         now,
         speech: "quiet-level",
+        // It has pictures of its own.
+        pad: "closed",
       };
       await run({
         open: (o) => open({ ...options, ...o }),
@@ -155,40 +157,41 @@ state("answered questions", async ({ open, options, shot }) => {
   await shot((await asked(pendulum, { typed: "Just show me" })).page, "question-replied");
 });
 
-state("thinkpad", async ({ open, options, shot, phone }) => {
+state("drawing", async ({ open, options, shot, phone }) => {
   base.slow();
-  const { page, form, submit, slider } = await ask(open as any, block, options);
-  const pad = thinkpad(page, { touch: phone, paused: true });
+  const { page, form, submit, slider } = await ask(open as any, block, { ...options, pad: undefined });
+  const pad = drawing(page, { touch: phone, paused: true });
   await form.getByText("A drawing would help here.").waitFor();
-  await form.getByRole("button", { name: "Thinkpad" }).click();
+  if (phone) await form.getByRole("button", { name: "Draw", exact: true }).click();
   // A paused clock has to be moved for the editor to load and to settle.
   const settle = async (ready: () => Promise<void>) =>
     expect(async () => {
       await page.clock.runFor(500);
       await ready();
     }).toPass({ timeout: 20_000 });
-  await settle(() => expect(pad.canvas).toBeVisible({ timeout: 100 }));
-  await shot(page, "thinkpad-empty");
+  await settle(() => expect(pad.hint).toBeVisible({ timeout: 100 }));
+  await pad.still();
+  await shot(page, "draw-empty");
   await pad.block();
-  await settle(() => expect(pad.going).toHaveCount(1, { timeout: 100 }));
-  await page.clock.runFor(4000);
+  await pad.tool("Colour and width").click();
+  await page.getByRole("button", { name: "Red", exact: true }).click();
+  await shot(page, "draw-colours");
+  await page.keyboard.press("Escape");
   await pad.stroke([[0.6, 0.5], [0.9, 0.5], [0.85, 0.46]]);
   await pad.stroke([[0.35, 0.5], [0.1, 0.5], [0.15, 0.46]]);
-  await settle(() => expect(pad.going).toHaveCount(2, { timeout: 100 }));
-  await page.mouse.move(1, 1);
-  await shot(page, "thinkpad");
-  await pad.going.last().click();
-  await pad.viewer.waitFor();
-  await shot(page, "thinkpad-viewer");
-  await page.keyboard.press("Escape");
-  await pad.surface.getByRole("button", { name: "Done" }).click();
-  await pad.draft.waitFor();
+  if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+  await settle(() => expect(pad.going.locator("img")).toBeVisible({ timeout: 100 }));
   await slider.fill("70");
-  await shot(page, "thinkpad-draft");
-  await submit.click();
-  await settle(() => expect(pad.sent).toBeVisible({ timeout: 100 }));
   await page.mouse.move(1, 1);
-  await shot(page, "thinkpad-sent");
+  await shot(page, "draw");
+  await pad.going.getByRole("button", { name: "View your drawing" }).click();
+  await settle(() => expect(pad.viewer.locator("img")).toBeVisible({ timeout: 100 }));
+  await shot(page, "draw-viewer");
+  await page.keyboard.press("Escape");
+  await submit.click();
+  await settle(() => expect(pad.sent.locator("img")).toBeVisible({ timeout: 100 }));
+  await page.mouse.move(1, 1);
+  await shot(page, "draw-sent");
 });
 
 state("thinking aloud", async ({ open, shot }) => {

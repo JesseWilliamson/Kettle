@@ -4488,7 +4488,9 @@ class App extends React.Component<AppProps, AppState> {
       y: gridY,
     });
 
-    const simulatePressure = event.pressure === 0.5;
+    // Only a pen says how hard it presses. Fingers report anything.
+    const simulatePressure =
+      event.pointerType !== "pen" || event.pressure === 0.5;
 
     const element = newFreeDrawElement({
       type: elementType,

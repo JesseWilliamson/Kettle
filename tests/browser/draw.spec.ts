@@ -358,7 +358,7 @@ test("one pad serves the question and the message: whichever is sent first takes
 });
 
 // Keeping it ----------------------------------------------------------------------
-test("a drawing stays through closing, other chats and a reload; clearing it can be undone", async ({ open }) => {
+test("a drawing stays through closing, other chats and a reload", async ({ open }) => {
   const { page, ui, db } = await open(primes);
   const pad = drawing(page);
   await pad.ready();
@@ -370,7 +370,8 @@ test("a drawing stays through closing, other chats and a reload; clearing it can
   await go(page, "/");
   await expect(pad.going).toHaveCount(0);
   await go(page, "/c/c_PrimeSeed001");
-  await expect(pad.going).toBeVisible();
+  // A picture that comes up while the page goes is refused by the browser, with an error.
+  await expect(pad.going.locator("img")).toBeVisible();
   await page.reload();
   await expect(pad.going).toBeVisible();
   await pad.opener.click();
@@ -379,6 +380,7 @@ test("a drawing stays through closing, other chats and a reload; clearing it can
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(1);
   await expect(pad.going).toHaveCount(0);
+  await expect(pad.sent.locator("img")).toBeVisible();
   await page.reload();
   await pad.sent.waitFor();
   await expect(pad.going).toHaveCount(0);
@@ -518,6 +520,25 @@ test("the canvas and what was drawn follow the theme, and what is sent stays dar
   expect(marks(db.turns[0].drawing)[0].strokeColor).toBe("$ink");
 });
 
+test("a new accent colour is taken by what was drawn in the old one", async ({ open }) => {
+  const { page, ui } = await open({ ...primes, theme: "dark" });
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Colour and width").click();
+  await page.getByRole("button", { name: "Accent", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await pad.stroke([[0.2, 0.5], [0.8, 0.5]]);
+  await shows(inkOf(page), "none", "339cff");
+  await ui.send.click();
+  await shows(pad.sent.locator("img"), "2e2e2e", "339cff");
+  await pad.stroke([[0.2, 0.5], [0.8, 0.5]]);
+  await go(page, "/settings/appearance");
+  await page.getByRole("radio", { name: "Rose" }).click();
+  await go(page, "/c/c_PrimeSeed001");
+  await shows(inkOf(page), "none", "f27aa0");
+  await shows(pad.sent.locator("img"), "2e2e2e", "f27aa0");
+});
+
 // Voice and touch -------------------------------------------------------------------
 for (const phone of [false, true])
   test(`voice can be switched while drawing, and what is said goes along, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
@@ -539,6 +560,25 @@ for (const phone of [false, true])
     await expect.poll(() => db.turns.at(-1)?.spoken).toBe("friction has to point up the slope");
     expect(marks(db.turns.at(-1).drawing).length).toBe(3);
   });
+
+test("on a phone marks are under the finger once the pad has slid in", async ({ open }) => {
+  const { page } = await open({ phone: true, scale: 1 });
+  const pad = drawing(page, { touch: true });
+  // Again with the editor loaded: it starts while the pad is still moving.
+  for (let i = 0; i < 2; i++) {
+    await pad.open();
+    if (!i) await pad.surface.getByRole("button", { name: "Done" }).click();
+  }
+  await pad.stroke([[0.2, 0.5], [0.8, 0.5]]);
+  const middle = () =>
+    inkOf(page).evaluate((el: HTMLCanvasElement) => {
+      const { data } = el.getContext("2d")!.getImageData(0, 0, el.width, el.height);
+      const rows: number[] = [];
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) rows.push(Math.floor(i / 4 / el.width));
+      return rows.length ? Math.abs(rows.reduce((a, b) => a + b) / rows.length / el.height - 0.5) * el.clientHeight : 99;
+    });
+  await expect.poll(middle).toBeLessThan(2);
+});
 
 for (const size of [390, 320])
   test(`on a ${size} px phone it covers the chat, keeps the question and takes touch`, async ({ open }) => {

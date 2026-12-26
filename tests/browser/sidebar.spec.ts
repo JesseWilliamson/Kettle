@@ -83,7 +83,7 @@ test("chats and notes have their menus", async ({ open }) => {
   await ui.section("Notes").getByRole("button", { name: "Options for Why I like primes" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(ui.nav.getByRole("link", { name: "Why I like primes" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(ui.nav.getByRole("link", { name: "Why I like primes" })).toHaveCount(2);
 });
 

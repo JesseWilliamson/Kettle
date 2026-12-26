@@ -12,6 +12,7 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
 - *Fonts.* Inter, the site's own, is the default. Excalifont, Nunito, Lilita One and Comic Shanns come from `public/excalidraw/fonts` for older drawings and nowhere else; retired fonts turn into the nearest of these.
 - *Clean lines* instead of sketchy ones (roughness 0), and a transparent canvas.
 - `components/App.tsx`: `render()` draws the canvases and then its children, our controls. `state.contextMenu` says where our menu opens. The page's pinch gestures are only taken on the canvas, and there is no `unload` listener.
+- Strokes follow the pressure of a pen only: fingers drew twice as thick as a mouse.
 - Text on the canvas gives the focus up when something else takes it.
 - `scene/export.ts` paints with the colours it is given.
 - `import.meta.env` became `process.env.NODE_ENV`, and `lodash.throttle`, `es6-promise-pool`, `open-color` and `clsx` aren't needed.
@@ -21,4 +22,4 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
     git clone --depth 1 --branch v0.18.1 https://github.com/excalidraw/excalidraw /tmp/excalidraw
     for f in excalidraw math utils; do diff -rwu /tmp/excalidraw/packages/$f vendor/excalidraw/$f; done | grep -v '^Only in /tmp'
 
-The commit that added this folder has the files untouched; the one after it is the whole change.
+The commit that added this folder has the files untouched, so `git diff` from it shows every change since.

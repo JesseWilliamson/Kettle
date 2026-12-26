@@ -105,7 +105,7 @@ test("a disputed claim offers a correction to use or dismiss, and the note is ne
   // The correction replaces those words only, and Undo brings them back.
   await disputed.first().getByRole("button", { name: "Use this wording" }).click();
   await expect(ui.noteText).toHaveValue(before.replace(claim().quote, claim().correction!));
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(ui.noteText).toHaveValue(before);
 });
 

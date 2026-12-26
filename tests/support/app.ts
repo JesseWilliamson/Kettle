@@ -32,6 +32,8 @@ export type OpenOptions = {
   speech?: string;
   reducedMotion?: "reduce" | "no-preference";
   theme?: "light" | "dark" | "system";
+  /** The pad beside the chat, which is open unless the person closed it. */
+  pad?: "closed";
   /**
    * "flow": timers can be skipped with page.clock while time still passes.
    * "paused": nothing moves until page.clock.runFor().
@@ -106,6 +108,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       ]);
       if (o.speech) await context.addInitScript(fakeSpeech, o.speech);
       if (o.theme) await context.addInitScript(setTheme, { theme: o.theme, account });
+      if (o.pad) await context.addInitScript((key) => localStorage.setItem(key, "off"), "slate-user-" + account + ":draw:open");
       await context.grantPermissions(["clipboard-read", "clipboard-write"], {
         origin: site.origin,
       });
