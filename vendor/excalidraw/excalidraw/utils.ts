@@ -57,7 +57,9 @@ export const getFontFamilyString = ({
   for (const [fontFamilyString, id] of Object.entries(FONT_FAMILY)) {
     if (id === fontFamily) {
       // TODO: we should fallback first to generic family names first
-      return `${fontFamilyString}${getFontFamilyFallbacks(id)
+      // Greek and most signs of mathematics aren't in the handwriting.
+      const signs = id === FONT_FAMILY.Excalifont ? ", Inter Variable" : "";
+      return `${fontFamilyString}${signs}${getFontFamilyFallbacks(id)
         .map((x) => `, ${x}`)
         .join("")}`;
     }

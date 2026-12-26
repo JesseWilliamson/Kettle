@@ -9,8 +9,8 @@ The parts of [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18.1 (MIT,
 **Changed:**
 
 - *Colours are names.* `$ink`, `$accent`, `$red-soft` and so on are stored, and `paint()` in `lib/draw/palette.ts` gives their colour in the current theme when they are drawn. The selection, handles, grid and snap lines use it too. There is no dark mode filter. `data/restore.ts` turns the colours of older drawings into names, and drops images, embeds and frames.
-- *Fonts.* Inter, the site's own, is the default. Excalifont, Nunito, Lilita One and Comic Shanns come from `public/excalidraw/fonts` for older drawings and nowhere else; retired fonts turn into the nearest of these.
-- *Clean lines* instead of sketchy ones (roughness 0), and a transparent canvas.
+- *Fonts.* They come from `public/excalidraw/fonts` and nowhere else. Excalifont, the handwriting, is the default as upstream, with Inter for the Greek letters and signs it lacks; Nunito, Lilita One and Comic Shanns are for older drawings, and Inter, the site's own, for those that were made with it. Retired fonts turn into the nearest of these.
+- A transparent canvas. The hand-drawn lines are upstream's (roughness 1).
 - `components/App.tsx`: `render()` draws the canvases and then its children, our controls. `state.contextMenu` says where our menu opens. The page's pinch gestures are only taken on the canvas, and there is no `unload` listener.
 - Strokes follow the pressure of a pen only: fingers drew twice as thick as a mouse.
 - Text on the canvas gives the focus up when something else takes it.

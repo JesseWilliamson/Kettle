@@ -56,7 +56,10 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
     void Promise.allSettled(moving.map((a) => a.finished)).then(() => pad.current?.moved());
   }, []);
   // Text is measured as it's typed, so the letters of formulas have to be here by then.
-  useEffect(() => void document.fonts.load('16px "Inter Variable"', "aéθΔ→≤√").catch(() => {}), []);
+  // The handwriting has no Greek and few signs: those come from Inter.
+  useEffect(() => {
+    for (const font of ["Excalifont", '"Inter Variable"']) document.fonts.load("20px " + font, "aéθΔ→≤√").catch(() => {});
+  }, []);
   // A layout effect, so it ends while the engine still has its drawing.
   useLayoutEffect(() => {
     const leave = () => void pad.current?.flush();
