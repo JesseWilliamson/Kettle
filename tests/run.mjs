@@ -34,7 +34,7 @@ const areas = {
   interactive: {
     files: /^(components\/interactive|lib\/(interactive|server\/interactive|schema\/interactive))/,
     tests: ["interactive", "interactive-sandbox", "dev-server"],
-    pictures: [],
+    pictures: ["interactive page"],
   },
   library: {
     files: /^(components\/library|lib\/(imports|library))/,

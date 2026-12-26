@@ -6,6 +6,8 @@ import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
+import { frameOf, withPages } from "../support/interactive";
+import { herd } from "../../lib/server/interactive/demo";
 import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known } from "../support/knowledge";
 import { trigonometry } from "../support/pathway";
@@ -494,3 +496,12 @@ for (const { look, phone, theme } of looks)
     await expect(page).toHaveScreenshot(`sign-in-${look}.png`);
     await page.close();
   });
+
+state("interactive page", async ({ open, shot }) => {
+  // The page runs on its own time, which the test's clock would stop.
+  const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), clock: "flow", allowErrors: [/localStorage.*sandboxed/] });
+  await frameOf(page);
+  await page.getByRole("figure").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.frameLocator("iframe").getByText("3 of 400 infected")).toBeVisible();
+  await shot(page, "interactive-page");
+});
