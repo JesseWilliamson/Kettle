@@ -7,6 +7,8 @@ import { herd } from "../../lib/server/interactive/demo";
 import { addPage, answers, chatId, frameOf, pageRoutes, reach, tabTo, withPages } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { seed } from "../support/account";
+import { trigonometry } from "../support/pathway";
+import { thinkpad } from "../support/thinkpad";
 
 declare const kit: any;
 test.skip(process.env.TEST_APP === "old", "Interactive pages are the Next app's.");
@@ -73,7 +75,7 @@ test("how the page is left survives a reload, and goes with the next message", a
   frame = await frameOf(page);
   await expect.poll(() => frame.evaluate(() => kit.state().vaccinated)).toBe(80);
   await (await reach(page)).getByRole("button", { name: "Step" }).click();
-  await expect.poll(() => frame.evaluate(() => kit.state().steps)).toBe(1);
+  await expect.poll(() => db.pages[id + "@1"].state.steps).toBe(1);
   await ui.message.fill("What happened?");
   await ui.send.click();
   await expect.poll(() => db.turns.at(-1)?.interactives).toMatchObject([{ id, version: 1, state: { vaccinated: 80 } }]);
@@ -133,6 +135,58 @@ test("only pages near the screen are loaded", async ({ open }) => {
   expect(await answers(page, 2000)).toBe(true);
   expect(await page.locator("iframe").count()).toBeLessThan(6);
 });
+
+/** A lesson with its map, whose last reply has a page. */
+function lesson() {
+  const data = trigonometry();
+  const ref = addPage(data.db, id, 1, herd, "Herd immunity");
+  const last = data.db.chats.find((c: any) => "/c/" + c.id === data.at).messages.at(-1);
+  last.text += `\n\n[[${id}]]\n\nWhy does it stop?`;
+  last.interactives = [ref];
+  return { ...data, routes: { ...data.routes, ...pageRoutes } };
+}
+const map = (page: Page) => page.getByRole("complementary", { name: "Map" });
+for (const width of [1360, 2560])
+  test(`a page, the map's window and the thinkpad don't cover each other at ${width} px`, async ({ open }) => {
+    const { page } = await open({ ...lesson(), width });
+    const pad = thinkpad(page);
+    const frame = await frameOf(page);
+    await frame.evaluate(() => ((window as any).mark = 1));
+    const card = page.getByRole("figure", { name: "Herd immunity" });
+    const covered = () =>
+      card.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const [top, bottom] = [Math.max(r.top, 120), Math.min(r.bottom, innerHeight - 220)];
+        const out: string[] = [];
+        for (const x of [r.left + 20, r.left + r.width / 2, r.right - 20])
+          for (const y of [top + 20, (top + bottom) / 2, bottom - 20]) {
+            const hit = document.elementFromPoint(x, y);
+            if (!el.contains(hit)) out.push(`${Math.round(x)},${Math.round(y)}: ${hit?.outerHTML.slice(0, 80)}`);
+          }
+        return out;
+      });
+    await map(page).waitFor();
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect.poll(covered).toEqual([]);
+    await pad.open();
+    await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect.poll(covered).toEqual([]);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/together-" + width + ".png" });
+    // Large where the browser has no full screen, as on an iPhone: over it all.
+    await page.evaluate(() => (Element.prototype.requestFullscreen = undefined as any));
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    const all = () =>
+      card.evaluate((el) =>
+        [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((x) => [0.02, 0.3, 0.7, 0.98].map((y) => [x * innerWidth, y * innerHeight])).filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))),
+      );
+    await expect.poll(all).toEqual([]);
+    await page.getByRole("button", { name: "Exit full screen" }).click();
+    await expect(pad.surface).toBeVisible();
+    // The map waits behind its button while the thinkpad is open.
+    await pad.surface.getByRole("button", { name: "Done" }).click();
+    await expect(map(page)).toBeVisible();
+    expect(await frame.evaluate(() => (window as any).mark), "nothing reloaded it").toBe(1);
+  });
 
 test("on a phone the card fits, in light", async ({ open }) => {
   const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), phone: true, theme: "light", allowErrors: [/localStorage.*sandboxed/] });

@@ -1,7 +1,7 @@
 "use client";
 
 // A reply with interactive pages in it (cloud/INTERACTIVE.md).
-import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { KeepsEnd } from "@/components/keeps-end";
 import { Button } from "@/components/ui/button";
@@ -92,14 +92,18 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
       unsaved = undefined;
     };
     let state: PageState = {};
+    let heard = 0;
+    const stored = run || !page.state ? undefined : JSON.stringify(page.state);
     host.current = openPage(frame.current!, { html: page.html, loaderUrl: interactiveUrl, look: { theme, brand }, state: run ? undefined : page.state }, {
       onReady: () => setReady(true),
       onHeight: setHeight,
       onState({ playing: _playing, ...next }) {
         state = next;
         const text = JSON.stringify(next);
-        // The first is how the page starts, not something the person did.
-        if (before !== undefined && before !== text) {
+        // First how the page starts, then how it was left: neither is something
+        // the person did now.
+        heard++;
+        if (before !== undefined && before !== text && !(heard === 2 && text === stored)) {
           if (session.view.chatId) noteUse(session.view.chatId, { id, version }, next);
           unsaved = next;
           clearTimeout(save);
@@ -131,6 +135,15 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
       document.removeEventListener("fullscreenchange", change);
       removeEventListener("keydown", key);
     };
+  }, [full]);
+  // Without full screen (an iPhone), the top layer: nothing in the app is over
+  // that, whatever stacks around the reply.
+  useLayoutEffect(() => {
+    const el = card.current!;
+    if (full !== "window" || !el.showPopover) return;
+    el.popover = "manual";
+    el.showPopover();
+    return () => el.removeAttribute("popover");
   }, [full]);
   // The frame must stay where it is in the document: moving it reloads it.
   const toggleFull = () => {
