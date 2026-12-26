@@ -393,7 +393,7 @@ test("AI chat answers from the graph, keeps history on the server and never extr
     "list_sources",
     "read_source",
     // Only the new server has pathways and diagrams.
-    ...(process.env.NEXT_SERVER ? ["start_pathway", "update_pathway", "draw_diagram", "read_diagram"] : []),
+    ...(process.env.NEXT_SERVER ? ["start_pathway", "update_pathway", "add_proposition", "draw_diagram", "read_diagram"] : []),
     "ask_multiple_choice",
     "ask_open",
   ]);
@@ -910,7 +910,7 @@ test("What Claude says with a question is kept once, and an answer is never met 
   const { messages } = await chats.get(account, chatId);
   assert.deepEqual(messages.filter((m) => m.role === "assistant").map((m) => m.text), ["Let's start here.", "Not quite: 9 is 3 × 3."]);
   for (const call of claude.calls) assertValidRequest(call.params.messages);
-  assert.equal(queued.length, 0, "a wrong answer has nothing to extract");
+  assert.equal(queued.length, 1, "the thinking behind a wrong answer may show what is missing");
 });
 
 test("An answer assessed while the chat's job is running gets a job of its own", async () => {
@@ -954,5 +954,9 @@ test("The chat has no name or persona, but never hides what it is", async () => 
   assert.match(prompt, /sincerely ask[^]*an AI model, Claude, made by Anthropic\. Never deny it/);
   // The graph is described truthfully.
   assert.match(prompt, /what the person has shown they understand by answering your questions/);
-  assert.match(prompt, /Nothing you explain is added because you explained it/);
+  if (process.env.NEXT_SERVER) {
+    assert.match(prompt, /Nothing counts as understood because you explained it/);
+    assert.match(prompt, /only came up in a chat is an idea they have yet to show/);
+    assert.match(prompt, /by answering a question about one, asking you to add it, writing a note about it or importing one/);
+  } else assert.match(prompt, /Nothing you explain is added because you explained it/);
 });

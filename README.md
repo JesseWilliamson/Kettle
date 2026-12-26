@@ -1,6 +1,6 @@
 # Fillament
 
-Fillament is a chat-first knowledge assistant. You learn with Claude and import files. Claude asks you questions and interprets your answer, confidence and thinking, spoken, typed or drawn. What you show you understand, and what your files say, becomes a graph of propositions and the reasoning chains that connect them.
+Fillament is a chat-first knowledge assistant. You learn with Claude and import files. Claude asks you questions and interprets your answer, confidence and thinking, spoken, typed or drawn. What you show you understand, what you turn out to be missing or ask to keep, and what your files say, becomes a graph of propositions and the reasoning chains that connect them.
 
 - **How it works:** [the graph, chats and API](cloud/GRAPH.md) and [the teacher harness](cloud/TEACHER.md)
 - **Web app:** `ui/app/`, built with React and Vite into one file, `dist/index.html`

@@ -5,16 +5,23 @@ import { z } from "zod";
 import type { Provenance } from "./graph";
 
 // Provenance -----------------------------------------------------------------
-/** Where a proposition began. Being tested on it is a separate fact (Recall). */
-export type Origin = "notes" | "answers" | "both";
-export const fromAnswers = (p: Pick<Provenance, "source">) => p.source.startsWith("chat:");
-export function originOf(provenance: Pick<Provenance, "source">[]): Origin {
+/**
+ * Where a proposition began. Being tested on it is a separate fact (Recall).
+ * "chat": it only came up in one, as a gap or explained. They haven't shown it.
+ */
+export type Origin = "notes" | "answers" | "both" | "chat";
+type Place = Pick<Provenance, "source" | "how">;
+const inChat = (p: Place) => p.source.startsWith("chat:");
+/** An answer that showed they understand it. A chat where it only came up is not one. */
+export const fromAnswers = (p: Place) => inChat(p) && !p.how;
+export function originOf(provenance: Place[]): Origin {
   const answers = provenance.some(fromAnswers);
-  return answers && provenance.some((p) => !fromAnswers(p)) ? "both" : answers ? "answers" : "notes";
+  const notes = provenance.some((p) => !inChat(p));
+  return answers ? (notes ? "both" : "answers") : notes ? "notes" : "chat";
 }
 /** The ids of the notes behind it, written and imported, each once. */
 export const notesOf = (provenance: Pick<Provenance, "source">[]) => [
-  ...new Set(provenance.filter((p) => !fromAnswers(p)).map((p) => p.source.slice(p.source.indexOf(":") + 1))),
+  ...new Set(provenance.filter((p) => !inChat(p)).map((p) => p.source.slice(p.source.indexOf(":") + 1))),
 ];
 
 // Recall ---------------------------------------------------------------------
@@ -27,9 +34,16 @@ export type Grade = 1 | 2 | 3 | 4;
 export type Recall = {
   /** The chance, 0 to 1, that they would recall it now. */
   now: number;
-  testedAt: string;
+  /**
+   * They have never shown that they understand it, so `now` is no estimate from
+   * answers. "gap": they showed that they don't, and it is 0. "told": it was
+   * explained to them and they followed, and it is low. The first right answer
+   * ends either.
+   */
+  unshown?: "gap" | "told";
+  testedAt?: string;
   /** How the latest answer went. */
-  last: Grade;
+  last?: Grade;
   answers: number;
 };
 
