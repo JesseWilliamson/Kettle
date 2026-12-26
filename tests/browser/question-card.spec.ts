@@ -64,7 +64,7 @@ test("an answer waits for how sure you are, and the middle can be chosen", async
   await expect(form.locator("output")).toHaveText("50 %");
   await page.keyboard.press("Enter");
   await summary.getByText("50 % sure").waitFor();
-  expect(answers()).toEqual([{ questionId: pendulum.id, choice: 1, confidence: 50 }]);
+  await expect.poll(answers).toEqual([{ questionId: pendulum.id, choice: 1, confidence: 50 }]);
 });
 
 test("options and slider work from the keyboard and the mouse", async ({ open }) => {
