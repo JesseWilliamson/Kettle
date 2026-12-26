@@ -931,7 +931,7 @@ test("the teaching prompt states the doctrine and names the tools", () => {
     "find out before you explain",
     "Don't open with a lecture",
     "are answered straight away",
-    "Only what the user has shown they understand goes into their graph",
+    "Only an answer shows that they understand something",
     "don't press them to answer",
     "one question at a time",
     "prediction",

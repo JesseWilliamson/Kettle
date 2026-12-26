@@ -70,6 +70,10 @@ export const maxSpoken = 24_000;
 export const Step = z.object({ tool: z.string(), label: z.string(), detail: z.string().optional() });
 export type Step = z.infer<typeof Step>;
 
+/** A proposition that Claude put in the graph with a reply. `had`: it was there already. */
+export const Added = z.object({ id: z.string(), name: z.string(), how: z.enum(["gap", "told"]), had: z.boolean().optional() });
+export type Added = z.infer<typeof Added>;
+
 /** A stored message as the browser sees it. A new kind of message part is a new optional field. */
 export const ChatMessage = z.object({
   id: z.string(),
@@ -96,6 +100,8 @@ export const ChatMessage = z.object({
   interactives: z.array(InteractiveRef).optional(),
   /** Replies: the diagrams in it, placed by [[d_…]] in the text. */
   diagrams: z.array(DiagramRef).optional(),
+  /** Replies: what was added to the graph with it. */
+  added: z.array(Added).optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -128,6 +134,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pathway"), pathway: Pathway, map: z.string().optional() }),
   InteractiveEvent,
   DiagramEvent,
+  z.object({ type: z.literal("added"), added: Added }),
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
 ]);

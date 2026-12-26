@@ -7,7 +7,7 @@ import { Statement } from "@/components/statement";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
-import { api, failure, type CheckSettings, type Claim, type NoteChecks, type Source } from "@/lib/api";
+import { api, failure, type CheckSettings, type Claim, type NoteChecks, type Recall, type Source } from "@/lib/api";
 import { plural, when } from "@/lib/format";
 import { readAgain } from "@/lib/imports";
 import { edit, useNotes } from "@/lib/notes";
@@ -38,6 +38,12 @@ const start = (id: string) =>
     () => loadGraph(),
     (e) => void toast("Couldn’t start. " + failure(e), { tone: "error" }),
   );
+
+/** A note says it, but no answer has. */
+function Untested({ recall }: { recall?: Recall }) {
+  if (recall && !recall.unshown) return null;
+  return <span className="flex-none text-[12.5px] text-faint">{recall?.unshown === "gap" ? "Still to learn" : "Not tested yet"}</span>;
+}
 
 const first = 4;
 /** The propositions the graph has from a note. `source` is for an imported one. */
@@ -100,7 +106,7 @@ export function InGraph({ id, source }: { id: string; source?: Source }) {
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="truncate text-[13.5px] font-[530]">{node.name}</span>
-                  {!graph.recall?.[node.id] && !node.provenance.some(fromAnswers) && <span className="flex-none text-[12.5px] text-faint">Not tested yet</span>}
+                  {!node.provenance.some(fromAnswers) && <Untested recall={graph.recall?.[node.id]} />}
                 </span>
                 <span className="block truncate text-[13px] text-muted-foreground"><Statement text={node.statement} /></span>
               </ViewLink>

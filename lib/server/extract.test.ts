@@ -425,9 +425,9 @@ test("Claude isn't asked about answers that can't show understanding, or chats w
   const chat = await chats.create(account, "Primes");
   await chats.append(account, chat.id, { role: "user", text: "polynomials" });
   await chats.append(account, chat.id, { role: "assistant", text: "A polynomial is a sum. ".repeat(3000) });
-  // "I don't know", wrong picks however reasoned, and an unsure pick without reasoning.
-  await exchange(chats, chat.id, { answer: { choice: "unknown", thinking: "something about divisors" } });
-  await exchange(chats, chat.id, { answer: { choice: 1, confidence: 100, thinking: "27 is odd" } });
+  // "I don't know", a wrong pick and an unsure one, all without reasoning.
+  await exchange(chats, chat.id, { answer: { choice: "unknown" } });
+  await exchange(chats, chat.id, { answer: { choice: 1, confidence: 100 } });
   await exchange(chats, chat.id, { answer: { choice: 2, confidence: 30 } });
   // Answered, but Claude's reply failed, so it isn't assessed yet.
   const { card } = await exchange(chats, chat.id, { question: OPEN, answer: { text: "Euclid's product plus one" }, reply: null });
@@ -545,4 +545,133 @@ test("A source deleted during extraction stays deleted", async () => {
   assert.equal(claude.calls.length, 1);
   const { nodes, sources } = await graph.snapshot(account);
   assert.deepEqual([nodes, sources], [[], []], "nothing merged and the source not recreated");
+});
+
+// Ideas an answer showed to be missing.
+const TRIANGLE = {
+  kind: "choice",
+  question: "Both sides grew by 2 cm, so the angle is still the same. Are they right?",
+  options: ["Yes", "Only for small angles", "No"],
+  confidence: true,
+};
+const CANCEL = "A common factor of a fraction's numerator and denominator cancels, but a number added to both does not.";
+const thought = "yeah it's the same because they cancel, you can just cancel them away";
+const gap = (messageId: any, extra = {}) => ({
+  id: "p1",
+  name: "Cancelling in fractions",
+  statement: CANCEL,
+  aliases: [],
+  messageId,
+  quote: "they cancel, you can just  cancel them",
+  stated: true,
+  ...extra,
+});
+const lacks = (lacking: any[], propositions: any[] = []) =>
+  reply({ type: "tool_use", id: "tu_find", name: "submit_findings", input: { propositions, chains: [], missed: [], lacking } });
+const placed = (list: any[], chains: any[] = []) => reply({ type: "tool_use", id: "tu_links", name: "submit_links", input: { links: list, chains } });
+async function misunderstood(script: any[] = [], answer: any = { choice: 0, confidence: 80, thinking: thought }) {
+  const all = setup(script);
+  const chat = await all.chats.create(account, "Sine");
+  const { card } = await exchange(all.chats, chat.id, { question: TRIANGLE, answer, reply: "Multiplying cancels. Adding doesn't." });
+  const { at } = (await all.chats.get(account, chat.id))!.messages[1];
+  return { ...all, chat, card, provenance: { source: "chat:" + chat.id, messageId: card.id, how: "gap", at } };
+}
+
+test("The thinking behind a wrong pick can add the idea it lacked, and never as understood", async () => {
+  const { graph, claude, extraction, chat, card, provenance } = await misunderstood();
+  claude.script.push(lacks([gap(card.id)], [prop("p2", "Angle", "The angle of a right triangle depends on the ratio of its sides.", { messageId: card.id })]));
+  await extraction.extractChat(account, chat.id);
+  const prompt = promptOf(claude.calls[0]);
+  assert.match(prompt, /Chose A, a wrong option\. The correct option is C\.\nThis answer can't show understanding/);
+  const { nodes } = await graph.read(account);
+  assert.deepEqual(Object.values(nodes).map((n) => [n.statement, n.provenance]), [[CANCEL, [provenance]]]);
+  assert.equal(await extraction.uncovered(account, chat.id), 0);
+});
+
+test("A gap needs the user's own words, and an assessment that has told them the idea", async () => {
+  const { graph, claude, extraction, chat, card } = await misunderstood();
+  // Sent back once for the made-up quote, then left out.
+  claude.script.push(lacks([gap(card.id, { quote: "ratios never change" })]), lacks([gap(card.id, { quote: "ratios never change" })]));
+  await extraction.extractChat(account, chat.id);
+  assert.match(claude.calls[1].params.messages[2].content[0].content, /isn't in the user's own words/);
+  assert.deepEqual((await graph.read(account)).nodes, {});
+
+  const held = await misunderstood();
+  held.claude.script.push(lacks([gap(held.card.id, { stated: false })]));
+  await held.extraction.extractChat(account, held.chat.id);
+  assert.deepEqual((await held.graph.read(account)).nodes, {});
+});
+
+test("The extractor sees the question that is still open, without its answer", async () => {
+  const { chats, claude, extraction, chat } = await misunderstood([lacks([])]);
+  await chats.append(account, chat.id, { role: "assistant", text: "Next.", question: { ...CHOICE, kind: "choice", id: "q_open" }, hidden: { correct: 2, explanation: "SECRET", toolUseId: "toolu_x" } });
+  await extraction.extractChat(account, chat.id);
+  const prompt = promptOf(claude.calls[0]);
+  assert.match(prompt, /<open_question>\nWhich of these is prime\?\n21\n27\n29\n<\/open_question>/);
+  assert.doesNotMatch(prompt, /SECRET/);
+});
+
+test("A gap is placed among what the graph holds, and links to a proposition that already says it", async () => {
+  const { graph, claude, extraction, chat, card, provenance } = await misunderstood();
+  const scaling = "Scaling a fraction's numerator and denominator by the same factor keeps its value, because the factor cancels.";
+  await graph.merge(account, { origin: { source: "note:x" }, propositions: [{ id: "p1", name: "Scaling", statement: scaling }] });
+  const [{ id }] = Object.values((await graph.read(account)).nodes);
+  claude.script.push(lacks([gap(card.id)]), placed([], [{ premises: ["p1"], conclusion: id }, { premises: [id], conclusion: "n_unknown00000" }]));
+  await extraction.extractChat(account, chat.id);
+  assert.match(promptOf(claude.calls[1]), /Cancelling in fractions \(missing\)/);
+  const { nodes, chains } = await graph.read(account);
+  const added = Object.values(nodes).find((n) => n.statement === CANCEL)!;
+  assert.deepEqual(Object.values(chains).map(({ premises, conclusion, provenance }) => ({ premises, conclusion, provenance })), [
+    { premises: [added.id], conclusion: id, provenance: [provenance] },
+  ]);
+
+  const again = await misunderstood();
+  await again.graph.merge(account, { origin: { source: "note:x" }, propositions: [{ id: "p1", name: "Cancelling", statement: "In a fraction, common factors cancel and common added terms do not." }] });
+  const [there] = Object.values((await again.graph.read(account)).nodes);
+  again.claude.script.push(lacks([gap(again.card.id)]), placed([{ id: "p1", linkTo: there.id }]));
+  await again.extraction.extractChat(account, again.chat.id);
+  const after = Object.values((await again.graph.read(account)).nodes);
+  assert.deepEqual(after.map((n) => [n.id, n.name, n.provenance.at(-1)]), [[there.id, "Cancelling", again.provenance]]);
+});
+
+test("The same idea added by the teacher while an answer is read becomes one proposition", async () => {
+  const theirs = "Common factors of a fraction's numerator and denominator cancel, but numbers added to both do not cancel.";
+  const race = await misunderstood();
+  const read = race.graph.read;
+  let reads = 0;
+  // The tool writes between the audit's reading of the graph and the merge.
+  race.graph.read = async (...args) => {
+    const out = await read(...args);
+    if (!reads++) await race.graph.merge(account, { origin: { source: "chat:" + race.chat.id }, propositions: [{ id: "p1", name: "Cancelling", statement: theirs, messageId: "m_reply", how: "told" }] });
+    return out;
+  };
+  race.claude.script.push(lacks([gap(race.card.id)]), async (params: any) => {
+    const [, id] = /(n_\w{12})/.exec(params.messages[0].content[0].text)!;
+    return placed([{ id: "p1", linkTo: id }]);
+  });
+  await race.extraction.extractChat(account, race.chat.id);
+  const nodes = Object.values((await read(account)).nodes);
+  assert.deepEqual(nodes.map((n) => [n.statement, n.provenance.map((p) => p.how)]), [[theirs, ["told", "gap"]]]);
+});
+
+test("A gap the person removed doesn't come back in other words, until they show the idea", async () => {
+  const { graph, chats, claude, extraction, chat, card } = await misunderstood();
+  claude.script.push(lacks([gap(card.id)]));
+  await extraction.extractChat(account, chat.id);
+  const [{ id }] = Object.values((await graph.read(account)).nodes);
+  await graph.deleteNode(account, id);
+  const second = await exchange(chats, chat.id, { question: TRIANGLE, answer: { choice: 0, thinking: thought }, reply: "Adding doesn't cancel." });
+  claude.script.push(lacks([gap(second.card.id, { statement: CANCEL.replace("A common factor", "Any common factor") })]), (params: any) => {
+    assert.ok(params.messages[0].content[0].text.includes(id), "compared with what they removed");
+    return placed([{ id: "p1", linkTo: id }]);
+  });
+  await extraction.extractChat(account, chat.id);
+  assert.deepEqual((await graph.read(account)).nodes, {});
+  // Shown: it belongs to them now.
+  const third = await exchange(chats, chat.id, { question: TRIANGLE, answer: { choice: 2, confidence: 90, thinking: "only factors cancel" } });
+  claude.script.push(lacks([], [prop("p1", "Cancelling", CANCEL, { messageId: third.card.id })]));
+  await extraction.extractChat(account, chat.id);
+  const after = await graph.read(account);
+  assert.deepEqual(Object.values(after.nodes).map((n) => n.provenance), [[{ source: "chat:" + chat.id, messageId: third.card.id }]]);
+  assert.deepEqual(after.removed, []);
 });

@@ -234,6 +234,8 @@ async function setup() {
   const chats = createChats({ s3: s3 as any, bucket: "kettle-test-only" });
   const nodes = {
     n_FromAChat001: { provenance: [{ source: "chat:c_000000000000" }] },
+    n_FromAGap0001: { provenance: [{ source: "chat:c_000000000000", how: "gap" as const }] },
+    n_WasTold00001: { provenance: [{ source: "chat:c_000000000000", how: "told" as const }] },
     n_FromADoc0001: { provenance: [{ source: "src:src_0000000000000000" }] },
   };
   const { feature, mark } = createPathways({ chats, graph: { read: async () => ({ nodes }) } });
@@ -284,7 +286,10 @@ test("known pieces are checked against where a proposition came from", async () 
   const { start } = await setup();
   const input = trig("angles");
   Object.assign(input.pieces[0], { known: "You showed it.", propositions: ["n_FromADoc0001"] });
-  await assert.rejects(start(input), /one only their notes say isn't evidence/);
+  for (const id of ["n_FromADoc0001", "n_FromAGap0001", "n_WasTold00001"]) {
+    input.pieces[0].propositions = [id];
+    await assert.rejects(start(input), /one only their notes say isn't evidence/);
+  }
   input.pieces[0].propositions = ["n_FromAChat001"];
   await start(input);
 });

@@ -237,6 +237,10 @@ export class Session {
           this.patchMessage(replyId, (m) => ({ sketching: !ref, ...(ref ? { diagrams: [...(m.diagrams ?? []).filter((d) => d.id !== ref.id), ref] } : {}) }));
           break;
         }
+        case "added":
+          this.patchMessage(replyId, (m) => ({ added: [...(m.added ?? []).filter((a) => a.id !== event.added.id), event.added] }));
+          void loadGraph();
+          break;
         case "pathway":
           this.setPathway(event.pathway);
           if (event.map) this.patchMessage(replyId, { map: event.map });

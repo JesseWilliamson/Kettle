@@ -120,7 +120,7 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
           >
             {working(graph)
               ? "Your notes and answers are being read. Anything added will appear here."
-              : "Answer questions in a chat, and the ideas you show you understand appear here. So do your notes, linked to the claims they make."}
+              : "Answer questions in a chat, and the ideas you show you understand appear here, along with ones still to learn. So do ideas you ask to keep, and your notes, linked to the claims they make."}
           </EmptyState>
         )}
         {graph && !empty && <GraphCanvas nodeId={nodeId} matches={matches} search={search} />}

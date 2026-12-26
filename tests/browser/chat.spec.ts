@@ -95,7 +95,7 @@ test("propositions attach as context, and a chat without answers adds nothing to
   await ui.sent.getByRole("button", { name: "Twin primes" }).waitFor();
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
-  await page.getByText("Nothing new to add. Answer questions in this chat to show what you understand.").waitFor();
+  await page.getByText("Nothing new to add. Answer a question in this chat, or ask for an idea to be added.").waitFor();
   expect(db.jobs).toEqual([]);
 });
 

@@ -32,7 +32,7 @@ test("the teacher asks a question, and the answer goes back with confidence and 
   await expect.poll(() => db.graphCalls).toBeGreaterThan(loads);
   await page.getByRole("button", { name: "Chat options" }).click();
   await page.getByRole("menuitem", { name: "Update graph from my answers" }).click();
-  await page.getByText("Checking your answers for what you’ve shown you understand. Follow along in Library.").waitFor();
+  await page.getByText("Checking your answers for what you understand and what’s still to learn. Follow along in Library.").waitFor();
   const nav = ui.nav;
   await nav.getByRole("link", { name: /^Library/ }).click();
   await page.getByText(/(Checking|Waiting to check) your answers in/).waitFor();

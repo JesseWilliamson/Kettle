@@ -2,6 +2,7 @@
 // the tools, built on the clients for this process. Route handlers reach
 // everything through `services()`.
 import { createHash } from "node:crypto";
+import { addingFeature } from "./adding";
 import { createAgents } from "./agents";
 import { createChecks } from "./checks";
 import { createExtraction } from "./extract";
@@ -165,7 +166,7 @@ function build(clients: Clients) {
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, notes, knowledge: knowledge.read, importSource });
-  const pathways = createPathways({ chats, graph, recall: async (account) => (await memory.recall(account)).recall });
+  const pathways = createPathways({ chats, graph, recall: async (account) => (await knowledge.recall(account)).recall });
   const chatModel = process.env.AI_MODEL || "claude-opus-5-6";
   const { verify } = clients;
   const interactives = createInteractives({
@@ -180,7 +181,7 @@ function build(clients: Clients) {
   });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, createDiagrams({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), createDiagrams({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
   return {
     store,
     search,

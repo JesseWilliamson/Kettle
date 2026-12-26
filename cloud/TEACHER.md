@@ -20,7 +20,7 @@ goal is a detailed picture of how the user reasons, not a score. This extends
 starts with one well-chosen question, after a sentence or two of orientation at
 most, instead of a lecture. Factual questions and practical requests are simply
 answered. After teaching an idea worth keeping, Claude checks it with a
-question, because only what the user demonstrates enters the graph (`GRAPH.md`).
+question, because only that makes it count as understood in the graph (`GRAPH.md`).
 
 Claude chooses when to ask. It also keeps chatting normally: most turns are
 ordinary answers; a question is a deliberate check of understanding,
@@ -56,6 +56,35 @@ ask_open({
   confidence?: boolean          // default false
 })
 ```
+
+### Adding a proposition (`lib/server/adding.ts`)
+
+`add_proposition` puts an idea in the graph without a question, as not shown yet
+(GRAPH.md, "Not shown yet"). It doesn't end the turn.
+
+```ts
+add_proposition({
+  why: "asked" | "followed" | "missing",
+  name: string, statement: string,   // a true claim, never the mistake
+  same_as?: string,                  // the proposition that already says it
+  different_from?: string[],         // similar ones that don't
+  supports?: string[], follows_from?: string[]   // where it belongs
+})
+```
+
+- **asked**: they want it kept ("make it a proposition"). **followed**: they were
+  missing it, Claude explained, and what they wrote shows that they followed. Both
+  read low. **missing**: an ordinary message showed a gap; it reads 0 %. Gaps in
+  answers are the extractor's business.
+- When the graph has something close, nothing is added and Claude gets the
+  candidates, to call again with `same_as` or `different_from`.
+- At most three a reply. What the user removed is refused unless they ask.
+- Never the answer to a question that is still open.
+- The reply stores `added` and shows it with Remove.
+
+A gap the user attaches, by a click in the graph, reaches Claude marked as one:
+it is what they came for. Claude finds out how they see it, repairs it, and tests
+it with its id in `tests`.
 
 `message` is the reply's text: the response to the last answer, teaching, a
 lead-in. It is a field of the call because the API returns text longer than a

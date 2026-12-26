@@ -246,10 +246,9 @@ export function goTo(pathway: StoredPathway, id: string): StoredPathway {
 }
 
 // known holds Claude's reason for each piece it says is already shown. It
-// counts when a listed proposition came from a chat, where only shown ideas
-// are recorded, or for an answer in this chat given before there was a map;
+// counts when an answer has shown a listed proposition, or for an answer in this chat given before there was a map;
 // each such answer can show one piece. shown is the set of proposition
-// ids with a chat in their provenance.
+// ids that an answer in a chat has shown.
 export type InGraph = { known?: Set<string>; shown?: Set<string> };
 export function createPathway(
   input: Input,
