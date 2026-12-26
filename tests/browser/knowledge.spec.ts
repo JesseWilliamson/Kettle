@@ -1,42 +1,11 @@
 // Notes in the graph, where propositions come from, how well they're known, and fact checks.
-import { iso, seed, sourceId, written } from "../support/account";
-import { at, expect, noOverflow, place, test } from "../support/app";
+import { iso, sourceId } from "../support/account";
+import { at, expect, go, noOverflow, place, test } from "../support/app";
 import { locate } from "../support/graph";
 import { openGraph } from "../support/graph-view";
+import { atoms, claim, id, known } from "../support/knowledge";
 
-const id = "note_Seed00000001";
 const file = sourceId("Maths/Primes.md");
-const atoms = "They are the **atoms** of arithmetic.";
-const proposition = (id: string, name: string, statement: string, provenance: object[]) => ({
-  id,
-  name,
-  statement,
-  aliases: [],
-  createdAt: iso(Date.now() - 86400e3),
-  provenance,
-});
-const claim = (o = {}) => ({
-  id: "cl_1",
-  quote: "Every number is a product of primes",
-  verdict: "disputed",
-  reason: "1 isn’t a product of primes, and neither is 0.",
-  correction: "Every whole number above 1 is a product of primes",
-  evidence: [{ title: "Fundamental theorem of arithmetic", url: "https://example.org/fta" }],
-  checkedAt: iso(),
-  propositions: ["n_Factoring001"],
-  ...o,
-});
-/** A written note with two propositions, one of them also shown in a chat, and checked facts. */
-function known(claims = [claim()]) {
-  const db = seed();
-  const note = { source: "note:" + id };
-  db.notes.push(written());
-  db.nodes.push(proposition("n_Factoring001", "Products of primes", "Every number is a product of primes.", [note]));
-  db.nodes.find((n) => n.id === "n_PrimeFactor1").provenance.push(note);
-  db.checks[id] = { read: { state: "done", at: iso(), rev: 3 }, check: { state: "done", at: iso() }, claims };
-  db.still = true;
-  return db;
-}
 
 test("notes are drawn beside the propositions they hold, open when clicked, and can be hidden", async ({ open }) => {
   const data = known();
@@ -54,7 +23,6 @@ test("notes are drawn beside the propositions they hold, open when clicked, and 
   const frame = await trace();
   const note = locate(frame, "▤ Why I like primes · 1 disputed");
   expect(note.color, "a note has its own colour").not.toBe(locate(frame, "Twin primes").color);
-  // Three joints of two premises each make one line per premise and one out, or a plain link; notes add seven.
   await ui.button("Graph settings").click();
   await page.getByRole("switch", { name: "Notes" }).click();
   await expect(ui.graph).toHaveAttribute("data-notes", "0");
@@ -62,7 +30,7 @@ test("notes are drawn beside the propositions they hold, open when clicked, and 
   await soon((f) => !f.labels.some((l) => l.name.startsWith("▤")), "the notes are gone");
   await page.getByRole("switch", { name: "Notes" }).click();
   await soon((f) => f.labels.length === 9, "they are back");
-  await ui.button("Graph settings").click();
+  await ui.button("Close graph settings").click();
   await moveTo(locate(await rest(), "▤ Why I like primes · 1 disputed"));
   await page.mouse.down();
   await page.mouse.up();
@@ -73,13 +41,14 @@ test("a filter keeps the notes of what it finds, and colouring by recall has wor
   const { page, ui } = await open({ db: known(), at: "/graph" });
   await expect(ui.graph).toHaveAttribute("data-notes", "2");
   await ui.button("Graph settings").click();
-  await page.getByRole("textbox", { name: /Search/ }).first().fill("twin");
+  await page.getByLabel("Filter propositions").fill("twin");
   await expect(ui.graph).toHaveAttribute("data-nodes", "1");
   await expect(ui.graph).toHaveAttribute("data-notes", "0");
-  await page.getByRole("textbox", { name: /Search/ }).first().fill("");
+  await page.getByLabel("Filter propositions").fill("");
   await expect(ui.graph).toHaveAttribute("data-notes", "2");
   const legend = page.getByRole("list", { name: "How well you know it" });
   await expect(legend, "off until asked for").toHaveCount(0);
+  await ui.button("Groups").click();
   await page.getByRole("switch", { name: "Colour by recall" }).click();
   await expect(legend.getByRole("listitem")).toHaveText(["Likely to recall", "Fading", "Probably forgotten", "Not tested yet"]);
 });
@@ -92,7 +61,7 @@ test("a proposition says where it came from, whether it was tested, and what is 
   await both.getByText("This is in your notes, and you’ve shown you know it in chats.").waitFor();
   await expect(both.getByRole("list", { name: "Notes" }).getByRole("link")).toHaveText(["Maths/Primes.md", "Why I like primes"]);
   await expect(both.getByRole("list", { name: "Answers" }).getByRole("link")).toHaveText(["Prime numbers"]);
-  await page.goto("/graph/n_Factoring001");
+  await go(page, "/graph/n_Factoring001");
   const one = ui.details("Products of primes");
   await one.getByText("Not tested yet").waitFor();
   await expect(one).not.toContainText("%");
@@ -101,6 +70,11 @@ test("a proposition says where it came from, whether it was tested, and what is 
   await one.getByText("1 isn’t a product of primes, and neither is 0.").waitFor();
   await one.getByRole("link", { name: "See it in the note" }).click();
   await at(page, "/note/" + id);
+  // Shown in a chat before answers were graded.
+  await go(page, "/graph/n_TwinPrimes01");
+  const old = ui.details("Twin primes");
+  await old.getByText("No estimate yet").waitFor();
+  await expect(old).not.toContainText("Not tested yet");
 });
 
 test("a disputed claim offers a correction to use or dismiss, and the note is never changed without asking", async ({ open }) => {
@@ -171,10 +145,12 @@ test("running, failed and over budget each say so, and an import can be checked"
   await check.getByText("Some claims couldn’t be checked.").waitFor();
   await check.getByRole("button", { name: "Try again" }).click();
   await check.getByText("Nothing here to check.").waitFor();
-  await page.goto("/note/" + file);
+  await go(page, "/note/" + file);
   await check.getByText("Checking the facts in this note").waitFor();
   delete db.checks[file];
-  await page.reload();
+  await go(page, "/library");
+  await page.getByRole("table", { name: "Library" }).waitFor();
+  await go(page, "/note/" + file);
   await check.getByRole("button", { name: "Check facts" }).click();
   await expect.poll(() => db.checks[file]?.check.state).toBe("done");
 });
@@ -189,7 +165,7 @@ test("hostile text from a note or the web stays text", async ({ open }) => {
   const check = page.getByRole("region", { name: "Fact check" });
   await check.getByText(bad).first().waitFor();
   await expect(check.locator("img, a[href^=javascript]")).toHaveCount(0);
-  await page.goto("/graph/n_Factoring001");
+  await go(page, "/graph/n_Factoring001");
   await ui.details().getByRole("link", { name: bad }).waitFor();
   expect(await page.evaluate(() => (window as any).bad)).toBeUndefined();
 });
@@ -199,7 +175,7 @@ test("the Library counts what a note added and what is disputed; Settings turns 
   const { page, ui } = await open({ db, at: "/library" });
   await expect(ui.row("Why I like primes")).toContainText("1 disputed");
   await expect(ui.row("Why I like primes")).toContainText("2 propositions");
-  await page.goto("/settings/notes");
+  await go(page, "/settings/notes");
   const web = page.getByRole("switch", { name: "Look claims up on the web" });
   await web.click();
   await expect.poll(() => db.checkSettings).toEqual({ facts: true, web: false });

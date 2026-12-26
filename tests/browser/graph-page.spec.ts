@@ -8,7 +8,7 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await canvas.waitFor();
   await expect(canvas).toHaveAttribute("data-nodes", "6");
   await expect(canvas).toHaveAttribute("data-chains", "3");
-  await page.getByText("6 propositions · 3 chains", { exact: true }).waitFor();
+  await page.getByText("6 propositions · 3 chains · 1 note", { exact: true }).waitFor();
   await atRest(page, canvas);
   await ui.legend.getByText("Primes.md").waitFor();
   // Click a proposition on the canvas.
@@ -53,8 +53,8 @@ test("the graph draws, searches, opens details and deletes a proposition", async
 test("an empty graph explains what will appear", async ({ open }) => {
   const { page, ui } = await open({ db: seed({ empty: true }), at: "/graph" });
   await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
-  await page.getByText(/the ideas you show you understand appear here\. So do the key claims in files you import/).waitFor();
-  await page.getByRole("main").getByRole("link", { name: "Import sources" }).waitFor();
+  await page.getByText(/the ideas you show you understand appear here\. So do your notes/).waitFor();
+  await page.getByRole("main").getByRole("link", { name: "Open Library" }).waitFor();
   await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
   await at(page, "/");
   await page.getByText("Your chats will appear here.").waitFor();

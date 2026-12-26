@@ -10,6 +10,7 @@ import { api, failure, type CheckSettings, type Claim, type NoteChecks, type Sou
 import { plural, when } from "@/lib/format";
 import { readAgain } from "@/lib/imports";
 import { edit, useNotes } from "@/lib/notes";
+import { fromAnswers } from "@/lib/schema/knowledge";
 import { loadGraph, useApp } from "@/lib/store";
 
 const box = "mt-5 flex-none rounded-xl border bg-card px-4 py-3";
@@ -99,7 +100,7 @@ export function InGraph({ id, source }: { id: string; source?: Source }) {
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="truncate text-[13.5px] font-[530]">{node.name}</span>
-                  {!graph.recall?.[node.id] && <span className="flex-none text-[12.5px] text-faint">Not tested yet</span>}
+                  {!graph.recall?.[node.id] && !node.provenance.some(fromAnswers) && <span className="flex-none text-[12.5px] text-faint">Not tested yet</span>}
                 </span>
                 <span className="block truncate text-[13px] text-muted-foreground">{node.statement}</span>
               </ViewLink>

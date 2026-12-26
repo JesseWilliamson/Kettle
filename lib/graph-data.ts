@@ -123,7 +123,8 @@ export const bands: { band: Band; label: string; color?: string }[] = [
 export const bandOf = (recall?: Recall): Band =>
   !recall ? "untested" : recall.now >= 0.8 ? "likely" : recall.now >= 0.5 ? "fading" : "lost";
 
-export const isNote = (key?: string) => !!key && /^(note|src)_/.test(key);
+/** Only propositions have ids that start with "n_". */
+export const isNote = (key?: string) => !!key && !key.startsWith("n_");
 const noteKey = (source: string) => source.slice(source.indexOf(":") + 1);
 /** A page with lines: a note's label says what it is without its colour. */
 const page = "\u25A4 ";

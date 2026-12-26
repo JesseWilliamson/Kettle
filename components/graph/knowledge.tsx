@@ -9,7 +9,7 @@ import { ago, plural } from "@/lib/format";
 import { bandOf, bands } from "@/lib/graph-data";
 import { linkToNote } from "@/lib/library";
 import type { Target } from "@/lib/route";
-import { originOf } from "@/lib/schema/knowledge";
+import { fromAnswers, originOf } from "@/lib/schema/knowledge";
 import { useApp } from "@/lib/store";
 
 export const Heading = ({ children }: { children: ReactNode }) => (
@@ -18,7 +18,7 @@ export const Heading = ({ children }: { children: ReactNode }) => (
 
 const chances = { likely: "You’d likely recall this", fading: "You might recall this", lost: "You’ve probably forgotten this" };
 /** The chance of recalling it now. Not the confidence given with an answer, so it never says "confidence". */
-export function HowWell({ recall }: { recall?: Recall }) {
+export function HowWell({ recall, provenance }: { recall?: Recall; provenance: Provenance[] }) {
   const band = bandOf(recall);
   const percent = recall && Math.round(recall.now * 100);
   return (
@@ -26,8 +26,13 @@ export function HowWell({ recall }: { recall?: Recall }) {
       <Heading>How well you know it</Heading>
       {!recall || band === "untested" ? (
         <>
-          <p className="text-[14.5px] font-[550]">Not tested yet</p>
-          <p className="mt-1 text-[13px] text-pretty text-muted-foreground">Answer a question about it in a chat to find out.</p>
+          {/* An answer from before answers were graded, which couldn't be graded since. */}
+          <p className="text-[14.5px] font-[550]">{provenance.some(fromAnswers) ? "No estimate yet" : "Not tested yet"}</p>
+          <p className="mt-1 text-[13px] text-pretty text-muted-foreground">
+            {provenance.some(fromAnswers)
+              ? "You showed you know this before answers were graded. Answer another question about it to see how likely you are to recall it."
+              : "Answer a question about it in a chat to find out."}
+          </p>
         </>
       ) : (
         <>

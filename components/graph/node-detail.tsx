@@ -99,7 +99,7 @@ export function NodeDetail({ id, onClose }: { id: string; onClose: () => void })
           </h2>
           <p className="mb-[18px] text-[15px] leading-[1.62] text-pretty">{node.statement}</p>
           <Disputed disputes={disputes ?? []} />
-          <HowWell recall={recall} />
+          <HowWell recall={recall} provenance={node.provenance} />
           <ProvenanceList provenance={node.provenance} />
           {node.aliases.length > 0 && (
             <section className="border-t pt-3.5 pb-4">
