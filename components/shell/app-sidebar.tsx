@@ -2,10 +2,9 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronRight,
   Ellipsis,
-  House,
   Library,
-  MessageSquare,
   NotebookPen,
   PanelLeftClose,
   Pencil,
@@ -40,7 +39,6 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ViewLink } from "@/components/view-link";
 import { preferences } from "@/lib/account";
 import type { ChatSummary } from "@/lib/api";
@@ -52,33 +50,9 @@ import { startChat } from "@/lib/sessions";
 import { deleteChat, loadChats, loadGraph, renameChat, useApp, working } from "@/lib/store";
 import { AccountRow } from "./account-menu";
 
-const day = 86400000;
-/** The history under "Today", "Yesterday" and so on. */
-function groups(chats: ChatSummary[]) {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const out: { label: string; chats: ChatSummary[] }[] = [];
-  for (const chat of chats) {
-    const t = Date.parse(chat.updatedAt) || 0;
-    const label =
-      t >= today ? "Today" : t >= today - day ? "Yesterday" : t >= today - 7 * day ? "Previous 7 days" : "Older";
-    const last = out.at(-1);
-    if (last?.label === label) last.chats.push(chat);
-    else out.push({ label, chats: [chat] });
-  }
-  return out;
-}
-
-const modeKey = "fillament:sidebar-mode";
-const modes = [
-  { value: "home", label: "Home", icon: House },
-  { value: "chats", label: "Chats", icon: MessageSquare },
-] as const;
-
 export function AppSidebar() {
   const { mode, close, closeDrawer } = useSidebar();
   const drawer = mode === "drawer";
-  const [showing, setShowing] = useState(() => (preferences.getItem(modeKey) === "chats" ? "chats" : "home"));
   return (
     <Sidebar aria-label="Fillament" title="Menu">
       <SidebarHeader>
@@ -100,39 +74,7 @@ export function AppSidebar() {
           {drawer ? <X /> : <PanelLeftClose />}
         </Button>
       </SidebarHeader>
-      <Tabs
-        value={showing}
-        onValueChange={(value) => {
-          setShowing(value);
-          preferences.setItem(modeKey, value);
-        }}
-        className="min-h-0 flex-1 gap-0"
-      >
-        <TabsList aria-label="Sidebar" className="h-auto! flex-none gap-1 bg-transparent px-2 pt-0.5 pb-2">
-          {modes.map(({ value, label, icon: Icon }) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              title={label}
-              className="h-[34px] flex-none gap-2 border-0! px-2.5 text-[13.5px] text-muted-foreground transition-none hover:bg-sidebar-accent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:bg-secondary! data-[state=active]:shadow-none! max-sm:h-10 max-sm:px-3 [&_svg]:size-[17px]!"
-            >
-              <Icon aria-hidden="true" />
-              <span className={showing === value ? undefined : "sr-only"}>{label}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="home" tabIndex={-1} className="flex min-h-0 flex-col">
-          <Home />
-        </TabsContent>
-        <TabsContent value="chats" tabIndex={-1} className="flex min-h-0 flex-col">
-          <SidebarMenu className="flex-none px-2 pb-2">
-            <NewChat />
-          </SidebarMenu>
-          <SidebarContent>
-            <History />
-          </SidebarContent>
-        </TabsContent>
-      </Tabs>
+      <Lists />
       <SidebarFooter>
         <AccountRow />
       </SidebarFooter>
@@ -161,9 +103,9 @@ function NewChat() {
   );
 }
 
-/** How many rows a section shows before "View all". */
+/** How many rows a section shows; "View all" opens the rest in the Library. */
 const few = 5;
-function Home() {
+function Lists() {
   const route = useRoute();
   const { closeDrawer } = useSidebar();
   const graph = useApp((s) => s.graph);
@@ -252,7 +194,15 @@ function Home() {
   );
 }
 
-const heading = "mx-2.5 mt-3 mb-1 text-[11.5px] font-medium text-faint";
+const foldedKey = "fillament:sidebar-folded";
+const folded = (): string[] => {
+  try {
+    const list = JSON.parse(preferences.getItem(foldedKey) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 function Section({
   title,
   items,
@@ -274,33 +224,59 @@ function Section({
   const busy = useApp((s) => s.busy);
   const active = route.view === "chat" ? route.chatId : route.view === "note" ? route.noteId : undefined;
   const id = "sidebar-" + title.toLowerCase();
+  const [open, setOpen] = useState(() => !folded().includes(title));
+  const toggle = () => {
+    const others = folded().filter((t) => t !== title);
+    preferences.setItem(foldedKey, JSON.stringify(open ? [...others, title] : others));
+    setOpen(!open);
+  };
   return (
     <section aria-labelledby={id} className="pb-1.5">
-      <h2 className={heading} id={id}>
-        {title}
-      </h2>
-      {!items && !error && <Loading label={"Loading " + title.toLowerCase()} />}
-      {error && <Failed error={error} retry={retry!} />}
-      {items && !items.length && !error && <p className="mx-2.5 my-1.5 text-[13px] text-faint">{empty}</p>}
-      {!!items?.length && (
-        <SidebarMenu>
-          {items.slice(0, few).map((item) =>
-            item.kind === "chat" ? (
-              <ChatItem key={item.id} chat={item.chat} active={item.id === active} busy={busy.includes(item.id)} icon />
-            ) : (
-              <NoteRow key={item.id} item={item} active={item.id === active} />
-            ),
+      <div className="mt-2 mb-0.5 flex h-7 items-center justify-between gap-2 max-sm:h-10">
+        <h2 className="flex h-full min-w-0 flex-1">
+          <button
+            type="button"
+            id={id}
+            onClick={toggle}
+            aria-expanded={open}
+            aria-controls={open ? id + "-list" : undefined}
+            className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-sm px-2.5 text-left text-[11.5px] font-medium text-faint hover:text-foreground"
+          >
+            {title}
+            <ChevronRight
+              aria-hidden="true"
+              className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-90")}
+            />
+          </button>
+        </h2>
+        {!!items?.length && (
+          <ViewLink
+            to={all}
+            onClick={closeDrawer}
+            aria-label={"View all " + title.toLowerCase()}
+            className="flex h-full flex-none items-center rounded-sm px-2.5 text-[11.5px] text-faint hover:text-foreground"
+          >
+            View all
+          </ViewLink>
+        )}
+      </div>
+      {open && (
+        <div id={id + "-list"}>
+          {!items && !error && <Loading label={"Loading " + title.toLowerCase()} />}
+          {error && <Failed error={error} retry={retry!} />}
+          {items && !items.length && !error && <p className="mx-2.5 my-1.5 text-[13px] text-faint">{empty}</p>}
+          {!!items?.length && (
+            <SidebarMenu>
+              {items.slice(0, few).map((item) =>
+                item.kind === "chat" ? (
+                  <ChatItem key={item.id} chat={item.chat} active={item.id === active} busy={busy.includes(item.id)} />
+                ) : (
+                  <NoteRow key={item.id} item={item} active={item.id === active} />
+                ),
+              )}
+            </SidebarMenu>
           )}
-          {items.length > few && (
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild className="h-[34px] font-normal text-muted-foreground">
-                <ViewLink to={all} onClick={closeDrawer} aria-label={"View all " + title.toLowerCase()}>
-                  <Ellipsis /> View all
-                </ViewLink>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
-        </SidebarMenu>
+        </div>
       )}
     </section>
   );
@@ -326,50 +302,14 @@ const Failed = ({ error, retry }: { error: string; retry: () => void }) => (
   </div>
 );
 
-/** Every chat, by date. */
-function History() {
-  const route = useRoute();
-  const active = route.view === "chat" ? route.chatId : undefined;
-  const chats = useApp((s) => s.chats);
-  const error = useApp((s) => s.chatsError);
-  const hidden = useApp((s) => s.hidden);
-  const busy = useApp((s) => s.busy);
-  const visible = useMemo(() => (chats || []).filter((c) => !hidden.includes(c.id)), [chats, hidden]);
-  return (
-    <>
-      <h2 className="sr-only">Chats</h2>
-      {!chats && !error && <Loading label="Loading chats" />}
-      {error && !chats && <Failed error={error} retry={() => void loadChats()} />}
-      {chats && !visible.length && (
-        <p className="mx-2.5 my-1.5 text-[13px] text-faint">Your chats will appear here.</p>
-      )}
-      {groups(visible).map((group, i) => (
-        <section key={group.label} aria-labelledby={"chats-" + i}>
-          <h3 className={heading} id={"chats-" + i}>
-            {group.label}
-          </h3>
-          <SidebarMenu>
-            {group.chats.map((chat) => (
-              <ChatItem key={chat.id} chat={chat} active={chat.id === active} busy={busy.includes(chat.id)} />
-            ))}
-          </SidebarMenu>
-        </section>
-      ))}
-    </>
-  );
-}
-
 function ChatItem({
   chat,
   active,
   busy,
-  icon = false,
 }: {
   chat: ChatSummary;
   active: boolean;
   busy: boolean;
-  /** Shows what it is, among things that aren't chats. */
-  icon?: boolean;
 }) {
   const { closeDrawer } = useSidebar();
   const [editing, setEditing] = useState(false);
@@ -414,14 +354,14 @@ function ChatItem({
   const name = chat.title || "New chat";
   return (
     <SidebarMenuItem ref={item} data-active={active || undefined}>
-      <SidebarMenuButton asChild className={cn("h-[34px] pr-[34px] font-normal", !icon && "gap-2")}>
+      <SidebarMenuButton asChild className="h-[34px] pr-[34px] font-normal">
         <ViewLink
           to={{ view: "chat", chatId: chat.id }}
           aria-current={active ? "page" : undefined}
           title={name}
           onClick={closeDrawer}
         >
-          {icon && <ItemIcon kind="chat" />}
+          <ItemIcon kind="chat" />
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{name}</span>
           {!busy && <PathwayProgress pathway={chat.pathway} />}
           {busy && <Spinner label="Replying" className="size-3 text-brand" />}

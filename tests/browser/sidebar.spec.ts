@@ -1,6 +1,6 @@
-// The sidebar's two modes, and what each lists.
+// What the sidebar lists, folded and unfolded.
 import { iso, seed, server, written } from "../support/account";
-import { at, expect, graphLink, noOverflow, test } from "../support/app";
+import { at, expect, noOverflow, test } from "../support/app";
 
 const hour = 3600e3;
 const chat = (n: number, hoursAgo: number) => ({
@@ -13,18 +13,22 @@ const chat = (n: number, hoursAgo: number) => ({
 const note = (n: number, hoursAgo: number) =>
   written({ id: "note_" + ("Many" + n).padEnd(12, "0"), title: "Note " + n, updatedAt: iso(server.now() - hoursAgo * hour) });
 
-test("Home lists recent chats and notes together, then each on its own", async ({ open }) => {
+test("the sidebar lists recent chats and notes together, then each on its own", async ({ open }) => {
   const db = seed({ empty: true });
   db.chats = [1, 3, 5, 7, 9, 11].map((h, i) => chat(i + 1, h)) as any;
   db.notes = [2, 4, 6].map((h, i) => note(i + 1, h));
   const { page, ui } = await open({ db });
-  const rows = (name: "Recents" | "Chats" | "Notes") => ui.section(name).getByRole("link").allTextContents();
-  await expect.poll(() => rows("Recents")).toEqual(["Chat 1", "Note 1", "Chat 2", "Note 2", "Chat 3", " View all"]);
-  expect(await rows("Chats")).toEqual(["Chat 1", "Chat 2", "Chat 3", "Chat 4", "Chat 5", " View all"]);
-  expect(await rows("Notes"), "a short list has no View all").toEqual(["Note 1", "Note 2", "Note 3"]);
+  const rows = (name: "Recents" | "Chats" | "Notes") => ui.section(name).getByRole("listitem").getByRole("link").allTextContents();
+  await expect.poll(() => rows("Recents")).toEqual(["Chat 1", "Note 1", "Chat 2", "Note 2", "Chat 3"]);
+  expect(await rows("Chats")).toEqual(["Chat 1", "Chat 2", "Chat 3", "Chat 4", "Chat 5"]);
+  expect(await rows("Notes")).toEqual(["Note 1", "Note 2", "Note 3"]);
   await ui.nav.getByRole("link", { name: "Library 9 items" }).waitFor();
   await ui.section("Chats").getByRole("link", { name: "View all chats" }).click();
   await at(page, "/library/chats");
+  await ui.section("Notes").getByRole("link", { name: "View all notes" }).click();
+  await at(page, "/library/notes");
+  await ui.section("Recents").getByRole("link", { name: "View all recents" }).click();
+  await at(page, "/library");
   await ui.section("Recents").getByRole("link", { name: "Note 1" }).click();
   await at(page, "/note/note_Many10000000");
   // It is marked everywhere it is listed.
@@ -35,25 +39,31 @@ test("Home lists recent chats and notes together, then each on its own", async (
   await expect.poll(async () => (await rows("Recents"))[0]).toBe("Note three");
 });
 
-test("the mode is chosen with the keyboard and remembered", async ({ open }) => {
+test("a list folds from the keyboard, and stays folded", async ({ open }) => {
   const { page, ui } = await open();
-  const home = ui.nav.getByRole("tab", { name: "Home" });
-  await expect(home).toHaveAttribute("aria-selected", "true");
-  await home.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(ui.nav.getByRole("tab", { name: "Chats" })).toBeFocused();
-  await ui.nav.getByRole("heading", { name: "Yesterday" }).waitFor();
-  await expect(ui.nav.getByRole("link", { name: /^Library/ })).toHaveCount(0);
+  const chats = ui.section("Chats");
+  const fold = chats.getByRole("button", { name: "Chats", exact: true });
+  await expect(ui.nav.getByRole("tab")).toHaveCount(0);
+  await chats.getByRole("link", { name: "Prime numbers" }).waitFor();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await fold.focus();
+  await page.keyboard.press("Enter");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(fold).toBeFocused();
+  await expect(chats.getByRole("link", { name: "Prime numbers" })).toHaveCount(0);
+  await ui.section("Recents").getByRole("link", { name: "Prime numbers" }).waitFor();
   await page.reload();
-  await expect(ui.nav.getByRole("tab", { name: "Chats" })).toHaveAttribute("aria-selected", "true");
-  await ui.nav.getByRole("heading", { name: "Yesterday" }).waitFor();
-  const key = await page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith("fillament:sidebar-mode")));
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  const key = await page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith("fillament:sidebar-folded")));
   expect(key, "kept for this account").toMatch(/^slate-user-[0-9a-f]{64}:/);
-  await ui.mode("Home");
-  await ui.nav.getByRole("link", { name: graphLink }).waitFor();
+  // Its "View all" still works, and so does unfolding.
+  await chats.getByRole("link", { name: "View all chats" }).click();
+  await at(page, "/library/chats");
+  await fold.click();
+  await chats.getByRole("link", { name: "Prime numbers" }).waitFor();
 });
 
-test("chats and notes in Home have their menus", async ({ open }) => {
+test("chats and notes have their menus", async ({ open }) => {
   const db = seed();
   db.notes.push(written());
   const { page, ui } = await open({ db, clock: "flow" });
@@ -96,9 +106,8 @@ test("in the phone's drawer, choosing something closes it", async ({ open }) => 
   const { page, ui } = await open({ db, phone: true });
   await ui.openMenu.tap();
   await noOverflow(page);
-  await ui.mode("Chats");
-  await ui.menu.getByRole("heading", { name: "Yesterday" }).waitFor();
-  await ui.mode("Home");
+  await ui.section("Chats").getByRole("button", { name: "Chats", exact: true }).tap();
+  await expect(ui.menu, "folding a list keeps it open").toBeVisible();
   await ui.section("Notes").getByRole("link", { name: "Why I like primes" }).tap();
   await ui.menu.waitFor({ state: "hidden" });
   await expect(ui.noteTitle).toHaveValue("Why I like primes");
