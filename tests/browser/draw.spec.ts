@@ -288,6 +288,29 @@ test("the tools draw what they say, and the menu clears it all", async ({ open }
   await expect(pad.going).toBeVisible();
 });
 
+test("shapes and text look drawn by hand", async ({ open }) => {
+  const { page, ui, db } = await open(primes);
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.tool("Arrow").click();
+  await pad.stroke([[0.1, 0.3], [0.5, 0.3]]);
+  await pad.tool("Text").click();
+  const box = (await pad.canvas.boundingBox())!;
+  await page.mouse.click(box.x + 60, box.y + 60);
+  const typing = pad.surface.locator("textarea");
+  await typing.pressSequentially("sin θ");
+  expect(await typing.evaluate((el) => getComputedStyle(el).fontFamily), "Greek comes from the site's font").toMatch(/^"?Excalifont"?, "?Inter Variable"?/);
+  expect(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes("Excalifont") && f.status === "loaded"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(pad.going).toBeVisible();
+  await ui.message.fill("Look");
+  await ui.send.click();
+  await expect.poll(() => db.turns.length).toBe(1);
+  const [arrow, word] = marks(db.turns[0].drawing);
+  expect([arrow.type, arrow.roughness]).toEqual(["arrow", 1]);
+  expect([word.text, word.fontFamily]).toEqual(["sin θ", 5]);
+});
+
 test("nothing of the engine's own interface comes up", async ({ open }) => {
   const { page } = await open();
   const pad = drawing(page);
