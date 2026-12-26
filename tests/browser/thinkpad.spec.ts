@@ -2,6 +2,7 @@ import { gunzipSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { checkDrawing } from "@/lib/server/drawings";
 import { at, expect, go, noOverflow, test } from "../support/app";
+import { trigonometry } from "../support/pathway";
 import { ask, pendulum } from "../support/questions";
 import { say } from "../support/speech";
 import { block, thinkpad } from "../support/thinkpad";
@@ -103,7 +104,8 @@ test("a question invites a drawing, and a drawing alone answers it", async ({ op
   await expect(pad.surface.getByText("Finished drawing goes with your answer.")).toBeVisible();
   // Its last marks go too, however soon it is sent.
   await pad.stroke([[0.2, 0.3], [0.3, 0.3]]);
-  await submit.click();
+  await expect(submit).toHaveAttribute("aria-disabled", "true");
+  await submit.click({ force: true });
   await expect(form.getByText("Set how sure you are first.")).toBeVisible();
   await slider.fill("60");
   await submit.click();
@@ -261,4 +263,19 @@ test("a drawing sent while a new chat starts belongs to that chat, and a failed 
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => db.turns.length).toBe(2);
   expect(db.turns[1].drawing.images.length).toBe(1);
+});
+
+test("a pathway's floating map makes way for the thinkpad, and comes back", async ({ open }) => {
+  const { page } = await open(trigonometry());
+  const map = page.getByRole("complementary", { name: "Map" });
+  const pad = thinkpad(page);
+  await map.waitFor();
+  await pad.open();
+  await expect(map).toHaveCount(0);
+  await pad.block();
+  // Asking for the map closes the thinkpad, which keeps its draft.
+  await page.getByRole("button", { name: /^Trigonometry pathway/ }).click();
+  await expect(map).toBeVisible();
+  await expect(pad.surface).toHaveCount(0);
+  await expect(pad.draft).toBeVisible();
 });
