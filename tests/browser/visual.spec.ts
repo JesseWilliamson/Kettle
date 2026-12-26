@@ -538,8 +538,8 @@ for (const [name, example, picture] of [
   });
 
 for (const [name, ref, picture] of [
-  ["sketch", () => sketched("triangle"), "sketch"],
-  ["graph in a sketch", () => sketched("market"), "sketch-graph"],
+  ["sketch", async () => sketched("triangle"), "sketch"],
+  ["graph in a sketch", async () => sketched("market"), "sketch-graph"],
   ["lanes in a sketch", () => charted("lanes"), "sketch-lanes"],
 ] as const)
   state(name, async ({ open, shot }) => {

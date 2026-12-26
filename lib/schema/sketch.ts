@@ -2,6 +2,7 @@
 // (cloud/SKETCHES.md). The server lays one out from the teacher's few lines and
 // stores the result, so the browser only paints it and an old one never changes.
 import { z } from "zod";
+import { Formula } from "@/lib/maths/formula";
 
 /** A name in lib/draw/palette.ts, so that it follows the theme and the accent. */
 const Color = z.string().regex(/^\$[a-z]+(-[a-z]+)?$/);
@@ -18,6 +19,8 @@ export const Mark = z.discriminatedUnion("type", [
   z.object({ type: z.literal("path"), points: z.array(z.number()), close: z.boolean().optional(), curve: z.boolean().optional(), ends: z.tuple([Head, Head]).optional(), ...look }),
   /** Centred on x, y. `turn` in degrees. */
   z.object({ type: z.literal("text"), x: z.number(), y: z.number(), text: z.string(), size: z.number(), turn: z.number().optional(), color: Color }),
+  /** A set formula, its box centred on x, y. Its own lengths are in thousandths of `size`. */
+  z.object({ type: z.literal("maths"), x: z.number(), y: z.number(), size: z.number(), turn: z.number().optional(), color: Color, ...Formula.shape }),
 ]);
 export type Mark = z.infer<typeof Mark>;
 

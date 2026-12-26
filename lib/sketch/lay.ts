@@ -4,7 +4,8 @@
 import { placeLabels, type Line, type Rect } from "@/lib/diagram/labels";
 import { alongLine, beside, dotSpots, unit, type Spots } from "@/lib/diagram/lay";
 import type { Head, Mark, Picture } from "@/lib/schema/sketch";
-import type { Box, Curve, Item, Scene, Side, Spot, Style, XY } from "./read";
+import { widthOf as letters } from "./font";
+import { cut, type Box, type Curve, type Item, type Scene, type Side, type Spot, type Style, type XY } from "./read";
 import { typeset, type Laid } from "./text";
 
 export type Size = { width: number; height: number; text: number; /** Where the words of a box wrap. */ wrap: number; /** Names with a line to what they name stand beside it, or above and below. */ beside: boolean };
@@ -21,12 +22,13 @@ const softOf = (s: Style) => (s.color ?? "$ink") + (s.muted || !s.color ? "-fain
 const widthOf = (s: Style, usual = 2) => (s.weight === "thick" ? 4 : s.weight === "thin" ? 1 : usual);
 const round = (v: number) => Math.round(v * 10) / 10;
 
-/** The marks of laid-out words, centred on a place. */
-export function wordMarks(text: Laid, x: number, y: number, color: string): Mark[] {
-  return [
-    ...text.runs.map((r): Mark => ({ type: "text", x: x + r.x, y: y + r.y, text: r.text.trim(), size: round(r.size), color })),
-    ...text.strokes.map((s): Mark => ({ type: "path", points: s.map((v, i) => v + (i % 2 ? y : x)), color, width: 1.3 })),
-  ];
+/** The marks of laid-out words, centred on a place, and turned around it by so many degrees. */
+export function wordMarks(text: Laid, x: number, y: number, color: string, turn = 0): Mark[] {
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  return text.runs.map((r): Mark => {
+    const at = { x: x + r.x * cos - r.y * sin, y: y + r.x * sin + r.y * cos, size: round(r.size), ...(turn ? { turn } : {}), color };
+    return "text" in r ? { type: "text", ...at, text: r.text.trim() } : { type: "maths", ...at, ...r.formula };
+  });
 }
 const extentOf = (m: Mark): [number, number, number, number] => {
   if (m.type === "path") {
@@ -34,14 +36,15 @@ const extentOf = (m: Mark): [number, number, number, number] => {
     const edge = m.ends?.some(Boolean) ? 5 : 0;
     return [Math.min(...xs) - edge, Math.min(...ys) - edge, Math.max(...xs) + edge, Math.max(...ys) + edge];
   }
-  if (m.type === "text") {
-    const { w } = typesetWidth(m.text, m.size);
-    const [half, high] = m.turn ? [m.size * 0.6, w / 2] : [w / 2, m.size * 0.6];
+  if (m.type === "text" || m.type === "maths") {
+    const [w, h] = roomOf(m);
+    const [half, high] = m.turn ? [h / 2, w / 2] : [w / 2, h / 2];
     return [m.x - half, m.y - high, m.x + half, m.y + high];
   }
   return [m.x, m.y, m.x + m.w, m.y + m.h];
 };
-const typesetWidth = (text: string, size: number) => typeset(text.replaceAll("$", ""), size);
+/** How wide and high words or a formula are, before they are turned. */
+export const roomOf = (m: Extract<Mark, { type: "text" | "maths" }>): [number, number] => (m.type === "text" ? [letters(m.text, m.size), m.size * 1.2] : [(m.w * m.size) / 1000, ((m.up + m.down) * m.size) / 1000]);
 /** Marks moved so that they start at the edge, with a little room. */
 export function framed(marks: Mark[]): Picture {
   const all = marks.map(extentOf);
@@ -53,7 +56,7 @@ export function framed(marks: Mark[]): Picture {
     marks: marks.map((m): Mark =>
       m.type === "path"
         ? { ...m, points: m.points.map((v, i) => round(v - (i % 2 ? top : left))) }
-        : m.type === "text"
+        : m.type === "text" || m.type === "maths"
           ? { ...m, x: round(m.x - left), y: round(m.y - top) }
           : { ...m, x: round(m.x - left), y: round(m.y - top), w: round(m.w), h: round(m.h) },
     ),
@@ -106,7 +109,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
   };
   /** The side the teacher asked for, and else the best there is. */
   const sided = (side: Side | undefined, p: XY, gap: number, spots: Spots): Spots =>
-    !side ? spots : (w, h) => (side === "inside" ? [{ x: middle.x, y: middle.y }] : [0, 8, 18].map((more) => beside(p, WAYS[side], w, h, gap + more, more)));
+    !side ? spots : (w, h) => (side === "inside" ? [{ x: middle.x, y: middle.y }] : [0, 8, 18, 30].map((more) => beside(p, WAYS[side], w, h, gap + more, more)));
 
   for (const b of boxes) {
     const color = inkOf(b.style);
@@ -168,11 +171,21 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       ...(style.curved ? { curve: true } : {}), ...(style.dash ? { dash: style.dash } : {}), ...(ends.some(Boolean) ? { ends } : {}),
     });
     out.lines.push(...joined(points));
+    ends.forEach((end, i) => {
+      if (!end) return;
+      // The head, about as big as it is drawn.
+      const [tip, back] = i ? [points.at(-1)!, points.at(-2)!] : [points[0], points[1]];
+      const [ux, uy] = unit(tip, back);
+      const long = Math.min(24, Math.hypot(tip[0] - back[0], tip[1] - back[1]) / 2);
+      for (const side of [-0.36, 0.36]) out.lines.push([...tip, tip[0] + (ux - uy * side) * long, tip[1] + (uy + ux * side) * long]);
+    });
     const leg = Math.floor((points.length - 1) / 2);
     const [a, b] = style.curved ? [points[3] ?? points[0], points[5] ?? points.at(-1)!] : [points[leg], points[leg + 1]];
     if (style.ticks) ticksOn(a, b, style.ticks, style);
     const centre = lerp(a, b, 0.5);
-    want(item, 4, sided(style.side, centre, 8, alongLine(a, b, middleBy(a, b), style.ticks ? 11 : 8)));
+    // Beside a short arrow the words would touch its head.
+    const gap = style.ticks ? 11 : kind === "arrow" && Math.hypot(b[0] - a[0], b[1] - a[1]) < 70 ? 14 : 8;
+    want(item, 4, sided(style.side, centre, gap, alongLine(a, b, middleBy(a, b), gap)));
   }
   function ticksOn(a: XY, b: XY, many: number, style: Style) {
     const [ux, uy] = unit(a, b);
@@ -318,7 +331,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
       put(Layer.Faint, { type: "path", points: [x - 4, y, x + 4, y], ...faint });
       numberAt(Math.abs(v) < stepY / 1e6 ? 0 : v, x, y, "left", 0.72);
     }
-    const [nx, ny] = item.label ? item.label.split(/\s*,\s*/) : ["$x$", "$y$"];
+    const [nx, ny] = item.label ? cut(item.label, /,/).map((n) => n.trim()) : ["x", "y"];
     for (const [name, spot, way] of [[nx, rx, "x"], [ny, ty, "y"]] as const) {
       if (!name) continue;
       const text = words(name, 0.9);
@@ -410,7 +423,7 @@ function at(scene: Scene, size: Size, sx: number, sy: number) {
     else if (item.kind === "dot" || item.kind === "text" || item.kind === "label") {
       const [x, y] = px(item.spots[0].at);
       if (item.kind === "label") out.callouts.push({ at: [x, y], text: words(item.label!, 0.92, size.wrap), color: wordsOf(item.style) });
-      else if (item.kind === "text") want(item, 0, () => [[0, 0], [0, -8], [0, 8], [10, 0], [-10, 0]].map(([dx, dy], i) => ({ x: x + dx, y: y + dy, cost: i * 6 })));
+      else if (item.kind === "text") want(item, 0, () => [[0, 0], [0, -8], [0, 8], [10, 0], [-10, 0], [20, 0], [-20, 0], [0, -20], [0, 20], [32, 0], [-32, 0]].map(([dx, dy], i) => ({ x: x + dx, y: y + dy, cost: i * 6 })));
       else {
         // A place named where it is defined has no dot.
         const bare = item.style.weight === "thin" && !item.style.open;
@@ -568,7 +581,8 @@ export function layOut(scene: Scene, size: Size, turned = false): LaidOut {
   if (!Number.isFinite(sx)) sx = Number.isFinite(sy) ? sy : 60;
   if (!Number.isFinite(sy)) sy = sx;
   let best = draw(scene, size, sx, sy);
-  for (let turn = 0; turn < 7; turn++) {
+  // A single point has no scale to find.
+  for (let turn = 0; turn < 7 && (w || h); turn++) {
     const { picture: p } = best;
     // What stays the same size, words above all, is not made smaller by the scale.
     const [fx, fy] = [(size.width - (p.w - w * sx)) / (w * sx || 1), (size.height - (p.h - h * sy)) / (h * sy || 1)];

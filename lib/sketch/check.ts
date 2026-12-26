@@ -3,6 +3,7 @@ import { Problems } from "@/lib/diagram/model";
 import { LEAST_SCALE, type Picture } from "@/lib/schema/sketch";
 import { layOut, NARROW, WIDE } from "./lay";
 import { read } from "./read";
+import { readyFor } from "./text";
 
 /** `advice` is what would make it better; it can be shown as it is. */
 export type Pictures = { wide: Picture; narrow: Picture; advice?: string[] };
@@ -12,7 +13,8 @@ const PHONE = 308;
 export const tooWide = (narrow: Picture) => narrow.w * LEAST_SCALE > PHONE * 1.2;
 const MOST_PROBLEMS = 8;
 
-export function drawSketch(source: string): Pictures {
+export async function drawSketch(source: string): Promise<Pictures> {
+  await readyFor(source);
   const { scene, problems } = read(source);
   const stop = () => {
     const more = problems.length - MOST_PROBLEMS;

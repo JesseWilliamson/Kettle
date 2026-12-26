@@ -5,6 +5,7 @@
 // in the subject's own units, with named places. This reads it to numbers, or
 // says all that is wrong with it. Where things go in pixels is lay.ts's.
 import { compile, Mistake, parse, type Compiled, type Entry, type Memory, type Scope } from "@/lib/diagram/expression";
+import { MATHS } from "@/lib/maths/find";
 import { typeset } from "./text";
 
 export type XY = [number, number];
@@ -65,32 +66,47 @@ const NAME = /^[A-Za-z][\w']{0,19}$/;
 const isKind = (word: string): word is Kind => Object.hasOwn(KINDS, word);
 const reserved = (word: string) => isKind(word) || word === "curve" || BOXES.includes(word as "box") || Object.hasOwn(WORDS, word) || Object.hasOwn(COLOURS, word) || ["mid", "at", "step"].includes(word);
 
-/** Cuts at a separator outside brackets. */
-function cut(text: string, at: RegExp) {
+/** Maths with its signs hidden, one letter for each, so that nothing in it cuts a line. */
+const veiled = (text: string) => text.replace(MATHS, (all) => "\uE000".repeat(all.length));
+/** Cuts at a separator outside brackets and maths. */
+export function cut(text: string, at: RegExp) {
   const out: string[] = [""];
   let depth = 0;
-  for (const c of text) {
+  const hidden = veiled(text);
+  for (let i = 0; i < text.length; i++) {
+    const c = hidden[i];
     if (c === "(") depth++;
     if (c === ")") depth--;
     if (!depth && at.test(c)) out.push("");
-    else out[out.length - 1] += c;
+    else out[out.length - 1] += text[i];
   }
   return out;
 }
+/** Split as text.split would, but never in maths. */
+function pieces(text: string, at: RegExp) {
+  const out: string[] = [];
+  let from = 0;
+  for (const m of veiled(text).matchAll(at)) {
+    out.push(text.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  return [...out, text.slice(from)];
+}
 /** The words of a line up to its label, and the label: after a colon, or in quotes. */
 function labelled(text: string): { head: string; label?: string } {
-  const quote = text.indexOf('"');
+  const hidden = veiled(text);
+  const quote = hidden.indexOf('"');
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === "(") depth++;
-    if (text[i] === ")") depth--;
-    if (text[i] === ":" && !depth && (quote < 0 || i < quote)) {
+    if (hidden[i] === "(") depth++;
+    if (hidden[i] === ")") depth--;
+    if (hidden[i] === ":" && !depth && (quote < 0 || i < quote)) {
       const label = text.slice(i + 1).trim();
       return { head: text.slice(0, i), label: /^"[^"]*"$/.test(label) ? label.slice(1, -1) : label };
     }
   }
-  const m = /"([^"]*)"/.exec(text);
-  return m ? { head: text.slice(0, m.index) + " " + text.slice(m.index + m[0].length), label: m[1] } : { head: text };
+  const m = /"([^"]*)"/.exec(hidden);
+  return m ? { head: text.slice(0, m.index) + " " + text.slice(m.index + m[0].length), label: text.slice(m.index + 1, m.index + m[0].length - 1) } : { head: text };
 }
 
 export function read(source: string): { scene: Scene; problems: string[] } {
@@ -170,7 +186,9 @@ export function read(source: string): { scene: Scene; problems: string[] } {
   };
   const text = (label: string | undefined) => {
     if (!label) return undefined;
-    if (label.length > LIMITS.label) throw new Mistake(`The label has ${label.length} characters; keep it to ${LIMITS.label}.`);
+    // A formula has a limit of its own, as its LaTeX is longer than what it shows.
+    const long = label.replace(MATHS, "$").length;
+    if (long > LIMITS.label) throw new Mistake(`The label has ${long} characters; keep it to ${LIMITS.label}.`);
     typeset(label, 20);
     const late = /\s(thick|thin|dashed|dotted|muted|accent|extend|curved|fill)$/.exec(label);
     if (late) throw new Mistake(`“${late[1]}” would be shown as part of the label. Write how it looks before the colon.`);
@@ -262,7 +280,7 @@ export function read(source: string): { scene: Scene; problems: string[] } {
   lines.forEach((raw, i) => {
     if (!raw.trim() || /^\s*(#|\/\/)/.test(raw)) return;
     // Several places on one line: A = (0, 0); B = (5, 0)
-    const each = /^\s*[A-Za-z][\w']*\s*=/.test(raw) ? raw.split(/[;,]?\s+(?=[A-Za-z][\w']*\s*=(?!=))|;\s*/) : [raw];
+    const each = /^\s*[A-Za-z][\w']*\s*=/.test(raw) ? pieces(raw, /[;,]?\s+(?=[A-Za-z][\w']*\s*=(?!=))|;\s*/g) : [raw];
     for (const one of each) {
       if (!one.trim()) continue;
       count++;

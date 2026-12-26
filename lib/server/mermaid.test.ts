@@ -59,6 +59,38 @@ test("a colour becomes the nearest one of the page's", async () => {
   expect(wide.marks.find((m) => m.type === "rect" && m.color === "$red")).toMatchObject({ fill: expect.stringMatching(/^\$red-/) });
 });
 
+describe("maths", () => {
+  const formulas = (p: Picture) => p.marks.flatMap((m) => (m.type === "maths" ? [m] : []));
+  test("is set where Mermaid left room for it, and the box around it is big enough", async () => {
+    const { wide, narrow } = await drawMermaid('flowchart TD\n A["Area $\\frac{1}{2}bh$ is"] -->|"$x^2$"| B["$\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$"]');
+    for (const p of [wide, narrow]) {
+      const all = formulas(p);
+      expect(all).toHaveLength(3);
+      const boxes = p.marks.flatMap((m) => (m.type === "rect" ? [m] : []));
+      for (const f of all) {
+        const [w, h] = [(f.w * f.size) / 1000, ((f.up + f.down) * f.size) / 1000];
+        expect(boxes.some((b) => b.x <= f.x - w / 2 && b.x + b.w >= f.x + w / 2 && b.y <= f.y - h / 2 && b.y + b.h >= f.y + h / 2)).toBe(true);
+      }
+      expect(words(p)).toContain("Area");
+      expect(words(p)).not.toContain("$");
+    }
+  });
+  test("in the name of a lane it is turned with it", async () => {
+    const { wide } = await drawMermaid('swimlane LR\n subgraph a["Lane $x_1$"]\n  p[One]\n end\n subgraph b[Two]\n  q[Two]\n end\n p --> q');
+    const [f] = formulas(wide);
+    const name = wide.marks.find((m) => m.type === "text" && m.text === "Lane") as { x: number; y: number; turn: number };
+    expect(f.turn).toBe(name.turn);
+    expect(Math.abs(f.x - name.x)).toBeLessThan(8);
+    expect(Math.abs(f.y - name.y)).toBeGreaterThan(20);
+  });
+  test("each formula that is wrong is named with its line", async () => {
+    expect(await problems('flowchart TD\n A["$x$"] --> B["$\\foo$"]\n B --> C["$\\frac{1}{2$"]')).toMatch(/^line 2, “\$\\foo\$”: .*foo.*\nline 3, .*missing/);
+  });
+  test("money stays words", async () => {
+    expect(words((await drawMermaid('flowchart TD\n A["It costs $5 or $6"] --> B')).wide)).toContain("$5 or $6");
+  });
+});
+
 describe("what is wrong goes back with its line", () => {
   test("a syntax error", async () => {
     expect(await problems("flowchart LR\n A --> B\n B[foo")).toMatch(/^line 3, “B\[foo”: .*\]/);

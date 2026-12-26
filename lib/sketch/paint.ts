@@ -3,6 +3,7 @@
 import { exportToCanvas } from "@excalidraw/excalidraw/scene/export";
 import { FONT_FAMILY } from "@excalidraw/excalidraw/constants";
 import type { Mark, Picture } from "@/lib/schema/sketch";
+import { alone } from "@/lib/maths/lines";
 import { widthOf } from "./font";
 
 type Elements = Parameters<typeof exportToCanvas>[0];
@@ -21,11 +22,16 @@ function element(mark: Mark, i: number) {
     version: 1, versionNonce: 1, updated: 1, seed: seedOf(i + JSON.stringify(mark)),
     strokeColor: mark.color, backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 1, roundness: null,
   };
+  const words = { ...base, type: "text", angle: ("turn" in mark && mark.turn ? mark.turn : 0) * (Math.PI / 180), fontFamily: FONT_FAMILY.Excalifont, textAlign: "center", verticalAlign: "middle", containerId: null, autoResize: true, lineHeight: LINE_HEIGHT };
+  if (mark.type === "maths") {
+    const { type: _, x, y, size, turn: _turn, color: _color, ...formula } = mark;
+    const [width, height] = [(mark.w * size) / 1000, ((mark.up + mark.down) * size) / 1000];
+    return { ...words, x: x - width / 2, y: y - height / 2, width, height, text: "$", originalText: "$", fontSize: size, typeset: alone(formula) };
+  }
   if (mark.type === "text") {
     const [width, height] = [widthOf(mark.text, mark.size), mark.size * LINE_HEIGHT];
     return {
-      ...base, type: "text", x: mark.x - width / 2, y: mark.y - height / 2, width, height, angle: ((mark.turn ?? 0) * Math.PI) / 180,
-      text: mark.text, originalText: mark.text, fontSize: mark.size, fontFamily: FONT_FAMILY.Excalifont, textAlign: "center", verticalAlign: "middle", containerId: null, autoResize: true, lineHeight: LINE_HEIGHT,
+      ...words, x: mark.x - width / 2, y: mark.y - height / 2, width, height, text: mark.text, originalText: mark.text, fontSize: mark.size,
     };
   }
   const look = { ...base, strokeWidth: mark.width ?? 2, strokeStyle: mark.dash ?? "solid", backgroundColor: mark.fill ?? "transparent" };
