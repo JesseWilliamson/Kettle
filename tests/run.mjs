@@ -22,8 +22,8 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice"],
-    pictures: ["questions", "answered questions", "thinking aloud", "answering aloud", "voice in trouble"],
+    tests: ["question-card", "questions-in-chat", "voice", "conversation"],
+    pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
   },
   draw: {
     files: /^(components\/draw|lib\/draw|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
@@ -47,7 +47,7 @@ const areas = {
     pictures: ["library", "sidebar"],
   },
   notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "sidebar", "knowledge"], pictures: ["notes", "knowledge"] },
-  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
+  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components\/auth|app\/auth)/, tests: ["addresses"], pictures: ["sign-in"] },
   dev: { files: /^(lib\/server\/(dev|fakes)|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };

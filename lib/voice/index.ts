@@ -1,79 +1,272 @@
 "use client";
 
-// The app's microphone switch, connected to this page. There is one, whatever
-// the view: import `voice` to use it and `useVoice` to show it.
-import { create, useStore } from "zustand";
-import { accountId, preferences } from "@/lib/account";
-import { openMeter, canMeter } from "./level";
-import { createListener, type Recognition, type VoiceState } from "./listener";
+// Voice, connected to this page: dictation into a text box and conversations
+// with a chat. One of them at a time, in one tab at a time. Import `voice` to
+// use it and `useVoice` to show it. See cloud/VOICE.md.
+import { create } from "zustand";
+import { accountId, preferences, voiceHost } from "@/lib/account";
+import { api, ApiError } from "@/lib/api";
+import { browserTranscriber, type Recognition } from "./browser-speech";
+import { browserSpeaker } from "./browser-voice";
+import { type Conversation, type ConversationPhase, createConversation, type Partner } from "./conversation";
+import { createDictation, type Dictation, type DictationPhase, type VoiceEnvironment } from "./dictation";
+import { elevenTranscriber } from "./elevenlabs-speech";
+import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
+import { canOpenMic, canShareMic, openMic } from "./mic";
+import { openSound } from "./sound";
+import { type Speaker, type Transcriber, type Trouble, VoiceTrouble } from "./types";
 
-export { saidFor, waiting, type Said, type VoiceState } from "./listener";
+export type { Partner } from "./conversation";
+export type { Trouble } from "./types";
 
+type VoiceState = {
+  /** The text box being dictated into, by its id. */
+  dictating?: { box: string; phase: DictationPhase; words: string };
+  /** The chat being talked with, by its session's uid. */
+  talking?: { chat: number; phase: ConversationPhase; muted: boolean };
+  /** What went wrong, until it is dismissed or voice is used again. */
+  trouble?: { code: Trouble; again?: () => void };
+  /** Shown once: where the sound goes. */
+  note: boolean;
+};
+const store = create<VoiceState>()(() => ({ note: false }));
+export const useVoice = store;
+const set = store.setState;
+const get = store.getState;
+
+// What this browser offers -----------------------------------------------------
 const agent = navigator.userAgent;
 /** Phones and tablets suspend a page, and its microphone, when it's out of sight. */
 const suspends = matchMedia("(pointer: coarse)").matches;
 
+/** Asks our server for a pass to the speech service. */
+const pass = (use: "hear" | "speak") => () =>
+  api.voicePass(use).catch((e) => {
+    const status = e instanceof ApiError ? e.status : 0;
+    throw new VoiceTrouble(status === 429 ? "limit" : status ? "down" : "service");
+  });
+const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
+const Recognition = SpeechRecognition || webkitSpeechRecognition;
+/** What turns speech into text: the service this deployment has, or the browser. */
+const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: async () => (await pass("hear")()).token }) : undefined;
+const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
+/** Until then the service isn't asked: it wouldn't do it. */
+let downUntil = 0;
+const DOWN_MS = 10 * 60_000;
+const usesService = () => !!service && (!browsers || Date.now() > downUntil);
+function environment(): VoiceEnvironment | undefined {
+  const transcriber: Transcriber | undefined = usesService() ? service : browsers;
+  return transcriber && { transcriber, openMic, shares: !transcriber.ownMic || canShareMic() };
+}
+/** The service won't do it, and the browser can. True when that is new. */
+function fallBack(trouble?: Trouble) {
+  if ((trouble !== "down" && trouble !== "limit") || !browsers || !usesService()) return false;
+  downUntil = Date.now() + DOWN_MS;
+  return true;
+}
+/** What reads aloud. */
+function findSpeaker(): Speaker | undefined {
+  const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
+  if (!voiceHost || typeof AudioContext === "undefined") return browsers;
+  const speaker = elevenSpeaker({ host: voiceHost, pass: pass("speak"), sound: openSound() });
+  return browsers ? speakerWithFallback(speaker, browsers, () => set({ trouble: { code: "voice" } })) : speaker;
+}
+const speaker = findSpeaker();
+
+let mathsAfter = 0;
+/** Better words for a sentence with maths, or null. */
+async function sayMaths(maths: string) {
+  if (Date.now() < mathsAfter) return null;
+  try {
+    return (await api.spokenMaths(maths)).said;
+  } catch (e) {
+    // Such as the month's budget being used up.
+    if (e instanceof ApiError && e.status === 429) mathsAfter = Date.now() + DOWN_MS;
+    return null;
+  }
+}
+
+// The one thing under way --------------------------------------------------------
+/** A text box that takes dictation. */
+export type Box = {
+  id: string;
+  /** The element around it: the shortcut dictates where the focus is. */
+  root: () => HTMLElement | null;
+  enabled: () => boolean;
+  /** The one the shortcut uses when the focus is nowhere in particular. */
+  main?: boolean;
+  put: (text: string) => void;
+};
+const boxes = new Map<string, Box>();
+let dictation: Dictation | undefined;
+let conversation: Conversation | undefined;
+/** The person ended the dictation themselves. */
+let finishing = false;
+
+const channel = new BroadcastChannel("fillament-voice-" + accountId);
+function begin() {
+  channel.postMessage("on");
+  void keepAwake(true);
+  set({ trouble: undefined, note: false });
+}
+const seen = "fillament:voice-note";
+/** Once it listens for the first time, a note says where the sound goes. */
+function tellOnce(phase: string) {
+  if (phase !== "listening" || preferences.getItem(seen)) return;
+  preferences.setItem(seen, "1");
+  set({ note: true });
+}
+function ended(patch: Partial<VoiceState>) {
+  void keepAwake(false);
+  set({ note: false, ...patch });
+}
+
+export const voice = {
+  /** Whether the speech service gets the sound, or the browser's maker. */
+  service: usesService,
+  /** Whether the browser can stand in for it. */
+  canFallBack: !!browsers,
+  canDictate: !!environment(),
+  canTalk: !!environment() && !!speaker,
+  /** Whether a voice of the service reads, which can be chosen. */
+  hasVoices: !!voiceHost && !!speaker,
+  /** Records for a text box. Needs the person's own action: browsers insist. */
+  dictate(box: Box) {
+    const parts = environment();
+    if (!parts || get().dictating || get().talking || !box.enabled()) return;
+    begin();
+    finishing = false;
+    // The box may be gone when the words arrive, but it still knows its text.
+    const mine: Dictation = createDictation(parts, {
+      phase(phase) {
+        set((s) => ({ dictating: { box: box.id, phase, words: s.dictating?.words ?? "" } }));
+        tellOnce(phase);
+      },
+      words: (words) => set((s) => (s.dictating ? { dictating: { ...s.dictating, words } } : s)),
+      over({ text, trouble, again }) {
+        const retry = () => {
+          if (get().dictating || get().talking) return;
+          dictation = mine;
+          set({ trouble: undefined });
+          again!();
+        };
+        if (dictation === mine) dictation = undefined;
+        ended({
+          dictating: undefined,
+          // Otherwise what was said about another tab stays.
+          trouble: trouble ? { code: trouble, again: again && retry } : get().trouble,
+        });
+        if (text?.trim()) box.put(text);
+        // Still talking: the browser listens instead.
+        if (fallBack(trouble) && !finishing && box.enabled()) {
+          voice.dictate(box);
+          set({ trouble: { code: trouble! } });
+        }
+      },
+    });
+    dictation = mine;
+  },
+  /** Ends dictation and writes what was said. */
+  finish() {
+    finishing = true;
+    dictation?.finish();
+  },
+  /** Ends dictation and throws it away. */
+  cancel: () => dictation?.cancel(),
+  /** Starts a conversation with a chat. Needs a tap too. */
+  talk(chat: number, partner: Partner) {
+    const parts = environment();
+    if (!parts || !speaker || get().dictating || get().talking) return;
+    begin();
+    conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
+      phase(phase) {
+        set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false } }));
+        tellOnce(phase);
+      },
+      trouble: (code, again) => set({ trouble: { code, again: again && (() => (set({ trouble: undefined }), again())) } }),
+      over(code) {
+        conversation = undefined;
+        const muted = get().talking?.muted;
+        ended({ talking: undefined, trouble: code && { code } });
+        if (!fallBack(code)) return;
+        // It goes on, with the browser listening.
+        voice.talk(chat, partner);
+        if (muted) voice.mute();
+        set({ trouble: { code: code! } });
+      },
+    });
+  },
+  /** Ends a conversation. A reply under way goes on. */
+  hangUp: () => conversation?.end(),
+  /** Stops the reading, to talk. */
+  interrupt: () => conversation?.interrupt(),
+  mute() {
+    const { talking } = get();
+    if (!talking) return;
+    set({ talking: { ...talking, muted: !talking.muted } });
+    conversation?.mute(!talking.muted);
+  },
+  /** Leaving a chat: its conversation ends, and dictation is written down. */
+  leave(chat: number) {
+    if (get().talking?.chat === chat) conversation?.end();
+    if (get().dictating) voice.finish();
+  },
+  /** Turns everything off at once: signed out, or the page is closing. */
+  stop() {
+    dictation?.cancel();
+    conversation?.end();
+  },
+  dismiss: () => set({ trouble: undefined }),
+  closeNote: () => set({ note: false }),
+  /** How loud the microphone is, 0 to 1, or undefined where that isn't known. */
+  level: () => (dictation ?? conversation)?.level(),
+  /** When words last arrived in a dictation (ms). */
+  wordsAt: () => dictation?.wordsAt() ?? 0,
+
+  register(box: Box) {
+    boxes.set(box.id, box);
+    return () => void (boxes.get(box.id) === box && boxes.delete(box.id));
+  },
+  /** What the shortcut does: starts or finishes dictation where the focus is,
+      and in a conversation closes or opens the microphone. */
+  shortcut() {
+    if (get().talking) return voice.mute();
+    if (get().dictating) return voice.finish();
+    const all = [...boxes.values()].filter((b) => b.enabled());
+    const box = all.find((b) => b.root()?.contains(document.activeElement)) ?? all.find((b) => b.main);
+    if (box) voice.dictate(box);
+  },
+};
+
+// The page around it ---------------------------------------------------------------
 let lock: Promise<WakeLockSentinel | undefined> | undefined;
 /** Only phones stop listening when the screen goes dark. */
 async function keepAwake(on: boolean) {
-  if (on && suspends && !document.hidden) {
-    const held = await lock;
-    if (!held || held.released) lock = navigator.wakeLock?.request("screen").catch(() => undefined);
-  } else if (!on && lock) {
+  if (on && suspends) lock ??= navigator.wakeLock?.request("screen").catch(() => undefined);
+  else if (!on && lock) {
     const held = lock;
     lock = undefined;
     await (await held)?.release().catch(() => {});
   }
 }
-
-const speech = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
-export const voice = createListener({
-  Recognition: speech.SpeechRecognition || speech.webkitSpeechRecognition,
-  phrases: /Android/i.test(agent),
-  openMeter: canMeter() ? openMeter : undefined,
-  keepAwake: (on) => void keepAwake(on),
-});
-export const useVoice = <T>(select: (s: VoiceState) => T) => useStore(voice.store, select);
-
-// Trouble that is over -------------------------------------------------------
-window.addEventListener("online", () => voice.resume());
-navigator.mediaDevices?.addEventListener?.("devicechange", () => voice.resume());
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) voice.resume();
-  else if (suspends) voice.away();
-});
-// A computer that sleeps, or a tab the browser freezes to save memory.
-document.addEventListener("freeze", () => voice.away());
-document.addEventListener("resume", () => voice.resume());
-// Closing the page. If the browser brings it back, voice stays off.
-window.addEventListener("pagehide", () => voice.stop({ now: true }));
-
-// Another tab. The browser hears for one of them only, so the newest has it.
-const channel = new BroadcastChannel("fillament-voice-" + accountId);
 channel.addEventListener("message", () => {
-  if (voice.store.getState().status !== "off") voice.stop({ now: true, error: "elsewhere" });
+  // The browser hears for one tab only, so the newest has it.
+  if (get().dictating) {
+    voice.finish();
+    set({ trouble: { code: "elsewhere" } });
+  } else conversation?.fail("elsewhere");
 });
-voice.store.subscribe((now, before) => {
-  if (before.status === "off" && now.status === "starting") channel.postMessage("on");
-});
-
-// Shown once: where the browser sends the sound -----------------------------
-const noteKey = "fillament:voice-note";
-/** Whether that note is open. */
-export const useVoiceNote = create(() => false);
-export const closeNote = () => useVoiceNote.setState(false);
-voice.store.subscribe(({ status }) => {
-  if (status === "off") closeNote();
-  else if (status === "listening" && !preferences.getItem(noteKey)) {
-    preferences.setItem(noteKey, "1");
-    useVoiceNote.setState(true);
-  }
-});
+const away = () => {
+  voice.finish();
+  conversation?.fail("away");
+};
+document.addEventListener("visibilitychange", () => document.hidden && suspends && away());
+document.addEventListener("freeze", away);
+window.addEventListener("pagehide", () => voice.stop());
+window.addEventListener("online", () => get().trouble?.again?.());
 
 const apple = /Mac|iPhone|iPad/.test(agent);
-/** Ctrl+Shift+M, or ⌘⇧M on Apple devices, turns voice on and off. */
+/** Ctrl+Shift+M, or ⌘⇧M on Apple devices. */
 export const isVoiceShortcut = (e: KeyboardEvent) =>
   (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key.toLowerCase() === "m" || e.code === "KeyM");
-export const voiceShortcut = apple
-  ? { label: "⌘⇧M", aria: "Meta+Shift+M" }
-  : { label: "Ctrl+Shift+M", aria: "Control+Shift+M" };
+export const voiceShortcut = apple ? { label: "⌘⇧M", aria: "Meta+Shift+M" } : { label: "Ctrl+Shift+M", aria: "Control+Shift+M" };

@@ -1,7 +1,7 @@
 "use client";
 
 // A question in the chat (cloud/TEACHER.md): pick an option or write an answer,
-// say how sure you are, and think aloud. Once answered (or replied to in the
+// say how sure you are, and type or dictate your thinking. Once answered (or replied to in the
 // chat) it collapses into a compact summary.
 import {
   useEffect,
@@ -15,13 +15,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DrawButton } from "@/components/draw/panel";
 import { GoingOut } from "@/components/draw/picture";
-import { useVoice, voice } from "@/lib/voice";
-import { VoiceDot } from "@/components/voice/voice-button";
+import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
+import { voice } from "@/lib/voice";
+import { insert } from "@/lib/voice/words";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { goesAlong, takeDrawing, usePad, type PadDraft } from "@/lib/draw/pads";
 import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
@@ -36,11 +36,8 @@ export type QuestionCardProps = {
   answered?: Answer;
   /** The drawing sent with the answer. */
   drawing?: ReactNode;
-  /** What was said aloud with the answer. */
+  /** What was said aloud with the answer (older chats). */
   said?: string;
-  /** Words said aloud are waiting to go with the answer, so an open question
-   *  needs nothing written. */
-  spoken?: boolean;
   /** Read-only, e.g. while a reply streams. */
   disabled?: boolean;
   /** The user typed a message in the chat instead, which may or may not be an
@@ -61,7 +58,6 @@ export function QuestionCard({
   answered,
   drawing,
   said,
-  spoken = false,
   disabled = false,
   skipped = false,
   onSubmit,
@@ -72,6 +68,7 @@ export function QuestionCard({
   const [confidence, setConfidence] = useState<number | null>(null);
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
+  const [dictated, setDictated] = useState(false);
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -95,7 +92,7 @@ export function QuestionCard({
   const open = question.kind === "open";
   const drawn = goesAlong(usePad(padKey));
   const unknown = choice === "unknown";
-  const answeredIt = open ? !!text.trim() || spoken || drawn : choice !== null;
+  const answeredIt = open ? !!text.trim() || drawn : choice !== null;
   const unrated = question.confidence && !unknown && confidence === null;
   const valid = answeredIt && !unrated;
 
@@ -108,16 +105,48 @@ export function QuestionCard({
     setNudge("");
   };
 
+  const place = useRef<number>(undefined);
+  /** Submit was pressed while words were still on their way. */
+  const early = useRef(false);
+  const dictation = {
+    id: id + "text",
+    root: () => root.current,
+    enabled: () => !disabled && !answered && !skipped,
+    put: (said: string) => {
+      const el = box.current;
+      if (!el) return;
+      const next = insert(el.value, el.selectionStart, el.selectionEnd, said);
+      place.current = next.caret;
+      setText(next.text.slice(0, MAX_ANSWER_TEXT));
+      setDictated(true);
+      setNudge(early.current ? "Read what you said, then submit." : "");
+      early.current = false;
+      if (!onTouch()) el.focus();
+    },
+  };
+  useBox(dictation);
+  const dictating = useDictating(dictation.id);
+  useLayoutEffect(() => {
+    if (place.current === undefined) return;
+    box.current?.setSelectionRange(place.current, place.current);
+    place.current = undefined;
+  }, [text]);
+
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
+    // Its words are read before they are sent.
+    if (dictating) {
+      early.current = true;
+      return voice.finish();
+    }
     if (answeredIt && unrated) {
       setNudge("Set how sure you are first.");
       root.current?.querySelector<HTMLInputElement>("input[type=range]")?.focus();
       return;
     }
     if (!answeredIt) {
-      setNudge(!open ? "Choose an answer first." : voice.supported ? "Write, say or draw an answer first." : "Write or draw an answer first.");
+      setNudge(!open ? "Choose an answer first." : voice.canDictate ? "Write, say or draw an answer first." : "Write or draw an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
       return;
@@ -134,11 +163,13 @@ export function QuestionCard({
       if (written) answer.text = written;
       if (confidence !== null && question.confidence) answer.confidence = confidence;
     }
+    if (written && dictated) answer.dictated = true;
     refocus.current = true;
     onSubmit(answer, sketch);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (dictating && e.target === box.current && dictationKey(e)) return;
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
     const target = e.target as HTMLElement;
     // Buttons, links and disclosure toggles keep their own Enter.
@@ -190,10 +221,11 @@ export function QuestionCard({
           aria-describedby={open ? questionId : undefined}
           onChange={(e) => {
             setText(e.target.value);
+            if (!e.target.value.trim()) setDictated(false);
             setNudge("");
           }}
         />
-        <Invitation more={!!text} drawn={drawn} disabled={disabled} box={box}>
+        <div className="@container mt-1 -ml-1 flex min-h-10 items-center gap-1.5 pointer-coarse:min-h-[46px]">
           <DrawButton
             disabled={disabled}
             className={cn(
@@ -202,7 +234,17 @@ export function QuestionCard({
             )}
           />
           <GoingOut padKey={padKey} />
-        </Invitation>
+          {dictating ? (
+            <Recording id={dictation.id} />
+          ) : (
+            <>
+              <span className="ml-1.5 min-w-0 flex-1 truncate text-[13px] text-faint">
+                <span className="@max-[300px]:hidden">{drawn ? "Your drawing goes with it." : text ? "" : "Half-formed thoughts are fine."}</span>
+              </span>
+              <MicButton box={dictation} disabled={disabled} focus={() => box.current} />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -317,55 +359,6 @@ export function QuestionCard({
         </div>
       </fieldset>
     </form>
-  );
-}
-
-/** Other ways to answer than typing: aloud, or with what `children` offers. */
-function Invitation({
-  more,
-  drawn,
-  disabled,
-  box,
-  children,
-}: {
-  /** The answer has something in it already. */
-  more: boolean;
-  drawn: boolean;
-  disabled: boolean;
-  box: RefObject<HTMLTextAreaElement | null>;
-  children: ReactNode;
-}) {
-  const status = useVoice((s) => s.status);
-  return (
-    <div className="@container mt-1 -ml-1 flex min-h-10 flex-wrap items-center gap-x-1.5 gap-y-1 pointer-coarse:min-h-[46px]">
-      {voice.supported && status === "off" && (
-        <button
-          type="button"
-          className="inline-flex h-10 flex-none items-center justify-center gap-2 rounded-full border border-brand-line bg-brand-soft pr-[18px] pl-3.5 text-sm font-semibold transition-[background-color,border-color,scale] duration-120 hover:not-disabled:border-brand hover:not-disabled:bg-[color-mix(in_srgb,var(--brand)_24%,transparent)] active:not-disabled:scale-98 disabled:opacity-45 pointer-coarse:h-[46px] pointer-coarse:text-[15px]"
-          aria-label="Think aloud"
-          disabled={disabled}
-          onClick={() => {
-            voice.start();
-            // The button goes away: carry on in the box, but bring up no keyboard.
-            if (!onTouch()) box.current?.focus();
-          }}
-        >
-          <Mic aria-hidden="true" className="size-[18px] text-brand-ink [stroke-width:2.1]" />
-          Think aloud
-        </button>
-      )}
-      {children}
-      {status === "off" ? (
-        <span className="ml-1.5 min-w-0 text-[13px] text-faint @max-[500px]:hidden">
-          {drawn ? "Your drawing goes with it." : more ? "to add more" : "or type. Half-formed thoughts are fine."}
-        </span>
-      ) : (
-        <p className="ml-1 flex min-w-0 items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">
-          <VoiceDot />
-          {status === "paused" ? "Voice is paused. You can type instead." : "Think aloud. What you say goes with your answer."}
-        </p>
-      )}
-    </div>
   );
 }
 

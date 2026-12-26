@@ -8,15 +8,13 @@
 //
 // `open` starts a fresh browser context on a mock account (account.ts). When the
 // test ends, it fails if a page logged an error that `allowErrors` doesn't match.
-import { rmSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 import { chromiumPath } from "./browser";
 import { account, mock, seed } from "./account";
 import { builtPage, nextSite, type Site } from "./site";
-import { fakeSpeech, micFlags, speechWav } from "./speech";
+import { fakeSpeech } from "./speech";
 import { controls, graphLink } from "./controls";
+import { type ElevenService, HOST } from "./elevenlabs";
 
 export { expect, graphLink };
 
@@ -28,8 +26,10 @@ export type OpenOptions = {
   phone?: boolean;
   width?: number;
   height?: number;
-  /** Fake speech recognition: "ok", "denied", "quiet-level", "no-media" or "none". */
+  /** Fake speech recognition, voices and microphone: a mode of fakeSpeech (speech.ts). */
   speech?: string;
+  /** Voice by the scripted ElevenLabs (elevenlabs.ts) and not the browser. */
+  service?: ElevenService;
   reducedMotion?: "reduce" | "no-preference";
   theme?: "light" | "dark" | "system";
   /** The pad beside the chat, which is open unless the person closed it. */
@@ -56,20 +56,12 @@ export type Opened = { page: Page; db: any; ui: ReturnType<typeof controls> };
 
 export const phoneSize = { width: 390, height: 844 };
 
-export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opened> }, { site: Site; wav: string }>({
-  wav: [
-    async ({}, use) => {
-      const temp = mkdtempSync(join(tmpdir(), "fillament-mic-"));
-      await use(speechWav(join(temp, "speech.wav")));
-      rmSync(temp, { recursive: true, force: true });
-    },
-    { scope: "worker" },
-  ],
+export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opened> }, { site: Site }>({
   browser: [
-    async ({ playwright, wav }, use) => {
+    async ({ playwright }, use) => {
       const browser = await playwright.chromium.launch({
         executablePath: chromiumPath(),
-        args: ["--no-sandbox", ...micFlags(wav)],
+        args: ["--no-sandbox"],
       });
       await use(browser);
       await browser.close();
@@ -117,17 +109,18 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       await mock(context, db, {
         origin: site.origin,
         closed,
-        routes: o.routes,
+        routes: { ...(o.service && { "/v2/voice": (_: any, { use }: any) => [200, { token: o.service!.state.pass(use), ...(use === "speak" && { voice: db.voices.voice, spare: "v_spare" }) }] }), ...o.routes },
         reply: o.reply,
       });
+      const allowed = o.allowErrors ?? [];
+      const report = (text: string) => allowed.some((a) => a.test(text)) || errors.push(text);
+      await (o.service ? withService(context, site.origin, o.service) : context.routeWebSocket(/elevenlabs/, () => report("a call to ElevenLabs")));
       const page = await context.newPage();
       const now = o.now ?? Date.now();
       if (clock) await page.clock.install({ time: now - 1000 });
       if (clock === "paused") await page.clock.pauseAt(now);
       if (o.live) await page.addInitScript(liveChat);
       if (o.init) await page.addInitScript(o.init as any);
-      const allowed = o.allowErrors ?? [];
-      const report = (text: string) => allowed.some((a) => a.test(text)) || errors.push(text);
       page.on("pageerror", (e) => report(e.message));
       page.on("console", (m) => m.type() === "error" && report(m.text()));
       ending.push(async () => {
@@ -152,6 +145,25 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
   },
 });
 
+/** The page as a server with a key sends it (site.ts, proxy.ts), and the service. */
+async function withService(context: BrowserContext, origin: string, service: ElevenService) {
+  await context.route(
+    (url) => url.origin === origin && !/^\/(v1|v2|auth|chat|_next)\b/.test(url.pathname),
+    async (route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const response = await route.fetch();
+      const headers = response.headers();
+      headers["content-security-policy"] = headers["content-security-policy"].replace("connect-src 'self'", "connect-src 'self' " + HOST);
+      const body = (await response.text()).replace(/(fillament-voice\\?",? ?\\?"?content\\?"?[=:]\\?")/g, "$1" + HOST);
+      await route.fulfill({ response, headers, body });
+    },
+  );
+  await context.routeWebSocket(/elevenlabs/, (ws) => {
+    const end = service.connect(ws.url(), { send: (text) => ws.send(text), close: (code) => void ws.close({ code: code === 1006 ? 1011 : code }) });
+    ws.onMessage((data) => end.message(data));
+    ws.onClose(() => end.closed());
+  });
+}
 function setTheme({ theme, account }: { theme: string; account: string }) {
   const key = "slate-user-" + account + ":fillament:appearance";
   if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme }));

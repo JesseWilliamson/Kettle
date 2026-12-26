@@ -21,6 +21,11 @@ Parameters:
     Default: ''
     AllowedPattern: '^$|https://[a-z0-9.-]+/interactive\.html'
     Description: The page interactive pages open in, on a domain of its own. Empty turns them off.
+  ElevenLabsSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
+    Description: The secret that holds the ElevenLabs API key (cloud/VOICE.md). Empty leaves voice to the browser.
   NeonAuthUrl:
     Type: String
     Default: ''
@@ -74,6 +79,7 @@ Parameters:
     Description: AWS's Lambda Web Adapter, which passes requests to the Next server.
 Conditions:
   Staging: !Equals [!Ref SiteDomain, '']
+  Voice: !Not [!Equals [!Ref ElevenLabsSecretArn, '']]
 Resources:
   ChatSecret:
     Type: AWS::SecretsManager::Secret
@@ -262,6 +268,12 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref ChatSecret
+              - !If
+                - Voice
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref ElevenLabsSecretArn
+                - !Ref AWS::NoValue
               # Short-lived identity tokens for Claude API workload identity
               # federation. The Claude Console rule trusts only this role.
               - Effect: Allow
@@ -292,6 +304,7 @@ Resources:
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
           INTERACTIVE_URL: !Ref InteractiveUrl
+          ELEVENLABS_SECRET_ARN: !Ref ElevenLabsSecretArn
           SITE_PASSWORD_HASH: !If [Staging, !Ref SitePasswordHash, !Ref AWS::NoValue]
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults

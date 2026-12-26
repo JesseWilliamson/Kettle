@@ -8,6 +8,7 @@ import { block, drawing } from "../support/draw";
 import { trigonometry } from "../support/pathway";
 import { square } from "../support/png";
 import { ask, pendulum } from "../support/questions";
+import { voice } from "../support/controls";
 import { say } from "../support/speech";
 
 // The app being replaced has no pad.
@@ -78,7 +79,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   expect(marks(sent).length).toBe(3);
 
   // The same from the server, after a reload.
-  await expect(ui.send).toBeVisible();
+  await expect(voice(page).talk, "the reply is over").toBeVisible();
   await page.reload();
   await expect(pad.sent.locator("img")).toBeVisible();
   await expect(pad.going).toHaveCount(0);
@@ -113,7 +114,7 @@ test("nothing drawn since the last send means nothing is sent, and Undo brings t
 });
 
 test("what is drawn can be left out, and stays on the pad", async ({ open }) => {
-  const { page, ui, db } = await open(primes);
+  const { page, ui, db } = await open({ ...primes, speech: "none" });
   const pad = drawing(page);
   await pad.ready();
   await pad.block();
@@ -978,23 +979,23 @@ test("a new accent colour is taken by what was drawn in the old one", async ({ o
 
 // Voice and touch -------------------------------------------------------------------
 for (const phone of [false, true])
-  test(`voice can be switched while drawing, and what is said goes along, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
+  test(`dictation goes on while drawing, and can be finished there, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
     const { page, form, submit, slider, db } = await ask(open, block, { phone, speech: "ok" });
     const pad = drawing(page, { touch: phone });
+    if (!phone) await pad.ready();
+    await form.getByRole("button", { name: "Dictate" }).click();
+    await expect(voice(page).finish).toBeVisible();
     if (phone) await pad.open(form.getByRole("button", { name: "Draw", exact: true }));
-    else await pad.ready();
     await pad.block();
-    // The switch is in view, and its shortcut works with the focus on the canvas.
-    await page.keyboard.press("Control+Shift+M");
-    const stop = (phone ? pad.surface : page).getByRole("button", { name: "Stop listening" });
-    await stop.click({ trial: true });
     await say(page, "friction has to point up the slope");
     await pad.stroke([[0.35, 0.5], [0.12, 0.5]]);
-    await stop.click();
+    // On a phone the pad covers the card, so it has a button of its own.
+    await (phone ? pad.surface : page).getByRole("button", { name: "Finish dictation" }).last().click();
     if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+    await expect(form.getByRole("textbox")).toHaveValue("friction has to point up the slope");
     await slider.fill("60");
     await submit.click();
-    await expect.poll(() => db.turns.at(-1)?.spoken).toBe("friction has to point up the slope");
+    await expect.poll(() => db.turns.at(-1)?.answer).toMatchObject({ dictated: true });
     expect(marks(db.turns.at(-1).drawing).length).toBe(3);
   });
 

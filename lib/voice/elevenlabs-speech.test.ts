@@ -1,0 +1,252 @@
+// Speech to text by ElevenLabs, against a strict script of their protocol.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { elevenService, fakeSocket, HOST } from "../../tests/support/elevenlabs";
+import { createDictation, SILENCE_MS } from "./dictation";
+import { elevenTranscriber, LONGEST_MS } from "./elevenlabs-speech";
+import type { MicOptions } from "./mic";
+import { type Trouble, VoiceTrouble } from "./types";
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] }));
+afterEach(() => void vi.useRealTimers());
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+function setUp(sentences: string[], { turns = false, language = "en-AU", opens = 60 } = {}) {
+  const service = elevenService({ sentences, opens });
+  let refused: Trouble | undefined;
+  const transcriber = elevenTranscriber({
+    host: HOST,
+    language,
+    Socket: fakeSocket(service),
+    pass: async () => {
+      if (refused) throw new VoiceTrouble(refused);
+      return service.state.pass();
+    },
+  });
+  const t = { words: [] as string[], turns: 0, troubles: [] as Trouble[] };
+  const start = () =>
+    transcriber.start({
+      words: (text) => t.words.push(text),
+      trouble: (code) => t.troubles.push(code),
+      ...(turns && { turn: () => void t.turns++ }),
+    });
+  return { state: service.state, transcriber, t, start, refuse: (code?: Trouble) => (refused = code) };
+}
+type Utterance = ReturnType<ReturnType<typeof setUp>["start"]>;
+async function speak(utterance: Utterance, ms: number, volume = 0.3) {
+  for (let i = 0; i < ms; i += 50) {
+    utterance.hear(new Float32Array(800).fill(volume));
+    await wait(50);
+  }
+}
+const clean = (state: { broken: string[]; open: number }) => expect(state).toMatchObject({ broken: [], open: 0 });
+
+test("dictation: words while they are said, all of them at the end, and no turns", async () => {
+  const { t, state, start } = setUp(["one two three four"]);
+  const utterance = start();
+  await speak(utterance, 400);
+  await speak(utterance, 5000, 0);
+  await speak(utterance, 400);
+  expect(t.words).toEqual(["one", "one two", "one two three", "one two three four"]);
+  const text = utterance.finish();
+  await wait(50);
+  expect(await text).toBe("one two three four");
+  expect(t).toMatchObject({ turns: 0, troubles: [] });
+  expect(state.connections).toHaveLength(1);
+  expect(state.connections[0]).toMatchObject({ commit_strategy: "manual", language_code: "en" });
+  expect(state.commits).toEqual([1]);
+  clean(state);
+});
+
+test("a conversation: it says when the person has finished, and the text is there at once", async () => {
+  const { t, state, start } = setUp(["it doubles"], { turns: true, language: "tlh" });
+  const utterance = start();
+  await speak(utterance, 400);
+  await speak(utterance, 1800, 0);
+  expect(t.turns).toBe(0);
+  await speak(utterance, 300, 0);
+  expect(t.turns).toBe(1);
+  expect(await utterance.finish()).toBe("it doubles");
+  expect(state.commits, "nothing more is asked").toEqual([0]);
+  expect(state.connections[0], "a language it doesn't list is left to it").not.toHaveProperty("language_code");
+  clean(state);
+});
+
+test("a conversation: they go on after it was sure, and both parts count", async () => {
+  const { t, state, start } = setUp(["one two three four"], { turns: true });
+  const utterance = start();
+  await speak(utterance, 400);
+  await speak(utterance, 2200, 0);
+  await speak(utterance, 400);
+  expect(t.words.at(-1)).toBe("one two three four");
+  const text = utterance.finish();
+  await wait(50);
+  expect(await text).toBe("one two three four");
+  clean(state);
+});
+
+test("long dictation is divided at pauses, and a cut later repeats only the last part", async () => {
+  const { t, state, start } = setUp([Array.from({ length: 120 }, (_, i) => "w" + i).join(" "), "end"]);
+  const utterance = start();
+  await speak(utterance, 21_000);
+  await speak(utterance, 300, 0);
+  await speak(utterance, 1000);
+  expect(state.commits).toEqual([1]);
+  expect(t.words.at(-1)!.split(" ")).toHaveLength(110);
+  state.cutAfter = 111;
+  await speak(utterance, 400);
+  const text = utterance.finish();
+  await wait(200);
+  expect((await text).split(" ").slice(-2)).toEqual(["w104", "end"]);
+  expect(state.seconds[1]).toBeLessThan(2.5);
+  expect(t.troubles).toEqual([]);
+  clean(state);
+});
+
+test("finishing before it has opened loses nothing", async () => {
+  const { state, start } = setUp(["yes"]);
+  const utterance = start();
+  for (let i = 0; i < 4; i++) utterance.hear(new Float32Array(800).fill(0.3));
+  const text = utterance.finish();
+  await wait(200);
+  expect(await text).toBe("yes");
+  clean(state);
+});
+
+test("cancelling closes it at any moment", async () => {
+  const { state, start } = setUp(["one two", "one two"]);
+  const early = start();
+  await wait(10);
+  early.cancel();
+  await wait(100);
+  expect(state.open).toBe(0);
+  const later = start();
+  await speak(later, 400);
+  later.cancel();
+  later.hear(new Float32Array(800));
+  await wait(1000);
+  expect(state.connections).toHaveLength(2);
+  clean(state);
+});
+
+test("a cut connection goes on with a new pass and hears the segment again", async () => {
+  const { t, state, start } = setUp(["one two three four", "one two three four"]);
+  state.cutAfter = 2;
+  const utterance = start();
+  await speak(utterance, 800);
+  const text = utterance.finish();
+  await wait(100);
+  expect(await text).toBe("one two three four");
+  expect(state.passes).toBe(2);
+  expect(t.troubles).toEqual([]);
+  clean(state);
+});
+
+test("without a network it says so, and the sound waits for another try", async () => {
+  const { t, state, start, refuse } = setUp(["one two"]);
+  refuse("service");
+  const utterance = start();
+  await speak(utterance, 400);
+  expect(t.troubles).toEqual(["service"]);
+  const failed = utterance.finish().catch((e) => e);
+  await wait(100);
+  expect(await failed).toMatchObject({ code: "service" });
+  refuse();
+  const text = utterance.finish();
+  await wait(200);
+  expect(await text).toBe("one two");
+  clean(state);
+});
+
+test("a rush passes; a used-up quota doesn't, and nor does the daily limit", async () => {
+  const busy = setUp(["never", "one two"]);
+  busy.state.refuse.push("rate_limited");
+  const utterance = busy.start();
+  await speak(utterance, 400);
+  await wait(10_000);
+  expect(busy.t).toMatchObject({ words: ["one two"], troubles: [] });
+  utterance.cancel();
+  clean(busy.state);
+
+  const broke = setUp([]);
+  broke.state.refuse.push(...Array(9).fill("quota_exceeded"));
+  const unheard = broke.start();
+  await speak(unheard, 400);
+  await wait(60_000);
+  expect(broke.t.troubles).toEqual(["down"]);
+  expect(broke.state.connections, "it isn't asked again").toHaveLength(1);
+  await expect(unheard.finish()).rejects.toMatchObject({ code: "down" });
+  expect(broke.state.connections).toHaveLength(1);
+  clean(broke.state);
+
+  const limit = setUp([]);
+  limit.refuse("limit");
+  limit.start();
+  await wait(1000);
+  expect(limit.t.troubles).toEqual(["limit"]);
+  expect(limit.state.connections).toEqual([]);
+});
+
+test("a pass made ahead is used once, and not when it is old", async () => {
+  const { transcriber, state, start } = setUp(["one", "two", "three"]);
+  transcriber.prepare!();
+  transcriber.prepare!();
+  await wait(10);
+  expect(state.passes).toBe(1);
+  start().cancel();
+  start().cancel();
+  await wait(100);
+  expect(state.passes).toBe(2);
+  transcriber.prepare!();
+  await wait(15 * 60_000);
+  const utterance = start();
+  await wait(100);
+  expect(state.passes).toBe(4);
+  utterance.cancel();
+  clean(state);
+});
+
+/** Dictation, with a microphone that is only numbers. */
+function dictate(sentences: string[]) {
+  const { transcriber, state } = setUp(sentences);
+  const ends: any[] = [];
+  const words: string[] = [];
+  let heard!: MicOptions["heard"];
+  createDictation(
+    { transcriber, shares: true, openMic: async (o) => ((heard = o.heard), { level: () => 0, mute() {}, close() {} }) },
+    { phase() {}, words: (text) => words.push(text), over: (end) => ends.push(end) },
+  );
+  async function record(ms: number, volume = 0.3) {
+    await wait(10);
+    for (let i = 0; i < ms / 50 && !ends.length; i++) {
+      heard!(new Float32Array(800).fill(volume), 0);
+      await wait(50);
+    }
+    await wait(400);
+  }
+  return { state, ends, words, record };
+}
+
+test("dictation that loses its service writes down the words it had", async () => {
+  const { state, ends, record } = dictate(["one two three", "", ""]);
+  state.cutAfter = 2;
+  state.refuse.push("", "quota_exceeded");
+  await record(1500);
+  expect(ends).toEqual([{ text: "one two", trouble: "down" }]);
+  clean(state);
+});
+
+test("it never stays open: neither after a long time nor in silence", async () => {
+  const long = setUp(["one"]);
+  const utterance = long.start();
+  await wait(LONGEST_MS + 100);
+  expect(long.t.troubles).toEqual(["long"]);
+  utterance.cancel();
+  clean(long.state);
+
+  const { state, ends, words, record } = dictate(["one two"]);
+  await record(400);
+  await record(SILENCE_MS + 1000, 0);
+  expect(words).toEqual(["one", "one two"]);
+  expect(ends).toEqual([{ text: "one two", trouble: "silence" }]);
+  clean(state);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { RotateCw, SquarePen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ChatPathway } from "@/components/pathway/chat-pathway";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { chatPad } from "@/lib/draw/pads";
 import { sessionFor, startChat, useSession } from "@/lib/sessions";
 import { PadLayout } from "@/components/draw/panel";
+import { voice } from "@/lib/voice";
 import { ChatMenu, ChatTitle } from "./chat-header";
 import { Conversation } from "./conversation";
 import { Start } from "./start";
@@ -15,6 +17,8 @@ import { Start } from "./start";
 export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: string }) {
   const session = sessionFor(chatId);
   const view = useSession(session);
+  // Nobody listens in a chat that isn't on screen. A reply under way goes on.
+  useEffect(() => () => voice.leave(session.uid), [session]);
   const empty = view.status !== "loading" && view.status !== "missing" && view.status !== "error" && !view.messages.length;
   return (
     <section className="relative flex flex-col" aria-label={view.title || "New chat"}>

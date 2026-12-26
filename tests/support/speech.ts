@@ -1,7 +1,6 @@
-// Stand-ins for the browser's speech recognition and microphone, and helpers to
-// speak into them. Chromium's fake audio device plays `speechWav()`, so the
-// waveform runs on a real AnalyserNode.
-import { writeFileSync } from "node:fs";
+// Stand-ins for the browser's speech recognition, its voices and the
+// microphone, and helpers to speak into them. The microphone is a real audio
+// stream whose loudness a test sets, so everything after it is the app's own.
 import { expect } from "@playwright/test";
 
 declare global {
@@ -13,9 +12,10 @@ declare global {
   }
 }
 
-/** Runs in the page before its scripts. `mode` is "ok", "denied" (recognition
- *  is refused), "quiet-level" (only the level's getUserMedia is refused),
- *  "no-media" (no mediaDevices at all) or "none" (no speech recognition). */
+/** Runs in the page before its scripts. `mode` is "ok", "denied" (the
+ *  microphone is refused), "quiet-level" (only the level's getUserMedia is
+ *  refused), "no-media" (no mediaDevices at all), "no-device" (none connected),
+ *  or "none" (neither recognition nor voices). */
 export function fakeSpeech(mode = "ok") {
   const log = {
     instances: [],
@@ -24,7 +24,20 @@ export function fakeSpeech(mode = "ok") {
     aborts: 0,
     streams: [],
     asked: 0,
+    /** Everything read aloud, and what was read to its end. */
+    said: [],
+    finished: [],
+    /** How long a sentence takes to read, in ms. */
+    pace: 250,
+    unlocked: false,
+    volume: 0,
+    /** Someone starts or stops talking into the microphone. */
+    talk(on) {
+      log.volume = on ? 0.3 : 0;
+      for (const gain of gains) gain.gain.value = log.volume;
+    },
   };
+  const gains = [];
   class FakeRecognition {
     [key: string]: any;
     constructor() {
@@ -49,6 +62,10 @@ export function fakeSpeech(mode = "ok") {
         if (!this.running) return;
         if (mode === "denied") {
           this.fail("not-allowed");
+          return this.end();
+        }
+        if (mode === "no-device") {
+          this.fail("audio-capture");
           return this.end();
         }
         this.open();
@@ -104,58 +121,63 @@ export function fakeSpeech(mode = "ok") {
       value: undefined,
       configurable: true,
     });
-  else if (navigator.mediaDevices) {
-    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  else if (navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia = async (constraints) => {
       log.asked++;
-      if (mode === "quiet-level") throw new DOMException("Permission denied", "NotAllowedError");
-      const stream = await real(constraints);
-      log.streams.push(stream);
-      return stream;
+      log.constraints = constraints.audio;
+      if (mode === "quiet-level" || mode === "denied") throw new DOMException("Permission denied", "NotAllowedError");
+      if (mode === "no-device") throw new DOMException("Requested device not found", "NotFoundError");
+      const audio = new AudioContext();
+      const out = audio.createMediaStreamDestination();
+      // A room is never silent, and a voice is louder.
+      for (const [volume, frequency] of [[0.0008, 90], [log.volume, 180]]) {
+        const tone = audio.createOscillator();
+        const gain = audio.createGain();
+        tone.frequency.value = frequency;
+        gain.gain.value = volume;
+        tone.connect(gain).connect(out);
+        tone.start();
+        if (frequency === 180) gains.push(gain);
+      }
+      log.streams.push(out.stream);
+      return out.stream;
     };
+  class FakeUtterance {
+    [key: string]: any;
+    constructor(text) {
+      Object.assign(this, { text, volume: 1, onstart: null, onend: null, onerror: null });
+    }
   }
+  let speaking;
+  const synth = {
+    getVoices: () => [],
+    speak(utterance) {
+      if (!utterance.volume) return void (log.unlocked = navigator.userActivation.isActive);
+      if (speaking) throw new Error("two sentences at once");
+      log.said.push(utterance.text);
+      utterance.onstart?.();
+      const timer = setTimeout(() => {
+        speaking = undefined;
+        log.finished.push(utterance.text);
+        utterance.onend?.();
+      }, log.pace);
+      speaking = { utterance, timer };
+    },
+    cancel() {
+      if (!speaking) return;
+      clearTimeout(speaking.timer);
+      const { utterance } = speaking;
+      speaking = undefined;
+      setTimeout(() => utterance.onerror?.({ error: "interrupted" }));
+    },
+  };
+  if (mode === "none") {
+    delete (window as any).speechSynthesis;
+    delete (Window.prototype as any).speechSynthesis;
+  } else Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+  Object.defineProperty(window, "SpeechSynthesisUtterance", { value: mode === "none" ? undefined : FakeUtterance, configurable: true });
   window.__speech = log;
 }
-
-/** Four seconds of speech-like noise: syllables, words and short gaps. */
-export function speechWav(path) {
-  const rate = 16000;
-  const samples = rate * 4;
-  const data = Buffer.alloc(44 + samples * 2);
-  data.write("RIFF", 0);
-  data.writeUInt32LE(36 + samples * 2, 4);
-  data.write("WAVEfmt ", 8);
-  data.writeUInt32LE(16, 16);
-  data.writeUInt16LE(1, 20);
-  data.writeUInt16LE(1, 22);
-  data.writeUInt32LE(rate, 24);
-  data.writeUInt32LE(rate * 2, 28);
-  data.writeUInt16LE(2, 32);
-  data.writeUInt16LE(16, 34);
-  data.write("data", 36);
-  data.writeUInt32LE(samples * 2, 40);
-  let seed = 7;
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-  for (let i = 0; i < samples; i++) {
-    const t = i / rate;
-    const word = Math.max(0, Math.sin(t * 2.4) + 0.55 + 0.4 * Math.sin(t * 7.1));
-    const syllable = 0.25 + 0.75 * Math.abs(Math.sin(t * 13.3));
-    const voice = 0.6 * Math.sin(2 * Math.PI * 140 * t) + 0.3 * Math.sin(2 * Math.PI * 420 * t) + 0.2 * random();
-    data.writeInt16LE(
-      Math.round(Math.max(-1, Math.min(1, word * syllable * voice * 0.22 + 0.0008 * random())) * 32767),
-      44 + i * 2,
-    );
-  }
-  writeFileSync(path, data);
-  return path;
-}
-
-/** Chromium flags for a microphone that plays the file at `wav`. */
-export const micFlags = (wav) => [
-  "--use-fake-ui-for-media-stream",
-  "--use-fake-device-for-media-stream",
-  "--use-file-for-fake-audio-capture=" + wav,
-];
 
 // Speaking and reading in tests ---------------------------------------------
 /** Hears words: strings are settled, `maybe(text)` is the unsettled tail. */
@@ -167,18 +189,13 @@ export const say = (page, ...parts) =>
 export const maybe = (text) => ({ text, final: false });
 export const speechCall = (page, method, ...args) =>
   page.evaluate(([method, args]) => window.__speech.instances.at(-1)[method](...args), [method, args]);
-/** Waits until the microphone is open. */
-export const listening = (page) => page.getByRole("group", { name: "Voice", exact: true }).locator("canvas").waitFor();
+/** Talks into the microphone for a while, or until told to stop. */
+export const talk = (page, on: boolean) => page.evaluate((on) => window.__speech.talk(on), on);
+/** What has been read aloud, sentence by sentence. */
+export const readAloud = (page): Promise<string[]> => page.evaluate(() => window.__speech.said);
 export const tracks = (page) =>
   page.evaluate(() => window.__speech.streams.flatMap((s) => s.getTracks().map((t) => t.readyState)));
 export const running = (page) => page.evaluate(() => window.__speech.instances.filter((r) => r.running).length);
-/** The words on screen, without the screen-reader hint. */
-export const heardText = (words) =>
-  words.evaluate((el) => {
-    const copy = el.cloneNode(true);
-    copy.querySelectorAll(".fa-sr, .sr-only").forEach((n) => n.remove());
-    return copy.textContent.trim();
-  });
 /** The tallest bar of the waveform, in CSS pixels. */
 export const waveHeight = (wave) =>
   wave.evaluate((c) => {
@@ -208,8 +225,3 @@ export async function tidyRow(row) {
   });
   expect(problems).toEqual([]);
 }
-export const ramble =
-  "okay so um if there were only finitely many primes I could write them all down in a list and multiply them together and then add one and hmm " +
-  "that new number leaves a remainder of one when I divide it by anything on the list so none of the primes on my list divide it but every number bigger than one has some prime factor right so there has to be a prime that I missed " +
-  "wait no is the new number itself prime I think not necessarily because it could be made of two primes that are both missing from the list so the point isn't that it's prime it's that its factors are new " +
-  "and that breaks the assumption that the list was complete so there can't be a finite list and I guess it doesn't matter which list I start with";

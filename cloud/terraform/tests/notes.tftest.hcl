@@ -104,3 +104,27 @@ run "reject_same_site" {
   }
   expect_failures = [var.interactive_domain]
 }
+run "voice_off" {
+  command = plan
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["ElevenLabsSecretArn"] == ""
+    error_message = "Without a secret, voice is the browser's."
+  }
+}
+run "voice_on" {
+  command = plan
+  variables {
+    elevenlabs_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:fillament/elevenlabs-AbCdEf"
+  }
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["ElevenLabsSecretArn"] == var.elevenlabs_secret_arn
+    error_message = "The ARN of the secret is passed on."
+  }
+}
+run "reject_voice_key" {
+  command = plan
+  variables {
+    elevenlabs_secret_arn = "sk_not_an_arn"
+  }
+  expect_failures = [var.elevenlabs_secret_arn]
+}

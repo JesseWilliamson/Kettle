@@ -1,0 +1,277 @@
+// Speech to text by ElevenLabs (Scribe). Our server makes a pass (app/v2/voice)
+// and the page opens a connection of its own with it: 16 kHz sound goes out,
+// words come back while they are said. Sound is paid by its length, so there is
+// a connection for each stretch of speech and it always closes.
+// Text comes in segments: "partial" while it may change, then "committed".
+// https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
+import { createPasses } from "./passes";
+import { loudness, RATE, toPcm } from "./pcm";
+import { type Transcriber, type Trouble, troubleOf, VoiceTrouble } from "./types";
+
+const MODEL = "scribe_v3_live";
+/** When it ends a segment in a conversation, at its most patient: when it is
+    very sure that the person has finished, or half sure after 2 s of quiet, or
+    after 3 s. conversation.ts waits longer still after "because". */
+const TURN = { commit_strategy: "turn_prediction", end_of_turn_threshold: "0.9", end_of_turn_silence_ms: "2000", vad_silence_threshold_secs: "3" };
+/** One stretch of speech. The pass ends the connection soon after. */
+export const LONGEST_MS = 9.5 * 60_000;
+const OPENS_MS = 8_000;
+const ENDS_MS = 6_000;
+/** Pieces it is sent: at least this long, and at most, when it has to catch up. */
+const PIECE = RATE / 10;
+const MOST = RATE / 2;
+/** It starts with two seconds of sound, so less is filled up with silence. */
+const LEAST = 2 * RATE;
+/** In dictation nobody ends a segment, so the page does: in a gap after so much
+    sound, or anywhere after so much. By itself it would after 36 s. */
+const GAP_AFTER = 20 * RATE;
+const CUT_AFTER = 30 * RATE;
+/** Languages it can be told to expect. Any other it finds out itself. */
+const LANGUAGES = new Set("af ar be bg bn bs ca cs cy da de el en es et fa fi fr gl gu he hi hr hu hy id is it ja kk kn ko lt lv mi mk ml mr ms ne nl no pa pl pt ro ru sk sl sr sv sw ta te th tr uk ur vi yue zh".split(" "));
+/** Those that pass. */
+const BUSY = new Set(["rate_limited", "resource_exhausted", "queue_overflow"]);
+/** Those that end a connection and say nothing about the next one. */
+const ENDED = new Set(["session_time_limit_exceeded", "insufficient_audio_activity"]);
+const BROKEN = new Set(["error", "transcriber_error"]);
+
+type Answer = { message_type?: string; text?: string };
+
+/** 16-bit samples as Base64. */
+function base64(samples: Int16Array) {
+  let text = "";
+  const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text);
+}
+
+export function elevenTranscriber({
+  host,
+  pass,
+  language = "",
+  Socket = WebSocket,
+}: {
+  /** Such as "wss://api.elevenlabs.io" (lib/server/site.ts). */
+  host: string;
+  /** Asks our server for a pass; it opens one connection. */
+  pass: () => Promise<string>;
+  /** The browser's, such as "en-AU". */
+  language?: string;
+  Socket?: typeof WebSocket;
+}): Transcriber {
+  const code = language.toLowerCase().split("-")[0].replace(/^n[bn]$/, "no");
+  const passes = createPasses(pass);
+  const address = (pass: string, turns: boolean) =>
+    host +
+    "/v1/speech-to-text/realtime?" +
+    new URLSearchParams({
+      token: pass,
+      model_id: MODEL,
+      audio_format: "pcm_16000",
+      // Dictation has no turns: it ends when the person says so. An "um" there
+      // is noise; in a conversation it says that more is coming.
+      ...(turns ? TURN : { commit_strategy: "manual", no_verbatim: "true" }),
+      ...(LANGUAGES.has(code) && { language_code: code }),
+    });
+
+  return {
+    ownMic: false,
+    turns: true,
+    prepare: passes.prepare,
+    start({ words, turn, trouble }) {
+      /** All of its sound until it is text, for another try. */
+      let sound: Int16Array[] = [];
+      /** How many pieces of it this connection was sent, and how much in all. */
+      let sent = 0;
+      let samples = 0;
+      /** Where in `sound` each segment ends that we asked for and don't have. */
+      let asked: number[] = [];
+      /** Since the last segment ended: samples, and how loud they were. */
+      let length = 0;
+      let loud = 0;
+      /** Text that stays, and text that may change. */
+      let done = "";
+      let partial = "";
+      /** The last segment had words and nothing came after it. */
+      let settled = false;
+      let socket: WebSocket | undefined;
+      let open = false;
+      let over = false;
+      let ending: { resolve: () => void; reject: (e: unknown) => void } | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      /** Connections that failed since the last words. */
+      let failures = 0;
+      let given: Trouble | undefined;
+      let attempt: object | undefined;
+
+      const text = () => [done, partial].filter(Boolean).join(" ");
+      const longest = setTimeout(() => !over && !ending && trouble("long"), LONGEST_MS);
+
+      function close() {
+        const mine = socket;
+        clearTimeout(timer);
+        attempt = undefined;
+        socket = undefined;
+        open = false;
+        if (!mine) return;
+        mine.onmessage = mine.onclose = null;
+        mine.close();
+      }
+      function stop() {
+        clearTimeout(longest);
+        over = true;
+        sound = [];
+        close();
+      }
+      /** The connection is gone. `again`: when to try another, if at all. */
+      function lost(why: Trouble, again?: number) {
+        close();
+        sent = samples = length = loud = 0;
+        asked = [];
+        if (over) return;
+        if (again !== undefined) return void (timer = setTimeout(connect, again));
+        given = why;
+        if (ending) ending.reject(new VoiceTrouble(why));
+        else trouble(why);
+      }
+      /** It broke off, or never answered: once more, and then it's in trouble. */
+      const broke = () => lost(open ? "service" : "down", ++failures <= 1 ? 0 : undefined);
+
+      function send(piece: Int16Array, commit = false) {
+        socket!.send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: base64(piece), commit, sample_rate: RATE }));
+        samples += piece.length;
+        length += piece.length;
+      }
+      function commit() {
+        send(new Int16Array(0), true);
+        asked.push(sent);
+        length = loud = 0;
+      }
+      function flush() {
+        if (!open) return;
+        while (sent < sound.length) {
+          let end = sent;
+          let size = 0;
+          while (end < sound.length && size + sound[end].length <= MOST) size += sound[end++].length;
+          if (size < PIECE && !ending) return;
+          const piece = new Int16Array(size);
+          let at = 0;
+          for (; sent < end; sent++) {
+            piece.set(sound[sent], at);
+            at += sound[sent].length;
+          }
+          send(piece);
+          const now = loudness(Float32Array.from(piece));
+          const gap = now * 3 < loud;
+          loud = Math.max(now, loud * 0.99);
+          if (!turn && ((length > GAP_AFTER && gap) || length > CUT_AFTER)) commit();
+        }
+        if (!ending) return;
+        if (samples < LEAST) for (let rest = LEAST - samples; rest > 0; rest -= MOST) send(new Int16Array(Math.min(rest, MOST)));
+        // Nothing since the last segment: that one is the end.
+        if (length || !asked.length) commit();
+        clearTimeout(timer);
+        timer = setTimeout(broke, ENDS_MS + (samples / RATE) * 200);
+      }
+      function connect() {
+        const mine = (attempt = {});
+        passes.take().then(
+          (pass) => {
+            if (over || attempt !== mine) return;
+            const ws = (socket = new Socket(address(pass, !!turn)));
+            timer = setTimeout(broke, OPENS_MS);
+            ws.onmessage = ({ data }) => {
+              let answer: Answer;
+              try {
+                answer = JSON.parse(data);
+              } catch {
+                return;
+              }
+              heard(answer);
+            };
+            ws.onclose = broke;
+          },
+          (e) => attempt === mine && lost(troubleOf(e), troubleOf(e) === "service" && ++failures <= 1 ? 0 : undefined),
+        );
+      }
+      function said(change: () => void) {
+        const before = text();
+        change();
+        if (text() === before) return;
+        failures = 0;
+        words?.(text());
+      }
+      function heard({ message_type: type = "", text: heard = "" }: Answer) {
+        if (type === "session_started") {
+          clearTimeout(timer);
+          open = true;
+          return flush();
+        }
+        if (type === "partial_transcript") {
+          // Empty until it has worked on the sound, also when that is sent again.
+          if (heard.trim()) said(() => ((partial = heard.trim()), (settled = false)));
+          return;
+        }
+        if (type === "committed_transcript") {
+          said(() => {
+            done = [done, heard.trim()].filter(Boolean).join(" ");
+            partial = "";
+          });
+          if (heard.trim()) settled = true;
+          // What has become text isn't needed again.
+          const upTo = asked.shift() ?? sent;
+          sound.splice(0, upTo);
+          sent -= upTo;
+          asked = asked.map((at) => at - upTo);
+          if (!ending) return void (heard.trim() && turn?.());
+          if (!asked.length && sent === sound.length) ending.resolve();
+          return;
+        }
+        // An error, with words about it that nobody needs. Then it closes.
+        if (type === "commit_throttled" && ending) return ending.resolve();
+        if (BUSY.has(type)) return lost("down", ++failures <= 3 ? 1_000 * 2 ** failures : undefined);
+        if (ENDED.has(type)) return lost("service", 0);
+        if (BROKEN.has(type)) return lost("down", ++failures <= 1 ? 0 : undefined);
+        if (/^(auth_error|quota_exceeded|unaccepted_terms|input_error|invalid_request|chunk_size_exceeded|commit_throttled)$/.test(type)) lost("down");
+      }
+      connect();
+      return {
+        hear(samples) {
+          if (over || ending) return;
+          sound.push(toPcm(samples));
+          flush();
+        },
+        async finish() {
+          clearTimeout(longest);
+          // It said that this was all of it, or there was nothing.
+          if (over || (turn && settled) || (!sound.length && !asked.length)) {
+            stop();
+            return text();
+          }
+          // It won't do it, so what it had is all there is. Asked once more, it tries.
+          if (given && given !== "service") {
+            const why = given;
+            given = undefined;
+            if (text()) return stop(), text();
+            throw new VoiceTrouble(why);
+          }
+          try {
+            await new Promise<void>((resolve, reject) => {
+              ending = { resolve, reject };
+              if (open) return flush();
+              // Otherwise a connection is on its way.
+              if (!given) return;
+              given = undefined;
+              failures = 0;
+              connect();
+            });
+          } finally {
+            ending = undefined;
+          }
+          stop();
+          return text();
+        },
+        cancel: stop,
+      };
+    },
+  };
+}

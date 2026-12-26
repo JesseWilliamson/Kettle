@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { controls } from "../support/controls";
 import { expect, test } from "../support/app";
 import { reach } from "../support/interactive";
-import { freePort, whenReady } from "../support/next-site";
+import { freePort, noServices, whenReady } from "../support/next-site";
 
 test.skip(process.env.TEST_APP === "old", "The dev server is the Next app's.");
 
@@ -25,6 +25,7 @@ async function start() {
     detached: true,
     env: {
       ...process.env,
+      ...noServices,
       NODE_ENV: "development",
       NEXT_DIST_DIR: ".next-test",
       FAKE_AI: "1",
@@ -49,6 +50,15 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await stop();
   rmSync(data, { recursive: true, force: true });
+});
+
+test("no test server has a key for the speech service", async ({ site }) => {
+  // Only Terminal and .env.local could give them one; see noServices.
+  for (const at of [origin, site.origin]) {
+    const page = await fetch(at, { headers: { cookie: "__Secure-neon-auth.session_token=test" } });
+    expect(page.headers.get("content-security-policy"), at).toContain("connect-src 'self'");
+    expect(page.headers.get("content-security-policy"), at).not.toContain("elevenlabs");
+  }
 });
 
 test("a chat is answered, listed and still there after a reload and a restart", async ({ browser }) => {
