@@ -270,7 +270,7 @@ state("pathway", async ({ open, shot }) => {
   await shot(page, "pathway-piece");
 });
 
-/** 200 propositions over eight sources, in clusters. */
+/** 200 propositions in clusters. Half of them were tested. */
 function clusters() {
   let s = 7;
   const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -283,20 +283,16 @@ function clusters() {
     const from = names[(i % 8) + 8 * Math.floor((rand() * i) / 8)];
     return rand() < 0.2 && from !== names[i % 8] ? `${from} + ${names[i % 8]} > ${n}` : `${from} > ${n}`;
   });
-  const g = graph(names, chains, (i) => "s" + (i % 8));
-  g.sources = Array.from({ length: 8 }, (_, i) => ({
-    ...g.sources[0],
-    id: "s" + i,
-    name: "Topic " + (i + 1),
-    path: `Topic ${i + 1}.md`,
-  }));
+  const g: any = graph(names, chains);
+  g.recall = Object.fromEntries(
+    g.nodes.filter(() => rand() < 0.5).map((n: { id: string }) => [n.id, { now: Math.round(rand() * 100) / 100, answers: 1 }]),
+  );
   return g;
 }
 const graphOptions = (o: OpenOptions): GraphOptions => {
   const { speech: _speech, ...rest } = o;
   return {
     ...rest,
-    settings: { sources: true },
     ...(o.phone ? {} : { width: 1360, height: 860 }),
   };
 };
@@ -328,18 +324,20 @@ state("small graph", async ({ open, options, shot, phone }) => {
   await shot(page, "graph-details");
 });
 state("200 propositions", async ({ open, options, shot }) => {
-  const { page, rest, run, button } = await openGraph(open, clusters(), graphOptions(options));
+  const { page, ui, rest, run, button } = await openGraph(open, clusters(), graphOptions(options));
   await rest();
   await shot(page, "graph-200");
-  await page.getByRole("combobox", { name: "Search propositions" }).fill("proof");
+  await ui.unfoldSearch.click();
+  await ui.graphSearch.fill("proof");
   await run(1200);
   await shot(page, "graph-search");
   await page.keyboard.press("Escape");
-  await page.getByRole("combobox", { name: "Search propositions" }).fill("");
-  await button("Group by source").click();
-  await page.mouse.move(1, 1);
+  await button("Graph settings").click();
+  await button("Groups").click();
+  await page.getByRole("switch", { name: "Lightness by recall" }).click();
+  await button("Close graph settings").click();
   await rest();
-  await shot(page, "graph-ungrouped");
+  await shot(page, "graph-lightness");
 });
 state("empty graph", async ({ open, shot }) => {
   const { page } = await open({ db: seed({ empty: true }), at: "/graph" });
@@ -462,7 +460,7 @@ state("knowledge", async ({ open, options, shot, phone }) => {
     n_InfPrimes001: { now: 0.61, testedAt: iso(now - 9 * 86400e3), last: 3, answers: 1 },
     n_TwinPrimes01: { now: 0.34, testedAt: iso(now - 40 * 86400e3), last: 1, answers: 2 },
   });
-  const { page, ui, rest, button } = await openGraph(open, data, { ...options, settings: { sources: true, notes: true } });
+  const { page, ui, rest, button } = await openGraph(open, data, { ...options, settings: { notes: true } });
   await rest();
   await shot(page, "graph-notes");
   await button("Graph settings").click();

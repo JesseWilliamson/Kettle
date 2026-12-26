@@ -9,8 +9,8 @@ export type GraphItem = {
   label: string;
   /** Shown when pointing at the node. */
   time: number;
-  /** Where in the order of sources its first source comes. */
-  source: number;
+  /** The chance that it would be recalled now, from 0 to 1. Missing if it was never tested. */
+  known?: number;
   /** Lower-case text that filters and colour groups look in. */
   text: string;
   sourceText: string;
@@ -22,6 +22,7 @@ export type GraphItem = {
 export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion"> & { flat?: true };
 export type Network = { items: GraphItem[]; chains: GraphChain[] };
 
+/** The colours that new colour groups take, in turn. */
 export const palette = ["#e07b77", "#ecae68", "#a4c97c", "#62bbad", "#73a7e9", "#b49ae9", "#e695cb"];
 
 export type ColourGroup = { query: string; color: string };
@@ -30,8 +31,8 @@ export const defaults = {
   orphans: true,
   notes: true,
   groups: [] as ColourGroup[],
-  sources: true,
   recall: false,
+  lightness: false,
   size: 1,
   fade: 0,
   arrows: true,
@@ -57,6 +58,8 @@ export function loadSettings(): GraphSettings {
       result.groups = saved.groups.filter(
         (g: ColourGroup) => typeof g?.query === "string" && /^#[\da-f]{6}$/i.test(g.color),
       );
+    // One dot can't show both.
+    if (result.recall) result.lightness = false;
     return result;
   } catch {
     return defaults;
@@ -68,25 +71,11 @@ export function saveSettings(o: GraphSettings) {
   } catch {}
 }
 
-export const firstSource = (n: Proposition) => n.provenance[0]?.source || "";
-/**
- * Sources by how many propositions first came from each, largest first. Ones
- * already in `before` keep their place, so live updates don't swap colours.
- */
-export function orderSources(nodes: Proposition[], before: string[] = []) {
-  const sizes = new Map<string, number>();
-  for (const n of nodes) sizes.set(firstSource(n), (sizes.get(firstSource(n)) || 0) + 1);
-  const kept = before.filter((k) => sizes.has(k));
-  const added = [...sizes.keys()].filter((k) => !kept.includes(k));
-  return [...kept, ...added.sort((a, b) => sizes.get(b)! - sizes.get(a)! || a.localeCompare(b))];
-}
 export function network(
   nodes: Proposition[],
   chains: Chain[],
-  order: string[],
   sourceName: (key: string) => string,
 ): Network {
-  const slot = new Map(order.map((k, i) => [k, i]));
   const names = new Map<string, string>();
   const name = (key: string) => {
     if (!names.has(key)) names.set(key, sourceName(key).toLowerCase());
@@ -97,7 +86,6 @@ export function network(
       key: n.id,
       label: n.name,
       time: Date.parse(n.createdAt) || 0,
-      source: slot.get(firstSource(n)) ?? 0,
       text: [n.name, n.statement, ...n.aliases].join("\n").toLowerCase(),
       sourceText: n.provenance.map((p) => name(p.source)).join("\n"),
     })),
@@ -131,12 +119,12 @@ const noteKey = (source: string) => source.slice(source.indexOf(":") + 1);
 const page = "\u25A4 ";
 
 /** The graph with its notes, linked to the propositions they hold, and marks for what is known. */
-export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string[]): Network {
+export function withNotes(graph: Network, snapshot: GraphSnapshot): Network {
   const { nodes, sources, notes = [], recall = {}, disputes = {}, checks = {} } = snapshot;
-  const slot = new Map(order.map((k, i) => [k, i]));
-  const items = graph.items.map((item) => ({
+  const items: GraphItem[] = graph.items.map((item) => ({
     ...item,
     label: item.label + (disputes[item.key]?.some((d) => !d.dismissed) ? " \u00b7 disputed" : ""),
+    known: recall[item.key]?.now,
     sourceText: item.sourceText + "\n" + mark(bandOf(recall[item.key])),
   }));
   const held = new Map<string, Set<string>>();
@@ -150,7 +138,6 @@ export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string
       key,
       label: page + name + (disputed ? " \u00b7 " + disputed + " disputed" : ""),
       time: Date.parse(at) || 0,
-      source: slot.get(origin) ?? 0,
       text: name.toLowerCase(),
       sourceText: name.toLowerCase() + "\n" + mark("note"),
       note: true,
@@ -160,17 +147,36 @@ export function withNotes(graph: Network, snapshot: GraphSnapshot, order: string
   for (const n of notes) add("note:" + n.id, n.name, n.createdAt);
   return { items, chains: [...graph.chains, ...links] };
 }
+type Theme = "light" | "dark";
+/** Like paper: quieter than any proposition, whatever colours those have. */
+const noteColours = { light: "#c9c5bb", dark: "#5d5a54" };
+/**
+ * Greys for 0 to 100 percent, in even steps to the eye (OKLCH lightness). The
+ * better known, the further from the background. Even the first has a contrast
+ * of 3:1 to it, and stands out from a note.
+ */
+export function greys(theme: Theme) {
+  const [from, to] = theme === "light" ? [0.65, 0.22] : [0.565, 0.955];
+  return Array.from({ length: 101 }, (_, i) => {
+    // Without a hue, a colour's lightness is the cube root of its light.
+    const light = (from + ((to - from) * i) / 100) ** 3;
+    const level = Math.round(255 * (light > 0.0031308 ? 1.055 * light ** (1 / 2.4) - 0.055 : 12.92 * light));
+    return "#" + level.toString(16).padStart(2, "0").repeat(3);
+  });
+}
+/** What the engine draws with. `greys` colour whatever no group does, by how well it is known. */
+export type Look = GraphSettings & { greys?: string[] };
 /** The settings as the engine takes them: notes and recall as colour groups. */
-export function colouring(o: GraphSettings, noteColour: string): GraphSettings {
+export function colouring(o: GraphSettings, theme: Theme): Look {
   const group = (name: string, color: string) => ({ query: 'source:"' + mark(name) + '"', color });
   return {
     ...o,
-    sources: o.sources && !o.recall,
     groups: [
-      group("note", noteColour),
+      group("note", noteColours[theme]),
       ...o.groups,
       ...(o.recall ? bands.flatMap((b) => (b.color ? [group(b.band, b.color)] : [])) : []),
     ],
+    greys: o.lightness ? greys(theme) : undefined,
   };
 }
 

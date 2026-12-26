@@ -2,9 +2,10 @@
 // graph-layout.ts.
 //
 // Every premise of a chain has its own link to the conclusion. Which premises
-// hold together is not drawn.
+// hold together is not drawn. The page's buttons float over the canvas: fitting
+// the graph and going to a node keep clear of them.
 import { preferences } from "./account";
-import { defaults, matcher, palette, type GraphItem, type GraphSettings, type Network } from "./graph-data";
+import { defaults, matcher, type GraphItem, type Look, type Network } from "./graph-data";
 import { pageLayout, workerLayout, type Layout } from "./graph-layout";
 
 type Particle = GraphItem & {
@@ -20,10 +21,16 @@ type Particle = GraphItem & {
   growth: number;
   isolated: boolean;
   color?: string;
+  /** An outline: never tested, so it has no place on the scale from dark to light. */
+  hollow?: boolean;
+  /** Its name's size at full zoom, for the label and text size it was measured with. */
+  name?: { label: string; size: number; half: number; tall: number };
 };
 type Edge = { source: Particle; target: Particle; flat?: boolean };
+/** What floats over the canvas, in pixels from its edges: along them, and in the corner at the bottom right. */
+export type Room = { top: number; right: number; bottom: number; corner?: { right: number; bottom: number } };
 /** Where a node is drawn: its middle and radius, half its name's width and where that ends. */
-export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number };
+export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number; room: Room };
 const scaleKey = "fillament:graph:scale";
 /** From this many nodes, the physics runs in a worker. */
 const WORKER_FROM = 1000;
@@ -37,14 +44,7 @@ function labelBuffer() {
   const cache = new Map<string, HTMLCanvasElement>();
   let pixels = 0;
   const limit = 6 * 1024 * 1024;
-  return (title: string, size: number, color: string) => {
-    const key = JSON.stringify([title, size, color]);
-    const existing = cache.get(key);
-    if (existing) {
-      cache.delete(key);
-      cache.set(key, existing);
-      return existing;
-    }
+  function wrap(title: string, size: number) {
     const font =
       size +
       'px ui-sans-serif,-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,Inter,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Microsoft YaHei Light",sans-serif';
@@ -55,12 +55,23 @@ function labelBuffer() {
       if (i < 0 || measure.measureText(lines[i] + " " + word).width > 300) lines.push(word);
       else lines[i] += " " + word;
     }
-    const sprite = document.createElement("canvas");
-    const lineHeight = Math.ceil(size * 1.16);
     let width = 0;
     for (const line of lines) width = Math.max(width, measure.measureText(line).width);
-    sprite.width = Math.min(8192, Math.ceil(width + 4) * 2);
-    sprite.height = Math.min(8192, lines.length * lineHeight * 2);
+    const lineHeight = Math.ceil(size * 1.16);
+    return { font, lines, lineHeight, width: Math.ceil(width + 4), height: lines.length * lineHeight };
+  }
+  function sprite(title: string, size: number, color: string) {
+    const key = JSON.stringify([title, size, color]);
+    const existing = cache.get(key);
+    if (existing) {
+      cache.delete(key);
+      cache.set(key, existing);
+      return existing;
+    }
+    const { font, lines, lineHeight, width, height } = wrap(title, size);
+    const sprite = document.createElement("canvas");
+    sprite.width = Math.min(8192, width * 2);
+    sprite.height = Math.min(8192, height * 2);
     const ink = sprite.getContext("2d")!;
     ink.scale(2, 2);
     ink.textAlign = "center";
@@ -79,7 +90,8 @@ function labelBuffer() {
       pixels += cost;
     }
     return sprite;
-  };
+  }
+  return { wrap, sprite };
 }
 export type GraphEngine = ReturnType<typeof graphEngine>;
 export function graphEngine(
@@ -90,6 +102,8 @@ export function graphEngine(
   hold: (key: string | undefined) => void,
   /** After each drawing: where the node that stands out is, unless it's being dragged. */
   stands: (spot: Spot | undefined) => void,
+  /** What floats over the canvas now. */
+  floating: () => Room,
 ) {
   const ctx = el.getContext("2d")!,
     reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -101,7 +115,8 @@ export function graphEngine(
     ranked: Particle[] = [],
     byKey = new Map<string, Particle>();
   let springs: Edge[] = [];
-  let opt: GraphSettings = defaults,
+  let room: Room = { top: 0, right: 0, bottom: 0 };
+  let opt: Look = defaults,
     id = "",
     /** Something was selected since the last search. */
     picked = false,
@@ -131,12 +146,14 @@ export function graphEngine(
     vx = 0,
     vy = 0,
     fitAuto = false,
+    /** How far the camera still is from fitting, after something opened over the canvas. */
+    lag: { x: number; y: number; z: number } | undefined,
     zoomTarget = startingScale,
     anchorX = 0,
     anchorY = 0;
   let hover: Particle | undefined, cursorPoint: { x: number; y: number } | undefined;
   const emphasis = new WeakMap<Particle | Edge, { bright: number; hot: number }>();
-  const getLabel = labelBuffer();
+  const labels = labelBuffer();
   const offsets = new WeakMap<Particle, number>();
   let smoothing = 1;
   function tween(item: Particle | Edge, bright: boolean, hot: boolean) {
@@ -218,23 +235,143 @@ export function graphEngine(
     }
     return { left, right, top, bottom };
   }
+  const textSize = (n: Particle) => 14 + (n.r * opt.size) / 4;
+  /** How much of the names shows at a zoom. */
+  const nameAlpha = (z: number) => clamp(Math.log2(z) + 1 - opt.fade, 0, 1);
+  /** The box each dot takes with its name at a zoom, from the graph's origin on the screen. */
+  function boxes(z: number, visit: (left: number, right: number, top: number, bottom: number) => void) {
+    const scale = Math.sqrt(z);
+    // Names make room for themselves as they fade in.
+    const shown = Math.min(1, 4 * nameAlpha(z));
+    for (const n of nodes) {
+      const r = n.r * opt.size * scale;
+      let side = r,
+        low = r;
+      if (shown) {
+        const size = textSize(n);
+        if (n.name?.label !== n.label || n.name.size !== size) {
+          const { width, height } = labels.wrap(n.label, size);
+          n.name = { label: n.label, size, half: width / 2, tall: height };
+        }
+        side = Math.max(r, n.name.half * scale * shown);
+        low += (5 + n.name.tall) * scale * shown;
+      }
+      visit(n.x * z - side, n.x * z + side, n.y * z - r, n.y * z + low);
+    }
+  }
+  /** The box around all of them. */
+  function around(z: number) {
+    const all = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    boxes(z, (left, right, top, bottom) => {
+      all.left = Math.min(all.left, left);
+      all.right = Math.max(all.right, right);
+      all.top = Math.min(all.top, top);
+      all.bottom = Math.max(all.bottom, bottom);
+    });
+    return all;
+  }
+  /** The part of the canvas that nothing floats over, with a margin at the sides. */
+  const free = (margin: number) => ({
+    left: margin,
+    right: w - room.right - margin,
+    top: room.top + 8,
+    bottom: h - room.bottom - 8,
+  });
+  /** How far to the left the graph has to go to clear the corner. */
+  function aside(z: number, x: number, y: number) {
+    if (!room.corner) return 0;
+    const edge = w - room.corner.right - 8,
+      above = h - room.corner.bottom - 8,
+      ease = 24;
+    let shift = 0;
+    // It grows as a box comes near, so that a moving graph never jumps.
+    boxes(z, (_left, right, _top, bottom) => {
+      const over = x + right - edge;
+      if (over > shift) shift = Math.max(shift, over * clamp((y + bottom - above + ease) / ease, 0, 1));
+    });
+    return shift;
+  }
+  /** Where the camera shows the whole graph at a zoom, and whether that works. */
+  function framed(z: number, { left, right, top, bottom }: ReturnType<typeof extent>) {
+    const all = around(z),
+      inner = free(8);
+    // In the middle of the canvas, or as close to that as what floats allows.
+    const middle = (size: number, a: number, b: number, from: number, to: number, start: number, end: number) =>
+      end - start > to - from ? (from + to - start - end) / 2 : clamp(size / 2 - ((a + b) * z) / 2, from - start, to - end);
+    const x = middle(w, left, right, inner.left, inner.right, all.left, all.right),
+      y = middle(h, top, bottom, inner.top, inner.bottom, all.top, all.bottom);
+    const shift = aside(z, x, y),
+      spare = Math.max(0, x + all.left - inner.left);
+    return {
+      x: x - Math.min(shift, spare),
+      y,
+      // Names stay on the canvas while that leaves them readable: a phone is
+      // narrower than some of them.
+      fits:
+        all.bottom - all.top <= inner.bottom - inner.top &&
+        (nameAlpha(z) <= 0.5 || all.right - all.left <= inner.right - inner.left) &&
+        shift <= spare + 0.5,
+    };
+  }
+  /** Whether everything is in the free part from where the camera is now. */
+  function clear() {
+    const { left, right, top, bottom } = around(z),
+      inner = free(8);
+    return (
+      x + left >= inner.left &&
+      x + right <= inner.right &&
+      y + top >= inner.top &&
+      y + bottom <= inner.bottom &&
+      !aside(z, x, y)
+    );
+  }
   function fit() {
     aim = undefined;
-    const { left, right, top, bottom } = extent();
     if (!nodes.length) {
       x = w / 2;
       y = h / 2;
       z = 1;
     } else {
-      z = clamp(Math.min((w - 66) / (right - left), (h - 92) / (bottom - top)), 0.003, nodes.length < 14 ? 1.65 : 1.32);
-      x = w / 2 - ((left + right) * z) / 2;
-      y = h / 2 - ((top + bottom) * z) / 2;
+      const dots = extent(),
+        { left, right, top, bottom } = free(33);
+      z = clamp(
+        Math.min((right - left) / (dots.right - dots.left), (bottom - top) / (dots.bottom - dots.top)),
+        0.003,
+        nodes.length < 14 ? 1.65 : 1.32,
+      );
+      if (!framed(z, dots).fits) {
+        let low = 0.003,
+          high = z;
+        for (let i = 0; i < 16; i++) {
+          z = (low + high) / 2;
+          if (framed(z, dots).fits) low = z;
+          else high = z;
+        }
+        z = low;
+      }
+      ({ x, y } = framed(z, dots));
+    }
+    if (lag) {
+      x += lag.x;
+      y += lag.y;
+      z *= Math.exp(lag.z);
     }
     zoomTarget = z;
     vx = vy = 0;
     fitAuto = true;
     queueZoomSave();
     schedule();
+  }
+  /** Something else floats over the canvas now: a graph that fitted glides clear of it. */
+  function rearrange() {
+    room = floating();
+    if (!fitAuto) return;
+    const was = { x, y, z };
+    lag = undefined;
+    fit();
+    if (reduced.matches) return;
+    lag = { x: was.x - x, y: was.y - y, z: Math.log(was.z / z) };
+    fit();
   }
   function measure() {
     const oldW = w,
@@ -246,6 +383,8 @@ export function graphEngine(
     dpr = window.devicePixelRatio || 1;
     el.width = Math.round(w * dpr);
     el.height = Math.round(h * dpr);
+    room = floating();
+    lag = undefined;
     if (fitAuto) fit();
     else {
       x += (w - oldW) / 2;
@@ -262,7 +401,7 @@ export function graphEngine(
   const theme = new MutationObserver(schedule);
   for (const node of [document.body, document.documentElement])
     theme.observe(node, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
-  function update(data: Network, o: GraphSettings, active: string) {
+  function update(data: Network, o: Look, active: string) {
     const sig = JSON.stringify([
       data.items.map((n) => [n.key, n.time]),
       data.chains.map((c) => [c.id, c.premises, c.conclusion]),
@@ -413,21 +552,19 @@ export function graphEngine(
       if (initial) {
         if (!restoredZoom && w > 260) {
           // A large graph opens as a whole, except on a phone. A small one opens
-          // at full size, unless its chains rise higher than the screen.
-          const { top, bottom } = extent();
-          if (nodes.length > 18 ? !matchMedia(narrowQuery).matches : o.rise && bottom - top > h - 92) fitAuto = true;
+          // at full size, unless some of it would be out of sight.
+          if (nodes.length > 18 ? !matchMedia(narrowQuery).matches : o.rise && !clear()) fitAuto = true;
         }
         if (fitAuto) fit();
       }
     }
     const matchers = o.groups.filter((g) => g.query.trim()).map((g) => ({ color: g.color, test: matcher(g.query) }));
-    const sources = new Set(data.items.map((n) => n.source));
     for (const item of data.items) {
       // Names, statements and sources can change without moving anything.
       const n = Object.assign(byKey.get(item.key)!, item);
-      const tint = matchers.find((g) => g.test(n));
-      n.color = tint?.color;
-      if (!n.color && o.sources && sources.size > 1) n.color = palette[n.source];
+      const grey = o.greys && n.known !== undefined ? o.greys[Math.round(n.known * 100)] : undefined;
+      n.color = matchers.find((g) => g.test(n))?.color ?? grey;
+      n.hollow = !!o.greys && !n.color;
     }
     const chronology = [...nodes].sort((a, b) => (a.time || Infinity) - (b.time || Infinity));
     chronology.forEach((n, i) => (n.rank = i));
@@ -515,6 +652,12 @@ export function graphEngine(
       schedule();
     }
     if (aim && layout.ready()) track(dt);
+    if (lag) {
+      const left = Math.pow(0.8, dt);
+      lag = { x: lag.x * left, y: lag.y * left, z: lag.z * left };
+      if (!fitAuto || Math.abs(lag.x) + Math.abs(lag.y) + Math.abs(lag.z) * w < 0.5) lag = undefined;
+      if (fitAuto) fit();
+    }
     // Ease at the same rate on 60 Hz and high-refresh displays. A moving
     // particle can leave a stationary pointer without firing pointerout.
     smoothing = reduced.matches ? 1 : 1 - Math.pow(0.9, dt);
@@ -534,7 +677,9 @@ export function graphEngine(
   function track(dt: number) {
     const n = byKey.get(aim!.key);
     if (!n) return void (aim = undefined);
-    const dx = w / 2 - px(n),
+    // The middle, unless its name would reach under what floats at a side.
+    const inner = free(160);
+    const dx = (inner.left < inner.right ? clamp(w / 2, inner.left, inner.right) : (inner.left + inner.right) / 2) - px(n),
       dy = h / 2 - py(n);
     const near = Math.abs(dx) + Math.abs(dy) < 0.5;
     const f = near || aim!.now || reduced.matches ? 1 : 1 - Math.pow(0.85, dt);
@@ -555,6 +700,7 @@ export function graphEngine(
       accent = token("--graph-accent"),
       ordinary = token("--graph-line"),
       fill = token("--graph-node"),
+      surface = token("--graph-surface"),
       ring = `color-mix(in srgb, ${accent}, ${token("--graph-ink")} 25%)`;
     // The selected proposition stands out like a hovered one, until another is
     // hovered or a new search has its own to show.
@@ -633,10 +779,10 @@ export function graphEngine(
         ctx.fill(b.tips);
       }
     }
-    const labels: Particle[] = [];
+    const named: Particle[] = [];
     let side = 0,
       bottom = 0;
-    const labelAlpha = clamp(Math.log2(z) + 1 - opt.fade, 0, 1);
+    const labelAlpha = nameAlpha(z);
 
     for (const n of ranked) {
       if (!visible(n)) continue;
@@ -654,15 +800,24 @@ export function graphEngine(
         selected ||
         (labelAlpha * state.bright > 0.001 && u >= -300 * z && u <= w + 300 * z && v >= -200 * z && v <= h)
       )
-        labels.push(n);
+        named.push(n);
       else offsets.delete(n);
       if (!selected && (u < -r || v < -r || u > w + r || v > h + r)) continue;
-      const color = n.key === id ? accent : n.color || fill;
+      const hollow = n.hollow && n.key !== id;
+      const color = n.key === id ? accent : hollow ? surface : n.color || fill;
       ctx.fillStyle = blend(color, accent, state.hot);
       ctx.globalAlpha = Math.min(1, n.growth * 1.4) * state.bright;
       ctx.beginPath();
       ctx.arc(u, v, r, 0, Math.PI * 2);
       ctx.fill();
+      if (hollow) {
+        const width = Math.min(r * 0.6, Math.max(1, r * 0.2));
+        ctx.strokeStyle = blend(fill, accent, state.hot);
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(u, v, r - width / 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       if (n === focus) {
         const width = Math.max(1, scale);
         ctx.globalAlpha = 1;
@@ -673,7 +828,7 @@ export function graphEngine(
         ctx.stroke();
       }
     }
-    for (const n of labels) {
+    for (const n of named) {
       const selected = n === focus;
       const target = selected ? 15 : 0;
       let offset = offsets.get(n) ?? target;
@@ -682,7 +837,7 @@ export function graphEngine(
       else schedule();
       offsets.set(n, offset);
       const ratio = (selected ? Math.max(1, scale) : scale) / 2;
-      const sprite = getLabel(n.label, 14 + (n.r * opt.size) / 4, text);
+      const sprite = labels.sprite(n.label, textSize(n), text);
       const width = sprite.width * ratio;
       const top = py(n) + (n.r * opt.size + 5) * scale + offset;
       if (selected) {
@@ -700,7 +855,7 @@ export function graphEngine(
     }
     ctx.globalAlpha = 1;
     const shown = focus && visible(focus) && !(drag?.moving && drag.node);
-    stands(shown ? { key: focus.key, x: px(focus), y: py(focus), r: radius(focus), side, bottom } : undefined);
+    stands(shown ? { key: focus.key, x: px(focus), y: py(focus), r: radius(focus), side, bottom, room } : undefined);
   }
   function point(e: MouseEvent) {
     const rect = el.getBoundingClientRect();
@@ -894,6 +1049,7 @@ export function graphEngine(
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const delta = e.shiftKey ? 115 : 38;
     if (e.key === "0") {
+      lag = undefined;
       fit();
       return;
     }
@@ -939,7 +1095,11 @@ export function graphEngine(
   measure();
   return {
     update,
-    fit,
+    fit() {
+      lag = undefined;
+      fit();
+    },
+    rearrange,
     hit,
     magnify(factor: number) {
       scale(factor, w / 2, h / 2);

@@ -3,7 +3,7 @@ import { distance, graph, locate, small } from "../support/graph";
 import { openGraph } from "../support/graph-view";
 
 test("dragging, coasting, keys and the context menu", async ({ open }) => {
-  const { page, run, canvas, box, trace, moveTo, rest } = await openGraph(open, small());
+  const { page, ui, run, canvas, box, trace, moveTo, rest } = await openGraph(open, small());
   const before = locate(await rest(), "Hub");
   await moveTo(before);
   await page.mouse.down();
@@ -45,14 +45,19 @@ test("dragging, coasting, keys and the context menu", async ({ open }) => {
   await expect(page.getByRole("menu")).toHaveCount(0);
   await run(50); // the closed menu hands focus back in a timer
   await expect(canvas).toBeFocused();
-  await page.keyboard.press("/");
-  const search = page.getByRole("combobox", { name: "Search propositions" });
-  await expect(search, "/ goes to the search").toBeFocused();
+  const search = ui.graphSearch;
+  for (const key of ["/", "Enter"]) {
+    await expect(search).toHaveCount(0);
+    await page.keyboard.press(key);
+    await expect(search, key + " opens the search").toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(canvas, "and Escape goes back to the graph").toBeFocused();
+  }
   await page.mouse.click(box.x + 40, box.y + 300, { button: "right" });
   await page.getByRole("menuitem", { name: "Search propositions" }).click();
   await expect(async () => {
     await run(200);
-    await expect(search, "so does the menu, and the search keeps the focus").toBeFocused({ timeout: 100 });
+    await expect(search, "so does the menu, and the search has the focus").toBeFocused({ timeout: 100 });
   }).toPass({ timeout: 6000 });
 });
 
@@ -78,10 +83,6 @@ test("touch: pinch, drag, coast, long press and sheets", async ({ open }) => {
     });
   const hub = async () => (await trace()).dots.filter((d) => d.r > 1).sort((a, b) => b.r - a.r)[0];
   await rest();
-  for (const name of ["Graph settings", "Fit graph to view", "Group by source", "Zoom in", "Zoom out"]) {
-    const b = await button(name).boundingBox();
-    expect(b.width >= 43 && b.height >= 43, name + " is a large target").toBeTruthy();
-  }
   const start = await hub();
   await button("Zoom in").tap();
   await run(600);

@@ -23,7 +23,11 @@ export function controls(page: Page) {
     option: (text: string) => page.getByRole("radiogroup").locator("label").filter({ hasText: text }),
     /** Hook: `data-nodes` and `data-chains` count what the graph shows. */
     graph: page.getByRole("img", { name: /^Knowledge graph with/ }),
-    legend: page.getByRole("list", { name: "Sources", exact: true }),
+    /** What the dots' colours or their lightness say. */
+    graphKey: page.getByRole("list", { name: "How well you know it" }),
+    /** The graph's search: a button until it is asked for. */
+    unfoldSearch: page.getByRole("button", { name: "Search propositions" }),
+    graphSearch: page.getByRole("combobox", { name: "Search propositions" }),
     /** The panel of one proposition. */
     details: (name?: string) => page.getByRole("tooltip", name ? { name } : {}),
     /** A row in the Library, by its whole name. */

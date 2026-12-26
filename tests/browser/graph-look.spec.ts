@@ -274,7 +274,7 @@ test("filtering and resizing never blank or dim the graph", async ({ open }) => 
   ).toBeTruthy();
 });
 
-test("search fades the rest, sources colour nodes, and links centre a proposition", async ({ open }) => {
+test("search fades the rest, and links centre a proposition", async ({ open }) => {
   const names = Array.from({ length: 24 }, (_, i) => "Node " + String(i).padStart(2, "0"));
   const db = graph(
     names,
@@ -282,7 +282,8 @@ test("search fades the rest, sources colour nodes, and links centre a propositio
     (i) => (i % 3 ? "one" : "two"),
   );
   const { page, ui, canvas, rest, soon, box } = await openGraph(open, db, {
-    settings: { sources: true },
+    // Saved when dots still had the colour of their source.
+    settings: { sources: true, size: 1.2 },
     at: "/graph/" + id("Node 07"),
   });
   const linked = await rest();
@@ -292,8 +293,8 @@ test("search fades the rest, sources colour nodes, and links centre a propositio
   expect(Math.abs(at.x - width / 2) < 2 && Math.abs(at.y - box.height / 2) < 2, "it opens in the middle").toBeTruthy();
   expect(at.color, "the open proposition is marked").toBe("#339cff");
   const colours = new Set(big(linked.dots).map((d) => d.color));
-  expect([...colours].sort(), "each source has a colour").toEqual(["#339cff", "#e07b77", "#ecae68"]);
-  await ui.legend.getByText("Source two").waitFor();
+  expect([...colours].sort(), "all others share a colour, whatever their source").toEqual(["#339cff", "#b3b3b3"]);
+  expect(Math.min(...big(linked.dots).map((d) => d.r)), "the other settings saved with it still count").toBeGreaterThan(9);
   // Another one opened from elsewhere eases into the middle too.
   await go(page, "/graph/" + id("Node 02"));
   await soon((frame) => Math.abs(locate(frame, "Node 02").x - width / 2) < 2, "the chosen one is in the middle");
@@ -301,14 +302,12 @@ test("search fades the rest, sources colour nodes, and links centre a propositio
   await page.keyboard.press("Escape");
   await rest();
   await expect(ui.details()).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Search propositions" }).fill("node 1");
+  await ui.unfoldSearch.click();
+  await ui.graphSearch.fill("node 1");
   await soon(
     ({ labels }) => labels.length > 0 && labels.every((l) => l.alpha > 0.9 === l.name.startsWith("Node 1")),
     "only what matches stays bright",
   );
   await page.getByRole("button", { name: "Clear search" }).click();
   await soon(({ dots }) => dots.every((d) => d.alpha > 0.4), "the rest comes back");
-  await page.getByRole("button", { name: "Group by source" }).click();
-  await soon(({ dots }) => big(dots).every((d) => d.color === "#b3b3b3"), "without grouping, nodes share a colour");
-  await expect(ui.legend).toHaveCount(0);
 });

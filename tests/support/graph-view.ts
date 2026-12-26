@@ -17,7 +17,7 @@ export type GraphOptions = OpenOptions & {
 export async function openGraph(open: Open, graph: any, { settings, realTime, init, ...options }: GraphOptions = {}) {
   // The arrays are shared, so a test can add to them while the page is open.
   const db = Object.assign(seed({ empty: true }), graph, { still: true });
-  const saved = JSON.stringify({ sources: false, notes: false, ...settings });
+  const saved = JSON.stringify({ notes: false, ...settings });
   const key = "slate-user-" + account + ":fillament:graph";
   const opened = await open({
     width: 1440,

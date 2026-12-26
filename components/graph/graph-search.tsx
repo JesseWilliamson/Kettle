@@ -9,13 +9,29 @@ import { navigate } from "@/lib/route";
 import { rememberAll, useApp } from "@/lib/store";
 
 type Found = Pick<Proposition, "id" | "name" | "statement"> & { note?: true };
-/** Finds notes by name, and propositions: names and statements in the loaded graph, then the server's search. */
+/**
+ * Finds notes by name, and propositions: names and statements in the loaded
+ * graph, then the server's search. A button until it is asked for.
+ */
 export function GraphSearch({
+  unfolded,
+  unfold,
+  fold,
+  leave,
   onMatches,
   input,
+  button,
 }: {
+  unfolded: boolean;
+  /** Opens it with the cursor in it. */
+  unfold: () => void;
+  fold: () => void;
+  /** Hands the focus back to the graph. */
+  leave: () => void;
   onMatches: (ids: Set<string> | null) => void;
   input: RefObject<HTMLInputElement | null>;
+  /** The button's looks. */
+  button: string;
 }) {
   const id = useId();
   const graph = useApp((s) => s.graph);
@@ -82,15 +98,31 @@ export function GraphSearch({
     navigate({ view: "graph", nodeId: n.id });
   };
   const showList = open && !!q;
+  const end = () => {
+    setQuery("");
+    setOpen(false);
+    fold();
+  };
+  if (!unfolded)
+    return (
+      <Button variant="ghost" size="icon" className={button} title="Search (/)" aria-label="Search propositions" onClick={unfold}>
+        <Search />
+      </Button>
+    );
   return (
     <div
-      className="relative flex h-9 w-[min(340px,42vw)] items-center gap-1.5 rounded-lg border border-input bg-raised pr-1 pl-[11px] shadow-soft focus-within:border-brand max-sm:h-[38px] max-sm:w-full"
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      // Over the whole width of a phone.
+      className="graph-unfold pointer-events-auto relative flex h-full w-full max-w-[340px] flex-[0_1_340px] items-center gap-1.5 rounded-lg border border-(--graph-edge) bg-(--graph-pop) pr-1 pl-[11px] shadow-(--graph-shadow) focus-within:border-(--graph-accent) max-sm:absolute max-sm:right-0 max-sm:max-w-full max-sm:rounded-[13px]"
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setOpen(false);
+        if (!q) end();
+      }}
     >
-      <Search className="size-4 text-muted-foreground" aria-hidden="true" />
+      <Search className="size-4 text-(--graph-dim)" aria-hidden="true" />
       <input
         ref={input}
-        className="h-full min-w-0 flex-1 px-0.5 text-sm outline-none placeholder:text-faint"
+        className="h-full min-w-0 flex-1 px-0.5 text-sm outline-none placeholder:text-(--graph-dim) max-sm:text-base"
         role="combobox"
         aria-expanded={showList && results.length > 0}
         aria-controls={id}
@@ -116,27 +148,30 @@ export function GraphSearch({
             e.preventDefault();
             pick(results[active]);
           } else if (e.key === "Escape") {
-            if (query) setQuery("");
-            else input.current?.blur();
+            end();
+            leave();
           }
         }}
       />
-      {query && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 max-sm:size-7"
-          aria-label="Clear search"
-          onClick={() => {
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-7 max-sm:-mr-1 max-sm:size-11"
+        aria-label={query ? "Clear search" : "Close search"}
+        onClick={() => {
+          if (query) {
             setQuery("");
             input.current?.focus();
-          }}
-        >
-          <X />
-        </Button>
-      )}
+          } else {
+            end();
+            leave();
+          }
+        }}
+      >
+        <X />
+      </Button>
       {showList && (
-        <div className="absolute top-[calc(100%+6px)] right-0 z-60 w-[min(400px,calc(100vw-24px))] animate-pop rounded-[12px] border border-input bg-popover p-1.5 shadow-pop">
+        <div className="absolute top-[calc(100%+8px)] right-0 w-[min(400px,calc(100cqw-272px))] animate-pop rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) p-1.5 text-sm shadow-pop max-sm:w-full">
           {results.length > 0 ? (
             <ul
               className="my-1 max-h-[min(320px,50vh)] overflow-y-auto"
@@ -148,7 +183,7 @@ export function GraphSearch({
                 <li
                   key={n.id}
                   id={id + "-" + i}
-                  className="flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 aria-selected:bg-accent"
+                  className="flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 aria-selected:bg-(--graph-hover)"
                   role="option"
                   aria-selected={i === active}
                   onPointerMove={() => setActive(i)}

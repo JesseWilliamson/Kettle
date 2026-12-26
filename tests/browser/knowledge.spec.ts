@@ -47,11 +47,51 @@ test("a filter keeps the notes of what it finds, and colouring by recall has wor
   await expect(ui.graph).toHaveAttribute("data-notes", "0");
   await page.getByLabel("Filter propositions").fill("");
   await expect(ui.graph).toHaveAttribute("data-notes", "2");
-  const legend = page.getByRole("list", { name: "How well you know it" });
+  const legend = ui.graphKey;
   await expect(legend, "off until asked for").toHaveCount(0);
   await ui.button("Groups").click();
   await page.getByRole("switch", { name: "Colour by recall" }).click();
   await expect(legend.getByRole("listitem")).toHaveText(["Likely to recall", "Fading", "Probably forgotten", "Still to learn", "Not tested yet"]);
+});
+
+test("lightness shows how well something is known, and an outline what was never tested", async ({ open }) => {
+  const data = learning();
+  Object.assign(data.recall, { n_InfPrimes001: { now: 0.5, testedAt: iso(), last: 3, answers: 1 } });
+  const level = (colour: string) => {
+    expect(colour, "a grey without a hue").toMatch(/^#([\da-f]{2})\1\1$/);
+    return parseInt(colour.slice(1, 3), 16);
+  };
+  for (const theme of ["dark", "light"] as const) {
+    const { page, ui, button, rest, soon, canvas } = await openGraph(open, { ...data, still: true }, { theme, settings: { notes: true } });
+    const plain = await canvas.evaluate((el) => getComputedStyle(el).getPropertyValue("--graph-node").trim());
+    const names = ["Every number has a prime factor", "Infinitely many primes", "Equal reciprocals", "Cancelling in fractions"];
+    for (const name of names) expect(locate(await rest(), name).color, "off until asked for").toBe(plain);
+    await button("Graph settings").click();
+    await button("Groups").click();
+    const [colour, lightness] = ["Colour", "Lightness"].map((what) => page.getByRole("switch", { name: what + " by recall" }));
+    await colour.click();
+    await soon((f) => locate(f, names[0]).color === "#62bbad", "colours first");
+    await lightness.click();
+    await expect(colour, "one at a time").not.toBeChecked();
+    await expect(ui.graphKey.getByRole("listitem")).toHaveText(["Hardly known Well known", "Not tested yet"]);
+    // 82 %, 50 %, explained (30 %) and a gap (0 %): each further from the background.
+    await soon((f) => locate(f, names[0]).color !== "#62bbad", "then greys");
+    const frame = await rest();
+    const levels = names.map((name) => level(locate(frame, name).color));
+    const sorted = [...levels].sort((a, b) => (theme === "dark" ? b - a : a - b));
+    expect(levels).toEqual(sorted);
+    expect(new Set(levels).size).toBe(4);
+    // Never tested: an outline in the plain colour, not a dark or a light dot.
+    const ringed = (f: any, name: string) => f.rings.filter((r: any) => Math.abs(r.x - locate(f, name).x) < 0.1 && Math.abs(r.y - locate(f, name).y) < 0.1);
+    expect(ringed(frame, "Products of primes \u00b7 disputed").map((r: any) => r.color)).toEqual([plain]);
+    for (const name of [...names, "\u25A4 Primes.md"]) expect(ringed(frame, name), name + " is filled").toEqual([]);
+    // It is remembered, and the other option takes over again.
+    await page.reload();
+    await soon((f) => f.dots.length > 0 && f.rings.length > 0, "the same after a reload");
+    const again = await rest();
+    expect(names.map((name) => level(locate(again, name).color))).toEqual(levels);
+    await page.close();
+  }
 });
 
 test("a proposition's card says how well it is known", async ({ open }) => {

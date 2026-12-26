@@ -1,11 +1,10 @@
 "use client";
 
 // The graph view: its canvas (lib/graph-engine.ts) and the controls around it.
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import {
-  Group,
   Library,
-  Maximize,
   Minus,
   Pause,
   Play,
@@ -18,7 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
-import { ViewHeader } from "@/components/shell/view-header";
+import { HeaderAccount, SidebarButtons } from "@/components/shell/view-header";
 import { Confirm } from "@/components/confirm";
 import { Spinner } from "@/components/spinner";
 import { Statement } from "@/components/statement";
@@ -30,15 +29,12 @@ import { api, parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
 import {
-  bands,
   colouring,
   defaults,
   filter,
   isNote,
   loadSettings,
   network,
-  orderSources,
-  palette,
   saveSettings,
   withNotes,
   type GraphSettings as Options,
@@ -49,6 +45,7 @@ import { startChat } from "@/lib/sessions";
 import { linkToNote } from "@/lib/library";
 import { deleteNode, ensureGraph, loadGraph, useApp, watchGraph, working } from "@/lib/store";
 import { GraphButton } from "./graph-button";
+import { GraphKey } from "./graph-key";
 import { GraphSearch } from "./graph-search";
 import { GraphSettings } from "./graph-settings";
 import { GraphSheet } from "./graph-sheet";
@@ -56,16 +53,52 @@ import { NodeCard, known, placeCard } from "./node-card";
 import { useMedia } from "./use-media";
 import "./graph.css";
 
-const barButton = "size-8 rounded-[7px] p-1.5";
-/** Large touch targets, on the side of the thumb. */
-const compactBar =
-  "absolute right-2.5 flex items-center overflow-hidden rounded-[13px] border border-(--graph-hair) bg-(--graph-side) shadow-[0_2px_10px_#0002]";
+/** Large touch targets on a surface of their own. */
+const pill =
+  "flex items-center overflow-hidden rounded-[13px] border border-(--graph-hair) bg-(--graph-side) shadow-[0_2px_10px_#0002]";
+/** Fades what passes under text and buttons without a surface. It can't be seen until something does. */
+const veil = "graph-veil rounded-lg";
+/** The span is the dot of the agents at work: as close to its icon as on a smaller button. */
+const pillButton =
+  "size-11 touch-manipulation rounded-none p-0 max-sm:size-11 [&>span]:top-2.5 [&>span]:right-2.5 [&>span]:ring-(--graph-side) [&>svg]:size-[19px]";
+
+/**
+ * What floats at the top. The view has no bar, so the buttons of the other
+ * views' bar are here, in the same places.
+ */
+function Top({ compact, children, tools, wide, ref }: {
+  compact: boolean;
+  children?: ReactNode;
+  /** At the right end, before the account. */
+  tools?: ReactNode;
+  /** Leaves the settings below it a column of their own. */
+  wide?: boolean;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        "pointer-events-none absolute z-5 flex items-center gap-2 [&_button]:pointer-events-auto",
+        compact ? "inset-x-[max(10px,env(safe-area-inset-left),env(safe-area-inset-right))] top-[max(10px,env(safe-area-inset-top))] h-[46px]" : "inset-x-3 top-2 h-9",
+      )}
+    >
+      <SidebarButtons className={compact ? cn(pill, "gap-0") : veil} buttons={compact ? cn(pillButton, "text-(--graph-muted)") : undefined} />
+      {children}
+      <div className={cn("ml-auto flex justify-end", wide && "min-w-60")}>
+        <div className={cn("flex items-center gap-0.5", veil)}>
+          {tools}
+          <HeaderAccount />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function GraphView({ nodeId }: { nodeId?: string }) {
   const graph = useApp((s) => s.graph);
   const error = useApp((s) => s.graphError);
-  const [matches, setMatches] = useState<Set<string> | null>(null);
-  const search = useRef<HTMLInputElement>(null);
+  const compact = useMedia(narrowQuery);
   const appearance = useAppearance();
   useEffect(() => {
     void ensureGraph(8000);
@@ -77,74 +110,64 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
   const deep = resolvedTheme(appearance) === "light" && appearance.accent === accents[0][1];
   return (
     <section
-      className="graph-theme relative flex overflow-hidden max-sm:[&_header>div:has(>h1)]:sr-only max-sm:[&_header>div:has([role=combobox])]:flex-1"
+      className="graph-theme graph-surface @container relative flex flex-col overflow-hidden"
       data-deep-accent={deep || undefined}
     >
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        <ViewHeader title={<h1>Graph</h1>}>
-          {!empty && graph && <GraphSearch onMatches={setMatches} input={search} />}
-        </ViewHeader>
-        {!graph && !error && (
-          <div className="m-auto flex items-center justify-center gap-2.5 p-10 text-muted-foreground" role="status">
-            <Spinner /> Loading your graph…
-          </div>
-        )}
-        {!graph && error && (
-          <EmptyState
-            title="Couldn’t load your graph"
-            actions={
-              <Button variant="outline" onClick={() => void loadGraph()}>
-                Try again
+      <h1 className="sr-only">Graph</h1>
+      {(!graph || empty) && <Top compact={compact} />}
+      {!graph && !error && (
+        <div className="m-auto flex items-center justify-center gap-2.5 p-10 text-muted-foreground" role="status">
+          <Spinner /> Loading your graph…
+        </div>
+      )}
+      {!graph && error && (
+        <EmptyState
+          title="Couldn’t load your graph"
+          actions={
+            <Button variant="outline" onClick={() => void loadGraph()}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </EmptyState>
+      )}
+      {empty && (
+        <EmptyState
+          icon={<GraphMark />}
+          title={working(graph) ? "Your graph is on its way" : "Your graph is empty"}
+          actions={
+            <>
+              <Button onClick={() => startChat()}>
+                <SquarePen /> New chat
               </Button>
-            }
-          >
-            {error}
-          </EmptyState>
-        )}
-        {empty && (
-          <EmptyState
-            icon={<GraphMark />}
-            title={working(graph) ? "Your graph is on its way" : "Your graph is empty"}
-            actions={
-              <>
-                <Button onClick={() => startChat()}>
-                  <SquarePen /> New chat
-                </Button>
-                <Button variant="outline" asChild>
-                  <ViewLink to={{ view: "sources" }}>
-                    <Library /> Open Library
-                  </ViewLink>
-                </Button>
-              </>
-            }
-          >
-            {working(graph)
-              ? "Your notes and answers are being read. Anything added will appear here."
-              : "Answer questions in a chat, and the ideas you show you understand appear here, along with ones still to learn. So do ideas you ask to keep, and your notes, linked to the claims they make."}
-          </EmptyState>
-        )}
-        {graph && !empty && <GraphCanvas nodeId={nodeId} matches={matches} search={search} />}
-      </div>
+              <Button variant="outline" asChild>
+                <ViewLink to={{ view: "sources" }}>
+                  <Library /> Open Library
+                </ViewLink>
+              </Button>
+            </>
+          }
+        >
+          {working(graph)
+            ? "Your notes and answers are being read. Anything added will appear here."
+            : "Answer questions in a chat, and the ideas you show you understand appear here, along with ones still to learn. So do ideas you ask to keep, and your notes, linked to the claims they make."}
+        </EmptyState>
+      )}
+      {graph && !empty && <GraphCanvas nodeId={nodeId} compact={compact} />}
     </section>
   );
 }
 
 type Held = { key?: string };
 
-function GraphCanvas({
-  nodeId,
-  matches,
-  search,
-}: {
-  nodeId?: string;
-  matches: Set<string> | null;
-  search: RefObject<HTMLInputElement | null>;
-}) {
+function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean }) {
   const graph = useApp((s) => s.graph)!;
   const index = useApp((s) => s.index);
   const chats = useApp((s) => s.chats);
-  const compact = useMedia(narrowQuery);
-  const phone = useMedia("(max-width: 639px)");
+  const [matches, setMatches] = useState<Set<string> | null>(null);
+  const [searching, setSearching] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
   const [o, setSettings] = useState(loadSettings);
   const [panel, setPanel] = useState(false);
   const [sections, expand] = useState<Record<string, boolean>>({ Filters: true });
@@ -160,12 +183,16 @@ function GraphCanvas({
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<GraphEngine>(null);
   const mounted = useRef(false);
-  const order = useRef<string[]>([]);
+  // What floats over the canvas.
+  const top = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const settingsBox = useRef<HTMLDivElement>(null);
+  const keyBox = useRef<HTMLDivElement>(null);
   // The proposition the camera has already gone to.
   const seen = useRef<string>(undefined);
   const hint = useId();
   const deselect = () => navigate({ view: "graph" }, { replace: true });
-  const { all, sources } = useMemo(() => {
+  const all = useMemo(() => {
     const name = (key: string) => {
       const origin = parseOrigin(key);
       if (!origin) return "Unknown source";
@@ -173,17 +200,16 @@ function GraphCanvas({
       if (origin.kind === "source") return index?.sources.get(origin.id)?.name || "Deleted note";
       return chats?.find((c) => c.id === origin.id)?.title || "Chat";
     };
-    order.current = orderSources(graph.nodes, order.current);
-    const propositions = network(graph.nodes, graph.chains, order.current, name);
-    return { all: withNotes(propositions, graph, order.current), sources: order.current.map(name) };
+    return withNotes(network(graph.nodes, graph.chains, name), graph);
   }, [graph, index, chats]);
   const data = useMemo(() => filter(all, o, nodeId), [all, o.search, o.orphans, o.notes, nodeId]);
   const count = Math.ceil(data.items.length * progress);
   const notes = data.items.filter((n) => n.note).length;
   const arguments_ = data.chains.filter((c) => !isNote(c.premises[0])).length;
-  // Like paper: quieter than any proposition, whatever colours those have.
   const theme = resolvedTheme(useAppearance());
-  const drawnWith = useMemo(() => colouring(o, theme === "light" ? "#c9c5bb" : "#5d5a54"), [o, theme]);
+  const drawnWith = useMemo(() => colouring(o, theme), [o, theme]);
+  const player = playing || progress < 1;
+  const legend = (o.recall || o.lightness) && <GraphKey o={o} theme={theme} compact={compact} />;
 
   const activate = useRef<(key: string | undefined, tab: boolean) => void>(null);
   activate.current = (key, tab) => {
@@ -209,6 +235,17 @@ function GraphCanvas({
         setOver(at?.key);
         // Follows its dot without a render for every frame.
         placeCard(card.current, at);
+      },
+      () => {
+        const area = canvas.current!.getBoundingClientRect();
+        const at = (el: HTMLElement | null) => el?.getBoundingClientRect();
+        const key = at(keyBox.current);
+        return {
+          top: at(top.current)!.bottom - area.top,
+          right: area.right - (at(settingsBox.current)?.left ?? area.right),
+          bottom: area.bottom - (at(bar.current)?.top ?? area.bottom),
+          corner: key && { right: area.right - key.left, bottom: area.bottom - key.top },
+        };
       },
     );
     return () => {
@@ -241,18 +278,22 @@ function GraphCanvas({
       live = false;
     };
   }, [missing, nodeId]);
-  // Escape lets go of the selection wherever the focus is, unless something
-  // open or a field has a use for it.
+  // Wherever the focus is, / opens the search and Escape lets go of the
+  // selection, unless something open or a field has a use for them.
   useEffect(() => {
-    if (!nodeId) return;
-    const escape = (e: KeyboardEvent) => {
+    const key = (e: KeyboardEvent) => {
       const at = e.target as HTMLElement;
-      if (e.key !== "Escape" || e.defaultPrevented || at.closest("input, [role=menu], [role=dialog], [role=alertdialog]")) return;
-      deselect();
+      if (e.defaultPrevented || at.closest("input, [role=menu], [role=dialog], [role=alertdialog]")) return;
+      if (e.key === "Escape" && nodeId) deselect();
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        browse();
+      }
     };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
   }, [nodeId]);
+  useEffect(() => engine.current?.rearrange(), [compact, panel, player, !legend, o.recall]);
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
@@ -296,8 +337,11 @@ function GraphCanvas({
     setPanel(false);
   };
   const browse = () => {
-    setPanel(false);
-    setPlaying(false);
+    // At once: a phone brings up its keyboard only during the tap.
+    flushSync(() => {
+      setPlaying(false);
+      setSearching(true);
+    });
     search.current?.focus();
   };
   const actions = (key?: string): [string, () => void][] => {
@@ -315,26 +359,7 @@ function GraphCanvas({
         ];
   };
   const icon = compact ? "size-[19px]" : "size-6 w-[17px]";
-  const barTool = "size-11 touch-manipulation rounded-none p-0";
-  const zoomButton = cn(
-    barTool,
-    "not-first:border-(--graph-hair) [@media(height>520px)]:not-first:border-t",
-  );
-  const cornerButton = compact ? barTool : "size-[30px] rounded-[7px] p-1 not-aria-pressed:text-(--graph-dim)";
-  const cornerIcon = compact ? "size-[19px]" : "size-4";
-  // Beyond the palette, sources share the plain colour.
-  const legend = o.sources && !o.recall && sources.length > 1 ? sources.slice(0, palette.length) : [];
-  const groupButton = (
-    <GraphButton
-      className={compact ? barTool : barButton}
-      aria-label="Group by source"
-      aria-pressed={o.sources && !o.recall}
-      onClick={() => patch({ sources: o.recall || !o.sources, recall: false })}
-      title="Group propositions by the source they came from"
-    >
-      <Group className={icon} />
-    </GraphButton>
-  );
+  const barButton = compact ? pillButton : "size-8 rounded-[7px] p-1.5";
   const settings = panel && (
     <GraphSettings
       o={o}
@@ -349,11 +374,11 @@ function GraphCanvas({
       playing={playing}
       animate={data.items.length ? animate : undefined}
       compact={compact}
+      legend={compact && legend}
       close={() => setPanel(false)}
     />
   );
   const noteName = (key: string) => index?.sources.get(key)?.name ?? graph.notes?.find((n) => n.id === key)?.name;
-  const player = playing || progress < 1;
   // Kept while the dialog closes over a proposition that is already gone.
   const doomed = useRef<{ name: string; chains: number }>(undefined);
   const target = deleting && index?.nodes.get(deleting);
@@ -366,7 +391,7 @@ function GraphCanvas({
   const heldNode = held?.key ? index?.nodes.get(held.key) : undefined;
   const selected = nodeId ? index?.nodes.get(nodeId) : undefined;
   return (
-    <div className="graph-surface @container relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
+    <div className="relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
       <ContextMenu onOpenChange={setMenuOpen}>
         <ContextMenuTrigger asChild>
           <canvas
@@ -389,7 +414,7 @@ function GraphCanvas({
             data-notes={notes}
             onKeyDown={(e) => {
               if (e.ctrlKey || e.metaKey || e.altKey) return;
-              if (e.key === "Enter" || e.key === "/") {
+              if (e.key === "Enter") {
                 e.preventDefault();
                 browse();
               }
@@ -413,7 +438,7 @@ function GraphCanvas({
           ))}
         </ContextMenuContent>
       </ContextMenu>
-      {pointed && !menuOpen && !held && !player && <NodeCard node={pointed} recall={graph.recall?.[pointed.id]} card={card} spot={spot} />}
+      {pointed && !menuOpen && !held && !player && <NodeCard node={pointed} recall={graph.recall?.[pointed.id]} greys={drawnWith.greys} card={card} spot={spot} />}
       <p className="sr-only" aria-live="polite">
         {selected && `${selected.name}. ${selected.statement} ${known(selected, graph.recall?.[selected.id])}.`}
       </p>
@@ -426,27 +451,81 @@ function GraphCanvas({
           No propositions match the filter
         </p>
       )}
-      <p
-        className="pointer-events-none absolute top-[18px] left-[17px] text-[11.5px] tracking-[0.005em] whitespace-nowrap text-(--graph-dim) tabular-nums [@container(width<=240px)]:hidden"
-        aria-live="polite"
+      <Top
+        ref={top}
+        compact={compact}
+        wide={panel && searching && !compact}
+        tools={
+          !compact && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="aria-expanded:bg-(--graph-sel) aria-expanded:text-(--graph-ink)"
+                title="Graph settings"
+                aria-label="Graph settings"
+                aria-expanded={panel}
+                onClick={() => setPanel(!panel)}
+              >
+                <Settings />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Start timelapse animation"
+                aria-label="Start timelapse animation"
+                disabled={!data.items.length}
+                onClick={animate}
+              >
+                <WandSparkles />
+              </Button>
+            </>
+          )
+        }
       >
-        <span className="text-(--graph-muted)">
-          {playing || progress < 1
-            ? plural(count, notes ? "item" : "proposition")
-            : plural(data.items.length - notes, "proposition")}
-        </span>{" "}
-        <b className="mx-[5px]">·</b> {plural(arguments_, "chain")}
-        {notes > 0 && (
-          <>
-            {" "}
-            <b className="mx-[5px]">·</b> {plural(notes, "note")}
-          </>
-        )}
-        {working(graph) && " · Adding more…"}
-      </p>
-      {!compact && !playing && (
+        {/* On one line: what has no room is left out, from the end. The empty
+            first item lets the first count give way too. */}
+        <div className="flex min-w-0 flex-1">
+          <p
+            className={cn(
+              "flex h-[22px] min-w-0 flex-wrap overflow-hidden px-[5px] text-[11.5px] leading-[22px] tracking-[0.005em] whitespace-pre text-(--graph-dim) tabular-nums before:h-full before:content-['']",
+              veil,
+            )}
+            aria-live="polite"
+          >
+            <span className="text-(--graph-muted)">
+              {player ? plural(count, notes ? "item" : "proposition") : plural(data.items.length - notes, "proposition")}
+            </span>
+            {[plural(arguments_, "chain"), notes > 0 && plural(notes, "note"), working(graph) && "Adding more…"].map(
+              (part) =>
+                part && (
+                  <span key={part}>
+                    <span className="px-0.5"> · </span>
+                    {part}
+                  </span>
+                ),
+            )}
+          </p>
+        </div>
+        <GraphSearch
+          unfolded={searching}
+          unfold={browse}
+          fold={() => setSearching(false)}
+          leave={() => canvas.current?.focus({ preventScroll: true })}
+          onMatches={setMatches}
+          input={search}
+          button={compact ? cn(pill, pillButton, "size-[46px] justify-center rounded-[13px] border border-(--graph-hair) text-(--graph-muted) max-sm:size-[46px]") : cn(veil, "-mr-1.5")}
+        />
+      </Top>
+      {!player && (
         <div
-          className="absolute bottom-[41px] left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) p-1 shadow-(--graph-shadow)"
+          ref={bar}
+          className={cn(
+            "absolute left-1/2 -translate-x-1/2",
+            compact
+              ? [pill, "bottom-[max(10px,env(safe-area-inset-bottom))]"]
+              : "bottom-3 flex items-center gap-0.5 rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) p-1 shadow-(--graph-shadow)",
+          )}
           role="toolbar"
           aria-label="Graph view"
         >
@@ -466,7 +545,7 @@ function GraphCanvas({
           >
             <Plus className={icon} />
           </GraphButton>
-          <span className="mx-[5px] h-[15px] w-px bg-(--graph-hair)" />
+          <span className={cn("w-px bg-(--graph-hair)", compact ? "h-5" : "mx-[5px] h-[15px]")} />
           <GraphButton
             className={barButton}
             aria-label="Fit graph to view"
@@ -475,88 +554,48 @@ function GraphCanvas({
           >
             <Scan className={icon} />
           </GraphButton>
-          {groupButton}
-        </div>
-      )}
-      {compact && !player && (
-        <div
-          className={cn(
-            compactBar,
-            "bottom-[calc(36px+env(safe-area-inset-bottom))] flex-col [@media(max-height:520px)]:bottom-7 [@media(max-height:520px)]:flex-row",
-          )}
-        >
-          <GraphButton className={zoomButton} aria-label="Zoom in" onClick={() => engine.current?.magnify(1.4)}>
-            <Plus className={icon} />
-          </GraphButton>
-          <GraphButton className={zoomButton} aria-label="Zoom out" onClick={() => engine.current?.magnify(1 / 1.4)}>
-            <Minus className={icon} />
-          </GraphButton>
-        </div>
-      )}
-      {(!panel || compact) && (
-        <div className={cn(compact ? compactBar : "absolute right-3 flex gap-[3px]", "top-2.5")}>
-          <GraphButton
-            className={cornerButton}
-            title="Graph settings"
-            aria-label="Graph settings"
-            onClick={() => setPanel(!panel)}
-          >
-            <Settings className={cornerIcon} />
-          </GraphButton>
-          {compact ? (
-            <>
-              <GraphButton
-                className={cornerButton}
-                title="Fit to view"
-                aria-label="Fit graph to view"
-                onClick={() => engine.current?.fit()}
-              >
-                <Maximize className={cornerIcon} />
-              </GraphButton>
-              {groupButton}
-            </>
-          ) : (
-            <GraphButton
-              className={cornerButton}
-              title="Start timelapse animation"
-              aria-label="Start timelapse animation"
-              onClick={animate}
-            >
-              <WandSparkles className={cornerIcon} />
+          {compact && (
+            <GraphButton className={barButton} aria-label="Graph settings" onClick={() => setPanel(true)}>
+              <Settings className={icon} />
             </GraphButton>
           )}
         </div>
       )}
-      {legend.length > 0 && !phone && (
-        <ul
-          className="absolute right-3 bottom-3 grid max-w-[calc(50%-130px)] gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
-          aria-label="Sources"
+      {!compact && (settings || legend) && (
+        <div
+          className={cn(
+            "pointer-events-none absolute top-[52px] right-3 bottom-3 z-4 flex flex-col items-end gap-2 *:pointer-events-auto",
+            // The timeline is wider than the buttons it replaces.
+            player && "[@container(width<790px)]:bottom-[62px]",
+          )}
         >
-          {legend.map((name, i) => (
-            <LegendRow key={i} color={palette[i]} name={name} />
-          ))}
-          {sources.length > legend.length && <LegendRow name={plural(sources.length - legend.length, "more source")} />}
-        </ul>
-      )}
-      {o.recall && !phone && (
-        <ul
-          className="absolute right-3 bottom-3 grid gap-[5px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal] [@container(width<=560px)]:hidden"
-          aria-label="How well you know it"
-        >
-          {bands.map(({ band, color, label }) => (
-            <LegendRow key={band} color={color} name={label} />
-          ))}
-        </ul>
+          {settings && (
+            <div ref={settingsBox} className="flex min-h-0 flex-col">
+              {settings}
+            </div>
+          )}
+          {legend && (
+            <div
+              ref={keyBox}
+              className="mt-auto flex-none rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal]"
+            >
+              {legend}
+            </div>
+          )}
+        </div>
       )}
       {player && (
         <div
+          ref={bar}
           className={cn(
-            "absolute left-1/2 flex w-[min(338px,94%)] -translate-x-1/2 items-center gap-1.5 rounded-[9px] border border-(--graph-hair) bg-(--graph-side) text-xs leading-[normal] text-(--graph-muted) shadow-[0_2px_17px_#0003]",
-            compact ? "bottom-[calc(35px+env(safe-area-inset-bottom))] px-0.5" : "bottom-[42px] px-1.5 py-1",
+            "absolute left-1/2 flex w-[min(338px,calc(100%-20px))] -translate-x-1/2 items-center gap-1.5 text-xs leading-[normal] text-(--graph-muted)",
+            compact
+              ? [pill, "bottom-[max(10px,env(safe-area-inset-bottom))]"]
+              : "bottom-3 h-[42px] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-1.5 shadow-(--graph-shadow)",
           )}
         >
           <GraphButton
-            className={compact ? barTool : undefined}
+            className={compact ? pillButton : undefined}
             aria-label={playing ? "Pause animation" : "Resume animation"}
             onClick={animate}
           >
@@ -579,7 +618,7 @@ function GraphCanvas({
             {count} / {data.items.length}
           </span>
           <GraphButton
-            className={compact ? barTool : undefined}
+            className={compact ? pillButton : undefined}
             aria-label="Stop animation"
             onClick={() => {
               setPlaying(false);
@@ -590,12 +629,10 @@ function GraphCanvas({
           </GraphButton>
         </div>
       )}
-      {compact && settings ? (
+      {compact && settings && (
         <GraphSheet title="Graph settings" closeLabel="Close graph settings" close={() => setPanel(false)}>
           {settings}
         </GraphSheet>
-      ) : (
-        settings
       )}
       <Confirm
         open={!!deleting}
@@ -655,13 +692,6 @@ function GraphCanvas({
     </div>
   );
 }
-
-const LegendRow = ({ color, name }: { color?: string; name: string }) => (
-  <li className="flex min-w-0 items-center gap-2">
-    <i className="size-[9px] flex-none rounded-full bg-(--graph-node)" style={{ background: color }} />
-    <span className="max-w-60 truncate text-(--graph-muted)">{name}</span>
-  </li>
-);
 
 function GraphMark() {
   return (

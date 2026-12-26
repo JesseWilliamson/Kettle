@@ -3,8 +3,11 @@ import { ArrowUp, ChevronDown, Pause, Play, Plus, RotateCcw, X } from "lucide-re
 import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { bands, defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
+import { defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
 import { GraphButton } from "./graph-button";
+
+/** Of these two only one can be on: a dot has one colour. */
+const others = { recall: "lightness", lightness: "recall" } as const;
 
 /** Filters, colour groups, display and forces. `compact` is inside a sheet. */
 export function GraphSettings({
@@ -16,6 +19,7 @@ export function GraphSettings({
   playing,
   animate,
   compact,
+  legend,
   close,
 }: {
   o: Settings;
@@ -26,6 +30,8 @@ export function GraphSettings({
   playing: boolean;
   animate?: () => void;
   compact: boolean;
+  /** What the colours say, where there is no room for it beside the graph. */
+  legend?: ReactNode;
   close: () => void;
 }) {
   const icon = compact ? "size-[19px]" : "size-[15px]";
@@ -44,12 +50,12 @@ export function GraphSettings({
     compact ? "text-sm" : "text-xs leading-[normal]",
     button,
   );
-  const toggle = (name: string, k: "orphans" | "notes" | "sources" | "recall" | "arrows") => (
+  const toggle = (name: string, k: "orphans" | "notes" | "recall" | "lightness" | "arrows") => (
     <label className={row}>
       {name}
       <Switch
         checked={o[k]}
-        onCheckedChange={(on) => patch({ [k]: on })}
+        onCheckedChange={(on) => patch({ [k]: on, ...(on && k in others && { [others[k as "recall"]]: false }) })}
         className={cn(
           "border-0 p-[3px] shadow-none duration-[140ms] focus-visible:ring-0 data-[state=checked]:bg-(--graph-accent) data-[state=unchecked]:bg-[color-mix(in_srgb,var(--graph-dim)_50%,transparent)] dark:data-[state=unchecked]:bg-[color-mix(in_srgb,var(--graph-dim)_50%,transparent)] [&>span]:bg-white! [&>span]:shadow-[0_1px_2px_#0003] [&>span]:duration-[140ms]",
           "focus-visible:outline-solid",
@@ -116,7 +122,7 @@ export function GraphSettings({
         "overflow-auto",
         compact
           ? "min-h-0 overscroll-contain"
-          : "absolute top-3 right-3 z-5 max-h-[calc(100%-54px)] w-[min(240px,calc(100%-24px))] rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-3 shadow-(--graph-shadow)",
+          : "min-h-0 w-60 rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-3 shadow-(--graph-shadow)",
       )}
       role={compact ? undefined : "region"}
       aria-label={compact ? undefined : "Graph settings"}
@@ -189,18 +195,9 @@ export function GraphSettings({
             <Plus className={icon} />
             New group
           </GraphButton>
-          {toggle("Colour by source", "sources")}
           {toggle("Colour by recall", "recall")}
-          {compact && o.recall && (
-            <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-(--graph-dim)" aria-label="How well you know it">
-              {bands.map(({ band, color, label }) => (
-                <li key={band} className="flex items-center gap-2">
-                  <span className="size-2 rounded-full" style={{ background: color ?? "var(--graph-node, currentColor)" }} />
-                  {label}
-                </li>
-              ))}
-            </ul>
-          )}
+          {toggle("Lightness by recall", "lightness")}
+          {legend}
         </>,
       )}
       {section(

@@ -18,18 +18,20 @@ export function known({ provenance }: Proposition, recall?: Recall) {
 export function placeCard(el: HTMLElement | null, spot?: Spot) {
   const area = el?.offsetParent;
   if (!el || !area || !spot) return;
-  const { x, y, r, side, bottom } = spot;
+  const { x, y, r, side, bottom, room } = spot;
   const [width, height] = [el.offsetWidth, el.offsetHeight];
   const [w, h] = [area.clientWidth, area.clientHeight];
-  const within = (n: number, max: number) => Math.max(8, Math.min(n, max - 8));
+  const within = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
   const reach = Math.max(r, side) + 12;
+  // Clear of what floats, unless the dot itself is under it.
+  const end = w - (x < w - room.right ? room.right : 0) - 8;
   let left = x + reach;
-  let top = within((y - r + bottom) / 2 - height / 2, h - height);
-  if (left + width > w - 8) left = x - reach - width;
+  let top = within((y - r + bottom) / 2 - height / 2, room.top + 8, h - height - 8);
+  if (left + width > end) left = x - reach - width;
   if (left < 8) {
-    left = within(x - width / 2, w - width);
+    left = within(x - width / 2, 8, end - width);
     top = y - r - height - 10;
-    if (top < 8) top = bottom + 8;
+    if (top < room.top + 8) top = bottom + 8;
   }
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   el.style.visibility = x < 0 || y < 0 || x > w || y > h ? "hidden" : "";
@@ -39,11 +41,14 @@ export function placeCard(el: HTMLElement | null, spot?: Spot) {
 export function NodeCard({
   node,
   recall,
+  greys,
   card,
   spot,
 }: {
   node: Proposition;
   recall?: Recall;
+  /** What the dots are drawn with, when their lightness shows recall. */
+  greys?: string[];
   card: RefObject<HTMLDivElement | null>;
   spot: RefObject<Spot | undefined>;
 }) {
@@ -51,7 +56,7 @@ export function NodeCard({
     card.current = el;
     placeCard(el, spot.current);
   }, []);
-  const band = bandOf(recall);
+  const mark = greys ? recall && greys[Math.round(recall.now * 100)] : bands.find((b) => b.band === bandOf(recall))!.color;
   return (
     <div ref={mount} role="tooltip" aria-label={node.name} className="pointer-events-none absolute top-0 left-0 z-3 w-max max-w-[min(360px,calc(100%-16px))]">
       <div
@@ -62,9 +67,7 @@ export function NodeCard({
           <Statement text={node.statement} />
         </p>
         <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-(--graph-muted) tabular-nums">
-          {band !== "untested" && (
-            <i className="size-[7px] rounded-full" style={{ background: bands.find((b) => b.band === band)!.color }} aria-hidden="true" />
-          )}
+          {mark && <i className="size-[7px] rounded-full" style={{ background: mark }} aria-hidden="true" />}
           {known(node, recall)}
         </p>
       </div>

@@ -1,8 +1,10 @@
 /* The graph's own quiet surface, a step off the page's. The canvas reads the
-   last four, the ink and the accent, from its computed style (lib/graph-engine.ts). */
+   surface, the ink, the accent and the last three from its computed style
+   (lib/graph-engine.ts). */
 .graph-theme {
   --graph-bg: #191919;
   --graph-side: #202020;
+  --graph-surface: color-mix(in srgb, var(--graph-side) 55%, var(--graph-bg));
   --graph-pop: #252525;
   --graph-edge: #393939;
   --graph-hair: #303030;
@@ -32,11 +34,26 @@
   --graph-line: #dad9d6;
   --graph-node: #5f5e59;
 }
-.graph-theme[data-deep-accent] {
+/* Its sheets on phones are outside the view. */
+:root:has(.graph-theme[data-deep-accent]) .graph-theme {
   --graph-accent: #1976bd;
 }
 .graph-surface {
-  background-color: color-mix(in srgb, var(--graph-side) 55%, var(--graph-bg));
+  background-color: var(--graph-surface);
+}
+.graph-veil {
+  --veil: color-mix(in srgb, var(--graph-surface) 88%, transparent);
+  background-color: var(--veil);
+  box-shadow: 0 0 6px 3px var(--veil);
+}
+/* The search opens from its button, to the left. */
+.graph-unfold {
+  animation: graph-unfold 160ms var(--ease);
+}
+@keyframes graph-unfold {
+  from {
+    max-width: 34px;
+  }
 }
 .graph-swatch::-webkit-color-swatch-wrapper {
   padding: 0;

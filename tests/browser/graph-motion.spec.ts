@@ -6,14 +6,16 @@ import { openGraph } from "../support/graph-view";
 
 // The upward force came later: without it, nothing about the motion has changed.
 const before = { arrows: false, rise: 0 };
+// So did the view without a bar at its top: this window's canvas is as large as
+// it was in one of 865 pixels, when the motion was recorded.
+const size = { width: 1446, height: 813 };
 
 test("it moves like the original graph, frame by frame", async ({ open }) => {
   const { page } = await openGraph(open, graph(original.names, original.chains), {
     init: steady,
     realTime: true,
     settings: before,
-    width: 1446,
-    height: 865,
+    ...size,
   });
   const fade = await page.evaluate(async () => {
     const { frames, pointer, seen } = window.feel;
@@ -74,8 +76,7 @@ test("it moves as recorded, in every frame", async ({ open }, info) => {
     init: steady,
     realTime: true,
     settings: before,
-    width: 1446,
-    height: 865,
+    ...size,
   });
   await page.evaluate(() => window.feel.frames(340));
   const drag = await scriptedDrag(page);

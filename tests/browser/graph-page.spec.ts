@@ -11,7 +11,6 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await expect(canvas).toHaveAttribute("data-chains", "3");
   await page.getByText("6 propositions · 3 chains · 1 note", { exact: true }).waitFor();
   await atRest(page, canvas);
-  await ui.legend.getByText("Primes.md").waitFor();
   // A click on a proposition starts a chat about it, and about nothing clicked before.
   const point = await nodePoint(canvas);
   expect(point, "found a proposition on the canvas").toBeTruthy();
@@ -26,10 +25,10 @@ test("the graph draws, searches, opens details and deletes a proposition", async
     await atRest(page, canvas);
   }
   // Search.
-  const search = page.getByRole("combobox", { name: "Search propositions" });
-  await search.fill("twin");
+  await ui.unfoldSearch.click();
+  await ui.graphSearch.fill("twin");
   await page.getByRole("option", { name: /Twin primes/ }).waitFor();
-  await search.press("Enter");
+  await ui.graphSearch.press("Enter");
   await at(page, "/graph/n_TwinPrimes01");
   const detail = ui.details("Twin primes");
   await detail.waitFor();
@@ -49,10 +48,6 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   await expect(canvas).toHaveAttribute("data-nodes", "5");
   // Tools and keys, once the message is no longer over them.
   await expect(page.getByText("Proposition deleted.")).toHaveCount(0);
-  const group = page.getByRole("button", { name: "Group by source" });
-  await expect(group).toHaveAttribute("aria-pressed", "true");
-  await group.click();
-  await expect(group).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: "Fit graph to view" }).click();
   await canvas.focus();
@@ -134,8 +129,10 @@ test("a large graph lays out in a worker and stays interactive", async ({ open }
   await page.mouse.up();
   expect(await place(page), "a drag doesn’t open the proposition").toBe("/graph");
   await settled();
-  // Regrouping only changes colours.
-  await page.getByRole("button", { name: "Group by source" }).click();
+  // Lightness only changes how the dots are drawn.
+  await page.getByRole("button", { name: "Graph settings" }).click();
+  await page.getByRole("button", { name: "Groups" }).click();
+  await page.getByRole("switch", { name: "Lightness by recall" }).click();
   await settled();
   expect(page.workers().length, "one layout worker for the view").toBe(1);
 });
@@ -172,13 +169,13 @@ test("one engine draws the graph through navigation, themes and new data", async
 
 test("the selected proposition and what it is linked to stand out, and nothing glows", async ({ open }) => {
   const names = ["Alpha", "Beta", "Gamma", "Lone"];
-  const { page, soon, trace, rest } = await openGraph(open, graph(names, ["Alpha > Beta", "Alpha > Gamma"]), { settings: { arrows: false } });
+  const { page, ui, soon, trace, rest } = await openGraph(open, graph(names, ["Alpha > Beta", "Alpha > Gamma"]), { settings: { arrows: false } });
   await rest();
   const bright = (frame: any, ...shown: string[]) =>
     names.every((n) => (shown.includes(n) ? locate(frame, n).alpha > 0.95 : locate(frame, n).alpha < 0.3));
   // Searching shows what matches; choosing from it shows the choice.
-  const search = page.getByRole("combobox");
-  await search.fill("Alpha");
+  await ui.unfoldSearch.click();
+  await ui.graphSearch.fill("Alpha");
   await soon((f) => bright(f, "Alpha"), "only the match stands out");
   await page.getByRole("option", { name: /^Alpha/ }).click();
   await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "the choice and its neighbours stand out");

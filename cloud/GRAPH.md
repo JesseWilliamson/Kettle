@@ -297,9 +297,9 @@ means nothing: it would put a first wrong answer at 99 %. So `recall` then says
 goes for propositions from notes too. The first right answer hands over to FSRS.
 
 Who reads it: the card in the graph ("0 %, still to learn", "30 %, explained but
-not tested yet"), its recall colours ("Still to learn"), the note's list, the
-teacher and agents over MCP (`facts`, in words), and pathways, which count neither
-as shown.
+not tested yet"), its recall colours ("Still to learn") and lightness, the note's
+list, the teacher and agents over MCP (`facts`, in words), and pathways, which
+count neither as shown.
 
 | Answer | Grade |
 | --- | --- |
@@ -446,6 +446,18 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   (right click, or a long press) can delete it.
   Notes are nodes too. The engine knows nothing of them: `withNotes` in
   `lib/graph-data.ts` feeds each as an item linked to its propositions.
+  There is no bar: the counts, the search (a button that unfolds, or "/"), the
+  settings and the timelapse float over the graph, and so do the sidebar's and
+  the account's buttons while the sidebar is hidden (`SidebarButtons` and
+  `HeaderAccount`, shared with the other views' header). What looks for a place
+  on the canvas (fitting, going to a proposition, the card) stays out from under
+  them: `room` in `lib/graph-engine.ts`, which the view measures.
+  All propositions are drawn in one colour, and notes in a quieter one. The
+  user's own colour groups come before that, and so does one of two options:
+  - "Colour by recall": a colour for each band (`bands`).
+  - "Lightness by recall": `Recall.now` on a scale of greys (`greys`), the better
+    known the further from the background. A proposition that was never tested
+    has no number and is an outline.
 - Library: a table of chats and notes. "Notes" are imported files and the notes
   the user writes. Import files or folders here and follow their extraction.
 - Note: an imported file, read-only because its propositions were extracted from
