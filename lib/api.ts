@@ -195,6 +195,8 @@ export const api = {
     }).catch(() => {}),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
+  /** Opens one connection to the speech service: to hear someone, or to read a reply. */
+  voicePass: (use: "hear" | "speak") => call<{ token: string }>("/v2/voice", { use }),
   /** `/v2/agents` */
   agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
   /** `/v2/agents` — the token is only ever sent here. */

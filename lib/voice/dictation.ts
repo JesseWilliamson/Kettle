@@ -10,10 +10,15 @@ export type VoiceEnvironment = {
   shares: boolean;
 };
 
+/** Without a word for this long it ends: a service is paid by the minute. */
+export const SILENCE_MS = 60_000;
+
 export function createDictation(
   { transcriber, openMic, shares }: VoiceEnvironment,
   on: {
     phase: (phase: DictationPhase) => void;
+    /** All words so far. They may still change. */
+    words?: (text: string) => void;
     /** It has ended, with or without words. `again` tries the same sound once more. */
     over: (end: { text?: string; trouble?: Trouble; again?: () => void }) => void;
   },
@@ -23,10 +28,22 @@ export function createDictation(
   let ended = false;
   let writing = false;
   let wordsAt = 0;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  const heardWords = (text: string) => {
+    wordsAt = Date.now();
+    watch();
+    on.words?.(text);
+  };
+  /** Browsers look after this themselves. */
+  function watch() {
+    clearTimeout(silence);
+    if (!transcriber.ownMic) silence = setTimeout(() => void write("silence"), SILENCE_MS);
+  }
   /** The microphone is opened once, for its level. */
   let measured = !shares;
 
   function release() {
+    clearTimeout(silence);
     mic?.close();
     mic = undefined;
   }
@@ -44,6 +61,8 @@ export function createDictation(
     on.phase("writing");
     try {
       const text = await utterance.finish();
+      // A service that is given the sound may still have managed it.
+      if (trouble === "service" && !transcriber.ownMic && text.trim()) trouble = "cut";
       end({ text, trouble: trouble ?? (text.trim() ? undefined : "unheard") });
     } catch (e) {
       writing = false;
@@ -62,7 +81,7 @@ export function createDictation(
   }
   const listening = () => !ended && !writing && on.phase("listening");
   /** Goes on with what was heard, and says what happened. */
-  const failed = (trouble: Trouble) => void (trouble === "blocked" || trouble === "device" || trouble === "language" ? (utterance?.cancel(), end({ trouble })) : write(trouble));
+  const failed = (trouble: Trouble) => void (trouble === "blocked" || trouble === "device" || trouble === "language" || trouble === "limit" ? (utterance?.cancel(), end({ trouble })) : write(trouble));
 
   async function start() {
     on.phase("starting");
@@ -78,17 +97,18 @@ export function createDictation(
             () => {},
           );
         },
-        words: () => void (wordsAt = Date.now()),
+        words: heardWords,
         trouble: failed,
       });
       return;
     }
     // What is said while the microphone and the service get ready counts.
-    const mine = (utterance = transcriber.start({ words: () => void (wordsAt = Date.now()), trouble: failed }));
+    const mine = (utterance = transcriber.start({ words: heardWords, trouble: failed }));
     try {
       const opened = await openMic({ calls: false, heard: (samples) => mine.hear(samples), ended: () => failed("taken") });
       if (ended || writing) return opened.close();
       mic = opened;
+      watch();
       listening();
     } catch (e) {
       mine.cancel();

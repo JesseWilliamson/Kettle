@@ -21,7 +21,13 @@ type UsageDoc = {
   month: string;
   ai: Rate & { usd: number; turns: number; days: Record<string, number> };
   mcp: { calls: number; days: Record<string, number> };
+  /** Passes for the speech service. Absent until the first of the month. */
+  voice?: { days: Record<string, number> };
 };
+
+/** Passes for the speech service in a day: one for each dictation, and for a turn
+    of a conversation one to hear it and one to read the reply. */
+export const VOICE_PASSES = 500;
 
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);
@@ -185,6 +191,13 @@ export function createUsage({
       doc.mcp.days[day] = (doc.mcp.days[day] || 0) + 1;
     });
   }
+  function countVoice(account: string) {
+    return update(account, (doc, { day }) => {
+      const { days } = (doc.voice ??= { days: {} });
+      if ((days[day] || 0) >= VOICE_PASSES) throw new LimitReached("Today's limit for voice is reached. It resets at midnight UTC.");
+      days[day] = (days[day] || 0) + 1;
+    });
+  }
   async function summary(
     account: string,
     { manifest, agents }: { manifest: { files: Record<string, { s: number }> }; agents: number },
@@ -212,5 +225,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, recordModel, countMcp, summary, limits };
+  return { load, startTurn, checkBudget, recordModel, countMcp, countVoice, summary, limits };
 }

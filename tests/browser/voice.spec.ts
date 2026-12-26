@@ -2,6 +2,7 @@
 // before anything is sent. Conversations are in conversation.spec.ts.
 import type { Page } from "@playwright/test";
 import { seed } from "../support/account";
+import { elevenService } from "../support/elevenlabs";
 import { at, expect, noOverflow, test } from "../support/app";
 import { voice } from "../support/controls";
 import { ask, heavier, pendulum } from "../support/questions";
@@ -258,4 +259,108 @@ test("a lost connection writes down what was heard and says so", async ({ open }
   }).toPass({ timeout: 20_000 });
   await expect(ui.message).toHaveValue("the first half is safe");
   await at(page, "/c/c_PrimeSeed001");
+});
+
+// With ElevenLabs (a scripted one; the rules of the protocol are tested in
+// lib/voice/elevenlabs-speech.test.ts) ------------------------------------------------
+test("a service of ours: words show quietly while they are said, then go in the box", async ({ open }) => {
+  const service = elevenService({ sentences: ["the period goes with the root of the length"] });
+  const { page, ui, db } = await open({ ...primes, speech: "ok", service });
+  const v = voice(page);
+  const before = await ui.composer.boundingBox();
+  await v.mic.click();
+  await v.finish.waitFor();
+  await expect(page.getByRole("note")).toContainText("the sound goes to ElevenLabs");
+  await page.getByRole("button", { name: "Got it" }).click();
+  expect(await page.evaluate(() => window.__speech.starts), "the browser's own isn't used").toBe(0);
+  await talk(page, true);
+  const row = page.getByRole("group", { name: "Dictation" });
+  await expect(row).toContainText("the period goes");
+  await expect(ui.message, "they may still change").toHaveValue("");
+  await expect(row).toContainText("the root of the length");
+  expect(await ui.composer.boundingBox(), "nothing jumps").toEqual(before);
+  await expect.poll(async () => (await waveHeight(v.wave)) > 8).toBe(true);
+  await talk(page, false);
+  await v.finish.click();
+  await expect(ui.message).toHaveValue("the period goes with the root of the length");
+  await released(page);
+  expect(service.state).toMatchObject({ broken: [], open: 0, passes: 1 });
+  expect(service.state.connections[0]).toMatchObject({ commit_strategy: "manual", language_code: "en" });
+  expect(db.turns).toEqual([]);
+});
+
+test("the service's connection ends with dictation: cancelled, left or closed", async ({ open }) => {
+  const service = elevenService({ sentences: ["one", "two", "three"] });
+  const { page, ui } = await open({ ...primes, speech: "ok", service });
+  const v = voice(page);
+  const start = async (n: number) => {
+    await v.mic.click();
+    await expect.poll(() => service.state.connections.length).toBe(n);
+    await v.finish.waitFor();
+  };
+  await start(1);
+  await v.cancel.click();
+  await expect.poll(() => service.state.open).toBe(0);
+  await start(2);
+  await talk(page, true);
+  await expect(page.getByRole("group", { name: "Dictation" })).toContainText("two");
+  await ui.nav.getByRole("link", { name: /^Graph \d/ }).click();
+  await ui.graph.waitFor();
+  await expect.poll(() => service.state.open).toBe(0);
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).click();
+  await expect(ui.message).toHaveValue("two");
+  await start(3);
+  await page.goto("about:blank");
+  await expect.poll(() => service.state.open).toBe(0);
+  expect(service.state.broken).toEqual([]);
+});
+
+test("without a network the sound waits for another try", async ({ open }) => {
+  const service = elevenService({ sentences: ["kept words"] });
+  let offline = true;
+  const { page, ui } = await open({ ...primes, speech: "ok", service, allowErrors: [/ERR_/] });
+  await page.route("**/v2/voice", async (route) => {
+    if (!offline) return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.abort("internetdisconnected");
+  });
+  const v = voice(page);
+  await talk(page, true);
+  await v.mic.click();
+  await expect(alert(page, "Couldn’t turn that into text.")).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(ui.message).toHaveValue(/^kept/);
+  await released(page);
+  expect(service.state).toMatchObject({ broken: [], open: 0 });
+});
+
+test("when the service won't, the browser listens instead and a note says so", async ({ open }) => {
+  const service = elevenService();
+  service.state.refuse.push("quota_exceeded");
+  const { page, ui, db } = await open({ ...primes, speech: "ok", service });
+  const v = voice(page);
+  await v.mic.click();
+  await expect(page.getByRole("status").filter({ hasText: "The speech service isn’t available, so your browser listens for now." })).toBeVisible();
+  await expect.poll(() => running(page)).toBe(1);
+  await say(page, "said to the browser");
+  await v.finish.click();
+  await expect(ui.message).toHaveValue("said to the browser");
+  await released(page);
+  await v.mic.click();
+  await expect.poll(() => running(page)).toBe(1);
+  await v.cancel.click();
+  expect(service.state, "it isn't asked again at once").toMatchObject({ broken: [], open: 0, passes: 1 });
+  expect(db.turns).toEqual([]);
+});
+
+test("a used-up day goes on with the browser too", async ({ open }) => {
+  const service = elevenService();
+  const { page, db } = await open({ ...primes, speech: "ok", service, allowErrors: [/429/] });
+  db.fail["/v2/voice"] = { status: 429, error: "Today's limit for voice is reached." };
+  await voice(page).mic.click();
+  await expect(page.getByRole("status").filter({ hasText: "Today’s limit for voice is reached, so your browser listens" })).toBeVisible();
+  await expect.poll(() => running(page)).toBe(1);
+  await voice(page).cancel.click();
+  await released(page);
 });

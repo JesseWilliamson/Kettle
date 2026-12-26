@@ -6,21 +6,29 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { type Trouble, useVoice, voice } from "@/lib/voice";
 
-const troubles: Record<Trouble, string> = {
+const troubles = (): Record<Trouble, string> => ({
   blocked: "Your browser is blocking the microphone. Allow it in the site settings, then try again.",
   device: "No microphone found. Connect one, then try again.",
   busy: "Another app is using the microphone. Close it there, then try again.",
   taken: "Something else took the microphone, so recording stopped.",
   elsewhere: "Voice is on in another Fillament tab now, so it’s off here.",
-  service: "Couldn’t reach your browser’s speech service. Check your connection, then try again.",
+  service: voice.service()
+    ? "Couldn’t turn that into text. Check your connection, then try again."
+    : "Couldn’t reach your browser’s speech service. Check your connection, then try again.",
   language: "Your browser can’t turn speech into text in this language.",
+  cut: "Recording stopped because the connection was lost. What you said until then is written down.",
+  limit: voice.canFallBack ? "Today’s limit for voice is reached, so your browser listens from now on." : "Today’s limit for voice is reached. You can go on by typing.",
+  long: "Recording stopped because it was long. Start again to go on.",
+  silence: "Recording stopped because nothing was said for a minute.",
   unheard: "No words were heard. Check that the right microphone is on.",
   quiet: "The conversation ended because nothing was said for a while.",
   away: "The conversation ended when you left the page.",
   mute: "Your browser can’t read aloud, so replies are only shown.",
-};
+  down: voice.canFallBack ? "The speech service isn’t available, so your browser listens for now." : "Voice isn’t available right now. You can go on by typing.",
+  voice: "The usual voice isn’t available, so your browser reads aloud for now.",
+});
 /** Nothing went wrong; it only needs saying. */
-const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken"]);
+const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken", "cut", "limit", "long", "silence", "down", "voice"]);
 
 function Note({ className, role, icon, children }: { className?: string; role: "alert" | "note" | "status"; icon: ReactNode; children: ReactNode }) {
   return (
@@ -47,10 +55,10 @@ export function VoiceNotes() {
       <Note
         key={code}
         role={calm.has(code) ? "status" : "alert"}
-        icon={code === "mute" ? <VolumeX aria-hidden="true" /> : calm.has(code) ? <MicOff aria-hidden="true" /> : <TriangleAlert aria-hidden="true" className="text-danger" />}
+        icon={code === "mute" || code === "voice" ? <VolumeX aria-hidden="true" /> : calm.has(code) ? <MicOff aria-hidden="true" /> : <TriangleAlert aria-hidden="true" className="text-danger" />}
         className={calm.has(code) ? "" : "border-danger/38 bg-[color-mix(in_srgb,var(--danger)_9%,var(--background))] text-foreground"}
       >
-        <p>{troubles[code]}</p>
+        <p>{troubles()[code]}</p>
         {again && (
           <Button type="button" variant="link" className={action} onClick={again}>
             Try again
@@ -66,8 +74,9 @@ export function VoiceNotes() {
     return (
       <Note role="note" icon={<ShieldCheck aria-hidden="true" />}>
         <p>
-          While you talk, your browser may send the sound to its maker (Google, in Chrome), which turns it into text. Fillament gets the text and never keeps the
-          sound.
+          {voice.service()
+            ? "While you talk, the sound goes to ElevenLabs, which turns it into text. In a conversation it reads the replies aloud too. Fillament never keeps the sound."
+            : "While you talk, your browser may send the sound to its maker (Google, in Chrome), which turns it into text. Fillament gets the text and never keeps the sound."}
         </p>
         <Button type="button" variant="link" className={action} onClick={voice.closeNote}>
           Got it

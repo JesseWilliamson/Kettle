@@ -4,9 +4,14 @@
 /** blocked: not allowed. device: no microphone. busy: another app has it.
  *  taken: it went away while in use. elsewhere: another tab has it.
  *  service: speech to text can't be reached or failed. language: not offered.
- *  unheard: no words in it. quiet: ended by itself.
- *  away: the phone hid the page. mute: this browser can't read aloud. */
-export type Trouble = "blocked" | "device" | "busy" | "taken" | "elsewhere" | "service" | "language" | "unheard" | "quiet" | "away" | "mute";
+ *  down: it was reached and won't do it, such as when its quota is used up.
+ *  cut: it failed, but what was said until then is text.
+ *  limit: that was all for today. long: too long for one go.
+ *  unheard: no words in it. quiet: a conversation ended by itself. silence:
+ *  dictation did.
+ *  away: the phone hid the page. mute: this browser can't read aloud.
+ *  voice: the browser reads aloud, as the service won't. */
+export type Trouble = "blocked" | "device" | "busy" | "taken" | "elsewhere" | "service" | "down" | "cut" | "language" | "limit" | "long" | "unheard" | "quiet" | "silence" | "away" | "mute" | "voice";
 export class VoiceTrouble extends Error {
   constructor(readonly code: Trouble, message: string = code) {
     super(message);
@@ -30,12 +35,14 @@ export type Transcriber = {
   /** It decides itself when the person has finished, and says so with `turn`.
       For others the page goes by the pause (hearing.ts). */
   turns: boolean;
+  /** Speech may begin soon: gets ready what takes a moment and costs nothing. */
+  prepare?(): void;
   start(on: {
     /** It hears now (with a microphone of its own). */
     open?: () => void;
     /** All words so far, where it has them before the end. */
     words?: (text: string) => void;
-    /** The person has finished (`turns`). */
+    /** The person has finished (`turns`). Left out where nobody takes turns. */
     turn?: () => void;
     /** It can't go on. finish() still gives what it has. */
     trouble: (code: Trouble) => void;
@@ -49,4 +56,12 @@ export type Speaker = {
       rejects when it can't read at all. */
   say(text: string): Promise<boolean>;
   stop(): void;
+  // For voices that are made elsewhere. They read a reply as one piece, so that
+  // it sounds like one, and are paid by the letter, so they get little ahead.
+  /** A reply is coming: gets ready what takes a moment and costs nothing. */
+  prepare?(): void;
+  /** What will be read after the sentence being read now. */
+  next?(text: string): void;
+  /** That was the whole reply. */
+  done?(): void;
 };

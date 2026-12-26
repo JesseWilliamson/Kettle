@@ -60,9 +60,11 @@ export function Recording({ id, className }: { id: string; className?: string })
     if (onTouch()) finish.current?.focus({ preventScroll: true });
   }, []);
   const writing = phase === "writing";
+  const words = useVoice((s) => s.dictating?.words ?? "");
   return (
     <div role="group" aria-label="Dictation" className={cn("flex min-w-0 flex-1 items-center gap-1", className)}>
-      <div className="flex h-9 min-w-0 flex-1 items-center px-2 text-[13px] text-muted-foreground">
+      <div className="relative flex h-9 min-w-0 flex-1 items-center px-2 text-[13px] text-muted-foreground">
+        {words && <LatestWords text={words} />}
         {phase === "listening" ? <Waveform /> : <span className="ml-auto truncate">{writing ? "Writing it down…" : "Starting…"}</span>}
       </div>
       <button type="button" className={quietButton} aria-label="Cancel dictation" title="Cancel (Esc)" onClick={voice.cancel}>
@@ -82,6 +84,14 @@ export function Recording({ id, className }: { id: string; className?: string })
     </div>
   );
 }
+
+/** The last words heard, over the older sound: one line, so nothing moves. They
+    may still change, so they only go into the box at the end. */
+const LatestWords = ({ text }: { text: string }) => (
+  <span className="pointer-events-none absolute inset-y-0 left-2 z-1 flex max-w-[62%] items-center justify-end overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_14px)]" aria-hidden="true">
+    <span className="bg-(--words-behind,var(--card)) pr-2 pl-3.5 whitespace-nowrap">{text.slice(-90)}</span>
+  </span>
+);
 
 /** Enter and Escape in the box being dictated into. True when it took the key. */
 export function dictationKey(e: { key: string; shiftKey: boolean; nativeEvent: { isComposing?: boolean }; preventDefault: () => void }) {

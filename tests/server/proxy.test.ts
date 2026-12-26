@@ -52,6 +52,16 @@ test("without sign-in configured, a file-like address is closed like any other",
   vi.stubEnv("NEON_AUTH_URL", "https://auth.test");
 });
 
+test("the page may reach the speech service only where one is set up", () => {
+  expect(policy("/")).toContain("connect-src 'self';");
+  for (const name of ["ELEVENLABS_API_KEY", "ELEVENLABS_SECRET_ARN"]) {
+    vi.stubEnv(name, "test-only");
+    expect(policy("/")).toContain("connect-src 'self' wss://api.elevenlabs.io;");
+    expect(policy("/"), "not even its name").not.toContain("test-only");
+    vi.stubEnv(name, "");
+  }
+});
+
 test("the interactive pages' domain serves their one page and nothing else, and the app never serves it", async () => {
   const loader = "/interactive.html";
   expect(ask(loader).status).toBe(404);

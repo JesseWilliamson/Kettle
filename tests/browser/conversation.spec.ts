@@ -2,6 +2,7 @@
 // reply aloud and listens again. The rules for when are tested without a
 // browser in lib/voice/conversation.test.ts.
 import type { Page } from "@playwright/test";
+import { elevenService } from "../support/elevenlabs";
 import { at, expect, noOverflow, stream, test } from "../support/app";
 import { voice } from "../support/controls";
 import { ask, pendulum } from "../support/questions";
@@ -255,3 +256,80 @@ for (const width of [320, 390])
     await page.getByRole("status").filter({ hasText: "The conversation ended when you left the page." }).waitFor();
     await released(page);
   });
+
+// With ElevenLabs, a scripted one; its protocols are tested in lib/voice/elevenlabs-*.test.ts.
+test("the service hears and reads: connected only while someone talks", async ({ open }) => {
+  const service = elevenService({ sentences: ["why are there infinitely many primes", "and is it prime"], pace: 5 });
+  const { page, ui, db } = await open({ ...primes, speech: "ok", service });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(600);
+  expect(service.state, "a pass is ready, and nothing is open yet").toMatchObject({ passes: 1, open: 0, connections: [] });
+  await talk(page, true);
+  await page.waitForTimeout(1600);
+  await talk(page, false);
+  await expect(ui.sent.last()).toContainText("why are there infinitely many primes");
+  await v.says(/^Speaking…/).waitFor();
+  expect(service.state.open, "only the one that reads").toBe(1);
+  await v.says("Listening…").waitFor();
+  expect(service.state.open).toBe(0);
+  expect(service.state.read).toHaveLength(1);
+  expect(service.state.read[0].length).toBeGreaterThan(0);
+  expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
+  await talk(page, true);
+  await page.waitForTimeout(1000);
+  await talk(page, false);
+  await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(2);
+  expect(db.turns[1]).toMatchObject({ text: "and is it prime", aloud: "spoken" });
+  await v.stop.click();
+  await released(page);
+  await expect.poll(() => service.state.open).toBe(0);
+  expect(service.state.broken).toEqual([]);
+  expect(service.state.connections).toHaveLength(2);
+  expect(service.state.connections[0]).toMatchObject({ commit_strategy: "turn_prediction", vad_silence_threshold_secs: "3" });
+});
+
+test("interrupted, the service isn't asked for the rest", async ({ open }) => {
+  const service = elevenService({ sentences: ["ask me"], pace: 60 });
+  const { page } = await open({ ...primes, speech: "ok", service, live: true });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  // It learns first how quiet the room is.
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await page.waitForTimeout(700);
+  await talk(page, false);
+  await v.says("Thinking…").waitFor();
+  await stream(page, { type: "text", text: "The first sentence. The second one. The third one. The fourth one. " });
+  await v.says(/^Speaking…/).click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(500);
+  expect(service.state.read).toEqual([["The first sentence.", "The second one."]]);
+  expect(service.state).toMatchObject({ broken: [], open: 0 });
+  await v.stop.click();
+  await released(page);
+});
+
+test("when the service won't, the conversation goes on with the browser's ears and voice", async ({ open }) => {
+  const service = elevenService();
+  service.state.refuse.push("quota_exceeded");
+  service.state.mute.push("quota_exceeded", "quota_exceeded");
+  const { page, ui } = await open({ ...primes, speech: "ok", service });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await page.getByRole("status").filter({ hasText: "so your browser listens for now" }).waitFor();
+  await expect.poll(() => running(page)).toBe(1);
+  await talk(page, false);
+  await say(page, "are there infinitely many primes");
+  await expect(ui.sent.last()).toContainText("infinitely many primes");
+  await page.getByRole("status").filter({ hasText: "so your browser reads aloud for now" }).waitFor();
+  await expect.poll(() => readAloud(page).then((all) => all.length)).toBeGreaterThan(0);
+  await v.stop.click();
+  await released(page);
+  expect(service.state).toMatchObject({ broken: [], open: 0 });
+});

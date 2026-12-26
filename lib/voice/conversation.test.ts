@@ -1,7 +1,7 @@
 // A whole conversation without a browser: a microphone that is only a number, a
 // speaker that takes a moment per sentence, and a chat that answers on request.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type ConversationPhase, createConversation, FORGOTTEN_MS, type Partner, PAUSE_MS, type Reply, THINKING_MS } from "./conversation";
+import { type ConversationPhase, createConversation, FORGOTTEN_MS, type Partner, PAUSE_MS, type Reply, SURE_MS, THINKING_MS } from "./conversation";
 import { createDictation } from "./dictation";
 import type { MicOptions } from "./mic";
 import { streamingService } from "../../tests/support/transcriber";
@@ -294,22 +294,24 @@ test("the browser's own recognition: words tell the pause where there is no leve
 });
 
 // A service that streams words and decides itself when the person has finished ------
-test("a streaming service: its own end of the turn counts, before the pause and after 'because'", async () => {
+test("a streaming service: its own end of the turn counts, but nobody ends on 'because'", async () => {
   const { transcriber, state } = streamingService(["it doubles because", "no it does not"]);
   const { t, pass, answer, phase } = setUp({ service: transcriber });
   await pass(1000);
   expect(state.seconds, "silence isn't sent").toEqual([]);
   await pass(1000, VOICE);
-  await pass(1200);
-  expect(1200, "sooner than the page would").toBeLessThan(PAUSE_MS);
-  expect(t.sent, "it isn't doubted").toEqual(["it doubles because"]);
+  await pass(THINKING_MS - 300);
+  expect(t.sent, "it was sure, but this is still thinking").toEqual([]);
+  await pass(600);
+  expect(t.sent).toEqual(["it doubles because"]);
   answer({ text: "Not quite. Try again.", streaming: false });
   await pass(3000);
   expect(t.spoke).toEqual(["Not quite.", "Try again."]);
   expect(state.seconds, "nothing is sent while it reads").toHaveLength(1);
   expect(phase()).toBe("listening");
   await pass(1000, VOICE);
-  await pass(1200);
+  await pass(SURE_MS + 200);
+  expect(SURE_MS + 200, "sooner than the page would").toBeLessThan(PAUSE_MS);
   expect(t.sent[1]).toBe("no it does not");
   expect(state).toMatchObject({ broken: [], open: 0 });
 });
@@ -340,16 +342,16 @@ test("a streaming service that never says so is not waited for for ever", async 
 });
 
 test("a streaming service that fails keeps the sound for another try", async () => {
-  const { transcriber, state } = streamingService(["here it is"]);
+  const { transcriber, state } = streamingService(["here it goes"]);
   state.failures = 1;
   const { t, pass, phase } = setUp({ service: transcriber });
   await pass(500);
   await pass(800, VOICE);
-  await pass(1300);
+  await pass(SURE_MS + 200);
   expect(phase()).toBe("paused");
   t.troubles[0].again!();
   await pass(200);
-  expect(t.sent).toEqual(["here it is"]);
+  expect(t.sent).toEqual(["here it goes"]);
 });
 
 test("dictation with a streaming service: its turns end nothing, and a failure can be tried again", async () => {

@@ -38,8 +38,13 @@ export type Partner = {
     than an assistant's, and much longer after "because…" or "um". */
 export const PAUSE_MS = 1_700;
 export const THINKING_MS = 4_200;
+/** Quiet after a service has said that the person has finished: they may add
+    something, as people do who explain. */
+export const SURE_MS = 1_500;
 /** The longest quiet a service that decides itself is waited for. */
 const SILENT_MS = 8_000;
+/** A noise without a word for this long was nobody, and costs money. */
+const WORDLESS_MS = 12_000;
 /** Sound kept from before a voice was noticed, so its first word isn't cut. */
 const BEFORE_MS = 700;
 /** Quiet after its own voice, before it listens. */
@@ -73,6 +78,8 @@ export function createConversation(
   let part: Utterance | undefined;
   let words = "";
   let wordsAt = 0;
+  /** The service says that the person has finished. */
+  let theirEnd = false;
   /** The last piece had its words before it ended. */
   let knew = false;
   /** What was said in this turn, piece by piece; undefined while it is written. */
@@ -113,23 +120,31 @@ export function createConversation(
     before = [];
     hearing.again();
     to("listening");
+    if (!muted) transcriber.prepare?.();
     if (transcriber.ownMic && !muted) begin();
   }
   function begin() {
     clearTimeout(waiting);
     words = "";
     wordsAt = now();
+    theirEnd = false;
     const mine = transcriber.start({
       words(text) {
         if (part !== mine) return;
         words = text;
+        theirEnd = false;
         lastHeard = wordsAt = now();
       },
-      turn: () => part === mine && !muted && endPart(),
+      turn() {
+        if (part !== mine) return;
+        theirEnd = true;
+        check();
+      },
       trouble(code) {
         if (part !== mine) return;
         // It keeps what it had, which may be the whole of it.
-        if (code === "service" && words) endPart();
+        if ((code === "service" || code === "long" || code === "down" || code === "limit") && words) endPart();
+        else if (code === "long") listen();
         else if (mic && (code === "device" || code === "taken")) {
           // The browser couldn't share the microphone after all: go without the level.
           mic.close();
@@ -169,9 +184,11 @@ export function createConversation(
     if (phase === "listening" && at - lastHeard > FORGOTTEN_MS) return end("quiet");
     if (phase !== "listening" || !part) return;
     if (!transcriber.ownMic) {
-      // A service that knows when the person has finished is asked; without
-      // words, or when it says nothing, the pause decides after all.
-      const pause = transcriber.turns && words ? SILENT_MS : unfinished(words) ? THINKING_MS : PAUSE_MS;
+      // A service that knows when the person has finished is asked, but nobody
+      // ends on "because". Without words, or when it says nothing, the pause
+      // decides after all.
+      if (!words && transcriber.turns && at - wordsAt > WORDLESS_MS) return held ? goOn() : listen();
+      const pause = unfinished(words) ? THINKING_MS : !transcriber.turns || !words ? PAUSE_MS : theirEnd ? SURE_MS : SILENT_MS;
       return void (hearing.quietFor(at) >= pause && endPart());
     }
     if (!words) {
@@ -204,6 +221,7 @@ export function createConversation(
         },
         (e) => {
           if (ended || started !== turn) return;
+          if (troubleOf(e) === "limit" || troubleOf(e) === "down") return end(troubleOf(e));
           to("paused");
           on.trouble(troubleOf(e), () => {
             if (ended || started !== turn) return;
@@ -229,6 +247,7 @@ export function createConversation(
     // What is left of the last reply isn't read any more.
     reader = undefined;
     to("thinking");
+    if (!silent) speaker.prepare?.();
     const mine = turn;
     if (partner.busy()) {
       partner.stop();
@@ -270,13 +289,17 @@ export function createConversation(
     readOn();
   }
   function readOn() {
-    if (ended || held || reading !== undefined || phase === "listening" || phase === "writing" || phase === "paused") return;
+    if (ended || held) return;
+    // Only the next one: what is asked for and not heard is paid all the same.
+    if (reading !== undefined) return void (queue.length && speaker.next?.(queue[0]));
+    if (phase === "listening" || phase === "writing" || phase === "paused") return;
     if (silent) queue = [];
     const next = queue.shift();
     if (next === undefined) {
       if (!finished || !reader) return to("thinking");
       const mine = ++turn;
       reader = undefined;
+      speaker.done?.();
       setTimeout(() => !ended && mine === turn && !held && listen(), phase === "speaking" ? BREATH_MS : 0);
       return;
     }
@@ -300,6 +323,7 @@ export function createConversation(
         readOn();
       },
     );
+    readOn();
   }
   function interrupt(byVoice: boolean) {
     if (ended || (phase !== "speaking" && phase !== "thinking")) return;

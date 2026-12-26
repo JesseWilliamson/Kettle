@@ -25,3 +25,5 @@ export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT
 /** The one page interactive pages open in, on a domain of its own
     (cloud/INTERACTIVE-PRODUCTION.md). Without it there are no such pages. */
 export const interactiveUrl = () => (process.env.INTERACTIVE_URL ? new URL(process.env.INTERACTIVE_URL).href : "");
+/** Where the page sends speech and gets it (elevenlabs.ts), or "" without a key. */
+export const voiceHost = () => (process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_SECRET_ARN ? "wss://api.elevenlabs.io" : "");

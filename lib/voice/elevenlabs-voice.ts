@@ -1,0 +1,207 @@
+// Reading aloud by ElevenLabs. Each reply is one connection, opened with a pass
+// of its own (app/v2/voice), so that its sentences sound as one piece. A sentence
+// is sent only when the one before it is being read: every letter sent is paid.
+// To interrupt it, the connection is closed.
+// https://elevenlabs.io/docs/api-reference/text-to-dialogue/ttd-websocket
+import { createPasses } from "./passes";
+import { type Sound, SOUND_RATE } from "./sound";
+import { type Speaker, type Trouble, troubleOf, VoiceTrouble } from "./types";
+
+/** The voice that reads: "Talia, warm soft guide", one that ElevenLabs keeps for
+    good ("Infinity"). Such voices need a paid plan. */
+export const VOICE = "OZ0L6eISlOejga3XjDFt";
+const MODEL = "eleven_v4_turbo";
+/** An even voice: it explains. */
+const SETTINGS = { stability: 0.6, similarity: 0.75 };
+/** Without any sound for this long it won't come. */
+const SOUND_MS = 8_000;
+/** All was played and no more came for this long: that was the sentence. */
+const QUIET_MS = 2_500;
+/** It hangs up after 20 s without a message; a model may think for longer. */
+const ALIVE_MS = 10_000;
+const IDLE_MS = 60_000;
+const TICK_MS = 40;
+
+type Answer = { audio?: string | null; is_final_audio_for_turn?: boolean; error?: string };
+/** `end`: when its sound ends, once all of that is here. */
+type Sentence = { text: string; end?: number };
+type Line = {
+  socket?: WebSocket;
+  open: boolean;
+  /** Sentences that are not read yet. */
+  sentences: Sentence[];
+  /** When the last sound came, and when it ends. */
+  soundAt: number;
+  until: number;
+  /** Half a sample left over. */
+  odd?: number;
+  usedAt: number;
+};
+
+/** To it, brackets hold stage directions ([laughs]), slashes IPA (/ˈpaɪ/) and
+    angles tags (<break>). In a reply they never do. */
+const plain = (text: string) => text.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[/<>]+/g, " ");
+
+export function elevenSpeaker({ host, pass, sound, Socket = WebSocket }: { host: string; pass: () => Promise<string>; sound: Sound; Socket?: typeof WebSocket }): Speaker {
+  const passes = createPasses(pass);
+  let line: Line | undefined;
+  let current: { sentence: Sentence; since: number; settle: (read: boolean) => void; fail: (e: unknown) => void } | undefined;
+  let ticking: ReturnType<typeof setInterval> | undefined;
+  /** This sentence was tried on another connection already. */
+  let again = false;
+
+  function hangUp() {
+    const mine = line;
+    line = undefined;
+    clearInterval(ticking);
+    if (!mine?.socket) return;
+    mine.socket.onopen = mine.socket.onmessage = mine.socket.onclose = null;
+    mine.socket.close();
+  }
+  function call() {
+    const mine: Line = (line = { open: false, sentences: [], soundAt: 0, until: 0, usedAt: Date.now() });
+    ticking = setInterval(tick, TICK_MS);
+    passes.take().then(
+      (token) => {
+        if (line !== mine) return;
+        const query = new URLSearchParams({ model_id: MODEL, output_format: "pcm_" + SOUND_RATE, single_use_token: token });
+        const ws = (mine.socket = new Socket(host + "/v1/text-to-dialogue/stream-input?" + query));
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ voices: [VOICE], voice_settings: SETTINGS }));
+          mine.open = true;
+          mine.sentences.forEach(({ text }) => request(mine, text));
+        };
+        ws.onmessage = ({ data }) => {
+          try {
+            took(mine, JSON.parse(data));
+          } catch {
+            lost("down");
+          }
+        };
+        ws.onclose = () => lost("down");
+      },
+      (e) => line === mine && lost(troubleOf(e)),
+    );
+    return mine;
+  }
+  const request = (line: Line, text: string) => line.socket!.send(JSON.stringify({ inputs: [{ text: plain(text) + " ", voice_id: VOICE, new_turn: false }], flush: true }));
+  function add(text: string): Sentence {
+    const mine = line ?? call();
+    mine.usedAt = Date.now();
+    const sentence = { text };
+    mine.sentences.push(sentence);
+    if (mine.open) request(mine, text);
+    return sentence;
+  }
+  function took(mine: Line, { audio, is_final_audio_for_turn, error }: Answer) {
+    if (error) return lost("down");
+    // Each flush is answered with its sound and then with this.
+    if (is_final_audio_for_turn) {
+      const sentence = mine.sentences.find((s) => s.end === undefined);
+      if (sentence) sentence.end = mine.until;
+    }
+    if (!audio) return;
+    const text = atob(audio);
+    const start = mine.odd === undefined ? 0 : 1;
+    const bytes = new Uint8Array(start + text.length);
+    if (start) bytes[0] = mine.odd!;
+    for (let i = 0; i < text.length; i++) bytes[start + i] = text.charCodeAt(i);
+    mine.odd = bytes.length % 2 ? bytes[bytes.length - 1] : undefined;
+    mine.until = sound.play(new Int16Array(bytes.buffer, 0, bytes.length >> 1));
+    mine.soundAt = Date.now();
+  }
+  function tick() {
+    const mine = line;
+    if (!mine) return;
+    const now = Date.now();
+    if (!current) {
+      if (now - mine.usedAt > IDLE_MS) return hangUp();
+    } else {
+      const { sentence, since, settle } = current;
+      const played = !!mine.soundAt && sound.now() >= mine.until;
+      if (mine.soundAt && !sound.runs() && now - mine.soundAt > 2_000) return lost("down");
+      const quiet = played && now - Math.max(since, mine.soundAt) > QUIET_MS && sound.now() >= mine.until + QUIET_MS / 1000;
+      if (quiet || (sentence.end !== undefined && sound.now() >= sentence.end)) {
+        mine.sentences.splice(0, mine.sentences.indexOf(sentence) + 1);
+        mine.usedAt = now;
+        return settle(true);
+      }
+      if (now - Math.max(since, mine.soundAt) > SOUND_MS && (!mine.soundAt || played)) return lost("down");
+    }
+    if (mine.open && now - keptAt > ALIVE_MS) {
+      keptAt = now;
+      mine.socket!.send('{"keep_alive":true}');
+    }
+  }
+  let keptAt = 0;
+  function lost(why: Trouble) {
+    const silent = !line?.soundAt;
+    hangUp();
+    if (!current) return;
+    // Before any sound, once more with a pass of its own.
+    if (why === "down" && silent && !again) {
+      again = true;
+      current.sentence = add(current.sentence.text);
+      current.since = Date.now();
+      return;
+    }
+    sound.stop();
+    current.fail(new VoiceTrouble(why));
+  }
+  return {
+    unlock: () => sound.unlock(),
+    prepare: () => void (line || passes.prepare()),
+    say(text) {
+      const first = line?.sentences[0];
+      const sentence = first?.text === text ? first : add(text);
+      again = false;
+      return new Promise((resolve, reject) => {
+        const over = (end: () => void) => {
+          current = undefined;
+          end();
+        };
+        current = { sentence, since: Date.now(), settle: (read) => over(() => resolve(read)), fail: (e) => over(() => reject(e)) };
+      });
+    },
+    next(text) {
+      if (line && current && line.sentences.at(-1) === current.sentence) add(text);
+    },
+    done: hangUp,
+    stop() {
+      hangUp();
+      sound.stop();
+      current?.settle(false);
+    },
+  };
+}
+
+/** Reads with one voice, and with the other from where that fails until the
+    next conversation, so that a reply is never cut short. */
+export function speakerWithFallback(first: Speaker, second: Speaker, switched: (why: Trouble) => void): Speaker {
+  let failed = false;
+  return {
+    unlock() {
+      failed = false;
+      first.unlock();
+      second.unlock();
+    },
+    prepare: () => void (failed || first.prepare?.()),
+    next: (text) => void (failed || first.next?.(text)),
+    done: () => first.done?.(),
+    async say(text) {
+      if (!failed)
+        try {
+          return await first.say(text);
+        } catch (e) {
+          failed = true;
+          first.stop();
+          switched(troubleOf(e));
+        }
+      return second.say(text);
+    },
+    stop() {
+      first.stop();
+      second.stop();
+    },
+  };
+}

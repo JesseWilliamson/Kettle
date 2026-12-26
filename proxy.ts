@@ -5,7 +5,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "@/lib/server/interactive/loader";
-import { chatOrigin, interactiveUrl, originFor, securityHeaders, siteOrigin } from "@/lib/server/site";
+import { chatOrigin, interactiveUrl, originFor, securityHeaders, siteOrigin, voiceHost } from "@/lib/server/site";
 
 const refuse = (status: number, body: object = {}, headers = {}) =>
   NextResponse.json(body, { status, headers: { ...securityHeaders, ...headers } });
@@ -45,7 +45,7 @@ function pagePolicy(nonce: string) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self'${chat ? " " + chat : ""}`,
+    ["connect-src 'self'", chat, voiceHost()].filter(Boolean).join(" "),
     "worker-src 'self' blob:",
     ...(interactiveUrl() ? ["frame-src " + interactiveUrl()] : []),
     "manifest-src 'self'",

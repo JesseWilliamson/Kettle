@@ -225,7 +225,7 @@ export function Composer({
             {/* Buttons of their own, by key: one that turned into a submit button
                 during the click on Stop would send what is waiting. */}
             {dictating ? (
-              <Recording key="recording" id={dictation.id} />
+              <Recording key="recording" id={dictation.id} className="[--words-behind:var(--raised)]" />
             ) : status && !canSend ? (
               <TalkPill key="talking" />
             ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() ? (

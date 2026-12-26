@@ -4,20 +4,24 @@
 // with a chat. One of them at a time, in one tab at a time. Import `voice` to
 // use it and `useVoice` to show it. See cloud/VOICE.md.
 import { create } from "zustand";
-import { accountId, preferences } from "@/lib/account";
+import { accountId, preferences, voiceHost } from "@/lib/account";
+import { api, ApiError } from "@/lib/api";
 import { browserTranscriber, type Recognition } from "./browser-speech";
 import { browserSpeaker } from "./browser-voice";
 import { type Conversation, type ConversationPhase, createConversation, type Partner } from "./conversation";
 import { createDictation, type Dictation, type DictationPhase, type VoiceEnvironment } from "./dictation";
-import { canShareMic, openMic } from "./mic";
-import type { Speaker, Transcriber, Trouble } from "./types";
+import { elevenTranscriber } from "./elevenlabs-speech";
+import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
+import { canOpenMic, canShareMic, openMic } from "./mic";
+import { openSound } from "./sound";
+import { type Speaker, type Transcriber, type Trouble, VoiceTrouble } from "./types";
 
 export type { Partner } from "./conversation";
 export type { Trouble } from "./types";
 
 type VoiceState = {
   /** The text box being dictated into, by its id. */
-  dictating?: { box: string; phase: DictationPhase };
+  dictating?: { box: string; phase: DictationPhase; words: string };
   /** The chat being talked with, by its session's uid. */
   talking?: { chat: number; phase: ConversationPhase; muted: boolean };
   /** What went wrong, until it is dismissed or voice is used again. */
@@ -35,20 +39,42 @@ const agent = navigator.userAgent;
 /** Phones and tablets suspend a page, and its microphone, when it's out of sight. */
 const suspends = matchMedia("(pointer: coarse)").matches;
 
-/** What turns speech into text here. Another service would come first. */
-function findTranscriber(): Transcriber | undefined {
-  const speech = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
-  const Recognition = speech.SpeechRecognition || speech.webkitSpeechRecognition;
-  return Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
+/** Asks our server for a pass to the speech service. */
+const pass = (use: "hear" | "speak") => () =>
+  api.voicePass(use).then(
+    ({ token }) => token,
+    (e) => {
+      const status = e instanceof ApiError ? e.status : 0;
+      throw new VoiceTrouble(status === 429 ? "limit" : status ? "down" : "service");
+    },
+  );
+const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
+const Recognition = SpeechRecognition || webkitSpeechRecognition;
+/** What turns speech into text: the service this deployment has, or the browser. */
+const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear") }) : undefined;
+const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
+/** Until then the service isn't asked: it wouldn't do it. */
+let downUntil = 0;
+const DOWN_MS = 10 * 60_000;
+const usesService = () => !!service && (!browsers || Date.now() > downUntil);
+function environment(): VoiceEnvironment | undefined {
+  const transcriber: Transcriber | undefined = usesService() ? service : browsers;
+  return transcriber && { transcriber, openMic, shares: !transcriber.ownMic || canShareMic() };
 }
-const transcriber = findTranscriber();
-const speaker: Speaker | undefined =
-  "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
-const environment: VoiceEnvironment | undefined = transcriber && {
-  transcriber,
-  openMic,
-  shares: !transcriber.ownMic || canShareMic(),
-};
+/** The service won't do it, and the browser can. True when that is new. */
+function fallBack(trouble?: Trouble) {
+  if ((trouble !== "down" && trouble !== "limit") || !browsers || !usesService()) return false;
+  downUntil = Date.now() + DOWN_MS;
+  return true;
+}
+/** What reads aloud. */
+function findSpeaker(): Speaker | undefined {
+  const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
+  if (!voiceHost || typeof AudioContext === "undefined") return browsers;
+  const speaker = elevenSpeaker({ host: voiceHost, pass: pass("speak"), sound: openSound() });
+  return browsers ? speakerWithFallback(speaker, browsers, () => set({ trouble: { code: "voice" } })) : speaker;
+}
+const speaker = findSpeaker();
 
 // The one thing under way --------------------------------------------------------
 /** A text box that takes dictation. */
@@ -64,6 +90,8 @@ export type Box = {
 const boxes = new Map<string, Box>();
 let dictation: Dictation | undefined;
 let conversation: Conversation | undefined;
+/** The person ended the dictation themselves. */
+let finishing = false;
 
 const channel = new BroadcastChannel("fillament-voice-" + accountId);
 function begin() {
@@ -84,18 +112,25 @@ function ended(patch: Partial<VoiceState>) {
 }
 
 export const voice = {
-  canDictate: !!environment,
-  canTalk: !!environment && !!speaker,
+  /** Whether the speech service gets the sound, or the browser's maker. */
+  service: usesService,
+  /** Whether the browser can stand in for it. */
+  canFallBack: !!browsers,
+  canDictate: !!environment(),
+  canTalk: !!environment() && !!speaker,
   /** Records for a text box. Needs the person's own action: browsers insist. */
   dictate(box: Box) {
-    if (!environment || get().dictating || get().talking || !box.enabled()) return;
+    const parts = environment();
+    if (!parts || get().dictating || get().talking || !box.enabled()) return;
     begin();
+    finishing = false;
     // The box may be gone when the words arrive, but it still knows its text.
-    const mine: Dictation = createDictation(environment, {
+    const mine: Dictation = createDictation(parts, {
       phase(phase) {
-        set({ dictating: { box: box.id, phase } });
+        set((s) => ({ dictating: { box: box.id, phase, words: s.dictating?.words ?? "" } }));
         tellOnce(phase);
       },
+      words: (words) => set((s) => (s.dictating ? { dictating: { ...s.dictating, words } } : s)),
       over({ text, trouble, again }) {
         const retry = () => {
           if (get().dictating || get().talking) return;
@@ -110,19 +145,28 @@ export const voice = {
           trouble: trouble ? { code: trouble, again: again && retry } : get().trouble,
         });
         if (text?.trim()) box.put(text);
+        // Still talking: the browser listens instead.
+        if (fallBack(trouble) && !finishing && box.enabled()) {
+          voice.dictate(box);
+          set({ trouble: { code: trouble! } });
+        }
       },
     });
     dictation = mine;
   },
   /** Ends dictation and writes what was said. */
-  finish: () => dictation?.finish(),
+  finish() {
+    finishing = true;
+    dictation?.finish();
+  },
   /** Ends dictation and throws it away. */
   cancel: () => dictation?.cancel(),
   /** Starts a conversation with a chat. Needs a tap too. */
   talk(chat: number, partner: Partner) {
-    if (!environment || !speaker || get().dictating || get().talking) return;
+    const parts = environment();
+    if (!parts || !speaker || get().dictating || get().talking) return;
     begin();
-    conversation = createConversation({ ...environment, speaker }, partner, {
+    conversation = createConversation({ ...parts, speaker }, partner, {
       phase(phase) {
         set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false } }));
         tellOnce(phase);
@@ -130,7 +174,13 @@ export const voice = {
       trouble: (code, again) => set({ trouble: { code, again: again && (() => (set({ trouble: undefined }), again())) } }),
       over(code) {
         conversation = undefined;
+        const muted = get().talking?.muted;
         ended({ talking: undefined, trouble: code && { code } });
+        if (!fallBack(code)) return;
+        // It goes on, with the browser listening.
+        voice.talk(chat, partner);
+        if (muted) voice.mute();
+        set({ trouble: { code: code! } });
       },
     });
   },
@@ -147,7 +197,7 @@ export const voice = {
   /** Leaving a chat: its conversation ends, and dictation is written down. */
   leave(chat: number) {
     if (get().talking?.chat === chat) conversation?.end();
-    if (get().dictating) dictation?.finish();
+    if (get().dictating) voice.finish();
   },
   /** Turns everything off at once: signed out, or the page is closing. */
   stop() {
@@ -190,12 +240,12 @@ async function keepAwake(on: boolean) {
 channel.addEventListener("message", () => {
   // The browser hears for one tab only, so the newest has it.
   if (get().dictating) {
-    dictation?.finish();
+    voice.finish();
     set({ trouble: { code: "elsewhere" } });
   } else conversation?.fail("elsewhere");
 });
 const away = () => {
-  dictation?.finish();
+  voice.finish();
   conversation?.fail("away");
 };
 document.addEventListener("visibilitychange", () => document.hidden && suspends && away());

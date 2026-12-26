@@ -42,3 +42,6 @@ export const loudness = (samples: Float32Array) => {
   return Math.sqrt(sum / Math.max(1, samples.length));
 };
 export const decibels = (rms: number) => 20 * Math.log10(Math.max(rms, 1e-6));
+
+/** As 16-bit numbers, which services take. */
+export const toPcm = (samples: Float32Array) => Int16Array.from(samples, (s) => Math.max(-1, Math.min(1, s)) * 0x7fff);
