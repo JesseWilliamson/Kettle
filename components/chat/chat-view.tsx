@@ -5,8 +5,9 @@ import { EmptyState } from "@/components/empty-state";
 import { ChatPathway } from "@/components/pathway/chat-pathway";
 import { ViewHeader } from "@/components/shell/view-header";
 import { Button } from "@/components/ui/button";
+import { chatPad } from "@/lib/draw/pads";
 import { sessionFor, startChat, useSession } from "@/lib/sessions";
-import { PadLayout } from "@/components/thinkpad/thinkpad";
+import { PadLayout } from "@/components/draw/panel";
 import { ChatMenu, ChatTitle } from "./chat-header";
 import { Conversation } from "./conversation";
 import { Start } from "./start";
@@ -20,7 +21,7 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
       <ChatPathway session={session}>
-        <PadLayout>
+        <PadLayout padKey={chatPad(view.chatId)} uid={session.uid} shown={view.status !== "loading"}>
           {view.status === "loading" ? (
             <div
               className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"

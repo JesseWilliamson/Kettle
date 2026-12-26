@@ -90,7 +90,7 @@ export function QuestionSummary({
         )}
         {drawing && (
           <Said label="Your drawing" about={null}>
-            {drawing}
+            <div className="mt-1 w-fit max-w-full overflow-hidden rounded-[12px] bg-secondary">{drawing}</div>
           </Said>
         )}
         {thinking && (

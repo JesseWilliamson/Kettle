@@ -10,12 +10,15 @@ export const ChatId = id("c");
 /** A drawing sent with a message. Its pictures are fetched one by one. */
 export const Drawing = z.object({
   id: z.string(),
-  /** Earlier states in order, then the finished drawing. `at` is seconds of work. */
-  images: z.array(z.object({ w: z.number(), h: z.number(), at: z.number(), change: z.literal("erased").optional() })),
+  /** The drawing is the last one. Some older messages have pictures of earlier
+   *  versions before it, which nothing shows or sends any more. */
+  images: z.array(z.object({ w: z.number(), h: z.number() })),
   /** What was typed on it. */
   text: z.string().optional(),
-  /** Whether it can be opened again on the thinkpad. */
+  /** Whether it can be opened again to continue. */
   scene: z.boolean().optional(),
+  /** The accent colour in the picture, so that it can be shown in another. */
+  accent: z.string().optional(),
 });
 export type Drawing = z.infer<typeof Drawing>;
 
@@ -123,12 +126,14 @@ export const ChatEvent = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
-/** A drawing on its way to the server, the finished picture last. */
+/** A drawing on its way to the server. */
 export type DrawingTurn = {
-  images: { /** A PNG, base64-encoded. */ data: string; at: number; change?: "erased" }[];
+  /** Its picture, a PNG, base64-encoded. */
+  images: [{ data: string }];
   text?: string;
   /** The editable drawing, gzipped and base64-encoded. */
   scene?: string;
+  accent?: string;
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */

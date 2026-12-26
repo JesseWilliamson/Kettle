@@ -40,6 +40,8 @@ const listeners = new Set<() => void>();
 const light = matchMedia("(prefers-color-scheme: light)");
 export const resolvedTheme = (a = current) => (a.theme === "system" ? (light.matches ? "light" : "dark") : a.theme);
 
+export const currentAppearance = () => current;
+
 export function applyAppearance() {
   const root = document.documentElement;
   const theme = resolvedTheme();
@@ -50,6 +52,8 @@ export function applyAppearance() {
 }
 light.addEventListener("change", () => {
   if (current.theme !== "system") return;
+  // A new object, or those who show the theme aren't told.
+  current = { ...current };
   applyAppearance();
   listeners.forEach((l) => l());
 });

@@ -10,8 +10,8 @@ import { getRoute, navigate } from "./route";
 import { voice, type Said } from "./voice";
 import { getApp, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
-import { chatPad, clearDraft, drawingTurn, forgetDrafts, moveDraft, questionPad, replaceDraft, shotsToSend, type PadDraft } from "./thinkpad/pads";
-import { continueDrawing } from "./thinkpad/reopen";
+import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft } from "./draw/pads";
+import { continueDrawing } from "./draw/reopen";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -20,7 +20,7 @@ export type LocalMessage = ChatMessage & {
   state?: "streaming" | "error" | "stopped";
   /** User messages sent from here: the attached propositions themselves. */
   attached?: Proposition[];
-  /** User messages sent from here: the drawing as it was on the thinkpad. */
+  /** User messages sent from here: the drawing itself. */
   drawn?: PadDraft;
   /** User messages sent by choosing a piece on the map. */
   jump?: string;
@@ -121,7 +121,6 @@ export class Session {
       ...(jump ? { jump } : {}),
       ...sentDrawing(drawn),
     };
-    if (drawn) clearDraft(chatPad(this.view.chatId));
     const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing(drawn) };
     // Choosing a piece leaves what is being written alone.
     this.begin(user, turn, jump ? {} : { draft: "", attachments: [] });
@@ -146,15 +145,15 @@ export class Session {
     const { chatId: id } = this.view;
     if (id) upsertChat({ id, pathway: { topic: pathway.topic, shown: pathway.shown, total: pathway.total } });
   }
-  /** Answers the question the last reply ended with. */
+  /** Answers the question the last reply ended with. Returns whether it was sent. */
   answer(answer: Answer, drawn?: PadDraft) {
     const { chatId, busy, messages } = this.view;
-    if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return;
+    if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
     // The answered card shows this message, so it needs no text of its own.
     const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...sentDrawing(drawn) };
-    if (drawn) clearDraft(questionPad(chatId, answer.questionId));
     this.begin(user, { chatId, answer, ...turnDrawing(drawn) });
+    return true;
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}) {
@@ -323,7 +322,7 @@ export class Session {
     const reply = this.view.messages.find((m) => m.id === replyId);
     if (!reply?.state) return;
     const sent = this.takeBack(replyId);
-    if (sent?.drawn && sent.answer) replaceDraft(questionPad(this.view.chatId, sent.answer.questionId), sent.drawn);
+    if (sent?.drawn) void giveBack(chatPad(this.view.chatId), sent.drawn);
     if (reply.state !== "error") return;
     toast(reply.error || "Couldn’t send your answer. Try again.", { tone: "error" });
     // Answered elsewhere: show the chat as it is now.
@@ -345,7 +344,7 @@ export class Session {
     const question = this.takeBack(replyId);
     if (!question) return;
     this.set({ draft: question.text, attachments: attachedTo(question) });
-    if (question.drawn) replaceDraft(chatPad(this.view.chatId), question.drawn);
+    if (question.drawn) void giveBack(chatPad(this.view.chatId), question.drawn);
     else if (question.drawing?.scene) void continueDrawing(this.view.chatId, question.drawing);
   }
   /** Ends this session for good, e.g. when its chat is deleted. */
@@ -356,13 +355,12 @@ export class Session {
   }
 }
 
-const turnDrawing = (drawn?: PadDraft) => (drawn ? { drawing: drawingTurn(drawn.work) } : {});
+const turnDrawing = (drawn?: PadDraft) => (drawn ? { drawing: drawingTurn(drawn) } : {});
 /** The drawing as the message shows it until the chat is loaded again. */
 function sentDrawing(drawn?: PadDraft): Pick<LocalMessage, "drawing" | "drawn"> {
   if (!drawn) return {};
-  const { work } = drawn;
-  const images = shotsToSend(work).map(({ w, h, at, change }) => ({ w, h, at, ...(change ? { change } : {}) }));
-  return { drawn, drawing: { id: "", images, ...(work.text ? { text: work.text } : {}), scene: true } };
+  const { picture: { w, h }, text, accent } = drawn;
+  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}) } };
 }
 
 /** The propositions a user message was sent with, as far as they are known. */

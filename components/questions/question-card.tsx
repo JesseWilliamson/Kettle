@@ -18,18 +18,18 @@ import {
 import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DraftDrawing, ThinkpadButton } from "@/components/thinkpad/thinkpad";
+import { DrawButton } from "@/components/draw/panel";
 import { useVoice, voice } from "@/lib/voice";
 import { VoiceDot } from "@/components/voice/voice-button";
 import type { Answer, Question } from "@/lib/schema/chat";
-import { finishDraft, padInUse, usePad, type PadDraft } from "@/lib/thinkpad/pads";
+import { goesAlong, takeDrawing, usePad, type PadDraft } from "@/lib/draw/pads";
 import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
 
 export type QuestionCardProps = {
   question: Question;
-  /** Where its drawing is kept until sent. */
+  /** The chat's pad: what is on it goes with the answer. */
   padKey: string;
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
@@ -92,8 +92,7 @@ export function QuestionCard({
   }, [answered]);
 
   const open = question.kind === "open";
-  const { draft, marked } = usePad(padKey);
-  const drawn = !!draft || !!marked;
+  const drawn = goesAlong(usePad(padKey));
   const unknown = choice === "unknown";
   const answeredIt = open ? !!text.trim() || spoken || drawn : choice !== null;
   const unrated = question.confidence && !unknown && confidence === null;
@@ -123,7 +122,7 @@ export function QuestionCard({
       return;
     }
     lastSent.current = Date.now();
-    const sketch = padInUse(padKey) ? await finishDraft(padKey) : undefined;
+    const sketch = drawn ? await takeDrawing(padKey) : undefined;
     const written = text.trim();
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
@@ -193,14 +192,12 @@ export function QuestionCard({
             setNudge("");
           }}
         />
-        <DraftDrawing padKey={padKey} className="my-1 -ml-1" />
-        <Invitation more={!!text || drawn} disabled={disabled} box={box}>
-          <ThinkpadButton
-            padKey={padKey}
+        <Invitation more={!!text} drawn={drawn} disabled={disabled} box={box}>
+          <DrawButton
             disabled={disabled}
             className={cn(
-              "h-10 gap-2 border-input pr-4 pl-3.5 text-sm font-semibold hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:h-[46px] pointer-coarse:text-[15px]",
-              question.sketch && "border-brand-line bg-brand-soft [&_svg]:text-brand-ink",
+              "size-10 border-input hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:size-[46px]",
+              question.sketch && "border-brand-line bg-brand-soft aria-expanded:bg-brand-soft [&_svg]:text-brand-ink",
             )}
           />
         </Invitation>
@@ -324,12 +321,14 @@ export function QuestionCard({
 /** Other ways to answer than typing: aloud, or with what `children` offers. */
 function Invitation({
   more,
+  drawn,
   disabled,
   box,
   children,
 }: {
   /** The answer has something in it already. */
   more: boolean;
+  drawn: boolean;
   disabled: boolean;
   box: RefObject<HTMLTextAreaElement | null>;
   children: ReactNode;
@@ -356,7 +355,7 @@ function Invitation({
       {children}
       {status === "off" ? (
         <span className="ml-1.5 min-w-0 text-[13px] text-faint @max-[500px]:hidden">
-          {more ? "to add more" : "or type. Half-formed thoughts are fine."}
+          {drawn ? "Your drawing goes with it." : more ? "to add more" : "or type. Half-formed thoughts are fine."}
         </span>
       ) : (
         <p className="ml-1 flex min-w-0 items-center gap-2.5 text-[13px] leading-[1.4] text-muted-foreground">

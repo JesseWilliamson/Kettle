@@ -1,8 +1,0 @@
-{
-  "name": "@excalidraw/mermaid-to-excalidraw",
-  "version": "2.2.2",
-  "description": "Stands in for Excalidraw's Mermaid importer (see overrides in package.json), which the thinkpad doesn't use: it would bring an old Mermaid with it.",
-  "private": true,
-  "type": "module",
-  "main": "index.js"
-}

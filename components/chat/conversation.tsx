@@ -5,11 +5,11 @@ import { ArrowDown } from "lucide-react";
 import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
-import { Thinkpad } from "@/components/thinkpad/thinkpad";
+import { OverPad } from "@/components/draw/panel";
 import { SpokenWords, useWaiting } from "@/components/voice/spoken-words";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
-import { questionPad } from "@/lib/thinkpad/pads";
+import { chatPad, clearDraft } from "@/lib/draw/pads";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 import { Message, MessageDrawing } from "./message";
@@ -56,7 +56,7 @@ export function Conversation({ session, messageId }: { session: Session; message
     watch.observe(over.current);
     return () => watch.disconnect();
   }, []);
-  // The composer grows as you type, and the map's window narrows the column:
+  // The composer grows as you type, and the pad beside it narrows the column:
   // stay at the end if you were there.
   useEffect(() => {
     const el = scroller.current;
@@ -128,22 +128,22 @@ export function Conversation({ session, messageId }: { session: Session; message
                   <QuestionCard
                     key={m.question.id}
                     question={m.question}
-                    padKey={questionPad(view.chatId, m.question.id)}
+                    padKey={chatPad(view.chatId)}
                     answered={next?.answer}
                     drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     said={next?.spoken}
                     spoken={spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer, drawn) => session.answer(answer, drawn)}
+                    onSubmit={(answer, drawn) => {
+                      if (session.answer(answer, drawn) && drawn) clearDraft(chatPad(view.chatId));
+                    }}
                   />
                 )}
                 {m.question && !next && (
-                  <Thinkpad
-                    padKey={questionPad(view.chatId, m.question.id)}
-                    goesWith="answer"
-                    question={<QuestionText text={m.question.question} />}
-                  />
+                  <OverPad>
+                    <QuestionText text={m.question.question} />
+                  </OverPad>
                 )}
               </Message>
             );

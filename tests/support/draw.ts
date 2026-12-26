@@ -1,4 +1,4 @@
-// The thinkpad: opening it and drawing on it as a person would.
+// The pad: opening it and drawing on it as a person would.
 import type { Page } from "@playwright/test";
 import { expect } from "./app";
 
@@ -11,8 +11,8 @@ export const block = {
 };
 
 type Point = [number, number];
-export function thinkpad(page: Page, { touch = false, paused = false } = {}) {
-  const surface = page.getByRole("region", { name: "Thinkpad" });
+export function drawing(page: Page, { touch = false, paused = false } = {}) {
+  const surface = page.getByRole("region", { name: "Drawing", exact: true });
   /** Hook: Excalidraw's own canvas. */
   const canvas = surface.locator("canvas.interactive");
   let cdp: any;
@@ -21,17 +21,21 @@ export function thinkpad(page: Page, { touch = false, paused = false } = {}) {
   const pad = {
     surface,
     canvas,
-    opener: page.getByRole("button", { name: "Thinkpad", exact: true }),
-    /** The pictures that will be sent, as the surface shows them. */
-    going: surface.getByRole("button", { name: /^View: / }),
-    /** The draft in the message box or on the card. */
-    draft: page.getByRole("group", { name: "Your drawing" }),
+    opener: page.getByRole("button", { name: "Draw", exact: true }),
+    /** What will be sent, as the message box shows it. */
+    going: page.getByRole("group", { name: "Your drawing" }),
+    hint: surface.getByText("Write, sketch or work it out here"),
+    tool: (name: string) => surface.getByRole("button", { name, exact: true }),
     sent: page.getByRole("button", { name: /^Open your drawing/ }),
     viewer: page.getByRole("dialog"),
+    /** Waits for the canvas; beside the chat it is open by itself. */
+    async ready() {
+      await canvas.waitFor({ timeout: 15_000 });
+      await expect(pad.hint).toBeVisible();
+    },
     async open(from = pad.opener.first()) {
       await from.click();
-      await canvas.waitFor({ timeout: 15_000 });
-      await expect(surface.getByText("Write, sketch or work it out here")).toBeVisible();
+      await pad.ready();
     },
     /** Draws through points given as fractions of the canvas. */
     async stroke(points: Point[], steps = 8) {

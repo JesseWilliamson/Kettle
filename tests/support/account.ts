@@ -277,12 +277,12 @@ function removeSource(db, id) {
 function drawn(db, drawing) {
   if (!drawing) return {};
   const id = "d_" + ("Test" + ++db.seq).padEnd(12, "0");
-  const images = drawing.images.map(({ data, at, change }) => {
+  const images = drawing.images.map(({ data }) => {
     const png = Buffer.from(data, "base64");
-    return { w: png.readUInt32BE(16), h: png.readUInt32BE(20), at, ...(change ? { change } : {}) };
+    return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
   });
   (db.drawings ??= {})[id] = drawing;
-  return { drawing: { id, images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene } };
+  return { drawing: { id, images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene, ...(drawing.accent ? { accent: drawing.accent } : {}) } };
 }
 
 const noteList = (db) =>

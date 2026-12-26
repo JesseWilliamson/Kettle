@@ -11,22 +11,19 @@ import { Invalid } from "./errors";
 import { readPng } from "./png";
 
 export const LIMITS = Object.freeze({
-  /** The finished drawing and at most four earlier states. */
+  /** One picture. A page from before that may send earlier versions first. */
   images: 5,
   side: 1600,
   imageBytes: 700 * 1024,
-  /** All pictures of a message, so its request stays under the 6 MB a function URL takes. */
-  totalBytes: 3 * 1024 * 1024,
   text: 4000,
   sceneBytes: 320 * 1024,
   sceneJson: 8 * 1024 * 1024,
-  seconds: 7 * 24 * 3600,
 });
 /** The largest request body for a turn with a drawing. */
 export const MAX_BODY = 5 * 1024 * 1024;
 
 export type StoredImage = Drawing["images"][number];
-export type CheckedDrawing = { images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer };
+export type CheckedDrawing = { images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string };
 
 const ACCOUNT = /^[a-f0-9]{64}$/;
 const CHAT = /^c_[0-9A-Za-z]{12}$/;
@@ -42,28 +39,17 @@ function base64(value: unknown, max: number, what: string): Buffer {
   return Buffer.from(value, "base64");
 }
 
-/** Checks the `drawing` field of a turn. The finished picture is its last. */
+/** Checks the `drawing` field of a turn. Only the last picture counts. */
 export function checkDrawing(input: unknown): CheckedDrawing | null {
   if (input === undefined || input === null) return null;
   if (typeof input !== "object" || Array.isArray(input)) throw new Invalid("The drawing couldn’t be read.");
-  const { images, text, scene } = input as Record<string, unknown>;
+  const { images, text, scene, accent } = input as Record<string, unknown>;
   if (!Array.isArray(images) || !images.length) throw new Invalid("The drawing is empty.");
   if (images.length > LIMITS.images) throw new Invalid(`Send at most ${LIMITS.images} pictures of a drawing.`);
-  let total = 0;
-  let before = 0;
-  const checked = images.map((image, i) => {
-    const { data, at, change } = (image ?? {}) as Record<string, unknown>;
-    const bytes = base64(data, LIMITS.imageBytes, "The drawing");
-    total += bytes.length;
-    if (total > LIMITS.totalBytes) throw new Invalid("The drawing is too large to send.");
-    const png = readPng(bytes, LIMITS.side);
-    if (!png) throw new Invalid("The drawing couldn’t be read.");
-    if (typeof at !== "number" || !Number.isFinite(at) || at < before || at > LIMITS.seconds)
-      throw new Invalid("The drawing’s pictures are out of order.");
-    before = at;
-    const last = i === images.length - 1;
-    return { ...png, at: Math.round(at), ...(change === "erased" && !last ? { change: "erased" as const } : {}) };
-  });
+  const { data } = (images.at(-1) ?? {}) as Record<string, unknown>;
+  const picture = readPng(base64(data, LIMITS.imageBytes, "The drawing"), LIMITS.side);
+  if (!picture) throw new Invalid("The drawing couldn’t be read.");
+  if (accent !== undefined && !(typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent))) throw new Invalid("The drawing couldn’t be read.");
   if (text !== undefined && typeof text !== "string") throw new Invalid("The drawing’s text couldn’t be read.");
   const typed = (text ?? "")
     .toWellFormed()
@@ -80,7 +66,7 @@ export function checkDrawing(input: unknown): CheckedDrawing | null {
       throw new Invalid("The drawing couldn’t be read.");
     }
   }
-  return { images: checked, ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}) };
+  return { images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}) };
 }
 
 export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) {
@@ -129,9 +115,10 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       ]);
       return {
         id,
-        images: drawing.images.map(({ w, h, at, change }) => ({ w, h, at, ...(change ? { change } : {}) })),
+        images: drawing.images.map(({ w, h }) => ({ w, h })),
         ...(drawing.text ? { text: drawing.text } : {}),
         ...(drawing.scene ? { scene: true } : {}),
+        ...(drawing.accent ? { accent: drawing.accent } : {}),
       };
     },
     /** One picture by position, or the editable drawing. Null when it isn't this account's or isn't there. */

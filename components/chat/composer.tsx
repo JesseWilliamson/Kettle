@@ -5,11 +5,12 @@ import { ArrowUp, AtSign, Square, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DraftDrawing, Thinkpad, ThinkpadButton } from "@/components/thinkpad/thinkpad";
+import { DrawButton } from "@/components/draw/panel";
+import { GoingOut } from "@/components/draw/picture";
 import { useWaiting } from "@/components/voice/spoken-words";
 import { VoiceRow } from "@/components/voice/voice-row";
 import { chatAvailable } from "@/lib/account";
-import { chatPad, finishDraft, padInUse, usePad } from "@/lib/thinkpad/pads";
+import { chatPad, clearDraft, goesAlong, takeDrawing, usePad } from "@/lib/draw/pads";
 import type { Session, SessionView } from "@/lib/sessions";
 import { PropositionPicker } from "./proposition-picker";
 
@@ -36,8 +37,8 @@ export function Composer({
   // Words said aloud and drawings are sent too, also on their own.
   const spoken = useWaiting(session.uid);
   const pad = chatPad(view.chatId);
-  const { draft, marked } = usePad(pad);
-  const canSend = !!(view.draft.trim() || spoken || draft || marked) && !view.busy && !disabled;
+  const drawing = goesAlong(usePad(pad));
+  const canSend = !!(view.draft.trim() || spoken || drawing) && !view.busy && !disabled;
   // Grow with the text up to a limit, then scroll.
   useLayoutEffect(() => {
     const el = box.current;
@@ -55,12 +56,13 @@ export function Composer({
   }, []);
   const send = async () => {
     if (!canSend) return;
-    const drawn = padInUse(pad) ? await finishDraft(pad) : undefined;
-    if (session.send(undefined, undefined, { drawn })) box.current?.focus();
+    const drawn = drawing ? await takeDrawing(pad) : undefined;
+    if (!session.send(undefined, undefined, { drawn })) return;
+    if (drawn) clearDraft(pad);
+    box.current?.focus();
   };
   return (
     <Popover open={picking} onOpenChange={setPicking}>
-      <Thinkpad padKey={pad} goesWith="message" />
       <PopoverAnchor asChild>
         <form
           className={cn(
@@ -98,7 +100,6 @@ export function Composer({
               ))}
             </ul>
           )}
-          <DraftDrawing padKey={pad} className="my-1 mr-1 -ml-1" />
           <label className="sr-only" htmlFor={"message-" + session.uid}>
             Message
           </label>
@@ -134,11 +135,11 @@ export function Composer({
                 <span>Attach</span>
               </button>
             </PopoverTrigger>
-            <ThinkpadButton
-              padKey={pad}
+            <DrawButton
               disabled={disabled}
-              className="h-[34px] gap-1.5 pr-3 pl-2.5 text-[13px] font-[550] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:h-[38px]"
+              className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
             />
+            <GoingOut padKey={pad} />
             <i className="flex-1" />
             {/* Two buttons, by key: one that turned into a submit button during
                 the click on Stop would send what is waiting. */}

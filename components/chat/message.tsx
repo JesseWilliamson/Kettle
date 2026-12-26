@@ -9,8 +9,8 @@ import { plain } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
 import type { LocalMessage, Session } from "@/lib/sessions";
 import { lookup, requestNodes, useApp } from "@/lib/store";
-import { SentDrawing } from "@/components/thinkpad/drawing";
-import { continueDrawing } from "@/lib/thinkpad/reopen";
+import { SentDrawing } from "@/components/draw/picture";
+import { continueDrawing } from "@/lib/draw/reopen";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { Markdown } from "./markdown";
 import { shimmer, Steps } from "./steps";
@@ -76,7 +76,7 @@ export function MessageDrawing({ message: { drawing, drawn }, chatId }: { messag
   return (
     <SentDrawing
       drawing={drawing}
-      work={drawn?.work}
+      sent={drawn}
       chatId={chatId}
       onContinue={drawing.scene ? () => void continueDrawing(chatId, drawing, drawn) : undefined}
     />
@@ -107,9 +107,11 @@ export function Message({
     return (
       <article className={cn(frame, "flex max-w-[min(85%,620px)] flex-col items-end gap-1.5 self-end max-sm:max-w-[90%]")} id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
         {!!message.attachments?.length && <Attached ids={message.attachments} known={message.attached} />}
-        <MessageDrawing message={message} chatId={session.view.chatId} />
-        {!!message.text.trim() && (
-          <div className="rounded-[20px_20px_6px_20px] bg-secondary px-4 py-2.5 text-[15px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">{message.text}</div>
+        {(!!message.text.trim() || message.drawing) && (
+          <div className="max-w-full overflow-hidden rounded-[20px_20px_6px_20px] bg-secondary text-[15px] leading-[1.55]">
+            <MessageDrawing message={message} chatId={session.view.chatId} />
+            {!!message.text.trim() && <div className="px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">{message.text}</div>}
+          </div>
         )}
         {!!message.spoken && <SaidAloud text={message.spoken} alone={!message.text.trim()} />}
         <div className={cn(actions, !(message.text || message.spoken) && "hidden")}>
