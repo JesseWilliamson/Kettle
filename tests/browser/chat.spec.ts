@@ -1,5 +1,5 @@
 import { seed } from "../support/account";
-import { at, expect, go, graphLink, place, test } from "../support/app";
+import { at, expect, fitsWindow, go, graphLink, place, test } from "../support/app";
 
 test("start state is a blank composer under a question", async ({ open }) => {
   const { page, ui } = await open();
@@ -181,4 +181,18 @@ test("a missing chat and an ended session are explained", async ({ open }) => {
     hasText: "Your session ended. Reload the page to sign in again.",
   });
   await banner.getByRole("button", { name: "Reload" }).waitFor();
+});
+
+test("a long chat full of formulas scrolls inside the page, not with it", async ({ open }) => {
+  const db = seed();
+  const chat = db.chats.find((c) => c.id === "c_PrimeSeed001")!;
+  const reply = chat.messages.find((m: any) => m.role === "assistant");
+  for (let i = 0; i < 12; i++)
+    chat.messages.push({ ...reply, id: "m_Formula" + i, text: "So $a^2 + b^2 = c^2$ holds.\n\n$$\\frac{3 + 2}{5 + 2} = \\frac{5}{7}$$\n\nAnd again." } as any);
+  const { page, ui } = await open({ db, at: "/c/c_PrimeSeed001" });
+  await ui.replies.last().locator(".katex").first().waitFor();
+  expect(await ui.scroller.evaluate((el) => el.scrollHeight > el.clientHeight), "the chat scrolls").toBe(true);
+  await fitsWindow(page);
+  // Not even the hidden text of the formulas hangs out below the frame.
+  expect(await page.getByRole("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });

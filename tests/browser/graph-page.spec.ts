@@ -1,6 +1,7 @@
 import { iso, seed, sourceId } from "../support/account";
 import { at, expect, go, place, test } from "../support/app";
-import { atRest, nodePoint } from "../support/graph";
+import { atRest, graph, locate, nodePoint } from "../support/graph";
+import { openGraph } from "../support/graph-view";
 
 test("the graph draws, searches, opens details and deletes a proposition", async ({ open }) => {
   const { page, ui, db } = await open({ at: "/graph", clock: "flow" });
@@ -162,4 +163,24 @@ test("one engine draws the graph through navigation, themes and new data", async
   await page.clock.fastForward(3000);
   await expect(ui.graph).toHaveAttribute("data-nodes", "7");
   expect(await page.evaluate(() => (window as any).engines)).toBe(1);
+});
+
+test("the selected proposition and what it is linked to stand out, and nothing glows", async ({ open }) => {
+  const names = ["Alpha", "Beta", "Gamma", "Lone"];
+  const { page, soon, trace, rest } = await openGraph(open, graph(names, ["Alpha > Beta", "Alpha > Gamma"]), { settings: { arrows: false } });
+  await rest();
+  const bright = (frame: any, ...shown: string[]) =>
+    names.every((n) => (shown.includes(n) ? locate(frame, n).alpha > 0.95 : locate(frame, n).alpha < 0.3));
+  // Searching shows what matches; choosing from it shows the choice.
+  const search = page.getByRole("combobox");
+  await search.fill("Alpha");
+  await soon((f) => bright(f, "Alpha"), "only the match stands out");
+  await page.getByRole("option", { name: /^Alpha/ }).click();
+  await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "the choice and its neighbours stand out");
+  const frame = await trace();
+  expect(frame.lines.some((l: any) => l.alpha > 0.95), "its links are drawn in full").toBe(true);
+  // A plain surface, without dots.
+  expect(await page.locator(".graph-surface").evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await soon((f) => bright(f, "Alpha", "Beta", "Gamma"), "it still does without the search");
 });

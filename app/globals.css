@@ -203,6 +203,12 @@
   svg {
     flex: none;
   }
+  /* What is placed inside a scroller scrolls with it. Text hidden for screen
+     readers (every formula has some) would otherwise stretch the page. */
+  .overflow-auto,
+  .overflow-y-auto {
+    position: relative;
+  }
   /* Next's own route announcer. Views change without its router, so it would
      only ever be an empty alert. */
   next-route-announcer {

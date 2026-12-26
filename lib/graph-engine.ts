@@ -105,6 +105,8 @@ export function graphEngine(
     joints: Joint[] = [];
   let opt: GraphSettings = defaults,
     id = "",
+    /** Something was selected since the last search. */
+    picked = false,
     signature = "",
     limit = Infinity,
     matches: Set<string> | null = null;
@@ -276,6 +278,7 @@ export function graphEngine(
       o.distance !== opt.distance ||
       o.size !== opt.size;
     opt = o;
+    if (id !== active) picked = true;
     id = active;
     if (changed || initial) {
       if (!initial) fitAuto = false;
@@ -571,8 +574,12 @@ export function graphEngine(
       accent = token("--graph-accent"),
       ordinary = token("--graph-line"),
       fill = token("--graph-node"),
-      faint = token("--graph-junction");
-    const focus = drag?.node || hover;
+      faint = token("--graph-junction"),
+      ring = `color-mix(in srgb, ${accent}, ${token("--graph-ink")} 25%)`;
+    // The selected proposition stands out like a hovered one, until another is
+    // hovered or a new search has its own to show.
+    const chosen = matches && !picked ? undefined : byKey.get(id);
+    const focus = drag?.node || hover || (chosen && visible(chosen) ? chosen : undefined);
     const matched = (n: Particle): boolean => (n.members ? n.members.every(matched) : matches!.has(n.key));
     const nearby = new Set<Particle>();
     const scale = Math.sqrt(z);
@@ -672,20 +679,6 @@ export function graphEngine(
       else offsets.delete(n);
       if (!selected && (u < -r || v < -r || u > w + r || v > h + r)) continue;
       const color = n.key === id ? accent : n.color || (n.junction ? faint : fill);
-      if (n.key === id && !focus) {
-        ctx.globalAlpha = state.bright;
-        const halo = ctx.createRadialGradient(u, v, r, u, v, r * 4.5);
-        halo.addColorStop(0, "color-mix(in srgb, " + accent + " 28%, transparent)");
-        halo.addColorStop(1, "transparent");
-        ctx.fillStyle = halo;
-        ctx.fillRect(u - r * 4.5, v - r * 4.5, r * 9, r * 9);
-        ctx.globalAlpha = state.bright * 0.62;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(u, v, r + 4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
       ctx.fillStyle = blend(color, accent, state.hot);
       ctx.globalAlpha = Math.min(1, n.growth * 1.4) * state.bright * (n.junction && !state.hot ? 0.5 : 1);
       ctx.beginPath();
@@ -694,7 +687,7 @@ export function graphEngine(
       if (n === focus) {
         const width = Math.max(1, scale);
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = accent;
+        ctx.strokeStyle = ring;
         ctx.lineWidth = width;
         ctx.beginPath();
         ctx.arc(u, v, r + width * 0.5, 0, Math.PI * 2);
@@ -993,6 +986,7 @@ export function graphEngine(
     /** Fades everything but these propositions; null shows all alike. */
     match(keys: Set<string> | null) {
       matches = keys;
+      picked = false;
       schedule();
     },
     show(count: number) {
