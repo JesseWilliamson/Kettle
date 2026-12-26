@@ -1,6 +1,7 @@
 # Interactive pages
 
-The teacher can put a page in its reply that the learner plays with. A builder
+For what a diagram ([DIAGRAMS.md](DIAGRAMS.md)) can't express, the teacher can put
+a page in its reply that the learner plays with. A builder
 writes the page, a verifier runs it, and only a page that passes is shown. The
 server side is in `lib/server/interactive`, the browser side in
 `lib/interactive` and `components/interactive`. What production needs is in

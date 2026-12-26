@@ -68,7 +68,7 @@ function diagram(content: string | any[]): { text: string } | { name: string; in
   const place = typeof result === "string" && /"place":"(\[\[d_\w+\]\])"/.exec(result)?.[1];
   if (place) return { text: `Before you move it: what will happen to the other number?\n\n${place}\n\nTry it, and tell me what you saw.` };
   const said = blocks.map((b) => b.text ?? "").join("\n");
-  if (!/diagram/i.test(said) || result) return;
+  if (!/\bdiagram\b/i.test(said) || result) return;
   const name = Object.keys(examples).find((name) => said.includes(name)) as keyof typeof examples | undefined;
   return { name: "draw_diagram", input: examples[name ?? "mast"] };
 }

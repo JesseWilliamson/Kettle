@@ -36,6 +36,11 @@ const areas = {
     tests: ["interactive", "interactive-sandbox", "dev-server"],
     pictures: ["interactive page"],
   },
+  diagram: {
+    files: /^(components\/(diagram|interactive\/enlarge)|lib\/(diagram|server\/diagram|schema\/diagram))/,
+    tests: ["diagram"],
+    pictures: ["diagram"],
+  },
   library: {
     files: /^(components\/library|lib\/(imports|library))/,
     tests: ["library", "sidebar"],

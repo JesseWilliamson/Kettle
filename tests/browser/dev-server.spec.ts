@@ -112,3 +112,21 @@ test("an interactive page is built, checked, repaired, shown and changed", async
   await expect(card.first().frameLocator("iframe").getByText("Infected", { exact: true })).toBeVisible();
   await page.close();
 });
+
+test("a diagram is drawn by the stand-in, used, and changed state reaches the server", async ({ browser }) => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(60_000);
+  const ui = controls(page);
+  await page.goto(origin);
+  await ui.message.fill("Show me a diagram");
+  await ui.send.click();
+  const peg = page.getByRole("slider", { name: "Move Peg" });
+  await peg.press("End");
+  await ui.replies.getByText("Try it, and tell me what you saw.").waitFor();
+  await ui.message.fill("It got shorter");
+  await ui.send.click();
+  await ui.replies.getByText("Claude isn't connected in local dev").waitFor();
+  await page.reload();
+  await expect(page.getByRole("figure", { name: "A wire from a mast to a peg" })).toBeVisible();
+  await page.close();
+});
