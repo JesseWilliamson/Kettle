@@ -57,11 +57,12 @@ export function useRowShown() {
   }, []);
 }
 
-/** The switch in the header of a view that has no voice row, while it's on. */
-export function VoiceIndicator({ className }: { className?: string }) {
+/** The switch in the header of a view that has no voice row, or that covers
+    it, while it's on. */
+export function VoiceIndicator({ className, covers }: { className?: string; covers?: boolean }) {
   const on = useVoice((s) => s.status !== "off");
-  const covered = useRows() > 0;
-  if (!on || covered) return null;
+  const row = useRows() > 0;
+  if (!on || (row && !covers)) return null;
   return (
     <span className={cn("flex items-center gap-2.5", className)} data-voice-indicator>
       <VoiceDot />

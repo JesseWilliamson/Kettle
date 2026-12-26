@@ -30,9 +30,7 @@ export function mermaidSource(pathway: Pick<Pathway, "pieces">) {
   return lines.join("\n");
 }
 
-/** Label width before wrapping. Phones get narrower pieces, so the map needs less shrinking. */
-const wrap = { wide: 150, narrow: 104 };
-const config = (narrow: boolean): MermaidConfig => ({
+const config: MermaidConfig = {
   startOnLoad: false,
   securityLevel: "strict",
   suppressErrorRendering: true,
@@ -42,13 +40,14 @@ const config = (narrow: boolean): MermaidConfig => ({
   themeVariables: { fontSize: "14px", fontFamily: "Inter Variable, Inter, system-ui, sans-serif" },
   flowchart: {
     curve: "basis",
-    nodeSpacing: narrow ? 18 : 28,
-    rankSpacing: narrow ? 34 : 40,
+    nodeSpacing: 18,
+    rankSpacing: 34,
     padding: 14,
-    wrappingWidth: narrow ? wrap.narrow : wrap.wide,
+    // Narrow pieces, so that a small window can show the whole map.
+    wrappingWidth: 104,
     useMaxWidth: false,
   },
-});
+};
 
 export type Drawing = { svg: SVGSVGElement; width: number; height: number; nodes: SVGGElement[]; edges: { from: number; group: SVGGElement }[] };
 
@@ -56,14 +55,14 @@ let drawings = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Lays a pathway out and returns a fresh SVG for our own styles. */
-export function draw(pathway: Pick<Pathway, "pieces">, narrow: boolean): Promise<Drawing> {
+export function draw(pathway: Pick<Pathway, "pieces">): Promise<Drawing> {
   // One at a time: Mermaid's configuration is global.
   const run = queue.then(async () => {
     // Mermaid is large, so it is fetched only when a map is first drawn.
     const { default: mermaid } = await import("mermaid");
     // Pieces are sized by their text, so measure it in the font it is shown in.
     await document.fonts?.ready;
-    mermaid.initialize(config(narrow));
+    mermaid.initialize(config);
     const { svg: markup } = await mermaid.render("pathway-" + ++drawings, mermaidSource(pathway));
     return read(markup, pathway.pieces.length);
   });

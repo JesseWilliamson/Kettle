@@ -67,7 +67,8 @@ export function QuestionCard({
 }: QuestionCardProps) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
-  const [confidence, setConfidence] = useState(50);
+  // Unset until they set it, so the middle is only sent when it was meant.
+  const [confidence, setConfidence] = useState<number | null>(null);
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
   const [nudge, setNudge] = useState("");
@@ -93,9 +94,15 @@ export function QuestionCard({
   const open = question.kind === "open";
   const { draft, marked } = usePad(padKey);
   const drawn = !!draft || !!marked;
-  const valid = open ? !!text.trim() || spoken || drawn : choice !== null;
   const unknown = choice === "unknown";
+  const answeredIt = open ? !!text.trim() || spoken || drawn : choice !== null;
+  const unrated = question.confidence && !unknown && confidence === null;
+  const valid = answeredIt && !unrated;
 
+  const rate = (to: number) => {
+    setConfidence(to);
+    setNudge("");
+  };
   const choose = (to: number | "unknown") => {
     setChoice(to);
     setNudge("");
@@ -104,7 +111,12 @@ export function QuestionCard({
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
-    if (!valid) {
+    if (answeredIt && unrated) {
+      setNudge("Set how sure you are first.");
+      root.current?.querySelector<HTMLInputElement>("input[type=range]")?.focus();
+      return;
+    }
+    if (!answeredIt) {
       setNudge(!open ? "Choose an answer first." : voice.supported ? "Write, say or draw an answer first." : "Write or draw an answer first.");
       const first = open ? box.current : root.current?.querySelector<HTMLInputElement>("input[type=radio]");
       first?.focus();
@@ -116,11 +128,11 @@ export function QuestionCard({
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
-      if (question.confidence && !unknown) answer.confidence = confidence;
+      if (confidence !== null && question.confidence && !unknown) answer.confidence = confidence;
       if (written) answer.thinking = written;
     } else {
       if (written) answer.text = written;
-      if (question.confidence) answer.confidence = confidence;
+      if (confidence !== null && question.confidence) answer.confidence = confidence;
     }
     refocus.current = true;
     onSubmit(answer, sketch);
@@ -246,10 +258,13 @@ export function QuestionCard({
               </label>
               <output
                 htmlFor={sliderId}
-                className="min-w-[4.5ch] text-right text-sm leading-normal font-[650] tabular-nums"
+                className={cn(
+                  "min-w-[4.5ch] text-right leading-normal tabular-nums",
+                  confidence === null ? "text-xs text-faint" : "text-sm font-[650]",
+                )}
                 aria-hidden="true"
               >
-                {confidence} %
+                {confidence === null ? "Not set" : confidence + " %"}
               </output>
             </div>
             <input
@@ -259,10 +274,18 @@ export function QuestionCard({
               min={0}
               max={100}
               step={5}
-              value={confidence}
-              aria-valuetext={confidence + " %"}
-              style={{ "--value": confidence / 100 } as CSSProperties}
-              onChange={(e) => setConfidence(Number(e.target.value))}
+              value={confidence ?? 50}
+              data-unset={confidence === null || undefined}
+              aria-valuetext={confidence === null ? "Not set" : confidence + " %"}
+              style={{ "--value": confidence === null ? 0 : confidence / 100 } as CSSProperties}
+              onChange={(e) => rate(Number(e.target.value))}
+              // Choosing the middle, where it already is, changes nothing.
+              onPointerUp={(e) => rate(Number(e.currentTarget.value))}
+              onKeyDown={(e) => {
+                if (e.key !== " ") return;
+                e.preventDefault();
+                rate(Number(e.currentTarget.value));
+              }}
             />
             <div className="-mt-0.5 flex justify-between gap-3 text-[11.5px] text-faint" aria-hidden="true">
               <span>Guessing</span>

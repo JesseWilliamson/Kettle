@@ -17,9 +17,8 @@ test("a choice question has labelled options, I don't know, a slider and thinkin
     "I don't know",
   ])
     await expect(radio(name)).toHaveCount(1);
-  await expect(slider).toHaveValue("50");
-  await expect(slider).toHaveAttribute("aria-valuetext", "50 %");
-  await expect(form.locator("output")).toHaveText("50 %");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Not set");
+  await expect(form.locator("output")).toHaveText("Not set");
   const mic = form.getByRole("button", { name: "Think aloud" });
   await expect(mic, "a labelled button").toHaveText("Think aloud");
   await expect(form.getByText("or type. Half-formed thoughts are fine.")).toBeVisible();
@@ -39,8 +38,33 @@ test("submitting before choosing nudges instead of sending", async ({ open }) =>
   await submit.click({ force: true }); // aria-disabled: still clickable, still explains
   expect(answers()).toEqual([]);
   await ui.option("It doubles").click();
-  await expect(submit).not.toHaveAttribute("aria-disabled");
   await expect(nudge, "nudge cleared").toHaveCount(0);
+});
+
+test("an answer waits for how sure you are, and the middle can be chosen", async ({ open }) => {
+  const { page, form, slider, submit, thinking, summary, answers, ui } = await ask(open, pendulum);
+  await ui.option("It doubles").click();
+  await expect(submit).toHaveAttribute("aria-disabled", "true");
+  await thinking.click();
+  await page.keyboard.press("Enter");
+  await page.getByRole("status").filter({ hasText: "Set how sure you are first." }).waitFor();
+  await expect(slider).toBeFocused();
+  await form.getByText("How sure are you?").click();
+  await submit.click({ force: true });
+  expect(answers()).toEqual([]);
+  // Where the thumb already is, by mouse and by keyboard.
+  await slider.click();
+  await expect(form.locator("output")).toHaveText("50 %");
+  await expect(submit).not.toHaveAttribute("aria-disabled");
+  await page.reload();
+  await ui.option("It doubles").click();
+  await expect(form.locator("output")).toHaveText("Not set");
+  await slider.focus();
+  await page.keyboard.press("Space");
+  await expect(form.locator("output")).toHaveText("50 %");
+  await page.keyboard.press("Enter");
+  await summary.getByText("50 % sure").waitFor();
+  expect(answers()).toEqual([{ questionId: pendulum.id, choice: 1, confidence: 50 }]);
 });
 
 test("options and slider work from the keyboard and the mouse", async ({ open }) => {
@@ -132,9 +156,10 @@ test("an open question takes text and confidence", async ({ open }) => {
   await expect(answer).toHaveAttribute("placeholder", "Your prediction, in your own words");
   await expect(submit).toHaveAttribute("aria-disabled", "true");
   await answer.fill("Gravity and inertia cancel");
-  await expect(submit).not.toHaveAttribute("aria-disabled");
+  await expect(submit).toHaveAttribute("aria-disabled", "true");
   await slider.focus();
   await page.keyboard.press("ArrowLeft");
+  await expect(submit).not.toHaveAttribute("aria-disabled");
   await page.keyboard.press("ArrowLeft");
   await answer.focus();
   await page.keyboard.press("Enter");
@@ -167,6 +192,7 @@ test("until the reply is over, its question can't be used", async ({ open }) => 
   await stream(page, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
   for (const c of controls) await expect(c).toBeEnabled();
   await ui.option("It doubles").click();
+  await form.getByRole("slider").fill("70");
   await expect(ui.submit).toBeEnabled();
 });
 
@@ -226,7 +252,7 @@ for (const [name, question, answer] of [
   });
 
 test("on a phone targets are big and Return adds a line", async ({ open }) => {
-  const { page, form, submit, thinking, summary, answers, ui, radio } = await ask(open, pendulum, { phone: true, speech: "ok" });
+  const { page, form, submit, thinking, summary, answers, ui, radio, slider } = await ask(open, pendulum, { phone: true, speech: "ok" });
   for (const target of [
     ...(await form.getByRole("radiogroup").locator("label").all()),
     submit,
@@ -242,6 +268,7 @@ test("on a phone targets are big and Return adds a line", async ({ open }) => {
   await page.keyboard.type("second");
   await expect(thinking).toHaveValue("first\nsecond");
   expect(answers()).toEqual([]);
+  await slider.tap();
   await submit.tap();
   await summary.waitFor();
   expect(answers()).toEqual([

@@ -287,13 +287,9 @@ export function checkAnswer(question: Question, answer: unknown, alone = false):
       throw new Invalid(`Answers can be at most ${LIMITS.answer.toLocaleString("en")} characters.`);
     if (text) out.text = text;
   }
-  if (
-    question.confidence &&
-    out.choice !== "unknown" &&
-    answer.confidence !== undefined &&
-    answer.confidence !== null
-  ) {
+  if (question.confidence && out.choice !== "unknown") {
     const { confidence } = answer;
+    if (confidence === undefined || confidence === null) throw new Invalid("Set how sure you are first.");
     if (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 100)
       throw new Invalid("Confidence must be a number from 0 to 100.");
     out.confidence = Math.round(confidence);
@@ -323,7 +319,6 @@ export const quote = (tag: string, text: string) => `<${tag}>\n${escapeQuoted(te
 const option = (question: Question, i: number) => `${LETTERS[i]}, "${oneLine(optionsOf(question)[i] ?? "")}"`;
 function confidenceLine(confidence?: number) {
   if (confidence === undefined) return "Confidence: not given.";
-  if (confidence === 50) return "Confidence: 50 % (where the slider starts, so they may not have moved it).";
   return `Confidence: ${confidence} %.`;
 }
 const typedText = (question: Question) =>

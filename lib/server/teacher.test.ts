@@ -468,12 +468,14 @@ test("checkAnswer normalises answers and refuses bad ones", () => {
   invalid(() => answerOf(choice, {}), /Choose one of the options/);
   invalid(() => answerOf(choice, { choice: 4 }), /Choose one of the options/);
   invalid(() => answerOf(choice, { choice: "2" }), /Choose one of the options/);
+  invalid(() => answerOf(choice, { choice: 1 }), /Set how sure you are/);
+  invalid(() => answerOf(open, { text: "Less dense", confidence: null }), /Set how sure you are/);
   invalid(() => answerOf(choice, { choice: 1, confidence: 101 }), /from 0 to 100/);
   invalid(() => answerOf(choice, { choice: 1, confidence: "70" }), /from 0 to 100/);
   invalid(() => answerOf(choice, { choice: 1, confidence: NaN }), /from 0 to 100/);
-  invalid(() => answerOf(choice, { choice: 1, thinking: "x".repeat(LIMITS.thinking + 1) }), /10,000 characters/);
-  assert.equal(answerOf(choice, { choice: 1, thinking: "x".repeat(LIMITS.thinking) }).thinking.length, LIMITS.thinking);
-  invalid(() => answerOf(choice, { choice: 1, thinking: ["no"] }), /thinking must be text/);
+  invalid(() => answerOf(choice, { choice: 1, confidence: 70, thinking: "x".repeat(LIMITS.thinking + 1) }), /10,000 characters/);
+  assert.equal(answerOf(choice, { choice: 1, confidence: 70, thinking: "x".repeat(LIMITS.thinking) }).thinking.length, LIMITS.thinking);
+  invalid(() => answerOf(choice, { choice: 1, confidence: 70, thinking: ["no"] }), /thinking must be text/);
   invalid(() => answerOf(open, { text: "  " }), /Write an answer first/);
   invalid(() => answerOf(open, { text: 42 }), /must be text/);
   invalid(() => answerOf(open, { text: "x".repeat(LIMITS.answer + 1) }), /10,000 characters/);
@@ -510,14 +512,14 @@ test("the request checker catches the mistakes it guards against", () => {
 test("answerSummary is the readable text stored with an answer", () => {
   const choice = ask();
   assert.equal(answerSummary(choice.question, answerOf(choice, { choice: 1, confidence: 70 })), "B · 70 % confident");
-  assert.equal(answerSummary(choice.question, answerOf(choice, { choice: 3 })), "D");
+  assert.equal(answerSummary(choice.question, { questionId: choice.question.id, choice: 3 }), "D");
   assert.equal(answerSummary(choice.question, answerOf(choice, { choice: "unknown", confidence: 70 })), "I don't know");
   const open = questionFromTool("ask_open", { question: "Why?", confidence: true });
   assert.equal(
     answerSummary(open.question, answerOf(open, { text: "Less dense", confidence: 40 })),
     "Less dense · 40 % confident",
   );
-  assert.equal(answerSummary(open.question, answerOf(open, { text: "Less dense" })), "Less dense");
+  assert.equal(answerSummary(open.question, { questionId: open.question.id, text: "Less dense" }), "Less dense");
 });
 
 test("answerText for a correct answer states the facts and nothing else", () => {
@@ -563,12 +565,12 @@ test("answerText covers every kind of answer, with and without confidence, think
       not: [/, the correct option\./],
     },
     {
-      name: "incorrect, slider left at its start, no thinking",
+      name: "incorrect, half sure, no thinking",
       asked: choice,
       answer: { choice: 0, confidence: 50 },
       has: [
         /not the correct option/,
-        /Confidence: 50 % \(where the slider starts, so they may not have moved it\)\./,
+        /Confidence: 50 %\.\n/,
         /did not write down their thinking/,
       ],
       not: [/<user_thinking>/, dictation],
@@ -620,7 +622,9 @@ test("answerText covers every kind of answer, with and without confidence, think
     },
   ];
   for (const { name, asked, answer, has, not } of cases) {
-    const text = answerText(asked.question, asked.hidden, answerOf(asked, answer));
+    // Answers stored before the slider was required may have no confidence.
+    const given = name === "incorrect, confidence not given" ? { questionId: asked.question.id, ...answer } : answerOf(asked, answer);
+    const text = answerText(asked.question, asked.hidden, given as any);
     for (const pattern of has) assert.match(text, pattern, name);
     for (const pattern of not) assert.doesNotMatch(text, pattern, name);
   }
@@ -880,7 +884,7 @@ test("answers to a question that isn't open are refused", () => {
   const call = toolUse("ask_multiple_choice", mc());
   const { question } = chatTurn(chat, { text: "Quiz me" }, [reply("tool_use", call)]).events[0];
   invalid(() => chatTurn(chat, { answer: { questionId: "q_AAAAAAAAAAAA", choice: 1 } }, []), /no longer open/);
-  chatTurn(chat, { answer: { questionId: question.id, choice: 2 } }, [reply("end_turn", say("Yes."))]);
+  chatTurn(chat, { answer: { questionId: question.id, choice: 2, confidence: 80 } }, [reply("end_turn", say("Yes."))]);
   invalid(() => chatTurn(chat, { answer: { questionId: question.id, choice: 2 } }, []), /no longer open/);
 });
 

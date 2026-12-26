@@ -1,144 +1,157 @@
 "use client";
 
-// The pathway where the chat shows it: the strip under the header, the panel
-// beside the messages, and the map in the conversation. Which piece is open
-// lives here, because all three can choose one.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
-import { useMedia } from "@/components/graph/use-media";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { relatedTo } from "@/lib/pathway";
+// The pathway where the chat shows it: the strip under the header and the map
+// in a floating window, or in a sheet where a window doesn't fit. In the
+// conversation a line says when the map was made or changed.
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { VoiceIndicator } from "@/components/voice/voice-button";
+import { progressText, relatedTo } from "@/lib/pathway";
+import { fits, layout, setMapWindow, useMapWindow, type Size } from "@/lib/pathway-window";
 import type { Piece } from "@/lib/schema/pathway";
 import { navigate } from "@/lib/route";
 import { useSession, type LocalMessage, type Session } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
-import { PathwayMap } from "./pathway-map";
-import { PathwayPanel } from "./pathway-panel";
+import { closePad, useOpenPad } from "@/lib/thinkpad/pads";
+import { ListButton, PathwayBody } from "./pathway-body";
 import { PathwayStrip } from "./pathway-strip";
+import { PathwayWindow } from "./pathway-window";
 
-const OpenPiece = createContext<(id?: string) => void>(() => {});
+const OpenMap = createContext<() => void>(() => {});
 
 /** The chat's messages with the pathway around them, if the chat has one. */
 export function ChatPathway({ session, children }: { session: Session; children: ReactNode }) {
   const view = useSession(session);
   const nodes = useApp((s) => s.graph?.nodes);
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string>();
-  const beside = useMedia("(min-width: 1180px)");
+  const saved = useMapWindow();
+  const row = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<Size>();
+  const [drawing, setDrawing] = useState<Size>();
+  const [sheet, setSheet] = useState(false);
+  const [asList, setAsList] = useState(false);
+  const [chosen, setChosen] = useState<{ chat: number; piece?: string }>();
   const { pathway, chatId, busy } = view;
-  // A new map opens beside the chat by itself: the reply it comes with usually
-  // ends in a question, which scrolls the one in the conversation out of view.
-  const [had, setHad] = useState(!!pathway);
-  if (had !== !!pathway) {
-    setHad(!!pathway);
-    if (pathway && busy && beside) setOpen(true);
-  }
+
+  useLayoutEffect(() => {
+    const el = row.current!;
+    const measure = () => setArea({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const floats = !!area && fits(area);
+  // The window opens by itself with the chat's map, until the person closes it.
+  // It would lie over the thinkpad, so it makes way while that is open.
+  const padOpen = useOpenPad() !== undefined;
+  const open = floats ? !saved.closed && !padOpen : sheet;
+  const setOpen = (open: boolean) => {
+    if (open && padOpen) closePad();
+    if (floats) setMapWindow({ closed: !open });
+    else setSheet(open);
+  };
+  const show = () => {
+    setOpen(true);
+    if (floats) setMapWindow({ folded: false });
+  };
+  const select = (piece?: string) => setChosen({ chat: session.uid, piece });
+  const toMessage = () => document.getElementById("message-" + session.uid)?.focus();
   const go = (piece: Piece) => {
     session.goTo(piece);
-    setSelected(undefined);
+    select();
     // A sheet would hide the reply.
-    if (!beside) setOpen(false);
+    setSheet(false);
+    if (floats) toMessage();
   };
-  const panel = pathway && open && (
-    <PathwayPanel
+
+  const find = (id?: string | null) => pathway?.pieces.find((p) => p.id === id);
+  const picked = chosen?.chat === session.uid ? find(chosen.piece) : undefined;
+  const at = area && layout(saved, area, drawing, !!picked);
+  const room = pathway && floats && open ? at?.room : undefined;
+  const body = pathway && at && (
+    <PathwayBody
       pathway={pathway}
-      selected={selected}
+      piece={picked}
+      asList={asList}
+      height={at.map}
       busy={busy}
       relatedTo={(piece) => {
         const asked = new Map(view.messages.flatMap((m) => (m.piece ? [[m.id, m.piece] as const] : [])));
         return relatedTo(piece, chatId ?? "", asked, nodes ?? []);
       }}
-      onSelect={setSelected}
-      onClose={() => setOpen(false)}
+      onSelect={select}
+      onDrawn={setDrawing}
       onGo={go}
       onMark={(piece, mark) => void session.mark(piece, mark)}
       onOpenProposition={(nodeId) => navigate({ view: "graph", nodeId })}
     />
   );
+  const list = <ListButton asList={asList} onChange={setAsList} />;
   return (
-    <OpenPiece
-      value={(id) => {
-        setSelected(id);
-        setOpen(true);
-      }}
-    >
+    <OpenMap value={show}>
       {pathway && <PathwayStrip pathway={pathway} open={open} busy={busy} onToggle={() => setOpen(!open)} onGo={go} />}
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-        {panel && beside && (
-          <aside className="w-[420px] flex-none border-l" aria-label="Map">
-            {panel}
-          </aside>
+      <div ref={row} className="relative flex min-h-0 flex-1">
+        {pathway && floats && open && (
+          <PathwayWindow
+            title={pathway.topic}
+            folded={!!saved.folded}
+            style={at!.style}
+            area={area}
+            tools={list}
+            onClose={() => {
+              setOpen(false);
+              toMessage();
+            }}
+            onEscape={toMessage}
+          >
+            {body}
+          </PathwayWindow>
         )}
+        <div className="flex min-w-0 flex-1 flex-col" style={{ paddingLeft: room?.left, paddingRight: room?.right }}>
+          {children}
+        </div>
       </div>
-      {panel && !beside && (
-        <Sheet open onOpenChange={setOpen}>
+      {pathway && !floats && (
+        <Sheet open={sheet} onOpenChange={setSheet}>
           <SheetContent className="w-full gap-0 border-0 sm:max-w-[440px] sm:border-l" showCloseButton={false} aria-describedby={undefined}>
-            <SheetTitle className="sr-only">Map</SheetTitle>
-            {panel}
+            <header className="flex flex-none items-center gap-0.5 py-2.5 pr-2.5 pl-[18px]">
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="text-base font-semibold wrap-anywhere">
+                  <span className="sr-only">Map of </span>
+                  {pathway.topic}
+                </SheetTitle>
+                <p className="text-[13px] text-muted-foreground">{progressText(pathway)}</p>
+              </div>
+              {/* The sheet covers the voice row. */}
+              <VoiceIndicator covers className="mr-1" />
+              {list}
+              <SheetClose asChild>
+                <Button variant="ghost" size="icon" aria-label="Close map" title="Close map">
+                  <X />
+                </Button>
+              </SheetClose>
+            </header>
+            {body}
           </SheetContent>
         </Sheet>
       )}
-    </OpenPiece>
+    </OpenMap>
   );
 }
 
-/**
- * The map in the conversation. Only the latest one is drawn, and it stays up to
- * date; where the map changed before is a line that opens it.
- */
-export function MessageMap({ message, session }: { message: LocalMessage; session: Session }) {
-  const { pathway, messages } = useSession(session);
-  const show = useContext(OpenPiece);
-  const narrow = useMedia("(max-width: 639px)");
-  if (!pathway || !message.map) return null;
-  if (messages.findLast((m) => m.map)?.id !== message.id)
-    return (
-      <button
-        className="inline-flex min-h-7 items-center gap-1 self-start text-left text-[13px] text-muted-foreground hover:text-foreground"
-        onClick={() => show()}
-      >
-        {message.map} <ChevronRight className="size-3.5" />
-      </button>
-    );
+/** Says in the conversation that the map was made or changed, and opens it. */
+export function MessageMap({ message }: { message: LocalMessage }) {
+  const show = useContext(OpenMap);
+  if (!message.map) return null;
   return (
-    <KeepsEnd>
-      <PathwayMap still pathway={pathway} narrow={narrow} onSelect={show} />
-    </KeepsEnd>
-  );
-}
-
-/** A frame whose content changes height, as the list gives way to the map,
-    without moving a conversation away from its end. */
-function KeepsEnd({ children }: { children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = frame.current?.closest<HTMLElement>("[data-scroller]");
-    if (!scroller) return;
-    const box = frame.current!;
-    let gap = 0;
-    let height = 0;
-    const measure = () => {
-      gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-      height = box.offsetHeight;
-    };
-    // Scrolling that a change of height caused comes before the observer.
-    const scrolled = () => void (box.offsetHeight === height && measure());
-    measure();
-    const watch = new ResizeObserver(() => {
-      if (gap < 80) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
-      measure();
-    });
-    watch.observe(box);
-    scroller.addEventListener("scroll", scrolled);
-    return () => {
-      watch.disconnect();
-      scroller.removeEventListener("scroll", scrolled);
-    };
-  }, []);
-  return (
-    <div ref={frame} className="my-1 rounded-xl border bg-sidebar/60">
-      {children}
-    </div>
+    <button
+      className="inline-flex min-h-7 items-center gap-1 self-start text-left text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+      onClick={show}
+    >
+      {message.map} <ChevronRight className="size-3.5" />
+    </button>
   );
 }

@@ -477,8 +477,7 @@ function resultLines({ asked: { question }, answer, typed, spoken, drawing }: Ev
   } else if (answer.text) lines.push("Answered in their own words.");
   else if (spoken) lines.push("Answered aloud, in their own words: <user_spoken> is their answer" + (drawing ? ", with their drawing." : "."));
   else lines.push("Answered with a drawing alone.");
-  if (answer.confidence === SURE) lines.push("Confidence: 50 %, where the slider starts, so it may not have been set.");
-  else if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
+  if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
   if (answer.dictated) lines.push("Some of the words were dictated, so expect filler and misheard words.");
   if (question.kind === "choice" || answer.text) lines.push(...drew);
   return lines.join("\n");

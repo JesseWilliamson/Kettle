@@ -94,7 +94,7 @@ test("the editor and its fonts load only when it is opened, from our own origin"
 });
 
 test("a question invites a drawing, and a drawing alone answers it", async ({ open }) => {
-  const { page, db, form, submit, summary } = await ask(open, block);
+  const { page, db, form, submit, slider, summary } = await ask(open, block);
   const pad = thinkpad(page);
   await expect(form.getByText("A drawing would help here.")).toBeVisible();
   await pad.open(form.getByRole("button", { name: "Thinkpad" }));
@@ -104,9 +104,12 @@ test("a question invites a drawing, and a drawing alone answers it", async ({ op
   // Its last marks go too, however soon it is sent.
   await pad.stroke([[0.2, 0.3], [0.3, 0.3]]);
   await submit.click();
+  await expect(form.getByText("Set how sure you are first.")).toBeVisible();
+  await slider.fill("60");
+  await submit.click();
   await expect(summary.getByRole("button", { name: /^Open your drawing/ })).toBeVisible();
   const { answer, drawing } = db.turns.at(-1);
-  expect(answer).toEqual({ questionId: block.id, confidence: 50 });
+  expect(answer).toEqual({ questionId: block.id, confidence: 60 });
   expect(JSON.parse(gunzipSync(Buffer.from(drawing.scene, "base64")).toString()).length).toBe(3);
   await expect(summary.getByText("Your answer")).toHaveCount(0);
   await page.reload();
@@ -114,13 +117,14 @@ test("a question invites a drawing, and a drawing alone answers it", async ({ op
 });
 
 test("a drawing goes with a choice, and comes back when the answer is refused", async ({ open }) => {
-  const { page, ui, db, form, submit } = await ask(open, pendulum);
+  const { page, ui, db, form, submit, slider } = await ask(open, pendulum);
   const pad = thinkpad(page);
   await expect(form.getByText("A drawing would help here.")).toHaveCount(0);
   await ui.option("It doubles").click();
   await pad.open(form.getByRole("button", { name: "Thinkpad" }));
   await pad.block();
   await expect(pad.going).toHaveCount(1);
+  await slider.fill("60");
   db.answerMode = "limit";
   await submit.click();
   await page.getByText("The monthly AI budget is used up.").waitFor();
@@ -208,7 +212,7 @@ test("what doesn't belong is hidden", async ({ open }) => {
 
 for (const phone of [false, true])
   test(`voice can be switched while drawing, and what is said goes along, on a ${phone ? "phone" : "desktop"}`, async ({ open }) => {
-    const { page, form, submit, db } = await ask(open, block, { phone, speech: "ok" });
+    const { page, form, submit, slider, db } = await ask(open, block, { phone, speech: "ok" });
     const pad = thinkpad(page, { touch: phone });
     await pad.open(form.getByRole("button", { name: "Thinkpad" }));
     await pad.block();
@@ -221,6 +225,7 @@ for (const phone of [false, true])
     await expect(pad.going.last()).toBeVisible();
     await stop.click();
     if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+    await slider.fill("60");
     await submit.click();
     await expect.poll(() => db.turns.at(-1)?.spoken).toBe("friction has to point up the slope");
     expect(db.turns.at(-1).drawing.images.length).toBeGreaterThan(0);
@@ -228,7 +233,7 @@ for (const phone of [false, true])
 
 for (const width of [390, 320])
   test(`on a ${width} px phone it covers the chat, keeps the question and takes touch`, async ({ open }) => {
-    const { page, form, submit, db } = await ask(open, block, { phone: true, width, height: width === 390 ? 844 : 568 });
+    const { page, form, submit, slider, db } = await ask(open, block, { phone: true, width, height: width === 390 ? 844 : 568 });
     const pad = thinkpad(page, { touch: true });
     await pad.open(form.getByRole("button", { name: "Thinkpad" }));
     await expect(pad.surface.getByText("A block slides")).toBeVisible();
@@ -241,6 +246,7 @@ for (const width of [390, 320])
     await pad.surface.getByRole("button", { name: "Done" }).click();
     await expect(form.getByRole("group", { name: "Your drawing" })).toBeVisible();
     await noOverflow(page);
+    await slider.fill("60");
     await submit.click();
     await expect.poll(() => db.turns.at(-1)?.drawing.images.length).toBeGreaterThan(0);
   });

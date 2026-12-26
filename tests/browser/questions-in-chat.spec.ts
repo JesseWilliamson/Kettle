@@ -60,6 +60,7 @@ test("a question can be replied to in the chat, and a failed reply keeps the ans
   await ui.message.fill("Another quiz please");
   await ui.message.press("Enter");
   await ui.option("its prime factors are new").click();
+  await page.getByRole("slider").fill("70");
   db.answerMode = "fail";
   await submit.click();
   await page.getByText("Replies are busy right now").waitFor();

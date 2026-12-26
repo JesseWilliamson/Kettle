@@ -205,7 +205,7 @@ test("A drawing and speech together answer an open question", async () => {
   const t = setup([asks("toolu_1"), says({ type: "text", text: "Right." })]);
   const events = await t.run({ text: "Quiz me" });
   const questionId = events.find((e) => e.type === "question").question.id;
-  await t.run({ chatId: events[0].id, answer: { questionId }, spoken: "it has to balance the weight", drawing: drawn() });
+  await t.run({ chatId: events[0].id, answer: { questionId, confidence: 70 }, spoken: "it has to balance the weight", drawing: drawn() });
   const content = t.sent[1].messages.at(-1).content;
   assert.equal(content[0].type, "tool_result");
   assert.match(content[0].content, /the drawing that follows, with what they said aloud/);
@@ -228,7 +228,7 @@ test("Pictures go when their chat goes, and when their message was refused", asy
   const t = setup([asks("toolu_1"), says({ type: "text", text: "Right." })]);
   const events = await t.run({ text: "Quiz me" });
   const chatId = events[0].id;
-  const answer = { questionId: events.find((e) => e.type === "question").question.id };
+  const answer = { questionId: events.find((e) => e.type === "question").question.id, confidence: 70 };
   // Another tab answered while this one's pictures were being stored.
   const prepared = await t.ai.prepare(me, { chatId, answer, drawing: drawn() });
   await t.run({ chatId, answer: { ...answer, text: "Up" } });
@@ -245,7 +245,7 @@ test("Extraction sees the drawing beside the answer it belongs to", async () => 
   const events = await t.run({ text: "Quiz me" });
   const chatId = events[0].id;
   const questionId = events.find((e) => e.type === "question").question.id;
-  await t.run({ chatId, answer: { questionId }, drawing: drawn("F up") });
+  await t.run({ chatId, answer: { questionId, confidence: 70 }, drawing: drawn("F up") });
   t.replies.push(
     says({
       type: "tool_use",
