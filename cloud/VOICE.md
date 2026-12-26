@@ -27,47 +27,71 @@ closing the page throws it away. Ten minutes without a word end a conversation.
 
 `conversation.ts` decides, from loudness (`hearing.ts`) and words (`words.ts`):
 
-- A turn ends after 1.7 s of quiet, or 4.2 s when the words so far sound
-  unfinished ("because", "um"). Going on while the text is being made joins the
-  two pieces into one message.
-- A service that notices the end of a turn itself (`turns`) decides instead. If it
-  says nothing for 8 s of quiet, the page decides after all.
+- ElevenLabs notices the end of a turn itself. The page then waits another 1.5 s,
+  and 4.2 s when the words sound unfinished ("because", "um"), as people who
+  explain stop to think. If the service says nothing for 8 s of quiet, the page
+  decides after all.
+- With the browser's recognition a turn ends after 1.7 s of quiet, or 4.2 s when
+  unfinished. Going on while the text is being made joins the two pieces.
 - The page's own voice mustn't interrupt it. The microphone is opened with echo
   cancellation, what is left of the voice is learnt as loudness and has to be
   exceeded, and words that were just read aloud are recognised as an echo. After a
   false alarm it goes back to the sentence it stopped at.
 
-## Speech to text
+## ElevenLabs, or the browser
 
-`Transcriber` in `types.ts` is the whole interface. Today there is one, the
-browser's own recognition (`browser-speech.ts`): free, but some browsers have
-none, and most send the sound to their maker. A note says so once. Where there is
-none, the buttons aren't there. Fillament gets only text and never keeps sound.
+With a key, ElevenLabs hears (Scribe v3 live) and reads (Eleven v4 Turbo). Without
+one, or for ten minutes after it refused (quota, limit, an error), the browser
+does both: free, but some browsers can't, and most send the sound to their maker. A
+note says so quietly. Where there is neither, the buttons aren't there.
 
-To add a service, write one file that returns a `Transcriber` and put it first in
-`findTranscriber` (`index.ts`). It is expected to look like this: our server makes
-a pass that lasts minutes, and the page opens a WebSocket with it, sends 16 kHz
-sound, and gets words while they are said and an event when the person has
-finished. `tests/support/transcriber.ts` is a scripted service of that shape, and
-`conversation.test.ts` runs whole conversations on it. Such a service also needs:
+- **The key** is `ELEVENLABS_API_KEY`, in `.env.local` for local development. In
+  production the server reads it from the secret `ELEVENLABS_SECRET_ARN` names
+  (`cloud/terraform`, `elevenlabs_secret_arn`). It needs the scopes Text to
+  Speech, Speech to Text and Voices (read), and no others. Give it a credit limit:
+  a pass opens one connection, and how much is read on it can't be capped.
+- **Passes.** `POST /v2/voice` gives the page a pass for one connection, for
+  hearing or for reading, 500 a day for each account. The page then talks to
+  `wss://api.elevenlabs.io` directly, which `proxy.ts` allows only with a key.
+- **What it gets**: sound while someone dictates or talks, and the words that are
+  read aloud. No names, notes or ids. Fillament never keeps the sound.
+- **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
+  voice to the end of the turn. It is paid by the time of the sound sent.
+- **Reading** (`elevenlabs-voice.ts`): one connection for a reply, so it sounds like
+  one piece, opened when the message is sent, so the voice is loaded when the first
+  sentence arrives (0.2 s to the first sound instead of 0.6 s). One sentence is
+  asked for ahead of the one being read, as every letter sent is paid. To
+  interrupt, the connection is closed. The protocol gives square brackets, slashes
+  and angle brackets meanings of their own, so they are taken out.
 
-- a `signedIn` route for the pass, with a daily limit and an opaque client id; the
-  key never leaves the server, is never logged, and in production comes from
-  Secrets Manager as in `lib/server/chat-token.ts`;
-- its one host in `connect-src` (`proxy.ts`), only when it is set up;
-- its name in the first-time note (`voice-notes.tsx`).
+`Transcriber` and `Speaker` in `types.ts` are all the rest knows, so another service
+is one file each. `tests/support/elevenlabs.ts` is a strict script of both
+protocols. Tests blank the key, and a test that would reach ElevenLabs fails.
 
-Send it sound, languages and at most a list of technical terms: no names, chat
-text or notes.
+## The voice
 
-## Reading aloud
+Adam Tyler reads, unless the account chose another in **Settings → Voice**. The list
+is the voices added to the ElevenLabs account (at most 12, refreshed every ten
+minutes): add one there and it can be chosen here. ElevenLabs' premade voices aren't
+offered, because they end on 31 December 2026. The choice is in `v2/<account>/voice.json`.
+The server names the voice with each pass. When a voice gives no sound, the page
+tries Talia, which ElevenLabs keeps for good, and then the browser's. Samples are
+ElevenLabs' own, pass through `/v2/voice/sample` and cost nothing.
 
-`aloud.ts` cuts a streaming reply into sentences for the ear: no Markdown, maths
-in words (`maths.ts`), and a short mention of code, tables, pages and diagrams. A
-question is read with its options from the public question only, so its key can't
-be heard. `Speaker` in `types.ts` is the interface; `browser-voice.ts` uses the
-best voice on the device. Phones play sound only after a tap, so the tap that
-starts a conversation unlocks it.
+## Words for the ear
+
+`aloud.ts` cuts a streaming reply into sentences: no Markdown, and a short mention
+of code, tables, pages and diagrams. A question is read with its options from the
+public question only, so its key can't be heard. `numbers.ts` puts numbers, money,
+dates, units and abbreviations in words, and `maths.ts` formulas, by rules.
+
+A sentence with maths is also given to Claude Haiku 5.5 (`lib/server/spoken-maths.ts`,
+`/v2/voice/maths`), which says it as a teacher would. It is asked up to three
+sentences ahead of the voice (`phrasing.ts`), and counts towards the account's
+monthly AI budget. The rules' words are read when it takes longer than 1.5 s of
+silence, fails, the budget is used up, or its answer looks wrong: LaTeX left in
+it, a number or the lesson's words missing, or far too long. Sentences it has said
+are remembered.
 
 ## What the model is told
 

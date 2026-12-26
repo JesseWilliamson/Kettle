@@ -49,6 +49,8 @@ resource "aws_cloudformation_stack" "notes" {
     NeonAuthUrl    = var.neon_auth_url
     SiteDomain     = local.domain
     InteractiveUrl = var.interactive_domain == "" ? "" : "https://${var.interactive_domain}/interactive.html"
+    # Only where the key is. The key itself never goes through Terraform.
+    ElevenLabsSecretArn = var.elevenlabs_secret_arn
     AllowedAccounts = join(",", [
       for email, id in var.allowed_accounts : "${sha256(email)}:${sha256("kettle:${id}")}"
     ])
