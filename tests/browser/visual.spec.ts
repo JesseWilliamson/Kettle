@@ -7,6 +7,7 @@ import { expect, go, stream, test as base, type OpenOptions } from "../support/a
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
 import { drawn, withDiagrams } from "../support/diagram";
+import { charted, sketched, withSketches } from "../support/sketch";
 import { circle, market, mast } from "../../lib/diagram/examples";
 import { frameOf, withPages } from "../support/interactive";
 import { herd } from "../../lib/server/interactive/demo";
@@ -542,6 +543,18 @@ for (const [name, example, picture] of [
 ] as const)
   state(name, async ({ open, shot }) => {
     const { page } = await open(withDiagrams(drawn(example)));
+    await page.getByRole("figure").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shot(page, picture);
+  });
+
+for (const [name, ref, picture] of [
+  ["sketch", () => sketched("triangle"), "sketch"],
+  ["graph in a sketch", () => sketched("market"), "sketch-graph"],
+  ["lanes in a sketch", () => charted("lanes"), "sketch-lanes"],
+] as const)
+  state(name, async ({ open, shot }) => {
+    const { page } = await open(withSketches(await ref()));
+    await page.locator(".sk-sheet canvas").waitFor();
     await page.getByRole("figure").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot(page, picture);
   });

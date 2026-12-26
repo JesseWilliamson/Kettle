@@ -15,6 +15,7 @@ import { createNoteReader } from "./note-reader";
 import { createNotes } from "./notes";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
+import { createSketches } from "./sketches";
 import { createStore } from "./store";
 import type { Job, Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
@@ -180,7 +181,7 @@ function build(clients: Clients) {
   });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), createDiagrams({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  const features: ChatFeature[] = [spokenFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
   return {
     store,
     search,

@@ -4,6 +4,7 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { DiagramCard } from "@/components/diagram/diagram";
+import { SketchFigure } from "@/components/sketch/sketch";
 import { KeepsEnd } from "@/components/keeps-end";
 import { Button } from "@/components/ui/button";
 import { interactiveUrl } from "@/lib/account";
@@ -14,14 +15,15 @@ import { split, type Entry } from "@/lib/interactive/split";
 import { clearSuspect, isSuspect, noteRunning } from "@/lib/interactive/suspects";
 import { noteUse } from "@/lib/interactive/used";
 import type { DiagramRef } from "@/lib/schema/diagram";
+import type { SketchRef } from "@/lib/schema/sketch";
 import { REASONS, type PageState, type PublicInteractive, type Reason, type Vote } from "@/lib/schema/interactive";
 import { useSession, type Session } from "@/lib/sessions";
 import { useLarge } from "./enlarge";
 import "./interactive.css";
 
 /** The reply's text as Markdown, with its pages between the pieces. */
-export function ReplyWithPages({ text, entries, diagrams, streaming, session, markdown }: { text: string; entries: Entry[]; diagrams?: DiagramRef[]; streaming: boolean; session: Session; markdown: (text: string, streaming: boolean) => ReactNode }) {
-  const pieces = split(text, interactiveUrl ? entries : [], streaming, diagrams);
+export function ReplyWithPages({ text, entries, diagrams, sketches, streaming, session, markdown }: { text: string; entries: Entry[]; diagrams?: DiagramRef[]; sketches?: SketchRef[]; streaming: boolean; session: Session; markdown: (text: string, streaming: boolean) => ReactNode }) {
+  const pieces = split(text, interactiveUrl ? entries : [], streaming, diagrams, sketches);
   const last = pieces.findLast((p) => p.type === "text");
   return pieces.map((p) =>
     p.type === "text" ? (
@@ -29,6 +31,10 @@ export function ReplyWithPages({ text, entries, diagrams, streaming, session, ma
     ) : p.type === "diagram" ? (
       <KeepsEnd key={p.key}>
         <DiagramCard key={p.diagram.version} data={p.diagram} session={session} />
+      </KeepsEnd>
+    ) : p.type === "sketch" ? (
+      <KeepsEnd key={p.key}>
+        <SketchFigure key={p.sketch.version} data={p.sketch} />
       </KeepsEnd>
     ) : p.entry.state === "ready" && p.entry.version ? (
       <KeepsEnd key={p.key}>

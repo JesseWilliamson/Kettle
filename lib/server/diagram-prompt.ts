@@ -112,8 +112,8 @@ Example, a ladder whose foot can be dragged:
 };
 export const READ_DIAGRAM_TOOL = {
   name: READ_DIAGRAM,
-  description: "The full description of a diagram made earlier in this chat, to change it or to be exact about it.",
-  inputSchema: { type: "object", properties: { id: { type: "string", description: "Like d_8fK2pQ1xZ0aB" } }, required: ["id"] },
+  description: "The full description of a diagram or sketch made earlier in this chat, to change it or to be exact about it.",
+  inputSchema: { type: "object", properties: { id: { type: "string", description: "Like d_8fK2pQ1xZ0aB or s_8fK2pQ1xZ0aB" } }, required: ["id"] },
 };
 
 export const DIAGRAM_PROMPT = `Interactive diagrams
@@ -121,7 +121,7 @@ export const DIAGRAM_PROMPT = `Interactive diagrams
 draw_diagram puts a diagram in your reply that the person changes: they drag a point or move a slider and see what follows. It is quick and cheap, and it is your normal way to show something interactive, in any subject: geometry, graphs, forces, supply and demand, distributions, doses over time, proportions.
 
 When to draw one
-- When they ask for something interactive, a demo or a diagram, make it now, in this reply. Don't ask first, don't offer less, and never tell them it can't be made when it can.
+- When they ask for something interactive or a demo, make it now, in this reply. Don't ask first, don't offer less, and never tell them it can't be made when it can.
 - Otherwise, when changing something would teach more than reading about it. Most replies need none.
 - What points, lines, shapes and graphs can't show, such as hundreds of agents meeting, is for create_interactive if you have that tool, and else for words. Don't use create_interactive for anything a diagram can show.
 

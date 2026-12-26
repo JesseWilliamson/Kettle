@@ -6,13 +6,15 @@ import { createModel, Problems, type Edits, type Model } from "@/lib/diagram/mod
 import { plainText } from "@/lib/interactive/dress";
 import type { DiagramRef } from "@/lib/schema/diagram";
 import type { UsedInteractive } from "@/lib/schema/interactive";
+import type { SketchRef } from "@/lib/schema/sketch";
 import type { ChatFeature, ToolContext } from "./ai";
 import { newId } from "./chats";
 import { DIAGRAM_PROMPT, DRAW_TOOL, READ_DIAGRAM_TOOL } from "./diagram-prompt";
 import { Invalid } from "./errors";
 import { checkUsed } from "./interactive/check";
+import { newestSketch } from "./sketches";
 
-type Chat = { messages: { diagrams?: DiagramRef[] }[] };
+type Chat = { messages: { diagrams?: DiagramRef[]; sketches?: SketchRef[] }[] };
 const refsOf = (chat: Chat | null, more: DiagramRef[] = []) => [...(chat?.messages ?? []).flatMap((m) => m.diagrams ?? []), ...more];
 const newest = (refs: DiagramRef[], id: unknown) => refs.filter((r) => r.id === id).sort((a, b) => b.version - a.version)[0];
 const MOST = 3;
@@ -74,7 +76,10 @@ export function createDiagrams({ chats }: { chats: { get(account: string, id: st
     return { id: ref.id, place: `[[${ref.id}]]`, numbers: summary(model), ...(ignored.length ? { ignored: ignored.slice(0, 8) } : {}) };
   }
   async function read(input: Record<string, unknown>, ctx: ToolContext) {
-    const ref = newest(refsOf(await chats.get(ctx.account, ctx.chatId), ctx.reply.diagrams), input.id);
+    const chat = await chats.get(ctx.account, ctx.chatId);
+    const sketch = newestSketch(chat, ctx.reply.sketches, input.id);
+    if (sketch) return { alt: sketch.alt, source: sketch.source };
+    const ref = newest(refsOf(chat, ctx.reply.diagrams), input.id);
     if (!ref) throw new Invalid("There is no diagram with that id in this chat.");
     return { title: ref.title, ...asWritten(ref) };
   }

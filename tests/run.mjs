@@ -41,6 +41,11 @@ const areas = {
     tests: ["diagram"],
     pictures: ["diagram"],
   },
+  sketch: {
+    files: /^(components\/(sketch|interactive\/enlarge)|lib\/(sketch|draw\/palette|server\/(sketch|mermaid)|schema\/sketch)|vendor\/excalidraw)/,
+    tests: ["sketch"],
+    pictures: ["sketch"],
+  },
   library: {
     files: /^(components\/library|lib\/(imports|library))/,
     tests: ["library", "sidebar"],

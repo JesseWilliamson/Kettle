@@ -5,7 +5,8 @@ the diagram as data in one `draw_diagram` call and the app draws it. There is no
 second AI call, no generated code, no frame and no extra domain, so it shows
 within seconds, costs little more than the reply around it, and works in
 production as it is. Programmed pages ([INTERACTIVE.md](INTERACTIVE.md)) are for
-what data can't express, such as many agents that meet.
+what data can't express, such as many agents that meet. A picture that needn't
+change is a sketch ([SKETCHES.md](SKETCHES.md)).
 
 | Where | What |
 | --- | --- |

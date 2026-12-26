@@ -1,0 +1,58 @@
+/* A sketch in a reply. It has no frame: it stands on the page like the words do. */
+.sk-card:not([data-large]) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.sk-frame {
+  overflow: auto hidden;
+  background: none;
+}
+.sk-open {
+  display: block;
+  width: fit-content;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+.sk-open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.sk-sheet {
+  display: block;
+}
+.sk-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sk-card[data-large] {
+  width: fit-content;
+  min-width: min(420px, 100vw);
+  max-width: calc(100vw - 48px);
+}
+.sk-card[data-large] .sk-frame {
+  overflow: auto;
+  width: min(1100px, 100vw - 50px);
+  padding: 8px 24px 28px;
+}
+.sk-card[data-large] .sk-open {
+  margin: auto;
+  cursor: zoom-out;
+}
+.sk-card[data-large] .sk-close {
+  align-self: flex-end;
+  margin: 8px 8px 0;
+}
+@media (max-width: 639px) {
+  .sk-card[data-large] {
+    max-width: none;
+  }
+  .sk-card[data-large] .sk-frame {
+    display: flex;
+    width: 100%;
+    padding: 0 16px 16px;
+  }
+}

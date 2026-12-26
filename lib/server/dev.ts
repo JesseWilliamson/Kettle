@@ -19,6 +19,7 @@ import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
 import { examples } from "@/lib/diagram/examples";
+import { mermaids, sketches } from "@/lib/sketch/examples";
 import { demo } from "./interactive/demo";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
@@ -73,6 +74,20 @@ function diagram(content: string | any[]): { text: string } | { name: string; in
   return { name: "draw_diagram", input: examples[name ?? "mast"] };
 }
 
+/** "Show me a sketch" gives one of a triangle; "steps", "lanes" and others in lib/sketch/examples.ts by their names. */
+function sketch(content: string | any[]): { text: string } | { name: string; input: object } | undefined {
+  const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content || [];
+  const result = blocks.find((b) => b.type === "tool_result")?.content;
+  const place = typeof result === "string" && /"place":"(\[\[s_\w+\]\])"/.exec(result)?.[1];
+  if (place) return { text: `Here is what we know.\n\n${place}\n\nWhat would you work out first?` };
+  const said = blocks.map((b) => b.text ?? "").join("\n");
+  if (!/\bsketch\b/i.test(said) || result) return;
+  const mermaid = Object.keys(mermaids).find((name) => said.includes(name)) as keyof typeof mermaids | undefined;
+  if (mermaid) return { name: "draw_mermaid", input: mermaids[mermaid] };
+  const name = Object.keys(sketches).find((name) => said.includes(name)) as keyof typeof sketches | undefined;
+  return { name: "draw_sketch", input: sketches[name ?? "triangle"] };
+}
+
 function standIn(): Clients["ai"] {
   const reply =
     "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
@@ -93,8 +108,8 @@ function standIn(): Clients["ai"] {
     const page = demo(params);
     if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const last = messages.at(-1)?.content;
-    const sketch = diagram(last);
-    if (sketch) return "text" in sketch ? say(sketch.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...sketch }] };
+    const drawn = sketch(last) ?? diagram(last);
+    if (drawn) return "text" in drawn ? say(drawn.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...drawn }] };
     const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
     const text = blocks.filter((b: any) => b.type === "text").at(-1)?.text || "";

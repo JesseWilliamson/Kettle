@@ -130,3 +130,20 @@ test("a diagram is drawn by the stand-in, used, and changed state reaches the se
   await expect(page.getByRole("figure", { name: "A wire from a mast to a peg" })).toBeVisible();
   await page.close();
 });
+
+test("a sketch and a flow are drawn by the stand-in on the server, and are there after a reload", async ({ browser }) => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(60_000);
+  const ui = controls(page);
+  await page.goto(origin);
+  const shown = page.locator(".sk-sheet canvas");
+  for (const [n, said] of [[1, "Show me a sketch"], [2, "Show me a sketch of the lanes"]] as const) {
+    await ui.message.fill(said);
+    await ui.send.click();
+    await expect(shown).toHaveCount(n);
+    await expect(ui.stop).toHaveCount(0);
+  }
+  await page.reload();
+  await expect(page.getByRole("figure", { name: /^An order going from the customer/ })).toBeVisible();
+  await page.close();
+});

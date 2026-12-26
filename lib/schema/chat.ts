@@ -3,6 +3,7 @@
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
 import { DiagramEvent, DiagramRef } from "./diagram";
+import { SketchEvent, SketchRef } from "./sketch";
 import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
 import { Pathway, type PathwaySummary } from "./pathway";
 
@@ -101,6 +102,8 @@ export const ChatMessage = z.object({
   interactives: z.array(InteractiveRef).optional(),
   /** Replies: the diagrams in it, placed by [[d_…]] in the text. */
   diagrams: z.array(DiagramRef).optional(),
+  /** Replies: the sketches in it, placed by [[s_…]] in the text. */
+  sketches: z.array(SketchRef).optional(),
   /** Replies: what was added to the graph with it. */
   added: z.array(Added).optional(),
   /** Replies: why the reply ended early. */
@@ -135,6 +138,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pathway"), pathway: Pathway, map: z.string().optional() }),
   InteractiveEvent,
   DiagramEvent,
+  SketchEvent,
   z.object({ type: z.literal("added"), added: Added }),
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
