@@ -28,6 +28,8 @@ export type LocalMessage = ChatMessage & {
   jump?: string;
   /** Replies sent here: their interactive pages, from the first sign of one. */
   pages?: Entry[];
+  /** Replies sent here: a diagram is being drawn. */
+  sketching?: boolean;
 };
 export type SessionView = {
   chatId?: string;
@@ -210,7 +212,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -234,6 +236,12 @@ export class Session {
           flush();
           this.patchMessage(replyId, (m) => ({ pages: withEvent(m.pages, event) }));
           break;
+        case "diagram": {
+          flush();
+          const { ref } = event;
+          this.patchMessage(replyId, (m) => ({ sketching: !ref, ...(ref ? { diagrams: [...(m.diagrams ?? []).filter((d) => d.id !== ref.id), ref] } : {}) }));
+          break;
+        }
         case "pathway":
           this.setPathway(event.pathway);
           if (event.map) this.patchMessage(replyId, { map: event.map });

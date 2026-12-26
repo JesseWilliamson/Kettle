@@ -1,0 +1,306 @@
+/* Diagrams in a reply, inside the card of interactive.css. */
+.dg-card {
+  --dg: var(--foreground);
+}
+.dg-card [data-color="ink"] {
+  --dg: var(--foreground);
+}
+.dg-card [data-color="accent"] {
+  --dg: var(--brand-ink);
+}
+.dg-card [data-color="muted"] {
+  --dg: var(--faint);
+}
+.dg-card [data-color="green"] {
+  --dg: var(--ok);
+}
+.dg-card [data-color="amber"] {
+  --dg: var(--warn);
+}
+.dg-card [data-color="red"] {
+  --dg: var(--danger);
+}
+.dg-body {
+  overflow: hidden auto;
+}
+.dg-stage {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dg-stage svg {
+  display: block;
+}
+.dg-line {
+  fill: none;
+  stroke: var(--dg);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+[data-type="curve"] > .dg-line {
+  stroke-width: 2.25;
+}
+[data-type="angle"] > .dg-line {
+  stroke-width: 1.4;
+}
+.dg-line[data-dashed="true"] {
+  stroke-dasharray: 5 5;
+}
+.dg-area {
+  fill: color-mix(in srgb, var(--dg) 14%, transparent);
+}
+.dg-head {
+  fill: var(--dg);
+}
+.dg-dot {
+  fill: var(--dg);
+  stroke: var(--background);
+  stroke-width: 1.5;
+}
+.dg-grid {
+  fill: none;
+  stroke: color-mix(in srgb, var(--border) 75%, transparent);
+}
+.dg-axis {
+  fill: none;
+  stroke: var(--input);
+  stroke-width: 1.25;
+}
+.dg-tick {
+  fill: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 3px;
+}
+.dg-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 3px;
+  visibility: hidden;
+  color: var(--dg);
+  font-size: 13.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  /* Keeps a line behind it from running through the letters. */
+  text-shadow:
+    0 0 3px var(--background),
+    0 0 3px var(--background),
+    0 0 5px var(--background);
+}
+.dg-label[data-color="muted"] {
+  color: var(--muted-foreground);
+}
+.dg-card .katex {
+  font-size: 1.12em;
+}
+.dg-axis-name {
+  position: absolute;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* A point to drag: a dot within an area that is easy to hit. Only that area
+   takes touches from the page's scrolling. */
+.dg-handle {
+  position: absolute;
+  top: -22px;
+  left: -22px;
+  width: 44px;
+  height: 44px;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+}
+.dg-handle::before,
+.dg-handle::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: var(--dg);
+  box-shadow: 0 0 0 2px var(--background);
+}
+.dg-handle::before {
+  inset: 9px;
+  background: color-mix(in srgb, var(--dg) 24%, transparent);
+  box-shadow: none;
+  transition: inset 120ms;
+}
+.dg-handle:hover::before,
+.dg-handle[data-held]::before {
+  inset: 5px;
+}
+.dg-handle:focus-visible {
+  outline: none;
+}
+.dg-handle:focus-visible::after {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--brand);
+}
+.dg-stage[data-held],
+.dg-handle[data-held] {
+  cursor: grabbing;
+}
+
+/* What it says and its controls ------------------------------------------- */
+.dg-panel {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border);
+}
+.dg-panel.hidden {
+  display: none;
+}
+.dg-notes {
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+.dg-notes .katex-display {
+  margin: 0;
+  text-align: left;
+}
+.dg-notes .katex-display > .katex {
+  text-align: left;
+}
+.dg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5em) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+  min-height: 32px;
+  font-size: 13.5px;
+}
+.dg-row:has(button[data-slot="button"]) {
+  grid-template-columns: minmax(0, 9.5em) minmax(80px, 1fr) auto auto;
+}
+.dg-row output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dg-row button[data-slot="button"] {
+  margin: 0 -8px 0 -6px;
+}
+.dg-slider {
+  display: block;
+  width: 100%;
+  height: 30px;
+  background: transparent;
+  cursor: pointer;
+}
+.dg-row[data-kind="switch"] {
+  grid-template-columns: 1fr auto;
+}
+.dg-row[data-kind="switch"] label {
+  padding: 5px 0;
+}
+.dg-row[data-kind="switch"] [data-state="checked"] {
+  background-color: var(--brand);
+}
+.dg-row[data-kind="switch"] [data-slot="switch-thumb"] {
+  background-color: #fff;
+}
+.dg-row[data-kind="choice"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.dg-row legend {
+  float: left;
+}
+.dg-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--secondary);
+}
+.dg-options label {
+  position: relative;
+}
+.dg-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dg-options label > span {
+  display: block;
+  padding: 5px 11px;
+  color: var(--muted-foreground);
+  border-radius: 7px;
+}
+.dg-options input:checked + span {
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.dg-options input:focus-visible + span {
+  outline: 2px solid var(--brand);
+}
+.dg-formula {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+.dg-formula input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  color: inherit;
+  font: 14px var(--mono);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: transparent;
+}
+.dg-formula input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.dg-formula p {
+  grid-column: 2;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.dg-formula p:empty {
+  display: none;
+}
+@container (max-width: 480px) {
+  .dg-row:not([data-kind]) {
+    grid-template-columns: 1fr auto;
+  }
+  .dg-row:not([data-kind]):has(button) {
+    grid-template-columns: 1fr auto auto;
+  }
+  .dg-row:not([data-kind]) .dg-slider {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  /* 16 px, or a phone zooms in on the field. */
+  .dg-formula input {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .dg-row[data-kind="switch"] label,
+  .dg-options label > span {
+    padding-block: 9px;
+  }
+}

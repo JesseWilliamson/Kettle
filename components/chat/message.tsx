@@ -131,7 +131,7 @@ export function Message({
       </article>
     );
   const pages = message.pages ?? entriesOf(message.interactives);
-  const thinking = streaming && !message.text && !pages.length && !message.steps?.length && !message.question;
+  const thinking = streaming && !message.text && !pages.length && !message.diagrams?.length && !message.steps?.length && !message.question;
   return (
     <article
       className={cn(frame, "flex min-w-0 flex-col gap-2")}
@@ -143,11 +143,11 @@ export function Message({
       {!!message.steps?.length && <Steps steps={message.steps} live={streaming && !message.text && !message.question} />}
       {thinking && (
         <p className="text-[15px] leading-[1.68]" role="status">
-          <span className={shimmer}>Thinking…</span>
+          <span className={shimmer}>{message.sketching ? "Drawing a diagram…" : "Thinking…"}</span>
         </p>
       )}
-      {(!!message.text || !!pages.length) && (
-        <ReplyWithPages text={message.text} entries={pages} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} />} />
+      {(!!message.text || !!pages.length || !!message.diagrams?.length) && (
+        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} />} />
       )}
       {message.state === "stopped" && <p className="text-[13px] text-faint">You stopped this reply.</p>}
       {message.state === "error" && (
@@ -181,7 +181,7 @@ export function Message({
               className={smallIcon}
               aria-label="Copy reply"
               title="Copy"
-              onClick={() => copy(plain(withoutTokens(message.text, pages), lookup))}
+              onClick={() => copy(plain(withoutTokens(message.text, pages, message.diagrams), lookup))}
             >
               {copied ? <Check /> : <Copy />}
             </Button>

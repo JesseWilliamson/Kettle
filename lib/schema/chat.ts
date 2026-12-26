@@ -2,6 +2,7 @@
 // streamed reply, and the requests. The server's private fields (a question's
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
+import { DiagramEvent, DiagramRef } from "./diagram";
 import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
 import { Pathway, type PathwaySummary } from "./pathway";
 
@@ -94,6 +95,8 @@ export const ChatMessage = z.object({
   map: z.string().optional(),
   /** Replies: the interactive pages in it, placed by [[i_…]] in the text. */
   interactives: z.array(InteractiveRef).optional(),
+  /** Replies: the diagrams in it, placed by [[d_…]] in the text. */
+  diagrams: z.array(DiagramRef).optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -125,6 +128,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   /** The chat's pathway as it is now. `map` as on a message, when its shape changed. */
   z.object({ type: z.literal("pathway"), pathway: Pathway, map: z.string().optional() }),
   InteractiveEvent,
+  DiagramEvent,
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
 ]);

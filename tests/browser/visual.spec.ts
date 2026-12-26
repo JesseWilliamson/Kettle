@@ -6,6 +6,8 @@ import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
+import { drawn, withDiagrams } from "../support/diagram";
+import { circle, market, mast } from "../../lib/diagram/examples";
 import { frameOf, withPages } from "../support/interactive";
 import { herd } from "../../lib/server/interactive/demo";
 import { openGraph, type GraphOptions } from "../support/graph-view";
@@ -510,3 +512,14 @@ state("interactive page", async ({ open, shot }) => {
   await expect(page.frameLocator("iframe").getByText("3 of 400 infected")).toBeVisible();
   await shot(page, "interactive-page");
 });
+
+for (const [name, example, picture] of [
+  ["diagram", mast, "diagram"],
+  ["playable diagram", circle, "diagram-play"],
+  ["graph in a diagram", market, "diagram-graph"],
+] as const)
+  state(name, async ({ open, shot }) => {
+    const { page } = await open(withDiagrams(drawn(example)));
+    await page.getByRole("figure").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await shot(page, picture);
+  });

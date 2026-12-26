@@ -66,6 +66,8 @@ export type ChatTool = {
   run: (input: Record<string, unknown>, ctx: ToolContext) => unknown;
   /** What the step under the reply says. */
   label?: (input: Record<string, unknown>, output?: unknown) => { label?: string; detail?: string } | undefined;
+  /** Runs as soon as a call to the tool begins to arrive. */
+  started?: (emit: ToolContext["emit"]) => void;
   /** The reply ends after this tool ran. */
   endsTurn?: boolean;
 };
@@ -461,6 +463,7 @@ export function createAi({
           said = message;
         };
         stream.on("streamEvent", (event) => {
+          if (event.type === "content_block_start" && event.content_block.type === "tool_use") byName.get(event.content_block.name)?.started?.(emit);
           if (event.type === "content_block_start" && event.content_block.type === "tool_use")
             json = ++started === 1 && !refused && isTeacherTool(event.content_block.name) ? "" : null;
           else if (json !== null && event.type === "content_block_delta" && event.delta.type === "input_json_delta") {

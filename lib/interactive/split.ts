@@ -1,14 +1,15 @@
 // Where pages go in a reply. The text is cut at each [[i_…]] so that a page is
 // a component of its own between pieces of Markdown: Markdown replaces its
 // HTML as text streams in, which would reload a page inside it.
+import type { DiagramRef } from "@/lib/schema/diagram";
 import type { InteractiveEvent, InteractiveRef, Stage } from "@/lib/schema/interactive";
 
 export type Entry = { id: string; title: string; state: Stage; version?: number };
-export type Piece = { type: "text"; key: string; text: string } | { type: "page"; key: string; entry: Entry };
+export type Piece = { type: "text"; key: string; text: string } | { type: "page"; key: string; entry: Entry } | { type: "diagram"; key: string; diagram: DiagramRef };
 
-const TOKEN = /\[\[(i_[A-Za-z0-9]{12})\]\]/g;
+const TOKEN = /\[\[([id]_[A-Za-z0-9]{12})\]\]/g;
 /** A token whose end hasn't arrived. */
-const ARRIVING = /\[\[(?:i(?:_[A-Za-z0-9]*\]?)?)?$/;
+const ARRIVING = /\[\[(?:[id](?:_[A-Za-z0-9]*\]?)?)?$/;
 
 /** The entries of a stored reply. */
 export const entriesOf = (refs: InteractiveRef[] = []): Entry[] => refs.map(({ id, title, version }) => ({ id, title, version, state: "ready" }));
@@ -18,7 +19,7 @@ export function withEvent(entries: Entry[] = [], { id, title, state, version }: 
   return entries.some((e) => e.id === id) ? entries.map((e) => (e.id === id ? entry : e)) : [...entries, entry];
 }
 
-export function split(text: string, entries: Entry[], streaming = false): Piece[] {
+export function split(text: string, entries: Entry[], streaming = false, diagrams: DiagramRef[] = []): Piece[] {
   if (streaming) text = text.replace(ARRIVING, "");
   const pieces: Piece[] = [];
   const placed = new Set<string>();
@@ -34,21 +35,25 @@ export function split(text: string, entries: Entry[], streaming = false): Piece[
     plain += text.slice(from, m.index);
     from = m.index + m[0].length;
     const entry = entries.find((e) => e.id === m[1] && e.state === "ready");
-    if (!entry || placed.has(entry.id) || (plain.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0) % 2) continue;
+    const diagram = diagrams.find((d) => d.id === m[1]);
+    if (!(entry || diagram) || placed.has(m[1]) || (plain.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0) % 2) continue;
     say(plain);
     plain = "";
-    placed.add(entry.id);
-    pieces.push({ type: "page", key: entry.id, entry });
+    placed.add(m[1]);
+    pieces.push(diagram ? { type: "diagram", key: diagram.id, diagram } : { type: "page", key: entry!.id, entry: entry! });
   }
   say(plain + text.slice(from));
   // Pages being made show where the reply has got to; a finished one that the
   // reply never placed goes at its end.
   for (const entry of entries) if (!placed.has(entry.id) && (streaming || entry.state === "ready")) pieces.push({ type: "page", key: streaming ? "making-" + entry.id : entry.id, entry: streaming && entry.state === "ready" ? { ...entry, state: "checking" } : entry });
+  // A diagram shows as soon as it is there, and keeps its key when it is placed.
+  for (const diagram of diagrams) if (!placed.has(diagram.id)) pieces.push({ type: "diagram", key: diagram.id, diagram });
   return pieces;
 }
 /** For copying a reply. */
-export const withoutTokens = (text: string, entries: Entry[]) =>
+export const withoutTokens = (text: string, entries: Entry[], diagrams: DiagramRef[] = []) =>
   text.replace(TOKEN, (_, id: string) => {
     const title = entries.find((e) => e.id === id)?.title;
-    return title ? `(Interactive page: ${title})` : "";
+    const drawn = diagrams.find((d) => d.id === id)?.title;
+    return title ? `(Interactive page: ${title})` : drawn ? `(Diagram: ${drawn})` : "";
   });
