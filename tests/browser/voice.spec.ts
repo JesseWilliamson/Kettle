@@ -15,8 +15,10 @@ const spoken = (db: any) => db.turns.map((t: any) => t.spoken);
 test("a long session: several messages, two chats, an answer and a streaming reply, nothing lost, repeated or misplaced", async ({
   open,
 }) => {
-  const { page, ui, db, submit } = await ask(open, pendulum, { speech: "ok", sidebar: "chats" });
+  const { page, ui, db, submit } = await ask(open, pendulum, { speech: "ok" });
   const v = voice(page);
+  // Home lists a chat under Recents too.
+  const chats = ui.nav.getByRole("region", { name: "Chats" });
   await v.start.click();
   await listening(page);
   await page.getByRole("button", { name: "Got it" }).click();
@@ -48,7 +50,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   expect(db.turns.at(-1).spoken).toBeUndefined();
   await say(page, "while it thinks I wonder", maybe("about air"));
   // In another chat, what follows belongs to that one.
-  await ui.nav.getByRole("link", { name: "Prime numbers" }).click();
+  await chats.getByRole("link", { name: "Prime numbers" }).click();
   await at(page, "/c/c_PrimeSeed001");
   await expect(v.line).toHaveCount(0);
   await say(page, "about air and primes are fun");
@@ -61,7 +63,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   await ui.graph.waitFor();
   await v.elsewhere.waitFor();
   await say(page, "said over the graph");
-  await ui.nav.getByRole("link", { name: "Pendulums" }).click();
+  await chats.getByRole("link", { name: "Pendulums" }).click();
   await expect(v.line).toContainText("while it thinks I wonder about air");
   await expect(v.elsewhere, "one switch at a time").toHaveCount(0);
   const sent = db.turns.length;
@@ -71,7 +73,7 @@ test("a long session: several messages, two chats, an answer and a streaming rep
   expect(db.turns.length, "stopping a reply sends nothing").toBe(sent);
   await ui.send.click();
   await expect.poll(() => db.turns.at(-1)).toMatchObject({ chatId: "c_Pendulum0001", spoken: "while it thinks I wonder about air" });
-  await ui.nav.getByRole("link", { name: "Prime numbers" }).click();
+  await chats.getByRole("link", { name: "Prime numbers" }).click();
   await expect(v.line).toContainText("said over the graph");
   expect(spoken(db).filter(Boolean)).toHaveLength(4);
   expect(await running(page)).toBe(1);
