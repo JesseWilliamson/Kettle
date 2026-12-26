@@ -201,12 +201,16 @@ state("voice in trouble", async ({ open, shot }) => {
 
 state("pathway", async ({ open, shot, phone }) => {
   const { page } = await open(trigonometry());
+  if (phone) {
+    await shot(page, "pathway");
+    await page.getByRole("button", { name: /^Trigonometry pathway/ }).click();
+  }
   const circle = page.getByRole("group", { name: "Map of Trigonometry" }).getByRole("button", { name: /^The unit circle/ });
   await circle.waitFor();
-  await shot(page, "pathway");
-  await (phone ? page.getByRole("button", { name: /^Trigonometry pathway/ }) : circle).click();
-  await page.getByRole("button", { name: "Fit the map" }).waitFor();
-  await shot(page, "pathway-panel");
+  await shot(page, phone ? "pathway-sheet" : "pathway");
+  await circle.click();
+  await page.getByRole("button", { name: "Work on this" }).waitFor();
+  await shot(page, "pathway-piece");
 });
 
 /** 200 propositions over eight sources, in clusters. */
