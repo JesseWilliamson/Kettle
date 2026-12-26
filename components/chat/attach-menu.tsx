@@ -34,7 +34,8 @@ export function AttachMenu({
   typed?: string;
   attached: Proposition[];
   onPick: (node: Proposition) => void;
-  onDraw: () => void;
+  /** Left out where there is no pad. */
+  onDraw?: () => void;
   /** The list and the row the keyboard is on, for the message box to name. */
   onActive?: (list: string, row?: string) => void;
 }) {
@@ -52,7 +53,7 @@ export function AttachMenu({
       : nodes.map((n) => ({ key: n.id, label: n.name, run: () => onPick(n) }))
     : [
         { key: "propositions", label: "Propositions", icon: Waypoints, more: true, disabled: full, run: () => setInside(true) },
-        { key: "drawing", label: "Drawing", icon: PenLine, run: onDraw },
+        ...(onDraw ? [{ key: "drawing", label: "Drawing", icon: PenLine, run: onDraw }] : []),
       ];
   const [at, setAt] = useState(0);
   const active = Math.min(at, rows.length - 1);

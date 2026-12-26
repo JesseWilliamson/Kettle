@@ -62,7 +62,9 @@ export function Composer({
   // Words said aloud and drawings are sent too, also on their own.
   const spoken = useWaiting(session.uid);
   const pad = chatPad(view.chatId);
-  const drawing = goesAlong(usePad(pad));
+  // A new chat starts with words: its pad comes with the first message.
+  const draws = view.messages.length > 0;
+  const drawing = goesAlong(usePad(pad)) && draws;
   const canSend = !!(view.draft.trim() || spoken || drawing) && !view.busy && !disabled;
   useLayoutEffect(() => {
     if (place.current === undefined) return;
@@ -182,11 +184,15 @@ export function Composer({
                 <Plus className="size-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
-            <DrawButton
-              disabled={disabled}
-              className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
-            />
-            <GoingOut padKey={pad} />
+            {draws && (
+              <>
+                <DrawButton
+                  disabled={disabled}
+                  className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
+                />
+                <GoingOut padKey={pad} />
+              </>
+            )}
             <i className="flex-1" />
             {/* Two buttons, by key: one that turned into a submit button during
                 the click on Stop would send what is waiting. */}
@@ -244,10 +250,14 @@ export function Composer({
             session.attach(node);
             closeMenu();
           }}
-          onDraw={() => {
-            closeMenu();
-            openPad();
-          }}
+          onDraw={
+            draws
+              ? () => {
+                  closeMenu();
+                  openPad();
+                }
+              : undefined
+          }
         />
       </PopoverContent>
     </Popover>

@@ -91,6 +91,9 @@ export type InteractiveCanvasAppState = Readonly<
     multiElement: AppState["multiElement"];
     isBindingEnabled: AppState["isBindingEnabled"];
     suggestedBindings: AppState["suggestedBindings"];
+    activeTool: AppState["activeTool"];
+    newElement: AppState["newElement"];
+    gridModeEnabled: AppState["gridModeEnabled"];
     isRotating: AppState["isRotating"];
     elementsToHighlight: AppState["elementsToHighlight"];
     // SnapLines

@@ -1,8 +1,8 @@
 "use client";
 
 // The main menu of the pad and the one at the pointer.
-import { useContext } from "react";
-import { ClipboardCopy, Download, Keyboard, Maximize, Menu, PanelRightClose, Trash } from "lucide-react";
+import { useContext, type CSSProperties } from "react";
+import { ClipboardCopy, Download, Keyboard, Maximize, PanelRightClose, Settings, Trash } from "lucide-react";
 import { toast } from "@/components/toaster";
 import {
   DropdownMenu,
@@ -59,7 +59,7 @@ export const copyAsImage = (app: Engine) => {
   if (elements.length) copyImage(elements).then(() => toast("Copied as an image"), refused);
 };
 
-export function MainMenu({ onClear, onHelp, className }: { onClear: () => void; onHelp: () => void; className?: string }) {
+export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; onHelp: () => void; className?: string; style?: CSSProperties }) {
   const { app, state, run } = useActions();
   const { keys } = useContext(Popups);
   const empty = !app.scene.getNonDeletedElements().length;
@@ -67,12 +67,13 @@ export function MainMenu({ onClear, onHelp, className }: { onClear: () => void; 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Tap aria-label="Menu" title="Menu" className={className}>
-          <Menu />
+        <Tap aria-label="Menu" title="Menu" {...props}>
+          <Settings />
         </Tap>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="start"
+        side="top"
+        align="end"
         sideOffset={8}
         collisionPadding={8}
         className="min-w-[230px]"

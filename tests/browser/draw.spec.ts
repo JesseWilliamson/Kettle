@@ -51,7 +51,7 @@ const shows = (l: Pick<Locator, "evaluate">, paper: string, ink: string) => expe
 const inkOf = (page: Page) => page.getByRole("region", { name: "Drawing", exact: true }).locator("canvas.static");
 
 test("draw beside the chat, see what goes, send it, and open it large", async ({ open }) => {
-  const { page, ui, db } = await open();
+  const { page, ui, db } = await open(primes);
   const urls = requests(page);
   const pad = drawing(page);
   await pad.ready();
@@ -78,8 +78,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   expect(marks(sent).length).toBe(3);
 
   // The same from the server, after a reload.
-  await expect.poll(() => db.chats.length).toBe(3);
-  await at(page, /^\/c\//);
+  await expect(ui.send).toBeVisible();
   await page.reload();
   await expect(pad.sent.locator("img")).toBeVisible();
   await expect(pad.going).toHaveCount(0);
@@ -210,7 +209,6 @@ test("closing it and its width are remembered for the account", async ({ open })
   await expect(pad.opener).toHaveAttribute("aria-expanded", "false");
   await page.reload();
   await page.getByRole("log").waitFor();
-  await go(page, "/");
   await expect(pad.opener).toBeVisible();
   await expect(pad.surface).toHaveCount(0);
   await pad.open();
@@ -237,7 +235,7 @@ test("without room for both it starts closed, and covers the chat", async ({ ope
 });
 
 test("a failed load says so and can be tried again", async ({ open }) => {
-  const { page, ui } = await open({ phone: true, allowErrors: [/Failed to load|ERR_FAILED|chunk|Loading/i] });
+  const { page, ui } = await open({ ...primes, phone: true, allowErrors: [/Failed to load|ERR_FAILED|chunk|Loading/i] });
   const pad = drawing(page);
   await ui.message.waitFor();
   await page.waitForLoadState("networkidle");
@@ -401,6 +399,44 @@ test("arrows and text have their own options", async ({ open }) => {
   expect(word).toMatchObject({ text: "mg", containerId: box.id, fontFamily: 8, fontSize: 36, textAlign: "right", verticalAlign: "bottom" });
 });
 
+test("arrows snap to the middle of a side and stay there", async ({ open }) => {
+  const opened = await open({ ...primes, width: 1900 });
+  const { page } = opened;
+  const pad = drawing(page);
+  await pad.ready();
+  const area = (await pad.canvas.boundingBox())!;
+  const f = (x: number, y: number): [number, number] => [x / area.width, y / area.height];
+  const box = async (tool: string, x: number, y: number, w: number, h: number) => {
+    await pad.tool(tool).click();
+    await pad.stroke([f(x, y), f(x + w, y + h)]);
+  };
+  await box("Rectangle", 300, 200, 120, 100);
+  await box("Diamond", 600, 260, 100, 100);
+  // From near the right side of the box to near the left corner of the diamond.
+  await page.keyboard.press("5");
+  await pad.stroke([f(429, 257), f(592, 304)]);
+  // With Ctrl, an end goes where it is put.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("5");
+  await page.keyboard.down("Control");
+  await pad.stroke([f(368, 310), f(500, 420)]);
+  await page.keyboard.up("Control");
+  // The box moves, and the arrow's end with it.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("1");
+  await pad.stroke([f(300, 230), f(300, 330)]);
+  const [rectangle, diamond, arrow, free] = await sent(opened);
+  const end = (a: any, i: number) => [a.x + a.points.at(i)[0], a.y + a.points.at(i)[1]];
+  const near = (a: number[], b: number[]) => a.forEach((v, i) => expect(Math.abs(v - b[i]), `${a} is not ${b}`).toBeLessThan(2));
+  expect(arrow.startBinding).toMatchObject({ elementId: rectangle.id, fixedPoint: [1, 0.5] });
+  expect(arrow.endBinding).toMatchObject({ elementId: diamond.id, fixedPoint: [0, 0.5] });
+  near(end(arrow, 0), [rectangle.x + rectangle.width + 5, rectangle.y + rectangle.height / 2]);
+  near([end(arrow, -1)[1]], [diamond.y + diamond.height / 2]);
+  expect(end(arrow, -1)[0]).toBeGreaterThan(diamond.x - 6);
+  expect(rectangle.y - diamond.y, "the box did move").toBeGreaterThan(20);
+  expect([free.startBinding?.fixedPoint, free.endBinding]).toEqual([undefined, null]);
+});
+
 test("several things are aligned, grouped, locked and put in order", async ({ open }) => {
   const opened = await open({ ...primes, width: 1900 });
   const { page } = opened;
@@ -512,7 +548,7 @@ test("the keys are Excalidraw's, and the message box keeps its own", async ({ op
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("the options follow the room there is, and can be folded away for good", async ({ open }) => {
+test("the options follow the room there is, and the menu is at the bottom right", async ({ open }) => {
   const { page } = await open({ ...primes, width: 1900 });
   const pad = drawing(page);
   await pad.ready();
@@ -524,18 +560,12 @@ test("the options follow the room there is, and can be folded away for good", as
   await expect(options.getByRole("group", { name: "Layers" })).toHaveCount(0);
   expect(await share()).toBeLessThan(0.12);
   for (const name of ["Keep the tool after drawing", "Hand", "Eraser", "Zoom in", "Undo"]) await expect(pad.tool(name)).toBeInViewport();
-  await pad.tool("Options").click();
-  await expect(options).toHaveCount(0);
-  await page.reload();
-  await pad.ready();
-  await expect(options).toHaveCount(0);
-  await expect(pad.tool("Options")).toHaveAttribute("aria-expanded", "false");
-  // A key for one of them brings them back.
-  await pad.stroke([[0.3, 0.3], [0.5, 0.3]]);
-  await page.keyboard.press("s");
-  await expect(pad.popover("Colour")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(options).toBeVisible();
+  for (const w of [1360, 1900]) {
+    await page.setViewportSize({ width: w, height: 860 });
+    const [pads, menu] = await Promise.all([pad.surface, pad.tool("Menu")].map(async (l) => (await l.boundingBox())!));
+    expect(pads.x + pads.width - menu.x - menu.width).toBeLessThan(16);
+    expect(pads.y + pads.height - menu.y - menu.height).toBeLessThan(w === 1900 ? 20 : 70);
+  }
 });
 
 test("the drawing can be saved and copied as a picture in the colours it is seen in", async ({ open }) => {
@@ -582,7 +612,7 @@ test("shapes and text look drawn by hand", async ({ open }) => {
 });
 
 test("nothing of the engine's own interface comes up", async ({ open }) => {
-  const { page } = await open();
+  const { page } = await open(primes);
   const pad = drawing(page);
   await pad.ready();
   await pad.block();
@@ -679,8 +709,27 @@ test("a drawing stays through closing, other chats and a reload", async ({ open 
   await expect(pad.going).toHaveCount(0);
 });
 
-test("a drawing sent while a new chat starts belongs to that chat, and a failed send gives it back", async ({ open }) => {
-  const { page, ui, db } = await open();
+test("a new chat has no pad until its first message", async ({ open }) => {
+  const { page, ui, db } = await open(primes);
+  const pad = drawing(page);
+  await pad.ready();
+  await go(page, "/");
+  await ui.message.fill("Teach me about slopes");
+  await expect(pad.surface).toHaveCount(0);
+  await expect(pad.opener).toHaveCount(0);
+  await ui.send.click();
+  await pad.ready();
+  await pad.block();
+  await at(page, /^\/c\//);
+  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await expect(pad.going).toBeVisible();
+  await ui.send.click();
+  await expect.poll(() => db.turns.length).toBe(2);
+  expect(db.turns[1].drawing.images.length).toBe(1);
+});
+
+test("a failed send gives the drawing back", async ({ open }) => {
+  const { page, ui, db } = await open(primes);
   const pad = drawing(page);
   await pad.ready();
   await pad.block();
@@ -853,7 +902,7 @@ for (const phone of [false, true])
   });
 
 test("on a phone marks are under the finger once the pad has slid in", async ({ open }) => {
-  const { page } = await open({ phone: true, scale: 1 });
+  const { page } = await open({ ...primes, phone: true, scale: 1 });
   const pad = drawing(page, { touch: true });
   // Again with the editor loaded: it starts while the pad is still moving.
   for (let i = 0; i < 2; i++) {

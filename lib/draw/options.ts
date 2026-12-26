@@ -4,7 +4,6 @@ import { preferences } from "@/lib/account";
 import { known, SURFACE, TRANSPARENT } from "./palette";
 
 const OPTIONS = "draw:options";
-const PANEL = "draw:panel";
 
 /**
  * Each width for the pen and for lines, which look alike side by side. No two
@@ -71,6 +70,3 @@ export function optionsOf(state: object) {
   return JSON.stringify(valid({ ...now, currentItemStrokeWidth: level === undefined ? undefined : WIDTHS[level].pen }));
 }
 export const keepOptions = (options: string) => preferences.setItem(OPTIONS, options);
-
-export const panelShown = () => preferences.getItem(PANEL) !== "off";
-export const showPanel = (shown: boolean) => preferences.setItem(PANEL, shown ? "on" : "off");

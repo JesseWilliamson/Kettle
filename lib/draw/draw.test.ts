@@ -79,11 +79,11 @@ test("the toolbar fits every pad, and only what is seldom used goes into its men
     for (let width = 312; width < 1500; width += 7) {
       const at = layout({ width, height: 800, touch });
       const items = at.tools.length + (at.more.length ? 1 : 0);
-      expect(items * (at.tap + 2) + (at.tools.includes("lock") ? 9 : 0) + 10, `${width} ${touch}`).toBeLessThanOrEqual(width - (touch ? 8 : 16));
+      expect(items * (at.tap + 2) + (at.tools.includes("lock") ? 9 : 0) + 10, `${width} ${touch}`).toBeLessThanOrEqual(width - (touch ? 8 : 16) - (at.form === "row" ? at.tap + 6 : 0));
       expect([...at.tools, ...at.more].sort()).toEqual([...TOOLS].sort());
       for (const tool of ["selection", "freedraw", "text", "eraser"] as const) expect(at.tools).toContain(tool);
       expect(at.more.length).not.toBe(1);
-      const { left, bottom } = covered(at, true);
+      const { left, bottom } = covered(at);
       expect(left / width).toBeLessThan(0.34);
       expect(bottom).toBeLessThan(140);
     }

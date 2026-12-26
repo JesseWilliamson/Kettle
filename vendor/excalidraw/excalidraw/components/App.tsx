@@ -82,6 +82,7 @@ import {
   shouldEnableBindingForPointerEvent,
   updateBoundElements,
   getSuggestedBindingsForArrows,
+  snapArrowEnd,
 } from "../element/binding";
 import { LinearElementEditor } from "../element/linearElementEditor";
 import { mutateElement, newElementWith } from "../element/mutateElement";
@@ -3141,6 +3142,8 @@ class App extends React.Component<AppProps, AppState> {
     if (this.state.multiElement) {
       const { multiElement } = this.state;
       const { x: rx, y: ry } = multiElement;
+      const snapped = this.snapNewArrow(multiElement, scenePointer, event);
+      const [toX, toY] = snapped ?? [scenePointerX, scenePointerY];
 
       const { points, lastCommittedPoint } = multiElement;
       const lastPoint = points[points.length - 1];
@@ -3152,7 +3155,7 @@ class App extends React.Component<AppProps, AppState> {
         // threshold, add a point
         if (
           pointDistance(
-            pointFrom(scenePointerX - rx, scenePointerY - ry),
+            pointFrom(toX - rx, toY - ry),
             lastPoint,
           ) >= LINE_CONFIRM_THRESHOLD
         ) {
@@ -3161,7 +3164,7 @@ class App extends React.Component<AppProps, AppState> {
             {
               points: [
                 ...points,
-                pointFrom<LocalPoint>(scenePointerX - rx, scenePointerY - ry),
+                pointFrom<LocalPoint>(toX - rx, toY - ry),
               ],
             },
             false,
@@ -3175,7 +3178,7 @@ class App extends React.Component<AppProps, AppState> {
         points.length > 2 &&
         lastCommittedPoint &&
         pointDistance(
-          pointFrom(scenePointerX - rx, scenePointerY - ry),
+          pointFrom(toX - rx, toY - ry),
           lastCommittedPoint,
         ) < LINE_CONFIRM_THRESHOLD
       ) {
@@ -3189,8 +3192,8 @@ class App extends React.Component<AppProps, AppState> {
         );
       } else {
         const [gridX, gridY] = getGridPoint(
-          scenePointerX,
-          scenePointerY,
+          toX,
+          toY,
           event[KEYS.CTRL_OR_CMD] || isElbowArrow(multiElement)
             ? null
             : this.getEffectiveGridSize(),
@@ -4576,15 +4579,17 @@ class App extends React.Component<AppProps, AppState> {
 
       const { x: rx, y: ry, lastCommittedPoint } = multiElement;
 
+      const [toX, toY] = this.snapNewArrow(
+        multiElement,
+        pointerDownState.origin,
+        event,
+      ) ?? [pointerDownState.origin.x, pointerDownState.origin.y];
       // clicking inside commit zone → finalize arrow
       if (
         multiElement.points.length > 1 &&
         lastCommittedPoint &&
         pointDistance(
-          pointFrom(
-            pointerDownState.origin.x - rx,
-            pointerDownState.origin.y - ry,
-          ),
+          pointFrom(toX - rx, toY - ry),
           lastCommittedPoint,
         ) < LINE_CONFIRM_THRESHOLD
       ) {
@@ -4608,11 +4613,18 @@ class App extends React.Component<AppProps, AppState> {
       });
       setCursor(this.interactiveCanvas, CURSOR_TYPE.POINTER);
     } else {
-      const [gridX, gridY] = getGridPoint(
-        pointerDownState.origin.x,
-        pointerDownState.origin.y,
-        event[KEYS.CTRL_OR_CMD] ? null : this.getEffectiveGridSize(),
-      );
+      const snapped =
+        elementType === "arrow" &&
+        this.state.currentItemArrowType !== ARROW_TYPE.elbow
+          ? snapArrowEnd(pointerDownState.origin, event, this)
+          : null;
+      const [gridX, gridY] =
+        snapped ??
+        getGridPoint(
+          pointerDownState.origin.x,
+          pointerDownState.origin.y,
+          event[KEYS.CTRL_OR_CMD] ? null : this.getEffectiveGridSize(),
+        );
 
       const topLayerFrame = this.getTopLayerFrameAtSceneCoords({
         x: gridX,
@@ -5381,8 +5393,9 @@ class App extends React.Component<AppProps, AppState> {
         } else if (isLinearElement(newElement)) {
           pointerDownState.drag.hasOccurred = true;
           const points = newElement.points;
-          let dx = gridX - newElement.x;
-          let dy = gridY - newElement.y;
+          const snapped = this.snapNewArrow(newElement, pointerCoords, event);
+          let dx = (snapped?.[0] ?? gridX) - newElement.x;
+          let dy = (snapped?.[1] ?? gridY) - newElement.y;
 
           if (shouldRotateWithDiscreteAngle(event) && points.length === 2) {
             ({ width: dx, height: dy } = getLockedLinearCursorAlignSize(
@@ -6384,6 +6397,21 @@ class App extends React.Component<AppProps, AppState> {
       this.setState({ isBindingEnabled: shouldEnableBinding });
     }
   };
+
+  /** Where an arrow being drawn ends, if the pointer is near a snap point. */
+  private snapNewArrow = (
+    arrow: NonDeleted<ExcalidrawLinearElement>,
+    pointer: { x: number; y: number },
+    event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+  ) =>
+    isBindingElement(arrow, false) && !isElbowArrow(arrow)
+      ? snapArrowEnd(
+          pointer,
+          event,
+          this,
+          arrow.points.length < 3 ? this.state.startBoundElement?.id : undefined,
+        )
+      : null;
 
   private maybeSuggestBindingAtCursor = (
     pointerCoords: {

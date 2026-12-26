@@ -7,7 +7,7 @@ import { App, CaptureUpdateAction, newElementWith, type AppState, type Excalidra
 import { setDraft, setLive, setMarked, type Mark, type PadDraft } from "@/lib/draw/pads";
 import { render, restored } from "@/lib/draw/render";
 import { covered, layout } from "@/lib/draw/layout";
-import { keepOptions, optionsOf, panelShown, readOptions } from "@/lib/draw/options";
+import { keepOptions, optionsOf, readOptions } from "@/lib/draw/options";
 import { Tools, type Asked } from "./tools";
 import "./editor.css";
 
@@ -140,7 +140,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
     },
     covered() {
       const { width, height } = api!.getAppState();
-      return covered(layout({ width, height, touch: matchMedia("(pointer: coarse)").matches }), panelShown());
+      return covered(layout({ width, height, touch: matchMedia("(pointer: coarse)").matches }));
     },
     change(elements: readonly ExcalidrawElement[], state: AppState) {
       if (!busy(state)) {

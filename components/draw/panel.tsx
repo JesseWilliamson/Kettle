@@ -23,7 +23,7 @@ import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { VoiceButton, VoiceDot } from "@/components/voice/voice-button";
 import { goesAlong, leaveOut, usePad } from "@/lib/draw/pads";
-import { closePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel } from "@/lib/draw/panel";
+import { closePad, leavePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel } from "@/lib/draw/panel";
 import { usePaint } from "@/lib/draw/theme";
 import { useVoice, voice } from "@/lib/voice";
 
@@ -50,11 +50,15 @@ export function DrawButton({ className, disabled }: { className?: string; disabl
 
 const Slot = createContext<HTMLElement | null>(null);
 
-/** The chat, with the pad beside or over it. */
-export function PadLayout({ padKey, uid, shown, children }: { padKey: string; uid: number; shown: boolean; children: ReactNode }) {
+/** The chat, with the pad beside or over it. `off` is for a chat that has nothing in it yet. */
+export function PadLayout({ padKey, uid, shown, off, children }: { padKey: string; uid: number; shown: boolean; off: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const { open, side, width, most } = usePanel();
+  const { open: wanted, side, width, most } = usePanel();
+  const open = wanted && !off;
+  useEffect(() => {
+    if (off) leavePad();
+  }, [off]);
   useLayoutEffect(() => {
     const el = root.current!;
     const measure = () => setRoom(el.clientWidth);

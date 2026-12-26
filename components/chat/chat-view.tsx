@@ -15,13 +15,14 @@ import { Start } from "./start";
 export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: string }) {
   const session = sessionFor(chatId);
   const view = useSession(session);
+  const empty = view.status !== "loading" && view.status !== "missing" && view.status !== "error" && !view.messages.length;
   return (
     <section className="relative flex flex-col" aria-label={view.title || "New chat"}>
       <ViewHeader title={view.chatId && <ChatTitle id={view.chatId} title={view.title || "New chat"} />}>
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
       <ChatPathway session={session}>
-        <PadLayout padKey={chatPad(view.chatId)} uid={session.uid} shown={view.status !== "loading"}>
+        <PadLayout padKey={chatPad(view.chatId)} uid={session.uid} shown={view.status !== "loading"} off={empty}>
           {view.status === "loading" ? (
             <div
               className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"

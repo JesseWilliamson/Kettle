@@ -78,6 +78,7 @@ import {
 } from "@excalidraw/math";
 import { intersectElementWithLineSegment } from "./collision";
 import { distanceToBindableElement } from "./distance";
+import { deconstructDiamondElement } from "./utils";
 
 export type SuggestedBinding =
   NonDeleted<ExcalidrawBindableElement> | SuggestedPointBinding;
@@ -483,6 +484,16 @@ export const bindLinearElement = (
     return;
   }
 
+  const side = isElbowArrow(linearElement)
+    ? undefined
+    : getSnappedSide(
+        hoveredElement,
+        LinearElementEditor.getPointAtIndexGlobalCoordinates(
+          linearElement,
+          startOrEnd === "start" ? 0 : -1,
+          elementsMap,
+        ),
+      );
   const binding: PointBinding | FixedPointBinding = {
     elementId: hoveredElement.id,
     ...(isElbowArrow(linearElement)
@@ -506,6 +517,8 @@ export const bindLinearElement = (
             ),
             hoveredElement,
           ),
+          // It stays at that side wherever the shape goes.
+          ...(side && { fixedPoint: side }),
         }),
   };
 
@@ -1185,6 +1198,97 @@ export const snapToMid = (
   return p;
 };
 
+/**
+ * Where arrows snap to on a shape: the middle of each side, or the corners of
+ * a diamond. `gap` is how far outside the outline. Upstream has these since
+ * after 0.18.1; there they came with another kind of binding.
+ */
+const SIDES: FixedPoint[] = [
+  [1, 0.5],
+  [0.5, 1],
+  [0, 0.5],
+  [0.5, 0],
+];
+const sidePoint = (
+  element: ExcalidrawBindableElement,
+  [fx, fy]: FixedPoint,
+  gap: number,
+): GlobalPoint => {
+  const side = SIDES.findIndex(([x, y]) => Math.hypot(x - fx, y - fy) < 0.01);
+  // The corners of a round diamond are inside its box.
+  const corner =
+    element.type === "diamond" && element.roundness
+      ? deconstructDiamondElement(element)[1][side]
+      : undefined;
+  const [x, y] = corner
+    ? [0, 1].map(
+        (i) =>
+          (corner[0][i] + 3 * corner[1][i] + 3 * corner[2][i] + corner[3][i]) /
+          8,
+      )
+    : [element.x + fx * element.width, element.y + fy * element.height];
+  return pointRotateRads(
+    pointFrom<GlobalPoint>(
+      x + Math.sign(fx - 0.5) * gap,
+      y + Math.sign(fy - 0.5) * gap,
+    ),
+    pointFrom<GlobalPoint>(
+      element.x + element.width / 2,
+      element.y + element.height / 2,
+    ),
+    element.angle,
+  );
+};
+export const getSnapPoints = (element: ExcalidrawBindableElement) =>
+  SIDES.map((side) => ({
+    side,
+    /** On the outline, where it is shown. */
+    point: sidePoint(element, side, 0),
+    /** Where the arrow ends. */
+    end: sidePoint(element, side, FIXED_BINDING_DISTANCE),
+  }));
+/** The snap point an arrow ends at. */
+const getSnappedSide = (
+  element: ExcalidrawBindableElement,
+  end: GlobalPoint,
+): FixedPoint | undefined =>
+  getSnapPoints(element).find((snap) => pointDistance(snap.end, end) < 0.5)
+    ?.side;
+
+/**
+ * Where the end of an arrow goes for a pointer near a snap point. Elbow arrows
+ * have their own. As upstream, not with a grid, at a fixed angle, or with Ctrl.
+ */
+export const snapArrowEnd = (
+  { x, y }: { x: number; y: number },
+  event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+  { scene, state }: { scene: Scene; state: AppState },
+  /** The shape the other end is at, which a straight arrow can't go back to. */
+  except?: string,
+): GlobalPoint | null => {
+  if (event[KEYS.CTRL_OR_CMD] || event.shiftKey || state.gridModeEnabled) {
+    return null;
+  }
+  const element = getHoveredElementForBinding(
+    { x, y },
+    scene.getNonDeletedElements(),
+    scene.getNonDeletedElementsMap(),
+    state.zoom,
+  );
+  if (!element || element.id === except) {
+    return null;
+  }
+  // Small shapes keep room between their snap points.
+  const reach =
+    clamp(Math.min(element.width, element.height) / 4, 6, 16) /
+    Math.min(1, state.zoom.value);
+  const pointer = pointFrom<GlobalPoint>(x, y);
+  const nearest = getSnapPoints(element)
+    .map(({ point, end }) => ({ end, distance: pointDistance(point, pointer) }))
+    .sort((a, b) => a.distance - b.distance)[0];
+  return nearest.distance <= reach ? nearest.end : null;
+};
+
 const updateBoundPoint = (
   linearElement: NonDeleted<ExcalidrawLinearElement>,
   startOrEnd: "startBinding" | "endBinding",
@@ -1230,6 +1334,14 @@ const updateBoundPoint = (
     return LinearElementEditor.pointFromAbsoluteCoords(
       linearElement,
       rotatedGlobal,
+      elementsMap,
+    );
+  }
+
+  if (isFixedPointBinding(binding)) {
+    return LinearElementEditor.pointFromAbsoluteCoords(
+      linearElement,
+      sidePoint(bindableElement, binding.fixedPoint, FIXED_BINDING_DISTANCE),
       elementsMap,
     );
   }

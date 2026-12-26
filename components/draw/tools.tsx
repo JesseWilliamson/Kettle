@@ -1,13 +1,12 @@
 "use client";
 
 // The controls on the canvas, laid out as Excalidraw's with the toolbar at the
-// bottom: menu and options at the left, zoom and undo in the bottom corner.
+// bottom: options at the left, zoom and undo in one bottom corner, the menu in the other.
 // They run the engine's own actions and read its state.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ChevronsRight,
   Circle,
-  CircleHelp,
   Diamond,
   Eraser,
   Hand,
@@ -16,7 +15,6 @@ import {
   Minus,
   MousePointer2,
   MoveRight,
-  PanelLeft,
   Pencil,
   Plus,
   Redo2,
@@ -29,7 +27,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { layout, type ToolName } from "@/lib/draw/layout";
-import { levelOf, panelShown, showPanel, WIDTHS } from "@/lib/draw/options";
+import { levelOf, WIDTHS } from "@/lib/draw/options";
 import { actionFinalize, actionResetZoom, actionZoomIn, actionZoomOut } from "@excalidraw/excalidraw";
 import { Help } from "./help";
 import { Context, copyAsImage, MainMenu } from "./menus";
@@ -59,10 +57,9 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   const { app, state, run } = useActions();
   const touch = useTouch();
   const at = useMemo(() => layout({ width: state.width, height: state.height, touch }), [state.width, state.height, touch]);
-  const [shown, setShown] = useState(panelShown);
   const [open, setOpen] = useState<string | null>(null);
   const keys = useRef(false);
-  const options = shown && hasOptions(app, state);
+  const options = hasOptions(app, state);
   // The history changes without the state of the canvas.
   const [, setHistory] = useState(0);
   useEffect(() => app.history.onHistoryChangedEmitter.on(() => setHistory((n) => n + 1)), [app]);
@@ -75,13 +72,8 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
     if (to !== state.currentItemStrokeWidth && !["selection", "hand", "eraser"].includes(now)) app.setAppState({ currentItemStrokeWidth: to });
   }, [now]);
 
-  const show = (next: boolean) => {
-    setShown(next);
-    showPanel(next);
-  };
   useEffect(() => {
     if (!asked) return;
-    if (asked.panel !== "help" && !shown) show(true);
     keys.current = false;
     if (asked.panel === "font" && at.form === "panel")
       app.excalidrawContainerValue.container?.querySelector<HTMLElement>('[data-options] [aria-label="Font"] button')?.focus();
@@ -137,7 +129,12 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
   );
   /** How much the toolbar and what is above it take at the bottom. */
   const below = 12 + at.tap + 10 + (at.beside ? 12 : at.tap + 22);
-  const top = (touch ? 44 : 32) + 24;
+  const place = { top: 8, maxHeight: `calc(100% - ${8 + below}px)` };
+  const menu = (
+    <div className={cn(bar, "flex-none p-0.5")}>
+      <MainMenu onClear={onClear} onHelp={() => setOpen("help")} />
+    </div>
+  );
 
   return (
     <Popups.Provider value={popups}>
@@ -147,14 +144,8 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
         onKeyDownCapture={() => void (keys.current = true)}
         onPointerDownCapture={() => void (keys.current = false)}
       >
-        <div className={cn(bar, "absolute top-2 left-2 flex gap-0.5 p-0.5")}>
-          <MainMenu onClear={onClear} onHelp={() => setOpen("help")} />
-          <Act name="Options" aria-expanded={shown} className="aria-expanded:text-brand-ink" onClick={() => show(!shown)}>
-            <PanelLeft />
-          </Act>
-        </div>
-        {options && at.form === "panel" && <PropertiesPanel className="absolute left-2" style={{ top, maxHeight: `calc(100% - ${top + below}px)` }} />}
-        {options && at.form === "strip" && <PropertiesStrip className="absolute left-2" style={{ top, maxHeight: `calc(100% - ${top + below}px)` }} />}
+        {options && at.form === "panel" && <PropertiesPanel className="absolute left-2" style={place} />}
+        {options && at.form === "strip" && <PropertiesStrip className="absolute left-2" style={place} />}
 
         <div className={cn("absolute inset-x-0 bottom-3 flex flex-col items-center gap-2", touch ? "px-1" : "px-2")}>
           {state.multiElement && (
@@ -170,20 +161,20 @@ export function Tools({ onClear, asked }: { onClear: () => void; asked: Asked })
               {options && <PropertiesStrip row className="min-w-0" />}
             </div>
           ) : (
-            !at.beside && <div className="flex w-full">{corner}</div>
+            !at.beside && (
+              <div className="flex w-full justify-between">
+                {corner}
+                {!at.menuBeside && menu}
+              </div>
+            )
           )}
-          <Toolbar tools={at.tools} more={at.more} tap={at.tap} />
+          <div className="flex max-w-full items-center gap-1.5">
+            <Toolbar tools={at.tools} more={at.more} tap={at.tap} />
+            {at.form === "row" && <MainMenu className={cn(bar, "flex-none")} style={{ width: at.tap, height: at.tap + 10 }} onClear={onClear} onHelp={() => setOpen("help")} />}
+          </div>
         </div>
-        {at.beside && (
-          <>
-            <div className="absolute bottom-3 left-2">{corner}</div>
-            <div className={cn(bar, "absolute right-2 bottom-3 p-0.5")}>
-              <Act name="Shortcuts" hint="?" onClick={() => setOpen("help")}>
-                <CircleHelp />
-              </Act>
-            </div>
-          </>
-        )}
+        {at.beside && <div className="absolute bottom-3 left-2">{corner}</div>}
+        {at.menuBeside && <div className="absolute right-2 bottom-3">{menu}</div>}
         <Context />
         <Help open={open === "help"} onClose={() => setOpen(null)} />
       </div>
