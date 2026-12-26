@@ -69,6 +69,12 @@ export function thinkpad(page: Page, { touch = false, paused = false } = {}) {
       await send("touchEnd");
       await frame();
     },
+    /** Time to think, once the editor has taken in the last stroke. Needs a page with a `clock`. */
+    async think(ms: number) {
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
+      await page.clock.runFor(400);
+      await page.clock.runFor(ms);
+    },
     /** A block with its weight. */
     async block() {
       await pad.stroke([[0.35, 0.42], [0.6, 0.42], [0.6, 0.6], [0.35, 0.6], [0.35, 0.42]]);

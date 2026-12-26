@@ -28,9 +28,9 @@ test("draw in the message box, see what goes, send it, and open it large", async
   await pad.block();
   await expect(pad.going).toHaveCount(1);
   // A wrong arrow is left standing for a while, then rubbed out and redrawn.
-  await page.clock.runFor(3000);
+  await pad.think(3000);
   await pad.stroke([[0.6, 0.5], [0.8, 0.5], [0.77, 0.47]]);
-  await page.clock.runFor(3400);
+  await pad.think(3400);
   await page.keyboard.press("Control+z");
   await pad.stroke([[0.35, 0.5], [0.12, 0.5], [0.15, 0.47]]);
   await expect(pad.going).toHaveCount(2);
@@ -165,7 +165,7 @@ test("earlier versions can be left out, and stay left out", async ({ open }) => 
   const pad = thinkpad(page);
   await pad.open();
   await pad.block();
-  await page.clock.runFor(3200);
+  await pad.think(3200);
   for (const y of [0.66, 0.7, 0.74]) await pad.stroke([[0.3, y], [0.95, y + 0.01]]);
   // One or more: a slow machine pauses between strokes too.
   await expect.poll(() => pad.going.count()).toBeGreaterThan(1);
