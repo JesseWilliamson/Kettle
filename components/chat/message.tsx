@@ -6,6 +6,7 @@ import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ReplyWithPages } from "@/components/interactive/interactive";
+import { modelName } from "@/lib/schema/models";
 import { entriesOf, withoutTokens } from "@/lib/interactive/split";
 import { plain } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
@@ -191,7 +192,7 @@ export function Message({
           )}
           {message.usd !== undefined && message.usd > 0 && (
             <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
-              ${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>
+              {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>
           )}
         </div>
       )}

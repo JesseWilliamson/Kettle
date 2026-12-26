@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fakeS3 } from "./fakes";
-import { createAi, type ChatFeature } from "./ai";
+import { createAi, history, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
 import { publicChat } from "./public";
 import { createUsage } from "./usage";
@@ -59,4 +59,56 @@ test("A feature adds a prompt, a tool, context, message content and fields to a 
   expect(chat.messages[1]).toMatchObject({ piece: "units", question: { kind: "open" } });
   // The answer key and the context stay on the server.
   expect(JSON.stringify(publicChat(chat))).not.toMatch(/It has one divisor|They drew this/);
+});
+
+const said = (text: string, usage: object = {}) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
+const HOUR = { type: "ephemeral", ttl: "1h" };
+
+test("The person chooses the model and how hard it thinks, and pays that model's price", async () => {
+  const s3 = fakeS3() as any;
+  const chats = createChats({ s3, bucket: "b" });
+  const million = { input_tokens: 0, output_tokens: 10_000 };
+  const { client, sent } = claude([said("One.", million), said("Two.", million), said("Three.", million)]);
+  const ai = createAi({ client, chats, graph: {} as any, usage: createUsage({ s3, bucket: "b" }) });
+  const done: any[] = [];
+  const run = (input: object) => ai.run(account, input, (e) => void (e.type === "done" && done.push(e)));
+  await run({ text: "Hello" });
+  await run({ text: "Hello", model: "claude-haiku-5-5", effort: "low" });
+  await run({ text: "Hello", model: "claude-fable-5-2", effort: "high" });
+  expect(sent.map((p) => [p.model, p.output_config.effort, p.max_tokens, p.fallbacks])).toEqual([
+    ["claude-opus-5-6", "medium", 16000, "default"],
+    ["claude-haiku-5-5", "low", 16000, undefined],
+    ["claude-fable-5-2", "high", 32000, "default"],
+  ]);
+  expect(done.map((e) => [e.model, e.usd])).toEqual([["claude-opus-5-6", 0.2], ["claude-haiku-5-5", 0.005], ["claude-fable-5-2", 0.4]]);
+  expect(() => ai.checkInput({ text: "Hi", model: "claude-opus-1" })).toThrow("no such model");
+  expect(() => ai.checkInput({ text: "Hi", effort: "max" })).toThrow("effort must be");
+});
+
+test("The instructions and the chat are kept for an hour, what tools add for five minutes", async () => {
+  const s3 = fakeS3() as any;
+  const call = { stop_reason: "tool_use", usage: {}, content: [{ type: "tool_use", id: "t1", name: "look", input: {} }] };
+  const { client, sent } = claude([call, said("Done.")]);
+  const tools = [{ name: "look", description: "Looks", inputSchema: { type: "object" }, run: () => "seen" }];
+  const ai = createAi({ client, chats: createChats({ s3, bucket: "b" }), graph: {} as any, usage: createUsage({ s3, bucket: "b" }), tools });
+  await ai.run(account, { text: "Hello" }, () => {});
+  for (const p of sent) {
+    expect(p.system[0].cache_control).toEqual(HOUR);
+    expect(p.messages[0].content.at(-1).cache_control).toEqual(HOUR);
+  }
+  expect(sent.map((p) => p.cache_control)).toEqual([undefined, { type: "ephemeral" }]);
+  // Only the marks may differ, or the second request would miss the cache.
+  expect(sent[1].messages[0]).toEqual(sent[0].messages[0]);
+});
+
+test("A long chat keeps its start for many turns, and then loses a good part of it at once", () => {
+  const all = Array.from({ length: 160 }, (_, i) => ({ id: "m_" + i, role: i % 2 ? "assistant" : "user", at: "", text: `${i} ` + "x".repeat(4000) })) as any[];
+  const starts: string[] = [];
+  for (let n = 1; n <= all.length; n += 2) starts.push(history(all.slice(0, n), new Map())[0].content.map((b: any) => b.text.split(" ")[0])[0]);
+  const changes = starts.filter((s, i) => i && s !== starts[i - 1]).length;
+  expect(starts[0]).toBe("0");
+  expect(changes).toBeGreaterThan(3);
+  expect(changes).toBeLessThan(7);
+  // One message longer than everything that fits is still sent.
+  expect(history([{ ...all[0], text: "y".repeat(300_000) }], new Map())).toHaveLength(1);
 });

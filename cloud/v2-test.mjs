@@ -89,6 +89,9 @@ async function put(s3, files, revision) {
   return notesRequest("/v2/commit", account, { revision, put: changes });
 }
 
+/** Without the marks for the cache, which move on with every turn and are not part of what is cached. */
+const unmarked = (sent) => JSON.parse(JSON.stringify(sent, (key, value) => (key === "cache_control" ? undefined : value)));
+
 test("Commits apply exactly one revision and reject stale or forged uploads", async () => {
   const { s3 } = setup();
   assert.deepEqual(body(await notesRequest("/v2/manifest", account, {})), { revision: 0 });
@@ -379,8 +382,9 @@ test("AI chat answers from the graph, keeps history on the server and never extr
   assert.deepEqual(first.betas, ["server-side-fallback-2026-07-01"]);
   assert.deepEqual(first.thinking, { type: "adaptive" });
   assert.deepEqual(first.output_config, { effort: "medium" });
-  assert.deepEqual(first.cache_control, { type: "ephemeral" });
-  assert.deepEqual(first.system[0].cache_control, { type: "ephemeral" });
+  assert.equal(first.cache_control, undefined, "only what tools add is kept for five minutes");
+  assert.deepEqual(first.system[0].cache_control, { type: "ephemeral", ttl: "1h" });
+  assert.deepEqual(first.messages.at(-1).content.at(-1).cache_control, { type: "ephemeral", ttl: "1h" });
   assert.match(first.system[0].text, /\[\[n_8fK2pQ1xZ0aB\]\]/);
   // Per-request context (the date, attached propositions) is in the user turn, never the system prompt.
   assert.doesNotMatch(first.system[0].text, /20\d\d-|infinitely many prime numbers/);
@@ -439,7 +443,7 @@ test("AI chat answers from the graph, keeps history on the server and never extr
   assert.deepEqual(next.out.lines[0], { type: "chat", id: started.id, title: "Why are there infinitely many primes?" });
   const replay = claude.calls.at(-1).params.messages;
   assert.deepEqual(replay.map((m) => m.role), ["user", "assistant", "user"]);
-  assert.deepEqual(replay[0].content, first.messages[0].content, "earlier turns replay byte for byte");
+  assert.deepEqual(unmarked(replay[0]), unmarked(first.messages[0]), "earlier turns replay byte for byte");
   assert.deepEqual(replay[1].content, [{ type: "text", text: chat.messages[1].text }]);
   assert.equal(replay[2].content.at(-1).text, "And twin primes?");
   assert.equal(queued.length, 0);
@@ -714,7 +718,7 @@ test("AI chat asks a question, takes the answer as its tool_result, and takes or
   const answerRequest = claude.calls[1].params.messages;
   assertValidRequest(answerRequest);
   assert.deepEqual(answerRequest.map((m) => m.role), ["user", "assistant", "user"]);
-  assert.deepEqual(answerRequest[0], claude.calls[0].params.messages[0], "the first turn replays byte for byte");
+  assert.deepEqual(unmarked(answerRequest[0]), unmarked(claude.calls[0].params.messages[0]), "the first turn replays byte for byte");
   assert.deepEqual(answerRequest[1].content, [
     {
       type: "tool_use",
@@ -794,7 +798,7 @@ test("AI chat asks a question, takes the answer as its tool_result, and takes or
   assert.match(claude.calls.at(-1).params.messages.at(-1).content[0].content, /no response to what they just sent/);
   const typedRequest = claude.calls.at(-2).params.messages;
   assertValidRequest(typedRequest);
-  assert.deepEqual(typedRequest.slice(0, 3), answerRequest, "earlier turns, the answered question included, replay byte for byte");
+  assert.deepEqual(unmarked(typedRequest.slice(0, 3)), unmarked(answerRequest), "earlier turns, the answered question included, replay byte for byte");
   assert.deepEqual(typedRequest.at(-2).content.at(-1), { type: "tool_use", id: "toolu_q2", name: "ask_open", input: {
     message: "Now in your own words.",
     question: "Why is 1 not prime?",

@@ -11,12 +11,16 @@ import { LimitReached } from "./errors";
 
 export type Limits = ReturnType<typeof limitsFromEnv>;
 type Rate = { input: number; output: number; cacheRead: number; cacheWrite: number };
+/** `long`: how many times more a prompt of over 100,000 tokens costs. */
+type ModelRate = Rate & { long?: number };
 /** Token counts as the Claude API reports them. */
 type TokenUsage = {
   input_tokens?: number | null;
   output_tokens?: number | null;
   cache_read_input_tokens?: number | null;
   cache_creation_input_tokens?: number | null;
+  /** The part of those kept for an hour. */
+  cache_creation?: { ephemeral_1h_input_tokens?: number | null } | null;
 };
 type Attempt = TokenUsage & { model?: string | null };
 export type ModelUsage = TokenUsage & { iterations?: unknown; server_tool_use?: { web_search_requests?: number | null } | null };
@@ -73,25 +77,25 @@ export function limitsFromEnv(env: Record<string, string | undefined> = process.
   };
 }
 // USD per million tokens, from the Claude API pricing page
-// (platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-25).
-// cacheWrite is the 5-minute TTL rate, the only one used here. The older
+// (platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-26).
+// cacheWrite is for 5 minutes; for an hour it is twice the input rate. The older
 // models are the server-side fallbacks a refused request may be served by.
-export const RATES: Record<string, Rate> = {
+export const RATES: Record<string, ModelRate> = {
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
   "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
-  // For prompts of up to 100,000 tokens, which is all it gets here.
-  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, long: 5 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
 };
 // A model missing from the table is charged the highest listed rates, so the
 // budget errs towards stopping early rather than overspending.
 const HIGHEST = Object.fromEntries(
   (["input", "output", "cacheRead", "cacheWrite"] as const).map((k) => [k, Math.max(...Object.values(RATES).map((r) => r[k]))]),
-) as Rate;
+) as ModelRate;
 export const ratesFor = (model?: string | null) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
 // USD at ElevenLabs, from elevenlabs.io/pricing/api (checked 2026-12-26): Scribe v3
 // Live $0.22 an hour and $0.05 more with key terms, and Eleven v4 Turbo $0.04 per
@@ -99,12 +103,13 @@ export const ratesFor = (model?: string | null) => RATES[String(model || "").rep
 export const VOICE_RATES = { hear: 0.22 / 3600, terms: 0.05 / 3600, speak: 0.04 / 1000 };
 /** USD per web search, on top of the tokens its results take. */
 const SEARCH = 0.01;
-const price = (u: TokenUsage, rate: Rate) =>
-  ((u.input_tokens || 0) * rate.input +
-    (u.output_tokens || 0) * rate.output +
-    (u.cache_read_input_tokens || 0) * rate.cacheRead +
-    (u.cache_creation_input_tokens || 0) * rate.cacheWrite) /
-  1e6;
+const LONG_PROMPT = 100_000;
+function price(u: TokenUsage, rate: ModelRate) {
+  const [input, read, written] = [u.input_tokens || 0, u.cache_read_input_tokens || 0, u.cache_creation_input_tokens || 0];
+  const hour = Math.min(written, u.cache_creation?.ephemeral_1h_input_tokens || 0);
+  const usd = input * rate.input + (u.output_tokens || 0) * rate.output + read * rate.cacheRead + (written - hour) * rate.cacheWrite + hour * 2 * rate.input;
+  return (usd * (input + read + written > LONG_PROMPT ? (rate.long ?? 1) : 1)) / 1e6;
+}
 const attempts = (usage?: ModelUsage | null): Attempt[] =>
   Array.isArray(usage?.iterations) ? usage.iterations.filter((i) => i && typeof i === "object") : [];
 // Estimated USD for one response of the requested model. When the response
@@ -122,7 +127,7 @@ export function cost(usage: ModelUsage | null | undefined, model: string) {
 function tokens(usage?: ModelUsage | null) {
   const each = attempts(usage);
   const parts: Attempt[] = each.length ? each : [usage || {}];
-  const total = (k: keyof TokenUsage) => parts.reduce((n, p) => n + (p[k] || 0), 0);
+  const total = (k: Exclude<keyof TokenUsage, "cache_creation">) => parts.reduce((n, p) => n + (p[k] || 0), 0);
   return {
     input: total("input_tokens"),
     output: total("output_tokens"),

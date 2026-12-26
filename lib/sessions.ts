@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { chatAvailable } from "./account";
 import { api, failure, type Answer, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
 import { askChat } from "./chat-stream";
+import { currentMind } from "./mind";
 import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
 import type { Mark, Pathway, Piece } from "./schema/pathway";
@@ -172,6 +173,7 @@ export class Session {
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false) {
+    turn = { ...turn, ...currentMind() };
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
@@ -259,6 +261,7 @@ export class Session {
           this.patchMessage(replyId, {
             ...(event.messageId ? { id: event.messageId } : {}),
             ...(event.usd !== undefined ? { usd: event.usd } : {}),
+            ...(event.model ? { model: event.model } : {}),
           });
           if (event.messageId) replyId = event.messageId;
           break;

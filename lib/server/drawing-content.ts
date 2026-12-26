@@ -8,11 +8,12 @@ export type TextBlock = { type: "text"; text: string };
 export type ImageBlock = { type: "image"; source: { type: "base64"; media_type: "image/png"; data: string } };
 export type Block = TextBlock | ImageBlock;
 
-// Pictures stay for the two or three newest drawings. Every change to earlier
+// Pictures stay for the two to seven newest drawings. Every change to earlier
 // messages makes the API read the whole chat afresh instead of from its cache,
-// so pictures are dropped two drawings at a time, not one with every new one.
+// which costs far more than keeping a picture in it, so pictures are dropped six
+// drawings at a time. Dropping two at a time was half the price of long chats.
 const KEEP = 2;
-const DROP = 2;
+const DROP = 6;
 
 /** The ids whose pictures are sent, given every drawing in the chat, oldest first. */
 export function shown(ids: string[]): Set<string> {

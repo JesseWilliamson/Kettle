@@ -36,6 +36,8 @@ export type BuilderOptions = {
 export type BuildRun = {
   account: string;
   signal?: AbortSignal;
+  /** Instead of the builder's own model. */
+  model?: string;
   /** The version being changed. */
   base?: Pick<Interactive, "source" | "summary" | "checks" | "facts">;
   /** What is left of the turn's limit, in USD. */
@@ -55,9 +57,9 @@ const MIN_TOKENS = 4000;
 
 class GiveUp extends Error {}
 
-export function createBuilder({ client, model, verify, usage, maxUsd = 0.5, totalMs = 180_000, repairs = 2, now = Date.now }: BuilderOptions) {
+export function createBuilder({ client, model: usual, verify, usage, maxUsd = 0.5, totalMs = 180_000, repairs = 2, now = Date.now }: BuilderOptions) {
   return async function build(request: Request, run: BuildRun): Promise<Built> {
-    const { account, base, onSpend, onStage } = run;
+    const { account, base, onSpend, onStage, model = usual } = run;
     const ends = now() + totalMs;
     const limit = Math.min(maxUsd, run.roomUsd ?? Infinity);
     const timer = new AbortController();

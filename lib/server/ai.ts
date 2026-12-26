@@ -16,6 +16,7 @@ import { CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
+import { DEFAULT_MIND, EFFORTS, isEffort, isModel, type Effort, type ModelId } from "@/lib/schema/models";
 import { assessesAnswer } from "./extract";
 import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
@@ -58,6 +59,8 @@ export type ToolContext = {
   spend: (usd: number) => void;
   /** What is left of that limit. */
   roomUsd: () => number;
+  /** The model that answers this turn. */
+  model: string;
 };
 export type ChatTool = {
   name: string;
@@ -106,9 +109,14 @@ const MAX_MESSAGE_CHARS = 32000;
 const MAX_HISTORY_CHARS = 200000;
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHED_CHARS = 60000;
-// Old history is dropped this many messages at a time, so the start of the
-// prompt, and with it the prompt cache, stays put for several turns.
-const TRIM_STEP = 10;
+// Old history is dropped this many characters at a time, so the start of the
+// prompt, and with it the prompt cache, stays put for many turns.
+const TRIM_CHARS = 80000;
+/** Thinking counts towards a reply's length. */
+const maxTokens = (effort: Effort) => (effort === "low" || effort === "medium" ? 16000 : 32000);
+/** Kept for an hour: people think, draw and read for longer than the usual five
+    minutes, and writing a long chat again costs many times what keeping it does. */
+const HOUR = { type: "ephemeral", ttl: "1h" } as const;
 
 // Stable across requests so the prompt cache keeps hitting. Anything that
 // changes per request (the date, attached propositions) goes in the user turn.
@@ -151,7 +159,11 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
   if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS || attachments.some((id) => !isNodeId(id)))
     throw new Invalid("Attach at most " + MAX_ATTACHMENTS + " propositions, by id.");
   for (const feature of features) feature.check?.(input);
+  if (input.model != null && !isModel(input.model)) throw new Invalid("There is no such model to choose.");
+  if (input.effort != null && !isEffort(input.effort)) throw new Invalid("effort must be one of " + EFFORTS.map((e) => e.id).join(", ") + ".");
   return {
+    model: (input.model ?? null) as ModelId | null,
+    effort: (input.effort ?? DEFAULT_MIND.effort) as Effort,
     chatId: (input.chatId ?? null) as string | null,
     text: (answer ? "" : input.text) as string,
     attachments: [...new Set(attachments)] as string[],
@@ -185,7 +197,7 @@ const size = (content: any[]) => content.reduce<number>((n, b) => n + sizeOf(b),
 // tool_result; consecutive messages of one role are merged; the oldest are
 // dropped, at a user message, to fit the history budget. Rebuilt from text
 // only, so earlier turns' thinking is never replayed.
-function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMessage[] {
+export function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMessage[] {
   const kept = messages.filter(
     (m) =>
       (m.role === "user" || m.role === "assistant") &&
@@ -208,12 +220,10 @@ function history(messages: StoredMessage[], extra: Map<string, Block[]>): ApiMes
   let turns = render(kept);
   const sizes = turns.map((t) => size(t.content));
   let start = 0;
-  let total = sizes.reduce((n, s) => n + s, 0);
-  while (total > MAX_HISTORY_CHARS && start + TRIM_STEP < turns.length) {
-    for (const s of sizes.slice(start, start + TRIM_STEP)) total -= s;
-    start += TRIM_STEP;
-  }
-  while (start < kept.length && kept[start].role !== "user") start++;
+  const total = sizes.reduce((n, s) => n + s, 0);
+  let excess = Math.ceil(Math.max(0, total - MAX_HISTORY_CHARS) / TRIM_CHARS) * TRIM_CHARS;
+  while (excess > 0 && start < turns.length - 1) excess -= sizes[start++];
+  while (start < kept.length - 1 && kept[start].role !== "user") start++;
   // A cut-off question's answer is rendered again, as its summary text.
   if (start) turns = render(kept.slice(start));
   const merged: ApiMessage[] = [];
@@ -239,7 +249,7 @@ const detailOf = (value: unknown) => (typeof value === "string" && value.trim() 
 
 export function createAi({
   client,
-  model = "claude-opus-5-6",
+  model: usual = DEFAULT_MIND.model,
   chats,
   graph,
   about,
@@ -351,7 +361,8 @@ export function createAi({
     signal?: AbortSignal,
     prepared?: Prepared,
   ) {
-    const { chatId, text, attachments, answer: given, alone } = checkInput(input, features);
+    const { chatId, text, attachments, answer: given, alone, model: chosen, effort } = checkInput(input, features);
+    const model = chosen ?? usual;
     let chat: StoredChat | null = null;
     if (chatId) {
       chat = prepared?.chat?.id === chatId ? prepared.chat : await chats.get(account, chatId);
@@ -403,10 +414,14 @@ export function createAi({
       for (const [id, more] of (await feature.content?.(account, chat.id, past)) ?? [])
         extra.set(id, [...(extra.get(id) ?? []), ...more]);
     const messages = history(past, extra);
+    // The chat up to here is what the next turn starts with. What tools add after
+    // it isn't sent again after this turn, so that is kept for five minutes.
+    const latest = messages.at(-1)!;
+    latest.content[latest.content.length - 1] = { ...latest.content.at(-1)!, cache_control: HOUR } as Block;
     let spent = 0;
     const ctx: ToolContext = {
       account, chatId: chat.id, agent: { id: "fillament-ai", scope: "read" }, emit, reply: {}, input,
-      signal,
+      signal, model,
       spend: (usd) => void (spent += usd),
       roomUsd: () => Math.max(0, turnUsd - spent),
     };
@@ -429,18 +444,18 @@ export function createAi({
         const stream = client.beta.messages.stream(
           {
             model,
-            max_tokens: 16000,
+            max_tokens: maxTokens(effort),
             // The instructions and tools are cached on their own, and the
             // conversation so far is cached up to its latest message.
-            system: [{ type: "text", text: prompt, cache_control: { type: "ephemeral" } }],
+            system: [{ type: "text", text: prompt, cache_control: HOUR }],
             ...(toolParams.length ? { tools: toolParams } : {}),
             messages,
-            cache_control: { type: "ephemeral" },
+            ...(round ? { cache_control: { type: "ephemeral" } } : {}),
             thinking: { type: "adaptive" },
-            output_config: { effort: "medium" },
+            output_config: { effort },
             // A refused request is retried on a model chosen by refusal category.
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
+            // Haiku has no such fallback.
+            ...(model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
           },
           { signal },
         );
@@ -548,6 +563,7 @@ export function createAi({
         ...(steps.length ? { steps } : {}),
         ...(question ? { question: question.question, hidden: question.hidden } : {}),
         usd,
+        model,
         ...(error ? { error } : {}),
       });
     } catch (e: any) {
@@ -555,7 +571,7 @@ export function createAi({
       error ??= "This reply could not be saved.";
     }
     if (error) emit({ type: "error", message: error });
-    emit({ type: "done", messageId: saved?.id ?? null, usd });
+    emit({ type: "done", messageId: saved?.id ?? null, usd, model });
     if (signal?.aborted || !startJob || !saved) return;
     try {
       if (assessesAnswer([...chat.messages, stored, saved], saved.id)) await startJob(account, "chat", chat.id, { reuse: true });

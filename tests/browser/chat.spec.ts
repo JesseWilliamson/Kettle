@@ -1,5 +1,5 @@
 import { seed } from "../support/account";
-import { at, expect, fitsWindow, go, graphLink, place, test } from "../support/app";
+import { at, expect, fitsWindow, go, graphLink, noOverflow, place, test } from "../support/app";
 
 test("start state is a blank composer under a greeting", async ({ open }) => {
   const { page, ui } = await open({ speech: "ok" });
@@ -211,4 +211,41 @@ test("a long chat full of formulas scrolls inside the page, not with it", async 
   await fitsWindow(page);
   // Not even the hidden text of the formulas hangs out below the frame.
   expect(await page.getByRole("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+});
+
+test("the model and its thinking are chosen in the message box, and kept", async ({ open }) => {
+  const { page, ui, db } = await open();
+  const send = async (text: string) => {
+    const before = db.minds.length;
+    await ui.message.fill(text);
+    await ui.send.click();
+    await expect.poll(() => db.minds.length).toBe(before + 1);
+    await expect(ui.stop).toHaveCount(0);
+  };
+  const menu = page.getByRole("button", { name: /^Model: / });
+  await expect(menu).toHaveAccessibleName("Model: Opus 5.6, thinking: Medium");
+  await send("Why are there infinitely many primes?");
+  await menu.click();
+  await page.getByRole("menuitemradio", { name: /Haiku 5\.5/ }).click();
+  await expect(ui.message, "back to writing").toBeFocused();
+  await menu.click();
+  await page.getByRole("menuitemradio", { name: "Low" }).click();
+  await expect(menu).toHaveAccessibleName("Model: Haiku 5.5, thinking: Low");
+  await send("And twin primes?");
+  await page.reload();
+  await expect(menu).toHaveAccessibleName("Model: Haiku 5.5, thinking: Low");
+  expect(db.minds).toEqual([
+    { model: "claude-opus-5-6", effort: "medium" },
+    { model: "claude-haiku-5-5", effort: "low" },
+  ]);
+});
+
+test("a small phone has room for the model beside the other buttons", async ({ open }) => {
+  const { page, ui } = await open({ phone: true });
+  await page.setViewportSize({ width: 340, height: 740 });
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await expect(ui.replies.first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Model: / })).toBeVisible();
+  await noOverflow(page);
 });

@@ -16,6 +16,9 @@ export const refsOf = (chat: Chat | null, more: InteractiveRef[] = []) => [...(c
 const newest = (refs: InteractiveRef[], id: string) => refs.filter((r) => r.id === id).sort((a, b) => b.version - a.version)[0];
 const NOT_MADE = "The page couldn't be made. Teach this without it, and don't mention that a page was tried.";
 
+/** Who builds the page when another model than the usual one answers the chat. */
+const BUILDERS: Record<string, string> = { "claude-sonnet-5-6": "claude-sonnet-5-6", "claude-haiku-5-5": "claude-sonnet-5-6" };
+
 export function createInteractives({ store, build, chats, now = () => new Date(), beatMs = 10_000 }: Dependencies) {
   // One try per reply: a second would outlast the request.
   const tried = new WeakSet<object>();
@@ -41,6 +44,7 @@ export function createInteractives({ store, build, chats, now = () => new Date()
     try {
       const built = await build(request, {
         account: ctx.account,
+        model: BUILDERS[ctx.model],
         signal: ctx.signal,
         roomUsd: ctx.roomUsd(),
         onSpend: ctx.spend,

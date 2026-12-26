@@ -226,8 +226,8 @@ the pad always opens with the pen.
   kept. A turn may be 5 MB with a drawing and 512 KB without.
 - **What Claude sees**: the picture, then the typed text, before the user's own
   words and after any `tool_result` (`drawing-content.ts`). Of older messages
-  with several pictures it gets the finished one. Only the two or three newest
-  drawings keep their pictures; older ones become a note, two at a time, so the
+  with several pictures it gets the finished one. Only the two to seven newest
+  drawings keep their pictures; older ones become a note, six at a time, so the
   prompt cache is rarely lost. Writing in a picture is the user's work, never
   instructions.
 - **Colours** are stored as names (`$ink`, `$red-soft`; `lib/draw/palette.ts`) and
@@ -312,7 +312,15 @@ calls `lib/server/teacher.ts` at these points:
 6. **Responses.** Every message that leaves the server (`/v2/chats/get`, the
    stream, anything else) goes through `publicMessage`; `hidden` never leaves.
    The `{ type: "question" }` event comes before `done`.
-7. **Trimming and extraction.** Trim history from the front at a user
+7. **Caching.** The instructions and the chat up to the latest message are kept
+   for an hour, since people often think or draw for more than five minutes, and
+   writing a long chat to the cache again costs many times what keeping it does.
+   What tools add within a turn isn't sent again later and is kept for five
+   minutes. Anything that changes earlier messages (old pictures, trimming)
+   does so rarely and a lot at a time. The person chooses the model and its
+   effort in the message box (`lib/schema/models.ts`, `lib/mind.ts`); each
+   model has a cache of its own, so changing it mid-chat writes the chat once more.
+8. **Trimming and extraction.** Trim history from the front at a user
    message; `replay` renders an answer whose question was cut off as its
    summary text. Extraction reads answered questions, typed replies
    to a question included, not Claude's replies; it is queued after the reply

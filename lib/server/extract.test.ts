@@ -103,7 +103,7 @@ test("Costs are per model, and a refused attempt is billed at its own model's ra
   };
   near(cost(refusedThenServed, "claude-sonnet-5-6"), (1000 * 2 + 20 * 10 + 1000 * 2 + 100 * 10) / 1e6);
   // A model missing from the table is charged the highest listed rates.
-  assert.equal(cost({ input_tokens: 1e6 }, "claude-unknown-9"), 5);
+  assert.equal(cost({ input_tokens: 1e6 }, "claude-unknown-9"), 8);
 });
 
 test("Documents split into parts of about 12,000 tokens on paragraph boundaries, with headings as context", () => {

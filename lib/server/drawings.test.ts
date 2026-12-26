@@ -96,9 +96,9 @@ test("Pictures are stored by account and chat, read back only there, and go with
 });
 
 // History -------------------------------------------------------------------------
-test("Pictures of the newest two or three drawings are sent, dropped two at a time", () => {
-  const all = ["a", "b", "c", "d", "e", "f"];
-  assert.deepEqual(all.map((_, i) => [...shown(all.slice(0, i + 1))].join("")), ["a", "ab", "abc", "cd", "cde", "ef"]);
+test("Pictures of the newest two to seven drawings are sent, dropped six at a time", () => {
+  const all = [..."abcdefghi"];
+  assert.deepEqual(all.map((_, i) => [...shown(all.slice(0, i + 1))].join("")), ["a", "ab", "abc", "abcd", "abcde", "abcdef", "abcdefg", "gh", "ghi"]);
 });
 
 test("A drawing is one picture with what was typed on it; an old one is a note", async () => {
@@ -205,14 +205,14 @@ test("A drawing and speech together answer an open question", async () => {
 });
 
 test("A drawing starts a chat by itself, and older ones become notes", async () => {
-  const t = setup(Array.from({ length: 4 }, () => says({ type: "text", text: "I see." })));
+  const t = setup(Array.from({ length: 8 }, () => says({ type: "text", text: "I see." })));
   const [chat] = await t.run({ text: "", drawing: drawn("Free body diagram") });
   assert.equal(chat.title, "Free body diagram");
   assert(!JSON.stringify(t.sent[0].messages).includes("empty message"));
-  for (let i = 0; i < 3; i++) await t.run({ chatId: chat.id, text: "And this?", drawing: drawn() });
+  for (let i = 0; i < 7; i++) await t.run({ chatId: chat.id, text: "And this?", drawing: drawn() });
   const pictures = t.sent.map((p) => p.messages.flatMap((m: any) => m.content).filter(isPicture).length);
-  assert.deepEqual(pictures, [1, 2, 3, 2]);
-  assert.match(JSON.stringify(t.sent[3].messages[0]), /no longer attached/);
+  assert.deepEqual(pictures, [1, 2, 3, 4, 5, 6, 7, 2]);
+  assert.match(JSON.stringify(t.sent[7].messages[0]), /no longer attached/);
 });
 
 test("Pictures go when their chat goes, and when their message was refused", async () => {

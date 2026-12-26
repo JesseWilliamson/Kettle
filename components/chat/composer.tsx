@@ -17,6 +17,7 @@ import { useApp } from "@/lib/store";
 import { useVoice, voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
 import { AttachMenu, mentionAt, offers, type MenuKeys } from "./attach-menu";
+import { ModelMenu } from "./model-menu";
 
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 const sendButton =
@@ -227,6 +228,7 @@ export function Composer({
                 <GoingOut padKey={pad} />
               </>
             )}
+            {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}
             {!dictating && <i className="flex-1" />}
             {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
             {/* Buttons of their own, by key: one that turned into a submit button

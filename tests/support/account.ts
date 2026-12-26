@@ -185,6 +185,8 @@ export function seed({ empty = false } = {}) {
     seq: 0,
     log: [],
     turns: [],
+    /** The model and thinking each turn asked for. */
+    minds: [],
     imports: [],
     deletes: [],
     inflight: 0,
@@ -530,7 +532,9 @@ async function chatStream(route, db, { closed, reply: custom }) {
       })
       .catch(() => {});
   if (req.headers().authorization !== "Bearer test-token") return send(401, [{ type: "error", message: "Sign in again." }]);
-  const input = req.postDataJSON();
+  // The model and its thinking are on every turn, and kept apart.
+  const { model, effort, ...input } = req.postDataJSON();
+  db.minds.push({ model, effort });
   db.turns.push(input);
   if (input.answer) return answerStream(send, db, input);
   // Never answers: the reply is on its way until it's stopped or the page closes.

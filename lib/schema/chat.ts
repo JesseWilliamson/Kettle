@@ -5,6 +5,7 @@ import { z } from "zod";
 import { DiagramEvent, DiagramRef } from "./diagram";
 import { SketchEvent, SketchRef } from "./sketch";
 import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
+import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
@@ -85,6 +86,8 @@ export const ChatMessage = z.object({
   at: z.string(),
   steps: z.array(Step).optional(),
   usd: z.number().optional(),
+  /** Replies: the model that was asked. Older ones don't have it. */
+  model: z.string().optional(),
   /** User messages: ids of the propositions attached as context. */
   attachments: z.array(z.string()).optional(),
   /** Replies: the question the reply ended with. */
@@ -142,7 +145,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   SketchEvent,
   z.object({ type: z.literal("added"), added: Added }),
   z.object({ type: z.literal("error"), message: z.string() }),
-  z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional() }),
+  z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional(), model: z.string().optional() }),
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
@@ -167,7 +170,7 @@ export type ChatTurn = {
   drawing?: DrawingTurn;
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];
-} & (
+} & Partial<Mind> & (
   /** `jump`: the pathway piece the person chose on the map. */
   | { text: string; attachments?: string[]; jump?: string }
   | { answer: Answer }
