@@ -137,6 +137,15 @@ function keepFocus(frame: HTMLIFrameElement, enter: () => void, drop: () => void
   };
   const key = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
+    if (target === frame && field) {
+      // Firefox: the page took the focus, and the letter came here.
+      const to = field;
+      e.preventDefault();
+      giveBack();
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) document.execCommand("insertText", false, e.key);
+      else if (e.key === "Backspace") document.execCommand("delete");
+      return hold(to);
+    }
     if (e.key !== "Tab" && target.matches?.(TEXT)) hold(target);
     else free();
   };
@@ -153,11 +162,11 @@ function keepFocus(frame: HTMLIFrameElement, enter: () => void, drop: () => void
     inside = now;
     if (!field || !now) return;
     field.focus({ preventScroll: true });
-    if (++taken >= 3) drop();
+    if (++taken >= 2) drop();
   };
   const blur = () => setTimeout(giveBack);
   // Firefox doesn't always tell the window that a frame took the focus.
-  const look = setInterval(giveBack, 100);
+  const look = setInterval(giveBack, 30);
   if (!touch && document.activeElement?.matches(TEXT)) hold(document.activeElement);
   addEventListener("focusin", focused);
   addEventListener("keydown", key, true);

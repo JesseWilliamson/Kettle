@@ -4,7 +4,7 @@
 // The page is untrusted. The browser gets no network, no environment and an
 // empty home folder that is deleted afterwards; it is killed when it runs too
 // long or uses too much memory, and always at the end. In production the
-// function around it has no access to anything either (PRODUCTION.md).
+// function around it has no access to anything either (cloud/INTERACTIVE-PRODUCTION.md).
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

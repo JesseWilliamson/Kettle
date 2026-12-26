@@ -1,13 +1,17 @@
 # Interactive pages
 
 The teacher can put a page in its reply that the learner plays with. A builder
-writes the page, a verifier runs it, and only a page that passes is shown. This
-is the contract for `interactive/`. The design and its reasons are in
-`docs/interactive-brief.md`; what production needs is in `PRODUCTION.md`.
+writes the page, a verifier runs it, and only a page that passes is shown. The
+server side is in `lib/server/interactive`, the browser side in
+`lib/interactive` and `components/interactive`. What production needs is in
+[INTERACTIVE-PRODUCTION.md](INTERACTIVE-PRODUCTION.md).
 
-`npm run dev` here opens a stand-in chat on http://localhost:8797 with scripted
-replies. `npm test` runs everything; `BROWSER=<path>` runs the browser tests in
-Chrome or Playwright's Firefox, `SHOTS=<folder>` saves screenshots.
+`npm run dev:account` serves the pages from a second port on 127.0.0.1
+(`INTERACTIVE_PORT`, or the one after `PORT`). Write "interactive page" in a chat
+and the stand-in model makes one through the real builder and verifier; with
+`npm run dev:claude` the teacher decides. `npm run test:area interactive server`
+runs the tests, and `TEST_BROWSER=<path>` runs the browser ones in your Chrome.
+After a change in `lib/server/interactive/kit`, run `build.mjs` there.
 
 ## From request to page
 
@@ -62,10 +66,10 @@ for pages of this chat, as short plain text called data.
 ## In the app
 
 `ReplyWithPages` splits a reply at its tokens and gives each piece a fixed key,
-so a page never reloads while text arrives after it. `InteractiveContext`
-carries what the cards need from the app. `takeUsed(chatId)` goes with each
-turn; `withoutTokens` is for copying. A page is loaded when it comes near the
-screen.
+so a page never reloads while text arrives after it. `takeUsed(chatId)` goes
+with each turn; `withoutTokens` is for copying. A page is loaded when it comes
+near the screen. Opened large, it takes the full screen, or the top layer where
+there is none (iPhones), so nothing of the app lies over it.
 
 ## Messages with a page
 
@@ -109,29 +113,13 @@ missing, such as in a frame a page made, the script stops before doing anything.
   but Chrome may already have connected, so the name it chose could be seen. All
   a page knows is itself and its own state.
 - **Taking the focus.** Chrome 159 blocks every way we tried. In Firefox and in
-  Chromium 138 a page can still take it for a moment, so letters typed in the app
-  can be lost until the page is dropped. In Chromium the page is shown to see
-  none of them; for Firefox the test tools can't tell.
+  Chromium 138 a page can still take it for a moment. The app takes it back
+  within 30 ms, puts back the letter Firefox delivers to the frame, and drops a
+  page the second time. In Firefox no letter was lost, and none seen by the page,
+  in 54 runs with six kinds of attack; Chromium 138 can lose a few. The keys were
+  Playwright's, not a real keyboard's.
 - **Words to the teacher.** A page's state can hold short strings. They are
   marked as data, cut and stripped, not proven harmless.
 - **Being wrong.** The same model writes the facts, the page and the checks. A
   passed page agrees with its facts; that doesn't make them true.
 - **Browser bugs.** An escape from the browser's own sandbox is outside this.
-
-## Wiring
-
-1. Dependencies: `acorn`, `acorn-walk`, `parse5`. Use the app's `Invalid`.
-2. Add `feature` from `createInteractives` to the chat's features. Give the tool
-   context `signal`, `spend(usd)` and `roomUsd()`. Without them a page still
-   counts towards the month but not the turn, and stopping a reply doesn't stop
-   the builder.
-3. Schemas: `interactives` on stored messages and on the chat turn, and the
-   `interactive` event.
-4. The three routes with their body limits; `forget` when a chat is deleted.
-5. Client: `withEvent` for the event, `ReplyWithPages` in the message,
-   `withoutTokens` for copying, `takeUsed` when sending, `InteractiveContext`,
-   `interactive.css`.
-6. `frame-src` with the loader's exact address in the app's policy, and the
-   loader itself (`LOADER_HTML`, `loaderHeaders`), on 127.0.0.1:8788 locally.
-7. `verify` through the verifier function in production.
-8. Move the tests to Vitest and Playwright.

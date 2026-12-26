@@ -1,28 +1,55 @@
 # Interactive pages in production
 
-A draft. Nothing here has been bought, registered or deployed.
+Prepared, not applied. Pages stay off until both parts below exist: the address
+they open on (`INTERACTIVE_URL`) and a verifier. With only the first, nothing in
+the chat changes.
 
-## A domain for the pages
+## The pages' own address
 
-Its own registrable domain, used for nothing else and never given a cookie. A
-subdomain of fillament.xyz isn't enough: browsers count it as the same site and
-may run it in the app's process.
+`https://pages.48207316.xyz`, on a domain used for nothing else and never given a
+cookie. A subdomain of fillament.xyz isn't enough: browsers count it as the same
+site and may run it in the app's process. Terraform refuses one.
 
-It serves one static file, `/interactive.html` (`LOADER_HTML`), from a private
-bucket behind a CDN, with exactly the headers from
-`loaderHeaders("https://fillament.xyz")`. Everything else is a 404. All of the
-headers matter; `Origin-Agent-Cluster: ?1` and the policy most. Keep the CDN
-from adding scripts or rewriting HTML. Turn access logs off, or keep them short.
+`interactive_domain` in the ignored `terraform.tfvars` turns it on. It makes a
+certificate and an API Gateway mapping to the existing API, and sets
+`INTERACTIVE_URL` on the web and chat functions. On that host `proxy.ts` answers
+`/interactive.html` with the loader and everything else, `/health` included, with
+404. On the app's hosts the loader is a 404. DNS stays at Namecheap.
 
-The file changes only with `loader.ts`. A page is stored sealed, so the loader
-and old pages must stay compatible.
+In this order, from `cloud/terraform`, reviewing each plan before applying it:
 
-The app's policy gains `frame-src https://<domain>/interactive.html`: the full
-address, not the origin, and nothing else in that directive.
+1. Add `interactive_domain = "pages.48207316.xyz"` to `terraform.tfvars`.
+2. Plan and apply `-target=aws_acm_certificate.interactive`. It makes only the
+   certificate.
+3. `terraform output -json interactive_certificate_dns` gives one CNAME. At
+   Namecheap, in the Advanced DNS of 48207316.xyz, add:
+
+   | Type | Host | Value | TTL |
+   | --- | --- | --- | --- |
+   | CNAME | `_<id>.pages` (the name without `.48207316.xyz.`) | `_<id>.<id>.acm-validations.aws` | Automatic |
+
+   Keep it for good: AWS renews the certificate through it.
+4. Release the app: `npm run package`, then plan and apply
+   `-target=aws_cloudformation_stack.notes`. The stack changes in place. Doing
+   this first keeps Terraform from replacing the mappings of fillament.xyz.
+5. A full plan now adds the validation, the domain name and its mapping. Apply it;
+   it waits until AWS has seen the CNAME.
+6. `terraform output -json interactive_dns_target` gives the second record:
+
+   | Type | Host | Value | TTL |
+   | --- | --- | --- | --- |
+   | CNAME | `pages` | `d-<id>.execute-api.ap-southeast-2.amazonaws.com` | Automatic |
+
+7. Check that `https://pages.48207316.xyz/interactive.html` answers 200, that
+   `/` and `/health` there answer 404, and that
+   `https://fillament.xyz/interactive.html` answers 404.
+
+Leave Namecheap's parking records for `@` and `www` out: nothing is served there.
+A stored page is sealed, so the loader and old pages must stay compatible.
 
 ## The verifier
 
-A Lambda of its own, because it runs untrusted code:
+Not built yet. A Lambda of its own, because it runs untrusted code:
 
 | | |
 | --- | --- |
@@ -54,9 +81,15 @@ The chat function's timeout is already 300 seconds; that leaves two minutes for
 the teacher, which is enough but not generous. The progress event every ten
 seconds keeps the connection open.
 
-## Still to decide
+## Cost
 
-- The domain.
-- Whether $0.50 a page stays, after measuring.
-- Who is told when many pages fail. The log has a line for each failure with its
-  reason and cost, and no content.
+The address costs nothing beyond the domain: certificate and mapping are free,
+and a page load is one small request. The verifier at 3 GB costs about $0.00005 a
+second, so $0.001 for a 20-second check, up to three a page. The model is what
+costs: at most $0.50 a page, within `AiMonthlyUsd`.
+
+## Still to do
+
+- Build and deploy the verifier, and give `clients.ts` a `verify` that calls it.
+- Decide who is told when many pages fail. The log has a line for each failure
+  with its reason and cost, and no content.
