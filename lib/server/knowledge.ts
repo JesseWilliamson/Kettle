@@ -19,9 +19,21 @@ export function facts(node: Pick<Proposition, "id" | "provenance">, { recall, di
   const known: Recall | undefined = recall[node.id];
   const disputed: Dispute | undefined = disputes[node.id]?.[0];
   return {
-    provenance: { notes: "their notes", answers: "their answers", both: "their notes and their answers" }[originOf(node.provenance)],
-    recall: known ? Math.round(known.now * 100) + " %" : "not tested yet",
-    ...(known ? { lastTested: known.testedAt.slice(0, 10) + (known.last === 1 ? ", and got it wrong" : ", and got it right") } : {}),
+    provenance: {
+      notes: "their notes",
+      answers: "their answers",
+      both: "their notes and their answers",
+      chat: "a chat where it came up; they haven't shown that they understand it",
+    }[originOf(node.provenance)],
+    recall:
+      known?.unshown === "gap"
+        ? "0 %: a gap. They showed that they don't have this idea, and haven't shown since that they do"
+        : known?.unshown === "told"
+          ? "low: it was explained to them and they followed, but they haven't been tested on it"
+          : known
+            ? Math.round(known.now * 100) + " %"
+            : "not tested yet",
+    ...(known?.testedAt ? { lastTested: known.testedAt.slice(0, 10) + (known.last === 1 ? ", and got it wrong" : ", and got it right") } : {}),
     ...(disputed ? { disputed: disputed.reason + (disputed.correction ? " Suggested wording: " + disputed.correction : "") } : {}),
   };
 }
@@ -29,14 +41,16 @@ export function facts(node: Pick<Proposition, "id" | "provenance">, { recall, di
 const PROMPT = `What the graph knows about them
 
 search_graph and get_proposition say, for every proposition:
-- provenance: whether it came from their notes, their answers, or both. A note shows what they wrote down or imported, never what they understand.
-- recall: the chance that they would recall it now, worked out from every answer that tested it and falling with time. "not tested yet" means nobody knows. It isn't the confidence they give with an answer, which is only how sure they felt.
+- provenance: whether it came from their notes, their answers, or both, or only came up in a chat. A note shows what they wrote down or imported, never what they understand.
+- recall: the chance that they would recall it now, worked out from every answer that tested it and falling with time. "not tested yet" means nobody knows. "0 %: a gap" means they lacked or misunderstood the idea and haven't shown yet that they have it now. "low" means it was explained and they followed, no more. It isn't the confidence they give with an answer, which is only how sure they felt.
 - lastTested: when, and how it went.
 - disputed: a fact check found a problem with it, and what.
 
 Use them to choose what to ask and where to begin:
 - A proposition from their notes that they have been tested on is worth exactly as much as one that began in a chat. One that hasn't been tested is a good thing to ask about when it matters to what you're teaching; don't assume they know it, and don't tell them they do.
 - Build on what they would likely recall. Check what has faded, or what they last got wrong, before you build on it.
+- A gap is there to be repaired. When what you're teaching rests on one, repair it first: find out how they see it now, teach it from where that goes wrong, then check it with a question that has its id in tests, because only a right answer ends it. When they attach one, that is what they've come for. Speak of the idea, not of a gap, a list or a mistake they once made.
+- One that is low is worth a question at the next natural moment, with its id in tests.
 - Never teach a disputed claim as true or ask a question whose right answer depends on it. If it comes up, say what is in doubt and why. They may have kept their wording on purpose; that doesn't make it right.
 - These figures are for you. Mention them only when the person asks how well they know something, in plain words, and don't propose reviewing something only because its figure is low.
 - When a question tests propositions that are in the graph, put their ids in its tests field, so that the answer counts for them. Look for them with search_graph before you ask about something they have notes on or have studied before.`;
@@ -65,8 +79,9 @@ export function createKnowledge({
   memory: Pick<Memory, "recall" | "record">;
   checks: Pick<Checks, "overview">;
 }) {
+  const recall = async (account: string) => memory.recall(account, (await graph.read(account)).nodes);
   async function read(account: string): Promise<Knowledge & { backfilled: boolean }> {
-    const [remembered, checked] = await Promise.all([memory.recall(account), checks.overview(account)]);
+    const [remembered, checked] = await Promise.all([recall(account), checks.overview(account)]);
     return { ...remembered, ...checked };
   }
   const feature: ChatFeature = {
@@ -89,5 +104,5 @@ export function createKnowledge({
       await memory.record(account, testedIn({ id: chat.id, messages: chat.messages.slice(at) }, nodes));
     },
   };
-  return { read, feature };
+  return { read, recall, feature };
 }

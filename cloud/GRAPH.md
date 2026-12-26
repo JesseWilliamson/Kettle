@@ -5,9 +5,12 @@ and by chats, under different rules:
 
 - **Notes**, written in Fillament or imported: what the note says. Their
   propositions are marked "Not tested yet" until the user answers a question on them.
-- **Chats**: only what the user has **demonstrated**, by answering one of
-  Claude's questions (`TEACHER.md`) in a way that shows they understand it.
-  Nothing Claude explains enters the graph because Claude explained it.
+- **Chats**, as understood: only what the user has **demonstrated**, by answering
+  one of Claude's questions (`TEACHER.md`) in a way that shows they understand it.
+- **Chats**, as not understood yet: an idea an answer showed they were missing (a
+  **gap**, at 0 %), and an idea explained to them that they asked to keep or
+  followed (**told**, low). See "Not shown yet". Nothing Claude explains counts
+  as understood because Claude explained it.
 
 **Notes the user writes** are stored apart from imported ones (`notes/`). They
 are read once editing has settled, never on each save: see "Written notes".
@@ -36,9 +39,11 @@ web app. Change it only together with every side that depends on it.
   one premise. Independent arguments for the same conclusion stay separate
   chains. Identity of a chain is (sorted premises, conclusion).
 - **Provenance**: every place a proposition or chain came up.
-  `{ source: "chat:<chatId>" | "note:<noteId>" | "src:<sourceId>", messageId?, part? }`.
-  `part` is the fingerprint of the passage of a note. `originOf` in
-  `lib/schema/knowledge.ts` sums it up as notes, answers or both. For a
+  `{ source: "chat:<chatId>" | "note:<noteId>" | "src:<sourceId>", messageId?, part?, how?, at? }`.
+  `part` is the fingerprint of the passage of a note. `how` ("gap" or "told", with
+  `at`, when) marks a chat where it only came up; a chat without it showed that
+  they understand. `originOf` in `lib/schema/knowledge.ts` sums it up as notes,
+  answers, both, or only a chat. For a
   chat, `messageId` is the assistant message that holds the question card the
   user answered: the answer has no bubble of its own to scroll to.
 - **Exchange**: a question Claude asked with its card, the user's answer, and
@@ -48,7 +53,7 @@ web app. Change it only together with every side that depends on it.
 ## Data shapes (JSON)
 
 ```ts
-type Provenance = { source: string; messageId?: string; part?: string };
+type Provenance = { source: string; messageId?: string; part?: string; how?: "gap" | "told"; at?: string };
 type Proposition = {
   id: string;            // "n_" + 12 random base62 chars, assigned by the merger
   name: string;          // 1–6 words
@@ -97,6 +102,7 @@ type ChatMessage = {
   text: string;          // Markdown. [[n_xxx]] links a proposition.
   at: string;
   steps?: { tool: string; label: string; detail?: string }[]; // assistant only
+  added?: { id: string; name: string; how: "gap" | "told"; had?: boolean }[]; // by add_proposition
   usd?: number;          // assistant only: estimated cost of the turn
 };
 type Chat = { id: string; title: string; createdAt: string; updatedAt: string; messages: ChatMessage[] };
@@ -110,7 +116,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 
 | Key | Content |
 | --- | --- |
-| `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source> }` |
+| `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source>, removed?: { id, name, statement, at }[] }`. `removed`: what the user deleted, newest first, at most 300 |
 | `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
 | `graph/checks.json` | `{ version: 1, settings: { facts, web }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
@@ -143,14 +149,17 @@ createGraph({ s3, bucket, vectors, vectorBucket, now }) => {
   //   propositions: [{ id: "p1", name, statement, aliases?, messageId? }]  (extractor-local ids)
   //   chains: [{ premises: ["p1"], conclusion: "p2" }]
   //   links: [{ id: "p1", linkTo: "n_…" }]                    (auditor verdicts)
+  //   Both of the first two may carry how and at; a chain may name n_… ids.
   //   origin: { source: "chat:c_…" | "src:src_…" }
   //   Creates unlinked propositions, appends provenance/aliases to linked ones,
   //   resolves chain endpoints, drops invalid or self-concluding chains,
   //   deduplicates chains by (premises, conclusion) unioning provenance, and
   //   simplifies redundant chains (a chain whose premises are a strict superset
   //   of another chain with the same conclusion is dropped). Updates vectors.
+  mergeAgainst(account, findings, seen) => { stats, ids } | null
+  //   null, and nothing written, when the graph holds a proposition not in `seen`
   upsertSource(account, source), sourceText(account, id), putSourceText(account, id, text)
-  deleteNode(account, id)      // removes chains that use it
+  deleteNode(account, id)      // removes chains that use it, and remembers it in `removed`
   deleteSource(account, id)    // removes its provenance; nodes/chains left with no provenance are removed
   jobs: { add(account, job), update(account, id, patch), list(account) }
 }
@@ -192,8 +201,10 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   correction; "I don't know"; a typed message that doesn't answer the question; a
   right answer for a wrong reason; a lucky guess. A later correct answer about a corrected idea counts.
 - Settled without a model call, because they can't show anything: "I don't
-  know", a wrong choice, and a right choice below 50 % confidence with no
-  thinking or speech. These are never counted as uncovered.
+  know", a wrong choice, and a right choice below 50 % confidence, all with no
+  thinking, speech or drawing. These are never counted as uncovered. With any, a
+  wrong choice or "I don't know" is read, but only for what it shows is missing:
+  the server drops anything it is said to have shown.
 - A message typed in the chat while a question is open is evidence too, since it
   may be the answer. The app doesn't guess: `<result>` says it was typed instead
   of using the card, with no choice or confidence, the teacher's note names the
@@ -211,6 +222,45 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   failed chunk stays uncovered and is retried by the next run.
 - Every model call goes through `usage` (counts toward the monthly AI budget,
   `LimitReached` stops the run). Sonnet 5.6 rates must be looked up, not guessed.
+
+### Not shown yet: gaps and explained ideas
+
+**Gaps** come from the same extractor call, in a list of their own, `lacking`.
+The proposition is the true idea the user was missing, never the mistake, at the
+level it belongs ("a number added to both parts of a fraction doesn't cancel",
+not "the angle changes"), even outside the chat's topic.
+
+- It needs the user's own words, quoted. The server checks that they are in the
+  answer, the thinking, the speech or the typed message, sends a wrong quote
+  back once and then drops the entry. Only a drawing can do without. At most two
+  from one answer.
+- Not a gap: a slip, a misread question, a word that looks misheard, something
+  they put right themselves, a guess called a guess, a vague or incomplete
+  answer, a question they ask. A bare "I don't know" isn't one either: not having
+  been taught something is no misunderstanding. "I don't see why both sides may
+  be flipped" is one, since it says which idea is missing.
+- Nothing appears before the answer key would. `lacking` has `stated`, whether the
+  assessment already tells them the idea; if not, the entry is dropped and a
+  later answer settles it. The extractor also sees the question that is open.
+- For something the question `tests`, the extractor uses `missed` instead.
+- The auditor compares it like any proposal and may add the chains that place it
+  among existing propositions.
+
+**Told** ideas come from the chat tool `add_proposition` (`TEACHER.md`), which can
+also add a gap from an ordinary message, since the extractor doesn't read those.
+
+**Both** count as unshown until an answer shows them. A gap in something already
+demonstrated is a wrong answer in its log and goes by FSRS, history kept.
+
+**At the same time.** Reading an answer and the tool can reach the same idea in
+different words. Each merges only against the propositions it compared with. If
+there are new ones, it compares with those first; Claude is asked only when one is
+close by embedding.
+
+**Removing** one, in the chat under the reply or in the graph's menu, is
+remembered. Later findings of a gap are compared with what was removed and
+dropped if it is the same idea. It comes back when the user shows it, asks for
+it, or a note says it.
 
 ### Written notes (`lib/server/note-reader.ts`)
 
@@ -233,8 +283,18 @@ Each graded answer updates the proposition's memory state with FSRS through
 `ts-fsrs`. The value shown is the chance of recalling it now. It is worked out
 when read and never stored, kept within 1–99 %, and is not the `confidence` the
 user gave on a card. Someone who was never tested has no entry, which reads as
-"Not tested yet"; someone who answered wrongly has one whose last grade is 1, so
-"shown not to know" and "not tested" stay apart.
+"Not tested yet".
+
+Until an answer has shown that they understand a proposition, a forgetting curve
+means nothing: it would put a first wrong answer at 99 %. So `recall` then says
+`unshown`, by the latest thing that happened: "gap" (a wrong answer or a gap) with
+`now` 0, or "told" with `now` 0.3, a fixed guess that doesn't fall with time. This
+goes for propositions from notes too. The first right answer hands over to FSRS.
+
+Who reads it: the card in the graph ("0 %, still to learn", "30 %, explained but
+not tested yet"), its recall colours ("Still to learn"), the note's list, the
+teacher and agents over MCP (`facts`, in words), and pathways, which count neither
+as shown.
 
 | Answer | Grade |
 | --- | --- |
@@ -287,12 +347,13 @@ triggers extraction (asynchronous invoke of the worker function). An ordinary
 reply never does, however long.
 
 Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_sources()`,
-`read_source(id, offset?)`. The last two also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
+`read_source(id, offset?)`, `add_proposition` (`TEACHER.md`; not over MCP). `list_sources` and `read_source` also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
 
 NDJSON events, in order:
 `{type:"chat", id, title}` (first; the chat id, new or existing) →
 `{type:"heard"}` (the request's `spoken` is stored)? →
-`{type:"text", text}` / `{type:"tool", name, label, detail?}` … →
+`{type:"text", text}` / `{type:"tool", name, label, detail?}` /
+`{type:"added", added: {id, name, how, had?}}` … →
 `{type:"error", message}`? → `{type:"done", messageId, usd}`.
 
 ### Worker (`handler.mjs` export `worker`, its own Lambda, 900 s)
@@ -341,6 +402,8 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 
 - Sidebar: Home (New chat, New note, Library, Graph, then recent chats and notes)
   or Chats (the full chat history), and the account.
+- Under a reply, what the graph got with it: propositions Claude added, and gaps
+  the answer before it showed (from the graph's provenance), each with Remove.
 - Main window: a chat. A new chat is a greeting over a blank composer. Its +
   button, or typing @, attaches propositions or a drawing.
 - Graph: canvas of propositions and chains (each premise has its own arrow to

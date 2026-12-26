@@ -13,7 +13,7 @@ import {
   QueryVectorsCommand,
   type PutInputVector,
 } from "@aws-sdk/client-s3vectors";
-import { embed } from "../../dense.mjs";
+import { cosine, embed } from "../../dense.mjs";
 import { JobKind, type Chain, type Job, type Proposition, type Provenance, type Source } from "../schema/graph";
 import type { Clients, Storage } from "./clients";
 import { Invalid } from "./errors";
@@ -23,7 +23,10 @@ export type GraphDoc = {
   nodes: Record<string, Proposition>;
   chains: Record<string, Chain>;
   sources: Record<string, Source>;
+  /** What the person deleted, newest first, so that a gap they took out doesn't come back. */
+  removed?: Removed[];
 };
+export type Removed = Pick<Proposition, "id" | "name" | "statement"> & { at: string };
 type JobsDoc = { jobs: Job[] };
 /** What an extraction found. Everything in the lists is checked before it is used. */
 export type Findings = {
@@ -45,6 +48,7 @@ const LIMITS = {
   chains: 1000,
   links: 1000,
   jobs: 100,
+  removed: 300,
   query: 1000,
 };
 const DIMENSION = 96;
@@ -76,7 +80,7 @@ function clean(value: unknown, max: number) {
   return text;
 }
 // Statements are the identity anchor: equal up to case, spacing and a final full stop.
-const identity = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\s.。]+$/u, "");
+export const identity = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\s.。]+$/u, "");
 function localId(value: any): string | null {
   if (typeof value === "number" && Number.isFinite(value)) value = String(value);
   if (typeof value !== "string") return null;
@@ -86,12 +90,20 @@ function localId(value: any): string | null {
 const messageId = (value: unknown) =>
   typeof value === "string" && value.trim() && value.length <= 100 ? value.trim() : undefined;
 
-const place = (source: string, at: { messageId?: string; part?: string }): Provenance => ({
+type Place = Omit<Provenance, "source">;
+const place = (source: string, at: Place): Provenance => ({
   source,
   ...(at.messageId ? { messageId: at.messageId } : {}),
   ...(at.part ? { part: at.part } : {}),
+  ...(at.how ? { how: at.how, at: at.at } : {}),
 });
-const placeKey = (p: Provenance) => [p.source, p.messageId, p.part].join("\n");
+const placeKey = (p: Provenance) => [p.source, p.messageId, p.part, p.how].join("\n");
+/** Where in its source a finding is, checked. */
+const placeOf = (raw: any, now: string): Place => ({
+  messageId: messageId(raw.messageId),
+  part: messageId(raw.part),
+  ...(raw.how === "gap" || raw.how === "told" ? { how: raw.how, at: messageId(raw.at) ?? now } : {}),
+});
 function union(provenance: Provenance[], more: Provenance[]) {
   const seen = new Set(provenance.map(placeKey));
   const out = [...provenance];
@@ -118,24 +130,26 @@ function absorb(aliases: string[], statement: string, phrasings: string[]) {
   return out;
 }
 
-function proposition(raw: any) {
+function proposition(raw: any, now: string) {
   if (!raw || typeof raw !== "object") return null;
   const local = localId(raw.id);
   const name = clean(raw.name, LIMITS.name);
   const statement = clean(raw.statement, LIMITS.statement);
   if (!local || !name || !statement) return null;
   const aliases = Array.isArray(raw.aliases) ? raw.aliases.map((a: unknown) => clean(a, LIMITS.alias)) : [];
-  return { local, name, statement, aliases: absorb([], statement, aliases), messageId: messageId(raw.messageId), part: messageId(raw.part) };
+  return { local, name, statement, aliases: absorb([], statement, aliases), ...placeOf(raw, now) };
 }
-// Maps a proposed chain onto node ids, or null when it cannot stand.
-function resolve(raw: any, ids: Map<string | null, string>) {
+// Maps a proposed chain onto node ids, or null when it cannot stand. Its ends
+// are proposals of the same batch or propositions already in the graph.
+function resolve(raw: any, ids: Map<string | null, string>, nodes: GraphDoc["nodes"], now: string) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.premises)) return null;
-  const conclusion = ids.get(localId(raw.conclusion));
-  const premises = raw.premises.map((p: unknown) => ids.get(localId(p))) as (string | undefined)[];
+  const end = (id: unknown) => ids.get(localId(id)) ?? (isNodeId(id) && Object.hasOwn(nodes, id) ? id : undefined);
+  const conclusion = end(raw.conclusion);
+  const premises = raw.premises.map(end) as (string | undefined)[];
   if (!conclusion || premises.some((p) => !p)) return null;
   const unique = [...new Set(premises as string[])].sort();
   if (!unique.length || unique.length > LIMITS.premises || unique.includes(conclusion)) return null;
-  return { premises: unique, conclusion, messageId: messageId(raw.messageId), part: messageId(raw.part) };
+  return { premises: unique, conclusion, ...placeOf(raw, now) };
 }
 const chainKey = (c: Pick<Chain, "premises" | "conclusion">) => c.premises.join(" ") + " > " + c.conclusion;
 
@@ -160,6 +174,7 @@ function simplify(chains: GraphDoc["chains"], group: Chain[]) {
 //   input: { propositions: [{ id, name, statement, aliases?, messageId? }],
 //            chains: [{ premises: [id], conclusion: id }],
 //            links: [{ id, linkTo: "n_…" }], origin: { source } }
+//   Something marked how: "gap" that the person has deleted is left out.
 //   returns { graph, stats: { propositions, chains, linked }, ids: { localId: nodeId } }
 export function mergeInto(
   graph: GraphDoc,
@@ -176,12 +191,17 @@ export function mergeInto(
 
   const proposed = new Map<string | null, NonNullable<ReturnType<typeof proposition>>>();
   for (const raw of items(input.propositions, LIMITS.propositions)) {
-    const p = proposition(raw);
+    const p = proposition(raw, now);
     if (p && !proposed.has(p.local)) proposed.set(p.local, p);
   }
   const ids = new Map<string | null, string>();
+  let removed = graph.removed ?? [];
+  const gone = new Map(removed.flatMap((r) => [[r.id, r], [identity(r.statement), r]] as const));
+  const returns = new Map<string | null, Removed>();
   for (const link of items(input.links, LIMITS.links)) {
     const local = localId(link?.id);
+    const was = gone.get(link?.linkTo);
+    if (was && !returns.has(local)) returns.set(local, was);
     if (proposed.has(local) && !ids.has(local) && isNodeId(link.linkTo) && Object.hasOwn(nodes, link.linkTo))
       ids.set(local, link.linkTo);
   }
@@ -207,6 +227,9 @@ export function mergeInto(
       ids.set(local, target);
       stats.linked++;
     } else {
+      const was = returns.get(local) ?? gone.get(identity(p.statement));
+      if (was && p.how === "gap") continue;
+      if (was) removed = removed.filter((r) => r !== was);
       const node = {
         id: id("n_"),
         name: p.name,
@@ -225,7 +248,7 @@ export function mergeInto(
   const known = new Map(Object.values(chains).map((c) => [chainKey(c), c.id]));
   const created: Chain[] = [];
   for (const raw of items(input.chains, LIMITS.chains)) {
-    const c = resolve(raw, ids);
+    const c = resolve(raw, ids, nodes, now);
     if (!c) continue;
     const at = place(source, c);
     const same = known.get(chainKey(c));
@@ -244,19 +267,19 @@ export function mergeInto(
   for (const group of groups.values()) simplify(chains, group);
   stats.chains = created.filter((c) => Object.hasOwn(chains, c.id)).length;
 
-  return { graph: { ...graph, nodes, chains }, stats, ids: Object.fromEntries(ids) as Record<string, string> };
+  return { graph: { ...graph, nodes, chains, ...(removed.length || graph.removed ? { removed } : {}) }, stats, ids: Object.fromEntries(ids) as Record<string, string> };
 }
 
-function removeNode(graph: GraphDoc, id: string) {
+function removeNode(graph: GraphDoc, id: string, at: string) {
   if (!Object.hasOwn(graph.nodes, id)) return { graph, removed: null };
-  const nodes = { ...graph.nodes };
-  delete nodes[id];
+  const { [id]: { name, statement }, ...nodes } = graph.nodes;
   const chains: GraphDoc["chains"] = {};
   let count = 0;
   for (const [key, chain] of Object.entries(graph.chains))
     if (chain.conclusion === id || chain.premises.includes(id)) count++;
     else chains[key] = chain;
-  return { graph: { ...graph, nodes, chains }, removed: { nodes: 1, chains: count } };
+  const gone = [{ id, name, statement, at }, ...(graph.removed ?? [])].slice(0, LIMITS.removed);
+  return { graph: { ...graph, nodes, chains, removed: gone }, removed: { nodes: 1, chains: count } };
 }
 // Strips the provenance that `lost` picks. Nodes and chains nothing else
 // supports go, and so do chains that lose an endpoint.
@@ -349,11 +372,33 @@ function vector(text: string): number[] | null {
   return v.some((x) => x !== 0) ? Array.from(v) : null;
 }
 
+// Statements that may say the same as this one, most alike first. Alike is not
+// the same: two definitions with one word changed are very alike. So this only
+// chooses what somebody should compare.
+const ALIKE = 0.7;
+export function alike<T extends { statement: string }>(statement: string, among: T[], least = ALIKE): T[] {
+  const about = embed(statement);
+  return among
+    .map((item) => ({ item, score: identity(item.statement) === identity(statement) ? 1 : cosine(about, embed(item.statement)) }))
+    .filter((x) => x.score >= least)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.item);
+}
+
+/** Every proposition the graph has or had: what findings can be compared with. */
+export const idsIn = ({ nodes, removed = [] }: Pick<GraphDoc, "nodes" | "removed">) => new Set([...Object.keys(nodes), ...removed.map((r) => r.id)]);
+
 const emptyGraph = (): GraphDoc => ({ version: 1, nodes: {}, chains: {}, sources: {} });
 function graphShape(doc: any): GraphDoc {
   if (doc === undefined) return emptyGraph();
   if (doc?.version !== 1) throw Error("Unsupported graph document");
-  return { version: 1, nodes: doc.nodes ?? {}, chains: doc.chains ?? {}, sources: doc.sources ?? {} };
+  return {
+    version: 1,
+    nodes: doc.nodes ?? {},
+    chains: doc.chains ?? {},
+    sources: doc.sources ?? {},
+    ...(Array.isArray(doc.removed) ? { removed: doc.removed } : {}),
+  };
 }
 const jobsShape = (doc: any): JobsDoc => ({ jobs: Array.isArray(doc?.jobs) ? doc.jobs : [] });
 
@@ -551,7 +596,7 @@ export function createGraph({
 
   async function read(account: string) {
     const { doc, etag } = await load(graphKey(account), graphShape);
-    return { nodes: doc.nodes, chains: doc.chains, sources: doc.sources, etag };
+    return { nodes: doc.nodes, chains: doc.chains, sources: doc.sources, removed: doc.removed ?? [], etag };
   }
   async function snapshot(account: string) {
     const [{ nodes, chains, sources }, jobs] = await Promise.all([read(account), listJobs(account)]);
@@ -585,14 +630,22 @@ export function createGraph({
       .slice(0, limit)
       .map(([id]) => nodes[id]);
   }
-  async function merge(account: string, input: Findings) {
+  /**
+   * Merges findings that were compared with the propositions in `seen` (idsIn). If the
+   * graph holds others by now, nothing is written and this resolves to null:
+   * one of them may say the same, so compare again.
+   */
+  async function mergeAgainst(account: string, input: Findings, seen?: Set<string>) {
     const out = await cas(graphKey(account), graphShape, (doc) => {
+      if (seen && [...idsIn(doc)].some((id) => !seen.has(id))) return [doc, null];
       const result = mergeInto(doc, input, { now: iso(), id: newId });
       return [result.graph, result];
     });
+    if (!out) return null;
     await indexNodes(account, [...new Set(Object.values(out.ids))].map((id) => out.graph.nodes[id]));
-    return out.stats;
+    return { stats: out.stats, ids: out.ids };
   }
+  const merge = async (account: string, input: Findings) => (await mergeAgainst(account, input))!.stats;
   /** Takes back what a written note said: all of it, or the passages in `parts`. */
   async function withdrawNote(account: string, id: string, parts?: Set<string>) {
     const out = await cas(graphKey(account), graphShape, (doc) => {
@@ -634,7 +687,7 @@ export function createGraph({
   async function deleteNode(account: string, id: unknown) {
     if (!isNodeId(id)) return null;
     const removed = await cas(graphKey(account), graphShape, (doc) => {
-      const out = removeNode(doc, id);
+      const out = removeNode(doc, id, iso());
       return [out.graph, out.removed];
     });
     if (removed) await unindex(account, [id]);
@@ -695,6 +748,7 @@ export function createGraph({
     node: getNode,
     find,
     merge,
+    mergeAgainst,
     withdrawNote,
     upsertSource,
     sourceText,

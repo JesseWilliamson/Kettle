@@ -110,16 +110,18 @@ export function network(
 // `sourceText`, which nobody can type, let colour groups pick notes out and
 // show how well something is known.
 const mark = (name: string) => "\u0001" + name;
-export type Band = "likely" | "fading" | "lost" | "untested";
+export type Band = "likely" | "fading" | "lost" | "learning" | "untested";
 /** How well something is known, in the words and colours the graph uses. */
 export const bands: { band: Band; label: string; color?: string }[] = [
   { band: "likely", label: "Likely to recall", color: "#62bbad" },
   { band: "fading", label: "Fading", color: "#ecae68" },
   { band: "lost", label: "Probably forgotten", color: "#e07b77" },
+  // A gap, or only explained: never known, so not forgotten either.
+  { band: "learning", label: "Still to learn", color: "#b49ae9" },
   { band: "untested", label: "Not tested yet" },
 ];
 export const bandOf = (recall?: Recall): Band =>
-  !recall ? "untested" : recall.now >= 0.8 ? "likely" : recall.now >= 0.5 ? "fading" : "lost";
+  !recall ? "untested" : recall.unshown ? "learning" : recall.now >= 0.8 ? "likely" : recall.now >= 0.5 ? "fading" : "lost";
 
 /** Only propositions have ids that start with "n_". */
 export const isNote = (key?: string) => !!key && !key.startsWith("n_");

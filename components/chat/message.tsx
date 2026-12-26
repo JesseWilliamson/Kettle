@@ -14,6 +14,7 @@ import { lookup, requestNodes, useApp } from "@/lib/store";
 import { SentDrawing } from "@/components/draw/picture";
 import { continueDrawing } from "@/lib/draw/reopen";
 import { SaidAloud } from "@/components/voice/said-aloud";
+import { AddedToGraph } from "./added";
 import { Markdown } from "./markdown";
 import { shimmer, Steps } from "./steps";
 
@@ -160,6 +161,8 @@ export function Message({
         </div>
       )}
       {children}
+      {/* Last, because it can come while a question above it is being answered. */}
+      {!streaming && <AddedToGraph message={message} session={session} />}
       {!streaming && (
         <div className={cn(actions, "-ml-[7px] group-last/message:opacity-100", message.state && "opacity-100")}>
           {latest && !!message.state && (

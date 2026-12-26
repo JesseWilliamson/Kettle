@@ -11,7 +11,7 @@ import { circle, market, mast } from "../../lib/diagram/examples";
 import { frameOf, withPages } from "../support/interactive";
 import { herd } from "../../lib/server/interactive/demo";
 import { openGraph, type GraphOptions } from "../support/graph-view";
-import { claim, id as noteId, known } from "../support/knowledge";
+import { claim, id as noteId, known, learning } from "../support/knowledge";
 import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { block, drawing } from "../support/draw";
@@ -453,6 +453,9 @@ state("knowledge", async ({ open, options, shot, phone }) => {
   await note.page.getByRole("group", { name: "Disputed claim" }).waitFor();
   await note.page.getByText(/looked up on the web/).scrollIntoViewIfNeeded();
   await shot(note.page, "note-checked");
+  const chat = await ask(open, pendulum, { db: learning(), answer: { choice: 2, confidence: 80, thinking: "They cancel." } });
+  await chat.page.getByRole("list", { name: "In your graph" }).scrollIntoViewIfNeeded();
+  await shot(chat.page, "chat-still-to-learn");
 });
 
 state("settings", async ({ open, shot }) => {

@@ -13,6 +13,7 @@ import { documentParts, explainExtraction, pack, PART_CHARS, partId } from "./ex
 import type { createGraph } from "./graph";
 import { notePassages, passagesText, type Passage } from "./note-reader";
 import { isNoteId, type createNotes } from "./notes";
+import { locate } from "./quotes";
 import { quote } from "./teacher";
 import type { createUsage } from "./usage";
 
@@ -83,14 +84,6 @@ const SUBMIT = tool("submit_checks", "Record the result for every claim in the p
   },
 });
 
-const plain = (text: string) => text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-/** The words in `text` that `quote` copies, whatever the spacing and quotation marks. */
-export function locate(text: string, quote: string) {
-  const words = plain(quote).trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return null;
-  const found = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")).exec(plain(text));
-  return found && text.slice(found.index, found.index + found[0].length);
-}
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.toWellFormed().replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, max) : "");
 /** A link that is safe to show: an address one of the searches returned. */
 function pageAt(url: unknown, pages: Map<string, string>) {
