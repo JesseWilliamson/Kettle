@@ -3,10 +3,12 @@ import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, type Proposition } from "@/lib/api";
 import { plural } from "@/lib/format";
+import { linkToNote } from "@/lib/library";
 import { navigate } from "@/lib/route";
 import { rememberAll, useApp } from "@/lib/store";
 
-/** Finds propositions: names and statements in the loaded graph, then the server's search. */
+type Found = Pick<Proposition, "id" | "name" | "statement"> & { note?: true };
+/** Finds notes by name, and propositions: names and statements in the loaded graph, then the server's search. */
 export function GraphSearch({
   onMatches,
   input,
@@ -17,6 +19,8 @@ export function GraphSearch({
   const id = useId();
   const graph = useApp((s) => s.graph);
   const [query, setQuery] = useState("");
+  const sources = useApp((s) => s.graph?.sources);
+  const notes = useApp((s) => s.graph?.notes);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [remote, setRemote] = useState<Proposition[]>([]);
@@ -61,13 +65,18 @@ export function GraphSearch({
       clearTimeout(t);
     };
   }, [q]);
-  const results = useMemo(() => {
+  const results = useMemo((): Found[] => {
     const seen = new Set<string>();
-    return [...local.slice(0, 6), ...remote].filter((n) => !seen.has(n.id) && seen.add(n.id)).slice(0, 8);
-  }, [local, remote]);
+    const written = q ? [...(notes ?? []), ...(sources ?? [])].filter((n) => n.name.toLowerCase().includes(q)).slice(0, 2) : [];
+    return [
+      ...[...local.slice(0, 6), ...remote].filter((n) => !seen.has(n.id) && seen.add(n.id)).slice(0, 8 - written.length),
+      ...written.map((n): Found => ({ id: n.id, name: n.name, statement: "Note", note: true })),
+    ];
+  }, [local, remote, q, notes, sources]);
   useEffect(() => setActive(0), [results]);
-  const pick = (n?: Proposition) => {
+  const pick = (n?: Found) => {
     if (!n) return;
+    if (n.note) return navigate(linkToNote(n.id));
     setOpen(false);
     navigate({ view: "graph", nodeId: n.id });
   };
@@ -132,7 +141,7 @@ export function GraphSearch({
               className="my-1 max-h-[min(320px,50vh)] overflow-y-auto"
               role="listbox"
               id={id}
-              aria-label="Matching propositions"
+              aria-label="Matches"
             >
               {results.map((n, i) => (
                 <li

@@ -164,7 +164,7 @@ test("an open question takes text and confidence", async ({ open }) => {
   await answer.focus();
   await page.keyboard.press("Enter");
   await summary.getByText("40 % sure").waitFor();
-  expect(answers()).toEqual([
+  await expect.poll(answers).toEqual([
     {
       questionId: heavier.id,
       text: "Gravity and inertia cancel",

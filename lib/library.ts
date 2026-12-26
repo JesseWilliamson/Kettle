@@ -48,5 +48,6 @@ export function useChatItems(): ChatItem[] | undefined {
 }
 /** Newest first, whichever have loaded. */
 export const mixed = (chats: ChatItem[] = [], notes: NoteItem[] = []): Item[] => [...chats, ...notes].sort(newest);
+export const linkToNote = (id: string) => ({ view: "note", noteId: id }) as const;
 export const linkTo = (item: Item) =>
   item.kind === "chat" ? ({ view: "chat", chatId: item.id } as const) : ({ view: "note", noteId: item.id } as const);

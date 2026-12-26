@@ -10,6 +10,7 @@ import { preferences } from "./account";
 import { api, ApiError, failure, type Note, type NoteSummary } from "./api";
 import { getRoute, navigate } from "./route";
 import { noteName, titleLimit } from "./schema/notes";
+import { getApp, loadGraph } from "./store";
 
 type Words = { title: string; text: string };
 export type Doc = Words & {
@@ -137,6 +138,9 @@ type Job = {
   keeping: number;
   tries: number;
   sending?: Promise<void>;
+  /** Saved changes that the graph hasn't read yet, and the wait before it does. */
+  unread?: boolean;
+  reading: number;
   deleted?: boolean;
   /** Hashes of versions sent without hearing back. If one of them turns out to
       be the server's, the "other" change is ours. */
@@ -145,7 +149,7 @@ type Job = {
 const jobs = new Map<string, Job>();
 function job(id: string) {
   let j = jobs.get(id);
-  if (!j) jobs.set(id, (j = { timer: 0, since: 0, keeping: 0, tries: 0, sent: [] }));
+  if (!j) jobs.set(id, (j = { timer: 0, since: 0, keeping: 0, tries: 0, reading: 0, sent: [] }));
   return j;
 }
 /** cyrb53, a small hash with 53 bits. */
@@ -165,6 +169,8 @@ function hash({ title, text }: Words) {
 const same = (a: Words, b: Words) => a.title === b.title && a.text === b.text;
 const PAUSE = 800;
 const LONGEST = 5000;
+/** Without a change for this long, editing is over and the graph reads the note. */
+const SETTLED = 45_000;
 
 export function edit(id: string, change: Partial<Words>) {
   const before = get().docs[id];
@@ -182,6 +188,7 @@ export function edit(id: string, change: Partial<Words>) {
   window.clearTimeout(j.keeping);
   j.keeping = window.setTimeout(() => writeDraft(id), 250);
   if (stopped) return;
+  window.clearTimeout(j.reading);
   j.since ||= Date.now();
   schedule(id, Math.min(PAUSE, Math.max(0, j.since + LONGEST - Date.now())));
 }
@@ -224,11 +231,29 @@ function accepted(id: string, note: Note, words: Words) {
     window.clearTimeout(j.keeping);
     clearDraft(id, words);
     listed(doc, note.updatedAt);
+    j.unread = true;
+    window.clearTimeout(j.reading);
+    j.reading = window.setTimeout(() => void settle(id), SETTLED);
   } else {
     writeDraft(id);
     if (!j.deleted) schedule(id, PAUSE);
   }
   j.sent = [];
+}
+/** Editing is over, by leaving the note or by a pause: the graph reads what
+    changed. If this never arrives, the server reads the note later by itself. */
+export async function settle(id: string) {
+  const j = job(id);
+  await j.sending;
+  if (!j.unread || j.deleted || dirty(get().docs[id])) return;
+  j.unread = false;
+  window.clearTimeout(j.reading);
+  try {
+    await api.readNote(id);
+    void loadGraph();
+  } catch {
+    j.unread = true;
+  }
 }
 function refused(id: string, e: unknown) {
   const doc = get().docs[id];
@@ -262,6 +287,7 @@ window.addEventListener("pagehide", () => {
   pendingDeletes.clear();
   for (const doc of Object.values(get().docs)) {
     const { id, title, text, rev, save } = doc;
+    if (job(id).unread && !dirty(doc) && !job(id).deleted) api.leaving("/v2/notes/read", { id });
     if (!dirty(doc) || job(id).deleted) continue;
     if (save === "unsaved" && !job(id).sending && text.length < 20000) {
       job(id).sent.push(hash(doc));
@@ -356,6 +382,7 @@ function settled(id: string) {
   const j = job(id);
   window.clearTimeout(j.keeping);
   window.clearTimeout(j.timer);
+  window.clearTimeout(j.reading);
   j.sent = [];
   clearDraft(id);
 }
@@ -392,6 +419,8 @@ export function deleteNote(id: string, onDeleted?: () => void) {
     drop(id);
     set((s) => ({ list: s.list?.filter((n) => n.id !== id) }));
     shown(false);
+    // What only this note said has left the graph with it.
+    if (getApp().graph) void loadGraph();
   };
   pendingDeletes.set(id, window.setTimeout(() => void send(), 6000));
   const toastId = toast("Note deleted.", {

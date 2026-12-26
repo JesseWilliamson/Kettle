@@ -97,6 +97,13 @@ refused.
   question and its answer across turns.
 - `publicQuestion(question)`, `publicMessage(message)` (strips `hidden`), `LIMITS`.
 
+The question tools also take `tests`: ids of propositions already in the graph
+that the question is about. It is kept with the question on the server, never
+sent to the client, and lets a wrong answer count against the right proposition
+(GRAPH.md, "Recall"). The graph tools and attached propositions tell Claude how
+likely the user is to recall each one now, or that it hasn't been tested, and
+what a fact check disputes, which it must not teach or test as true.
+
 On a learning pathway the question tools also take `piece` and `shown`, and a
 broad topic starts with a map and one question: see [PATHWAYS.md](PATHWAYS.md).
 

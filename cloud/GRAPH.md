@@ -1,16 +1,19 @@
 # Knowledge graph: propositions and reasoning chains
 
-Fillament replaces Markdown notes with a knowledge graph. It is fed by two
-kinds of **source**, under different rules:
+Fillament replaces Markdown notes with a knowledge graph. It is fed by notes
+and by chats, under different rules:
 
-- **Imported files**: what the file says. Importing is a deliberate act.
+- **Notes**, written in Fillament or imported: what the note says. Their
+  propositions are marked "Not tested yet" until the user answers a question on them.
 - **Chats**: only what the user has **demonstrated**, by answering one of
   Claude's questions (`TEACHER.md`) in a way that shows they understand it.
   Nothing Claude explains enters the graph because Claude explained it.
 
-**Notes the user writes** in Fillament are stored apart from sources (`notes/`).
-Saving one starts no extraction; chats and agents can read them, as they read
-imported files.
+**Notes the user writes** are stored apart from imported ones (`notes/`). They
+are read once editing has settled, never on each save: see "Written notes".
+Where a proposition came from and how well the user knows it are separate
+facts. One from a note that the user has since shown they know is worth exactly
+as much as one that began in a chat.
 
 An **extractor** agent reads a source and proposes propositions and reasoning
 chains; an **auditor** agent decides which
@@ -33,7 +36,9 @@ web app. Change it only together with every side that depends on it.
   one premise. Independent arguments for the same conclusion stay separate
   chains. Identity of a chain is (sorted premises, conclusion).
 - **Provenance**: every place a proposition or chain came up.
-  `{ source: "chat:<chatId>" | "src:<sourceId>", messageId?: string }`. For a
+  `{ source: "chat:<chatId>" | "note:<noteId>" | "src:<sourceId>", messageId?, part? }`.
+  `part` is the fingerprint of the passage of a note. `originOf` in
+  `lib/schema/knowledge.ts` sums it up as notes, answers or both. For a
   chat, `messageId` is the assistant message that holds the question card the
   user answered: the answer has no bubble of its own to scroll to.
 - **Exchange**: a question Claude asked with its card, the user's answer, and
@@ -43,7 +48,7 @@ web app. Change it only together with every side that depends on it.
 ## Data shapes (JSON)
 
 ```ts
-type Provenance = { source: string; messageId?: string };
+type Provenance = { source: string; messageId?: string; part?: string };
 type Proposition = {
   id: string;            // "n_" + 12 random base62 chars, assigned by the merger
   name: string;          // 1–6 words
@@ -79,8 +84,8 @@ type Note = {             // written in Fillament; lib/schema/notes.ts
 };
 type Job = {
   id: string;            // "job_…"
-  kind: "source" | "chat";
-  target: string;        // source id or chat id
+  kind: "source" | "chat" | "note" | "check" | "memory";
+  target: string;        // source, chat or note id
   state: "queued" | "running" | "done" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -107,6 +112,8 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | --- | --- |
 | `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source> }` |
 | `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
+| `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
+| `graph/checks.json` | `{ version: 1, settings: { facts, web }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
 | `sources/<sourceId>.md` | the imported text |
 | `notes/<noteId>.json` | `Note` |
@@ -205,6 +212,64 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
 - Every model call goes through `usage` (counts toward the monthly AI budget,
   `LimitReached` stops the run). Sonnet 5.6 rates must be looked up, not guessed.
 
+### Written notes (`lib/server/note-reader.ts`)
+
+- The page calls `/v2/notes/read` 45 s after the last saved change, on leaving
+  the note, and as it closes. If that never arrives, opening the graph starts
+  the reading of notes that have been left alone for 10 minutes, five at a time.
+- A note is split into passages, each with a fingerprint. Only passages whose
+  fingerprint isn't in `coverage.json` are sent, with a little of what is around
+  them to resolve "it" and "this". Moving a passage costs nothing.
+- Once all of them have been read, links to passages that are gone are removed
+  (`graph.withdraw`). A proposition goes only when nothing else supports it, so
+  one the user has demonstrated always stays.
+- Plans, opinions, personal statements and fiction yield nothing. A claim known
+  to be false is left out of the graph and flagged on the note; a contested one
+  goes in and is flagged.
+
+### Recall (`lib/server/memory.ts`)
+
+Each graded answer updates the proposition's memory state with FSRS through
+`ts-fsrs`. The value shown is the chance of recalling it now. It is worked out
+when read and never stored, kept within 1–99 %, and is not the `confidence` the
+user gave on a card. Someone who was never tested has no entry, which reads as
+"Not tested yet"; someone who answered wrongly has one whose last grade is 1, so
+"shown not to know" and "not tested" stay apart.
+
+| Answer | Grade |
+| --- | --- |
+| Wrong choice or "I don't know", for the propositions the question `tests`; wrong open answer, for those the extractor lists as `missed` | 1, again |
+| Right, but at most 50 % confident (with the reasoning `mayShow` asks for) | 2, hard |
+| Right, 51–89 % confident, no confidence given, or typed in the chat | 3, good |
+| Right, at least 90 % confident, and reasoning written down or an open answer in their own words | 4, easy |
+| Right, below 50 % confident, no reasoning: a guess | not counted |
+
+Why: a right pick alone may be luck, so the best grade needs both certainty and
+a reason. Doubt makes a right answer count for less, never against the person.
+What an open microphone heard is evidence for the extractor, but too loose to
+earn the best grade. Until 26 December 2026 the slider started at 50 %, so
+50 % in an older answer counts as no confidence given.
+
+The first grading of an answer stands. Reviews are replayed by date, so the
+state can be recalculated from the log. A one-time `memory` job grades the
+answers already in the graph's provenance without calling Claude. It can't
+recover old wrong answers, because nothing recorded which proposition they were
+about, or propositions whose provenance has no question.
+
+### Fact checks (`lib/server/fact-check.ts`, `checks.ts`)
+
+A note is checked after it is read or imported: changed passages only, at most
+80 claims a request, in the worker, under the monthly budget. Each claim holds
+up, is disputed or can't be verified, with a reason, a suggested wording, links
+and a date. The web search tool is there for claims the model isn't sure of, at
+most five searches a request; links are kept only if a search returned them.
+Note text and web pages are quoted as data.
+
+Results belong to a passage's fingerprint, so an edit drops only the results of
+what it changed. A dismissal lasts until the claim's words change; it hides the
+flag, but the teacher is still told and may not teach or test the claim as true.
+The user's words are never changed for them. `facts` and `web` switch it off.
+
 ### `cloud/chats.mjs` — server-side chat history
 
 ```js
@@ -251,7 +316,7 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/chats/rename` | `{ id, title }` | `{ ok: true }` |
 | `/v2/chats/delete` | `{ id }` | `{ ok: true }` (graph provenance is kept) |
 | `/v2/chats/drawing` | `{ id, drawing, part }`, part a picture's position or `"scene"` | the PNG, or the drawing as gzipped JSON; 404 unless it is this account's |
-| `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs }` |
+| `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs, notes, recall, disputes, checks }` |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
 | `/v2/graph/import` | `{ path, text }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
@@ -260,6 +325,10 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/notes/get` | `{ id }` | `Note` |
 | `/v2/notes/save` | `{ id, title, text, rev }` | `Note`. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
 | `/v2/notes/delete` | `{ id }` | `{ ok: true }` |
+| `/v2/notes/read` | `{ id }` | `{ job }`: reads and checks a written note's changes, or checks an imported note |
+| `/v2/notes/checks` | `{ id }` | `NoteChecks` |
+| `/v2/notes/dismiss` | `{ id, claim, dismissed }` | `{ ok: true }` |
+| `/v2/notes/settings` | `{ facts?, web? }` | `{ facts, web }` |
 | `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when no assessed answer is uncovered |
 | `/v2/graph/delete` | `{ nodeId }` or `{ sourceId }` | `{ ok: true }` |
 | `/v2/usage` | `{}` | as today; extraction spend counts in `ai.usd` |
@@ -275,9 +344,12 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Main window: a chat. A new chat is a blank composer centred in the window.
 - Graph: canvas of propositions and chains (joint premises meet at a junction),
   search, and a detail panel with statement, aliases, chains in and out, and
-  provenance links back to chats and sources.
+  provenance links back to chats and notes, and how well it is known.
+  Notes are nodes too. The engine knows nothing of them: `withNotes` in
+  `lib/graph-data.ts` feeds each as an item linked to its propositions.
 - Library: a table of chats and notes. "Notes" are imported files and the notes
   the user writes. Import files or folders here and follow their extraction.
 - Note: an imported file, read-only because its propositions were extracted from
   that text, with what the graph has from it; or a written note, with autosave.
-- Settings: account, usage & limits, agent access (MCP tokens), appearance.
+  Both show what they added to the graph and their fact check.
+- Settings: account, usage & limits, agent access (MCP tokens), notes (fact checks, web), appearance.

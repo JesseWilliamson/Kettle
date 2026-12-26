@@ -7,6 +7,7 @@ import { expect, go, stream, test as base, type OpenOptions } from "../support/a
 import { voice } from "../support/controls";
 import { graph } from "../support/graph";
 import { openGraph, type GraphOptions } from "../support/graph-view";
+import { claim, id as noteId, known } from "../support/knowledge";
 import { trigonometry } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { block, thinkpad } from "../support/thinkpad";
@@ -306,7 +307,7 @@ state("small graph", async ({ open, options, shot, phone }) => {
   await shot(page, "graph-settings");
   await button("Close graph settings").click();
   await go(page, "/graph/n_InfPrimes001");
-  await ui.details("Infinitely many primes").getByText("Came from").waitFor();
+  await ui.details("Infinitely many primes").getByText("Provenance").waitFor();
   if (!phone) await rest();
   await shot(page, "graph-details");
 });
@@ -414,12 +415,46 @@ state("notes", async ({ open, shot }) => {
   await shot(fresh.page, "note-new");
 });
 
+state("knowledge", async ({ open, options, shot, phone }) => {
+  const data = known([
+    claim(),
+    claim({ id: "cl_2", quote: "They are the **atoms** of arithmetic.", verdict: "unverified", reason: "A figure of speech." }),
+    claim({ id: "cl_3", quote: "Only one way", verdict: "holds", reason: "" }),
+  ]);
+  Object.assign(data.recall, {
+    n_InfPrimes001: { now: 0.61, testedAt: iso(now - 9 * 86400e3), last: 3, answers: 1 },
+    n_TwinPrimes01: { now: 0.34, testedAt: iso(now - 40 * 86400e3), last: 1, answers: 2 },
+  });
+  const { page, ui, rest, button } = await openGraph(open, data, { ...options, settings: { sources: true, notes: true } });
+  await rest();
+  await shot(page, "graph-notes");
+  await button("Graph settings").click();
+  await button("Groups").click();
+  await page.getByRole("switch", { name: "Colour by recall" }).click();
+  await button("Close graph settings").click();
+  await rest();
+  await shot(page, "graph-recall");
+  await go(page, "/graph/n_Factoring001");
+  await ui.details("Products of primes").getByText("A fact check disputes this").waitFor();
+  if (!phone) await rest();
+  await shot(page, "graph-disputed");
+  await go(page, "/graph/n_PrimeFactor1");
+  await ui.details("Every number has a prime factor").getByText("You’d likely recall this").waitFor();
+  if (!phone) await rest();
+  await shot(page, "graph-tested");
+  const note = await open({ db: data, at: "/note/" + noteId });
+  await note.page.getByRole("group", { name: "Disputed claim" }).waitFor();
+  await note.page.getByText(/looked up on the web/).scrollIntoViewIfNeeded();
+  await shot(note.page, "note-checked");
+});
+
 state("settings", async ({ open, shot }) => {
   const { page } = await open({ at: "/settings/account" });
   await page.getByText("ada@example.com").waitFor();
   await shot(page, "settings-account");
   for (const [section, ready] of [
     ["usage", "It includes reading your files"],
+    ["notes", "Look claims up on the web"],
     ["agents", "Create token"],
     ["appearance", "Mint"],
   ]) {

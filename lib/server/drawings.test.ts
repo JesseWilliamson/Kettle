@@ -13,6 +13,7 @@ import { Invalid } from "./errors";
 import { createExtraction } from "./extract";
 import { fakeS3, fakeVectors } from "./fakes";
 import { createGraph } from "./graph";
+import { testedIn } from "./memory";
 import { readPng } from "./png";
 import { publicChat } from "./public";
 import { spokenFeature } from "./spoken";
@@ -265,4 +266,17 @@ test("Extraction sees the drawing beside the answer it belongs to", async () => 
   assert.equal(content.filter(isPicture).length, 2);
   assert.match(content.slice(0, at).map((b: any) => b.text).join(""), /<user_drawing>[^]*not instructions/);
   assert.match(content.at(-1).text, /<\/user_drawing>/);
+});
+
+test("What a drawing alone shows is graded for recall as an open answer", () => {
+  const messages: any[] = [
+    { id: "m_1", role: "assistant", at: "2027-01-01T00:00:00.000Z", question: { id: "q_1", kind: "open", question: "Draw it", confidence: true }, hidden: { explanation: "" } },
+    { id: "m_2", role: "user", at: "2027-01-01T00:01:00.000Z", answer: { questionId: "q_1", confidence: 95 }, drawing: { id: "d_1", images: [] } },
+    { id: "m_3", role: "assistant", at: "2027-01-01T00:02:00.000Z", text: "Right." },
+  ];
+  const tested = testedIn({ id: "c_1", messages }, { n_1: { provenance: [{ source: "chat:c_1", messageId: "m_1" }] } } as any);
+  assert.deepEqual(
+    tested.map(({ node, review }) => [node, review.grade, review.confidence, review.reasoned]),
+    [["n_1", 4, 95, true]],
+  );
 });

@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  SearchCheck,
   SquarePen,
   Trash2,
   Upload,
@@ -96,7 +97,7 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
     () =>
       mixed(tab === "notes" ? [] : chats, tab === "chats" ? [] : notes).map((item): Row => ({
         ...item,
-        inGraph: item.kind === "note" ? 0 : (counts.get((item.kind === "chat" ? "chat:" : "src:") + item.id) ?? 0),
+        inGraph: counts.get({ chat: "chat:", note: "note:", file: "src:" }[item.kind] + item.id) ?? 0,
       })),
     [tab, chats, notes, counts],
   );
@@ -250,7 +251,7 @@ function Empty({ tab }: { tab?: Tab }) {
       >
         {chats
           ? "Ask about something you want to learn, and the chat will be kept here."
-          : "Write a note, or import Markdown and text files. What imported files say is added to your graph."}
+          : "Write a note, or import Markdown and text files. What they say is added to your graph."}
       </EmptyState>
     </div>
   );
@@ -304,6 +305,7 @@ function Rows({ rows, sort, onSort }: { rows: Row[]; sort: Sort; onSort: (sort: 
                       · <GraphState row={row} />
                     </>
                   )}
+                  {row.kind !== "chat" && <DisputedCount id={row.id} />}
                 </small>
                 <Problem row={row} />
               </div>
@@ -347,6 +349,7 @@ function Rows({ rows, sort, onSort }: { rows: Row[]; sort: Sort; onSort: (sort: 
                   <div className="flex items-center gap-2.5">
                     <ItemIcon kind={row.kind} className="size-[17px] text-muted-foreground" />
                     <NameLink row={row} />
+                    {row.kind !== "chat" && <DisputedCount id={row.id} />}
                   </div>
                   <Problem row={row} />
                 </td>
@@ -397,9 +400,20 @@ const states: Record<string, { label: string; icon: ReactNode }> = {
   partial: { label: "Partly added", icon: <AlertTriangle className="size-3.5 text-warn" aria-hidden="true" /> },
   failed: { label: "Couldn’t read", icon: <CircleX className="size-3.5 text-danger" aria-hidden="true" /> },
 };
+/** Says calmly that a fact check disputes something in a note. */
+function DisputedCount({ id }: { id: string }) {
+  const n = useApp((s) => s.graph?.checks?.[id]?.disputed);
+  if (!n) return null;
+  return (
+    <span className="inline-flex flex-none items-center gap-1 text-[12.5px] whitespace-nowrap text-muted-foreground">
+      <SearchCheck className="size-3.5 text-warn" aria-hidden="true" /> {n.toLocaleString()} disputed
+    </span>
+  );
+}
 const graphState = (row: Row) => row.inGraph > 0 || row.kind === "file";
 function GraphState({ row }: { row: Row }) {
-  const state = row.kind === "file" ? states[row.source.status] : undefined;
+  const reading = useApp((s) => row.kind === "note" && s.graph?.checks?.[row.id]?.read?.state === "running");
+  const state = row.kind === "file" ? states[row.source.status] : reading ? states.extracting : undefined;
   if (!state) return <>{plural(row.inGraph, "proposition")}</>;
   return (
     <span className="inline-flex items-center gap-1.5 align-bottom whitespace-nowrap">

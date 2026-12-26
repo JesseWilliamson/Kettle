@@ -3,7 +3,7 @@ import { ArrowUp, ChevronDown, Pause, Play, Plus, RotateCcw, X } from "lucide-re
 import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
+import { bands, defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
 import { GraphButton } from "./graph-button";
 
 /** Filters, colour groups, display and forces. `compact` is inside a sheet. */
@@ -44,7 +44,7 @@ export function GraphSettings({
     compact ? "text-sm" : "text-xs leading-[normal]",
     button,
   );
-  const toggle = (name: string, k: "orphans" | "sources" | "arrows") => (
+  const toggle = (name: string, k: "orphans" | "notes" | "sources" | "recall" | "arrows") => (
     <label className={row}>
       {name}
       <Switch
@@ -133,6 +133,7 @@ export function GraphSettings({
             value={o.search}
             onChange={(e) => patch({ search: e.target.value })}
           />
+          {toggle("Notes", "notes")}
           {toggle("Orphans", "orphans")}
         </>,
       )}
@@ -189,6 +190,17 @@ export function GraphSettings({
             New group
           </GraphButton>
           {toggle("Colour by source", "sources")}
+          {toggle("Colour by recall", "recall")}
+          {compact && o.recall && (
+            <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-(--graph-dim)" aria-label="How well you know it">
+              {bands.map(({ band, color, label }) => (
+                <li key={band} className="flex items-center gap-2">
+                  <span className="size-2 rounded-full" style={{ background: color ?? "var(--graph-node, currentColor)" }} />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          )}
         </>,
       )}
       {section(
