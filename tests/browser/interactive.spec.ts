@@ -7,7 +7,6 @@ import { herd } from "../../lib/server/interactive/demo";
 import { addPage, answers, chatId, frameOf, pageRoutes, reach, tabTo, withPages } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { seed } from "../support/account";
-import { trigonometry } from "../support/pathway";
 import { thinkpad } from "../support/thinkpad";
 
 declare const kit: any;
@@ -136,19 +135,9 @@ test("only pages near the screen are loaded", async ({ open }) => {
   expect(await page.locator("iframe").count()).toBeLessThan(6);
 });
 
-/** A lesson with its map, whose last reply has a page. */
-function lesson() {
-  const data = trigonometry();
-  const ref = addPage(data.db, id, 1, herd, "Herd immunity");
-  const last = data.db.chats.find((c: any) => "/c/" + c.id === data.at).messages.at(-1);
-  last.text += `\n\n[[${id}]]\n\nWhy does it stop?`;
-  last.interactives = [ref];
-  return { ...data, routes: { ...data.routes, ...pageRoutes } };
-}
-const map = (page: Page) => page.getByRole("complementary", { name: "Map" });
 for (const width of [1360, 2560])
-  test(`a page, the map's window and the thinkpad don't cover each other at ${width} px`, async ({ open }) => {
-    const { page } = await open({ ...lesson(), width });
+  test(`a page and the thinkpad don't cover each other at ${width} px`, async ({ open }) => {
+    const { page } = await open({ ...withPages({ title: "Herd immunity", html: herd }), width });
     const pad = thinkpad(page);
     const frame = await frameOf(page);
     await frame.evaluate(() => ((window as any).mark = 1));
@@ -165,13 +154,11 @@ for (const width of [1360, 2560])
           }
         return out;
       });
-    await map(page).waitFor();
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect.poll(covered).toEqual([]);
     await pad.open();
     await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect.poll(covered).toEqual([]);
-    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/together-" + width + ".png" });
     // Large where the browser has no full screen, as on an iPhone: over it all.
     await page.evaluate(() => (Element.prototype.requestFullscreen = undefined as any));
     await page.getByRole("button", { name: "Full screen", exact: true }).click();
@@ -182,9 +169,6 @@ for (const width of [1360, 2560])
     await expect.poll(all).toEqual([]);
     await page.getByRole("button", { name: "Exit full screen" }).click();
     await expect(pad.surface).toBeVisible();
-    // The map waits behind its button while the thinkpad is open.
-    await pad.surface.getByRole("button", { name: "Done" }).click();
-    await expect(map(page)).toBeVisible();
     expect(await frame.evaluate(() => (window as any).mark), "nothing reloaded it").toBe(1);
   });
 

@@ -138,6 +138,7 @@ export function createBuilder({ client, model, verify, usage, maxUsd = 0.5, tota
       onStage?.("building");
       const messages: any[] = [{ role: "user", content: ask(request, base) }];
       let draft: Draft | null = null;
+      let kept = "";
       const changes: CheckChange[] = [];
       for (let attempt = 0; attempt <= repairs; attempt++) {
         if (attempt) {
@@ -159,7 +160,8 @@ export function createBuilder({ client, model, verify, usage, maxUsd = 0.5, tota
         try {
           const { name, input } = calls[0];
           if (name === "submit_page") {
-            const next = checkDraft(input, request.facts.length);
+            if (typeof input.html === "string" && input.html.trim()) kept = input.html;
+            const next = checkDraft(input, request.facts.length, kept);
             // Handing the page in again is no way to loosen its checks.
             draft = draft ? { ...next, checks: draft.checks } : next;
           } else if (name === "fix_page") {
@@ -170,7 +172,7 @@ export function createBuilder({ client, model, verify, usage, maxUsd = 0.5, tota
           } else throw new Invalid("There is no such tool.");
         } catch (e) {
           if (!(e instanceof Invalid)) throw e;
-          answer(e.message);
+          answer(e.message + (!draft && kept ? "\n\nYour page is kept. Call submit_page again with html empty and the other fields right." : ""));
           continue;
         }
         const wrong = checkPage(draft.html);

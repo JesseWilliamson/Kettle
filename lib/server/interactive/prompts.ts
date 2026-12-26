@@ -21,10 +21,10 @@ export const BUILDER_TOOLS = [
     input_schema: {
       type: "object" as const,
       properties: {
-        html: { type: "string", description: "The complete HTML document, under 200 KB" },
-        summary: { type: "string", description: "What it shows and how to use it, in two or three sentences, for the teacher who will talk about it" },
-        controls: { type: "array", items: { type: "string" }, description: 'Each control with its range, like "Vaccinated (0–100 %)"' },
-        checks: { type: "array", items: CHECK, description: "At least one for each fact" },
+        html: { type: "string", description: "The complete HTML document, under 200 KB. Empty only when you are told that your page is kept." },
+        summary: { type: "string", description: "What it shows and how to use it, in two or three sentences, for the teacher who will talk about it. Under 1,200 characters" },
+        controls: { type: "array", items: { type: "string" }, description: 'Each control with its range, like "Vaccinated (0–100 %)". At most 12, each under 120 characters' },
+        checks: { type: "array", items: CHECK, description: "At least one for each fact, and at most 12 in all" },
       },
       required: ["html", "summary", "controls", "checks"],
       additionalProperties: false,

@@ -66,15 +66,32 @@ function covered(checks: Check[], facts: number) {
 }
 
 export type Draft = { html: string; summary: string; controls: string[]; checks: Check[] };
-/** The builder's submit_page call. */
-export function checkDraft(input: unknown, facts: number): Draft {
+/** Checks within the limit. One for each fact goes before a second for any. */
+function fewer(value: unknown): unknown {
+  if (!Array.isArray(value) || value.length <= LIMITS.checks) return value;
+  const first = new Set(value.filter((c, i) => value.findIndex((d) => d?.fact === c?.fact) === i));
+  return [...first, ...value.filter((c) => !first.has(c))].slice(0, LIMITS.checks);
+}
+/** A list that came as the text of one. */
+function unwrapped(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+/** The builder's submit_page call. `kept` is the page of a call refused for its
+    other fields, so that it needn't be written out again. */
+export function checkDraft(input: unknown, facts: number, kept = ""): Draft {
   if (!isObject(input)) throw new Invalid("Send the tool's fields as an object.");
-  if (typeof input.html !== "string" || !input.html.trim()) throw new Invalid("html must be the complete page.");
+  const html = typeof input.html === "string" && input.html.trim() ? input.html : kept;
+  if (!html) throw new Invalid("html must be the complete page.");
   return {
-    html: input.html,
+    html,
     summary: text(input.summary, "summary", LIMITS.summary),
-    controls: list(input.controls, "controls", 0, LIMITS.controls).map((c, i) => text(c, `Control ${i + 1}`, LIMITS.control)),
-    checks: covered(list(input.checks, "checks", 1, LIMITS.checks).map((c, i) => checkCheck(c, facts, `Check ${i}`)), facts),
+    controls: list(unwrapped(input.controls), "controls", 0, LIMITS.controls).map((c, i) => text(c, `Control ${i + 1}`, LIMITS.control)),
+    checks: covered(list(fewer(unwrapped(input.checks)), "checks", 1, LIMITS.checks).map((c, i) => checkCheck(c, facts, `Check ${i}`)), facts),
   };
 }
 

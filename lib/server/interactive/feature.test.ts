@@ -116,6 +116,22 @@ describe("building", () => {
 });
 
 describe("limits", () => {
+  test("a page refused only for its other fields needn't be written again", async () => {
+    const { result, client } = await build({ answers: [submit({ checks: [] }), submit({ html: "" })] });
+    assert(result.ok, result.reason);
+    assert.equal(result.source, herd);
+    assert.match(client.calls[1].messages[2].content[0].content, /list of 1 to 12.*page is kept/s);
+    // The same when nothing was kept is an error.
+    assert.match((await build({ answers: [submit({ html: "" }), submit()] })).client.calls[1].messages[2].content[0].content, /complete page\.$/);
+  });
+  test("too many checks, or a list sent as text, is no reason to refuse", async () => {
+    const [none, some] = herdInput.checks;
+    const many = await build({ answers: [submit({ checks: [...Array.from({ length: 14 }, () => ({ ...none })), some] })] });
+    assert(many.result.ok, many.result.reason);
+    assert.equal(many.result.checks.length, 12);
+    assert.deepEqual(new Set(many.result.checks.map((c) => c.fact)), new Set([0, 1]));
+    assert((await build({ answers: [submit({ checks: JSON.stringify(herdInput.checks) })] })).result.ok);
+  });
   test("a reply cut short or declined is never used", async () => {
     for (const stop of ["max_tokens", "refusal"]) {
       const { result, seen, recorded } = await build({ answers: [{ content: submit(), stop }] });
