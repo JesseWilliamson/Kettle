@@ -10,7 +10,9 @@ import { Invalid } from "./errors";
 import { pathwaySummary, type StoredPathway } from "./pathways";
 
 /** A message as stored: with a question's answer key and the context Claude got. */
-export type StoredMessage = ChatMessage & { hidden?: Record<string, unknown>; context?: string };
+export type StoredMessage = ChatMessage & { hidden?: Record<string, unknown>; context?: string;
+  /** Replies: ids of the propositions the question was written to test. */
+  tests?: string[] };
 export type StoredChat = Omit<Chat, "messages" | "pathway"> & { messages: StoredMessage[]; pathway?: StoredPathway };
 export type NewMessage = Omit<StoredMessage, "id" | "at"> & { id?: string };
 type ChatDoc = StoredChat & { rev: number };

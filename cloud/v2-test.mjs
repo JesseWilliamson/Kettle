@@ -279,7 +279,7 @@ test("MCP agents search and read the graph and, with write access, import source
   assert.equal((await tool(reader, "search_graph", { query: "" })).isError, true);
   assert.equal((await rpc(reader, "tools/call", { name: "write_note", arguments: {} })).error.code, -32602);
   assert.equal((await rpc(reader, "nope")).error.code, -32601);
-  assert.equal((await graph.snapshot(account)).jobs[0].state, "done");
+  assert.equal((await graph.snapshot(account)).jobs.find((j) => j.kind === "source").state, "done");
 });
 
 test("Real presigned uploads sign the length, create-only condition and checksum", async () => {
@@ -560,14 +560,14 @@ test("Imported sources are validated, queued, extracted by the worker in parts a
   source = snapshot.sources[0];
   assert.deepEqual([source.status, source.stats, source.error], ["done", { propositions: 3, chains: 0, linked: 0 }, undefined]);
   assert.deepEqual(snapshot.nodes.map((n) => n.name).sort(), ["Alpha", "Beta", "Gamma"]);
-  assert.deepEqual([snapshot.jobs[0].id, snapshot.jobs[0].state], [queued[0].job.id, "done"]);
+  assert.equal(snapshot.jobs.find((j) => j.id === queued[0].job.id).state, "done");
   assert.equal(claude.calls.length, 5);
 
   // Importing it again reads only parts that changed.
   const changed = text.replace(/gamma/g, "delta");
   claude.script.push(letter("Delta", "fourth"), linksTo([]));
   await call("/v2/graph/import", { path: "Notes/Greek.md", text: changed });
-  assert.equal((await worker(queued[2])).stats.processed, 1);
+  assert.equal((await worker(queued.findLast((q) => q.job.kind === "source"))).stats.processed, 1);
   assert.equal(claude.calls.length, 7);
   assert.equal((await call("/v2/graph", {})).sources[0].stats.propositions, 4);
 

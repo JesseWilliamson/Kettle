@@ -63,7 +63,7 @@ export const START_TOOL = {
             known: {
               type: "string",
               description:
-                'Empty unless they have already shown this piece\'s goal: in propositions that came from earlier chats (list them), or in their answer in this chat. Then one line for them on what showed it, such as "You explained this when we talked about cells." The app checks it.',
+                'Empty unless they have already shown this piece\'s goal: in propositions they have been tested on (list them), or in their answer in this chat. Then one line for them on what showed it, such as "You explained this when we talked about cells." The app checks it.',
             },
           },
           required: [...NEW_PIECE.required, "known"],

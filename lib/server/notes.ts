@@ -3,7 +3,7 @@
 // save names the version it was made from, so a change made elsewhere is
 // reported and never written over.
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { Note, NoteId, NoteSave, noteName, type NoteSummary } from "@/lib/schema/notes";
+import { Note, NoteId, NoteSave, noteName, type NoteSummary } from "../schema/notes";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
 
@@ -23,7 +23,7 @@ export const isNoteId = (id: unknown): id is string => NoteId.safeParse(id).succ
 const code = (e: any) => e?.$metadata?.httpStatusCode;
 const missing = (e: any) => e?.name === "NoSuchKey" || code(e) === 404;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const publicSummary = ({ rev: _rev, ...summary }: IndexEntry): NoteSummary => summary;
+export const publicSummary = ({ rev: _rev, ...summary }: IndexEntry): NoteSummary => summary;
 const summaryOf = (note: Note): IndexEntry => ({
   id: note.id,
   name: noteName(note),
@@ -83,10 +83,9 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
   const editIndex = (account: string, change: (doc: Required<IndexDoc>) => IndexDoc | undefined) =>
     cas<IndexDoc>(indexKey(account), (doc) => [change({ notes: doc?.notes ?? [], removed: doc?.removed ?? [] }), undefined]);
 
-  async function list(account: string) {
-    const { doc } = await load<IndexDoc>(indexKey(account));
-    return (doc?.notes ?? []).map(publicSummary);
-  }
+  /** Summaries with each note's version. */
+  const index = async (account: string) => (await load<IndexDoc>(indexKey(account))).doc?.notes ?? [];
+  const list = async (account: string) => (await index(account)).map(publicSummary);
   async function get(account: string, id: unknown) {
     if (!isNoteId(id)) return null;
     return (await load<Note>(noteKey(account, id))).doc ?? null;
@@ -147,5 +146,5 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
     }));
     return Boolean(doc);
   }
-  return { list, get, save, remove };
+  return { index, list, get, save, remove };
 }

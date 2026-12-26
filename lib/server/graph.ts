@@ -14,7 +14,7 @@ import {
   type PutInputVector,
 } from "@aws-sdk/client-s3vectors";
 import { embed } from "../../dense.mjs";
-import type { Chain, Job, Proposition, Provenance, Source } from "@/lib/schema/graph";
+import { JobKind, type Chain, type Job, type Proposition, type Provenance, type Source } from "../schema/graph";
 import type { Clients, Storage } from "./clients";
 import { Invalid } from "./errors";
 
@@ -54,7 +54,7 @@ const SOURCE_STATES = ["queued", "extracting", "done", "partial", "failed"];
 const JOB_STATES = ["queued", "running", "done", "failed"];
 const NODE_ID = /^n_[0-9A-Za-z]{12}$/;
 const SOURCE_ID = /^src_[0-9a-f]{16}$/;
-const ORIGIN = /^(chat|src):[A-Za-z0-9_-]{1,100}$/;
+const ORIGIN = /^(chat|src|note):[A-Za-z0-9_-]{1,100}$/;
 const TARGET = /^[A-Za-z0-9_-]{1,100}$/;
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -86,8 +86,12 @@ function localId(value: any): string | null {
 const messageId = (value: unknown) =>
   typeof value === "string" && value.trim() && value.length <= 100 ? value.trim() : undefined;
 
-const place = (source: string, message?: string): Provenance => (message ? { source, messageId: message } : { source });
-const placeKey = (p: Provenance) => p.source + "\n" + (p.messageId ?? "");
+const place = (source: string, at: { messageId?: string; part?: string }): Provenance => ({
+  source,
+  ...(at.messageId ? { messageId: at.messageId } : {}),
+  ...(at.part ? { part: at.part } : {}),
+});
+const placeKey = (p: Provenance) => [p.source, p.messageId, p.part].join("\n");
 function union(provenance: Provenance[], more: Provenance[]) {
   const seen = new Set(provenance.map(placeKey));
   const out = [...provenance];
@@ -121,7 +125,7 @@ function proposition(raw: any) {
   const statement = clean(raw.statement, LIMITS.statement);
   if (!local || !name || !statement) return null;
   const aliases = Array.isArray(raw.aliases) ? raw.aliases.map((a: unknown) => clean(a, LIMITS.alias)) : [];
-  return { local, name, statement, aliases: absorb([], statement, aliases), messageId: messageId(raw.messageId) };
+  return { local, name, statement, aliases: absorb([], statement, aliases), messageId: messageId(raw.messageId), part: messageId(raw.part) };
 }
 // Maps a proposed chain onto node ids, or null when it cannot stand.
 function resolve(raw: any, ids: Map<string | null, string>) {
@@ -131,7 +135,7 @@ function resolve(raw: any, ids: Map<string | null, string>) {
   if (!conclusion || premises.some((p) => !p)) return null;
   const unique = [...new Set(premises as string[])].sort();
   if (!unique.length || unique.length > LIMITS.premises || unique.includes(conclusion)) return null;
-  return { premises: unique, conclusion, messageId: messageId(raw.messageId) };
+  return { premises: unique, conclusion, messageId: messageId(raw.messageId), part: messageId(raw.part) };
 }
 const chainKey = (c: Pick<Chain, "premises" | "conclusion">) => c.premises.join(" ") + " > " + c.conclusion;
 
@@ -165,7 +169,7 @@ export function mergeInto(
   if (!input || typeof input !== "object") throw new Invalid("Findings must be an object");
   const source = input.origin?.source;
   if (typeof source !== "string" || !ORIGIN.test(source))
-    throw new Invalid("Findings need an origin such as chat:c_… or src:src_…");
+    throw new Invalid("Findings need an origin such as chat:c_…, src:src_… or note:note_…");
   const nodes = { ...graph.nodes };
   const chains = { ...graph.chains };
   const stats = { propositions: 0, chains: 0, linked: 0 };
@@ -192,7 +196,7 @@ export function mergeInto(
   for (const [local, p] of proposed) if (ids.has(local)) anchor(p.statement, ids.get(local)!);
   for (const [local, p] of proposed) {
     const target = ids.get(local) ?? anchors.get(identity(p.statement));
-    const at = place(source, p.messageId);
+    const at = place(source, p);
     if (target) {
       const node = nodes[target];
       nodes[target] = {
@@ -223,7 +227,7 @@ export function mergeInto(
   for (const raw of items(input.chains, LIMITS.chains)) {
     const c = resolve(raw, ids);
     if (!c) continue;
-    const at = place(source, c.messageId);
+    const at = place(source, c);
     const same = known.get(chainKey(c));
     if (same) {
       chains[same] = { ...chains[same], provenance: union(chains[same].provenance, [at]) };
@@ -254,17 +258,14 @@ function removeNode(graph: GraphDoc, id: string) {
     else chains[key] = chain;
   return { graph: { ...graph, nodes, chains }, removed: { nodes: 1, chains: count } };
 }
-// Strips one source's provenance. Nodes and chains it alone supported go, and
-// so do chains that lose an endpoint.
-function removeSource(graph: GraphDoc, sourceId: string) {
-  const tag = "src:" + sourceId;
-  let found = Object.hasOwn(graph.sources, sourceId);
-  const sources = { ...graph.sources };
-  delete sources[sourceId];
+// Strips the provenance that `lost` picks. Nodes and chains nothing else
+// supports go, and so do chains that lose an endpoint.
+function withdraw(graph: GraphDoc, lost: (p: Provenance) => boolean) {
+  let found = false;
   const nodes: GraphDoc["nodes"] = {};
   const dropped: string[] = [];
   for (const [id, node] of Object.entries(graph.nodes)) {
-    const provenance = node.provenance.filter((p) => p.source !== tag);
+    const provenance = node.provenance.filter((p) => !lost(p));
     if (provenance.length === node.provenance.length) {
       nodes[id] = node;
       continue;
@@ -277,14 +278,20 @@ function removeSource(graph: GraphDoc, sourceId: string) {
   const chains: GraphDoc["chains"] = {};
   let removed = 0;
   for (const [id, chain] of Object.entries(graph.chains)) {
-    const provenance = chain.provenance.filter((p) => p.source !== tag);
-    const lost = provenance.length !== chain.provenance.length;
-    if (lost) found = true;
+    const provenance = chain.provenance.filter((p) => !lost(p));
+    const less = provenance.length !== chain.provenance.length;
+    if (less) found = true;
     const broken = gone.has(chain.conclusion) || chain.premises.some((p) => gone.has(p));
-    if (broken || (lost && !provenance.length)) removed++;
-    else chains[id] = lost ? { ...chain, provenance } : chain;
+    if (broken || (less && !provenance.length)) removed++;
+    else chains[id] = less ? { ...chain, provenance } : chain;
   }
-  return { graph: { ...graph, nodes, chains, sources }, found, dropped, chains: removed };
+  return { graph: { ...graph, nodes, chains }, found, dropped, chains: removed };
+}
+function removeSource(graph: GraphDoc, sourceId: string) {
+  const out = withdraw(graph, (p) => p.source === "src:" + sourceId);
+  const sources = { ...graph.sources };
+  delete sources[sourceId];
+  return { ...out, graph: { ...out.graph, sources }, found: out.found || Object.hasOwn(graph.sources, sourceId) };
 }
 
 const STOP = new Set(
@@ -586,6 +593,15 @@ export function createGraph({
     await indexNodes(account, [...new Set(Object.values(out.ids))].map((id) => out.graph.nodes[id]));
     return out.stats;
   }
+  /** Takes back what a written note said: all of it, or the passages in `parts`. */
+  async function withdrawNote(account: string, id: string, parts?: Set<string>) {
+    const out = await cas(graphKey(account), graphShape, (doc) => {
+      const result = withdraw(doc, (p) => p.source === "note:" + id && (!parts || parts.has(p.part ?? "")));
+      return [result.graph, result];
+    });
+    await unindex(account, out.dropped);
+    return { nodes: out.dropped.length, chains: out.chains };
+  }
   // Inserts or replaces the whole record, so pass a complete Source.
   async function upsertSource(account: string, source: Source) {
     const record = checkSource(source);
@@ -641,9 +657,9 @@ export function createGraph({
   const jobs = {
     async add(account: string, job: Pick<Job, "kind" | "target"> & Partial<Pick<Job, "state" | "error">>) {
       if (!job || typeof job !== "object") throw new Invalid("A job must be an object");
-      if (!["source", "chat"].includes(job.kind)) throw new Invalid("A job's kind is source or chat");
+      if (!JobKind.safeParse(job.kind).success) throw new Invalid("A job's kind is one of " + JobKind.options.join(", "));
       if (typeof job.target !== "string" || !TARGET.test(job.target))
-        throw new Invalid("A job targets a source or chat id");
+        throw new Invalid("A job targets the id of a source, chat or note");
       const state = checkJobState(job.state ?? "queued");
       const id = newId("job_");
       return cas(jobsKey(account), jobsShape, (doc) => {
@@ -679,6 +695,7 @@ export function createGraph({
     node: getNode,
     find,
     merge,
+    withdrawNote,
     upsertSource,
     sourceText,
     putSourceText,

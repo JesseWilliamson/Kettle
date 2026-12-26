@@ -1,5 +1,5 @@
 import { explainExtraction } from "./extract";
-import type { Job } from "@/lib/schema/graph";
+import { JobKind, type Job } from "@/lib/schema/graph";
 import { services } from "./services";
 
 // Extraction jobs (cloud/GRAPH.md), invoked asynchronously with { account, job }
@@ -11,17 +11,37 @@ type WorkerEvent = { account?: string; job?: Job; from?: number };
 type Context = { getRemainingTimeInMillis?: () => number };
 export async function worker(event?: WorkerEvent, context?: Context) {
   const { account, job, from } = event || {};
-  if (!account || !/^[a-f0-9]{64}$/.test(account) || typeof job?.id !== "string" || !["source", "chat"].includes(job.kind)) {
+  if (!account || !/^[a-f0-9]{64}$/.test(account) || typeof job?.id !== "string" || !JobKind.safeParse(job.kind).success) {
     console.error("worker: invalid event");
     return { ok: false };
   }
-  const { graph, extraction, enqueue, startJob } = services();
+  const { graph, chats, extraction, reader, checker, checks, memory, enqueue, startJob } = services();
+  const checkFacts = async (account: string, id: string) => {
+    if ((await checks.settings(account)).facts) await startJob(account, "check", id, { reuse: true });
+  };
   const left = context?.getRemainingTimeInMillis?.() ?? Infinity;
   const until = Number.isFinite(left) ? Date.now() + left - RESERVE_MS : Infinity;
   const control = new AbortController();
   const timer = Number.isFinite(left) ? setTimeout(() => control.abort(), Math.max(0, left - 20000)) : null;
   try {
     await graph.jobs.update(account, job.id, { state: "running", error: null });
+    if (job.kind === "memory") {
+      await memory.backfill(account, { chats, nodes: (await graph.read(account)).nodes });
+      await graph.jobs.update(account, job.id, { state: "done" });
+      return { ok: true };
+    }
+    if (job.kind === "note" || job.kind === "check") {
+      const agent = job.kind === "note" ? reader.read : checker.check;
+      const { more, error } = await agent(account, job.target, control.signal, { until });
+      if (more) {
+        await enqueue(account, job);
+        return { ok: true, next: 0 };
+      }
+      await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
+      // Reading comes first, so that a check knows which propositions the claims became.
+      if (job.kind === "note") await checkFacts(account, job.target);
+      return { ok: !error };
+    }
     if (job.kind === "source") {
       const stats = await extraction.extractSource(account, job.target, control.signal, {
         from: Number.isSafeInteger(from) && from! > 0 ? from : 0,
@@ -33,6 +53,7 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       }
       const state = stats.failed && !stats.processed ? "failed" : "done";
       await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
+      if (!stats.gone && stats.processed) await checkFacts(account, job.target);
       return { ok: state === "done", stats };
     }
     const stats = await extraction.extractChat(account, job.target, control.signal, { until });
