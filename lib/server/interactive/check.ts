@@ -126,8 +126,8 @@ export function applyFix(input: unknown, draft: Draft, facts: number): { draft: 
 }
 
 // --- from the browser ----------------------------------------------------
-export function checkRef(input: unknown): { id: string; version: number } {
-  if (!isObject(input) || !isInteractiveId(input.id) || !isVersion(input.version)) throw new Invalid("Send the page's id and version.");
+export function checkRef(input: unknown, ids = /^i_[0-9A-Za-z]{12}$/): { id: string; version: number } {
+  if (!isObject(input) || typeof input.id !== "string" || !ids.test(input.id) || !isVersion(input.version)) throw new Invalid("Send the page's id and version.");
   return { id: input.id, version: input.version };
 }
 export function checkState(value: unknown): PageState {
@@ -141,12 +141,13 @@ export function checkFeedback(input: Record<string, unknown>): { vote: Vote; rea
   if (vote !== -1 || !REASONS.includes(reason as Reason)) throw new Invalid("reason must be one of: " + REASONS.join(", ") + ".");
   return { vote, reason: reason as Reason };
 }
-/** The `interactives` field of a chat turn. */
-export function checkUsed(value: unknown): UsedInteractive[] {
+/** The `interactives` field of a chat turn: the pages in it, or the diagrams (`d_`). */
+export function checkUsed(value: unknown, kind: "i_" | "d_" = "i_"): UsedInteractive[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > LIMITS.used) throw new Invalid(`Send at most ${LIMITS.used} pages' states.`);
-  const used = value.map((v) => ({
-    ...checkRef(v),
+  const used = value.map((v) => ({ ...checkRef(v, /^[id]_[0-9A-Za-z]{12}$/), v })).filter(({ id }) => id.startsWith(kind)).map(({ id, version, v }) => ({
+    id,
+    version,
     state: checkState(v.state),
     ...(typeof v.error === "string" && v.error ? { error: plainText(v.error, 200) } : {}),
   }));

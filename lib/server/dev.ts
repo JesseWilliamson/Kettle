@@ -18,6 +18,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
+import { examples } from "@/lib/diagram/examples";
 import { demo } from "./interactive/demo";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
@@ -60,6 +61,18 @@ function claude() {
   return { ai: { beta: { messages } } as Clients["ai"], connect, isConnected: () => !!connected };
 }
 
+/** "Show me a diagram" gives a sample; "circle", "tangent", "similar" and "market" others. */
+function diagram(content: string | any[]): { text: string } | { name: string; input: object } | undefined {
+  const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content || [];
+  const result = blocks.find((b) => b.type === "tool_result")?.content;
+  const place = typeof result === "string" && /"place":"(\[\[d_\w+\]\])"/.exec(result)?.[1];
+  if (place) return { text: `Before you move it: what will happen to the other number?\n\n${place}\n\nTry it, and tell me what you saw.` };
+  const said = blocks.map((b) => b.text ?? "").join("\n");
+  if (!/diagram/i.test(said) || result) return;
+  const name = Object.keys(examples).find((name) => said.includes(name)) as keyof typeof examples | undefined;
+  return { name: "draw_diagram", input: examples[name ?? "mast"] };
+}
+
 function standIn(): Clients["ai"] {
   const reply =
     "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
@@ -80,6 +93,8 @@ function standIn(): Clients["ai"] {
     const page = demo(params);
     if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const last = messages.at(-1)?.content;
+    const sketch = diagram(last);
+    if (sketch) return "text" in sketch ? say(sketch.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...sketch }] };
     const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
     const text = blocks.filter((b: any) => b.type === "text").at(-1)?.text || "";

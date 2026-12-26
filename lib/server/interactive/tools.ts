@@ -6,7 +6,7 @@ export const READ = "read_interactive";
 export const CREATE_TOOL = {
   name: CREATE,
   description:
-    "Have an interactive page made for one idea: a small simulation, model or diagram the user changes to see what happens. Any subject. Describe what they should see and do; a separate builder writes the page, and it is tested against your facts before anyone sees it. It takes a minute or two. Call it before you write anything, and at most once per reply. Returns the id to place in your reply as [[i_…]].",
+    "Have a page programmed for one idea that draw_diagram can't express, such as a simulation of many agents or a process with chance and memory. Never for points, lines, shapes or graphs: draw_diagram shows those at once. Describe what they should see and do; a separate builder writes the page, and it is tested against your facts before anyone sees it. It takes a minute or two. Call it before you write anything, and at most once per reply. Returns the id to place in your reply as [[i_…]].",
   strict: true,
   inputSchema: {
     type: "object",
@@ -44,14 +44,14 @@ export const READ_TOOL = {
 
 export const INTERACTIVE_PROMPT = `Interactive pages
 
-You can put a page in your reply that the user plays with: they change something and see what follows. create_interactive has one made for any idea.
+create_interactive has a page programmed that the user plays with. It is slow, costs far more than a diagram and can fail, so it is only for what draw_diagram can't express: many agents that meet, a process that unfolds with chance or memory, a machine with rules. Whenever points, lines, shapes or graphs that follow a few controls would show the idea, use draw_diagram.
 
 When to make one
-- Only when changing something would teach more than reading about it: how one quantity drives another, a process that unfolds, a system whose behaviour surprises. Most replies need none. Not for facts, definitions, stories, opinions, practical requests, or anything a sentence or a small table shows as well.
+- When they ask for something interactive that a diagram can't express, or when playing with such a system would teach more than reading about it. Most replies need none.
 - One page, one idea. If they already have a page that covers it, point back to it, or change it with base.
 
 How to teach with it
-- Predict, then try, then explain. If the page shows the answer to something worth predicting, ask for the prediction first with a question, in a turn without the page. Make the page in the turn after they've answered.
+- Predict, then try, then explain, as with diagrams.
 - When you give them the page, say in a sentence or two what to try and what to watch. Don't describe its controls or announce that you made it, and don't tell them the result they're about to see.
 - Then ask them to explain what happened. Using a page shows nothing about what they understand; what they say about it does.
 

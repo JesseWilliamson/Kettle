@@ -1,8 +1,9 @@
 "use client";
 
 // A reply with interactive pages in it (cloud/INTERACTIVE.md).
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { DiagramCard } from "@/components/diagram/diagram";
 import { KeepsEnd } from "@/components/keeps-end";
 import { Button } from "@/components/ui/button";
 import { interactiveUrl } from "@/lib/account";
@@ -12,17 +13,23 @@ import { openPage } from "@/lib/interactive/host";
 import { split, type Entry } from "@/lib/interactive/split";
 import { clearSuspect, isSuspect, noteRunning } from "@/lib/interactive/suspects";
 import { noteUse } from "@/lib/interactive/used";
+import type { DiagramRef } from "@/lib/schema/diagram";
 import { REASONS, type PageState, type PublicInteractive, type Reason, type Vote } from "@/lib/schema/interactive";
 import { useSession, type Session } from "@/lib/sessions";
+import { useLarge } from "./enlarge";
 import "./interactive.css";
 
 /** The reply's text as Markdown, with its pages between the pieces. */
-export function ReplyWithPages({ text, entries, streaming, session, markdown }: { text: string; entries: Entry[]; streaming: boolean; session: Session; markdown: (text: string, streaming: boolean) => ReactNode }) {
-  const pieces = split(text, interactiveUrl ? entries : [], streaming);
+export function ReplyWithPages({ text, entries, diagrams, streaming, session, markdown }: { text: string; entries: Entry[]; diagrams?: DiagramRef[]; streaming: boolean; session: Session; markdown: (text: string, streaming: boolean) => ReactNode }) {
+  const pieces = split(text, interactiveUrl ? entries : [], streaming, diagrams);
   const last = pieces.findLast((p) => p.type === "text");
   return pieces.map((p) =>
     p.type === "text" ? (
       <div key={p.key}>{markdown(p.text, streaming && p === last)}</div>
+    ) : p.type === "diagram" ? (
+      <KeepsEnd key={p.key}>
+        <DiagramCard key={p.diagram.version} data={p.diagram} session={session} />
+      </KeepsEnd>
     ) : p.entry.state === "ready" && p.entry.version ? (
       <KeepsEnd key={p.key}>
         <Page id={p.entry.id} version={p.entry.version} title={p.entry.title} session={session} />
@@ -63,8 +70,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<{ message: string; load?: boolean }>();
   const [height, setHeight] = useState(320);
-  const [large, setLarge] = useState(false);
-  const [place, setPlace] = useState(0);
+  const { large, place, toggle: toggleLarge, close } = useLarge(card);
 
   // Only pages near the screen are loaded; once loaded they stay.
   useEffect(() => {
@@ -126,23 +132,6 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
   }, [page, run, held, !error]);
   useEffect(() => host.current?.setLook({ theme, brand }), [theme, brand]);
 
-  // Large, the same element is shown as a modal: moving the frame in the
-  // document would reload it. What is behind can't be reached meanwhile, and
-  // the reply keeps the card's place.
-  useLayoutEffect(() => {
-    const el = card.current!;
-    if (!large) return;
-    el.removeAttribute("open");
-    el.showModal();
-    return () => {
-      el.close();
-      el.setAttribute("open", "");
-    };
-  }, [large]);
-  const toggleLarge = () => {
-    if (!large) setPlace(card.current!.offsetHeight);
-    setLarge(!large);
-  };
   const restart = () => {
     setReady(false);
     setError(undefined);
@@ -161,9 +150,9 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
         data-large={large || undefined}
         onCancel={(e) => {
           e.preventDefault();
-          setLarge(false);
+          close();
         }}
-        onClick={(e) => large && e.target === card.current && setLarge(false)}
+        onClick={(e) => large && e.target === card.current && close()}
       >
         <header className="ia-head">
           <strong>{title}</strong>
