@@ -30,7 +30,9 @@ export function mermaidSource(pathway: Pick<Pathway, "pieces">) {
   return lines.join("\n");
 }
 
-const config: MermaidConfig = {
+/** Label width before wrapping. A narrow place gets narrower pieces, so the map needs less shrinking. */
+const wrap = { wide: 150, narrow: 84 };
+const config = (narrow: boolean): MermaidConfig => ({
   startOnLoad: false,
   securityLevel: "strict",
   suppressErrorRendering: true,
@@ -40,14 +42,14 @@ const config: MermaidConfig = {
   themeVariables: { fontSize: "14px", fontFamily: "Inter Variable, Inter, system-ui, sans-serif" },
   flowchart: {
     curve: "basis",
-    nodeSpacing: 18,
-    rankSpacing: 34,
-    padding: 14,
-    // Narrow pieces, so that a small window can show the whole map.
-    wrappingWidth: 104,
+    nodeSpacing: narrow ? 10 : 28,
+    rankSpacing: narrow ? 34 : 40,
+    padding: narrow ? 8 : 14,
+    minNodeWidth: narrow ? 72 : 120,
+    wrappingWidth: narrow ? wrap.narrow : wrap.wide,
     useMaxWidth: false,
   },
-};
+});
 
 export type Drawing = { svg: SVGSVGElement; width: number; height: number; nodes: SVGGElement[]; edges: { from: number; group: SVGGElement }[] };
 
@@ -55,14 +57,14 @@ let drawings = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Lays a pathway out and returns a fresh SVG for our own styles. */
-export function draw(pathway: Pick<Pathway, "pieces">): Promise<Drawing> {
+export function draw(pathway: Pick<Pathway, "pieces">, narrow: boolean): Promise<Drawing> {
   // One at a time: Mermaid's configuration is global.
   const run = queue.then(async () => {
     // Mermaid is large, so it is fetched only when a map is first drawn.
     const { default: mermaid } = await import("mermaid");
     // Pieces are sized by their text, so measure it in the font it is shown in.
     await document.fonts?.ready;
-    mermaid.initialize(config);
+    mermaid.initialize(config(narrow));
     const { svg: markup } = await mermaid.render("pathway-" + ++drawings, mermaidSource(pathway));
     return read(markup, pathway.pieces.length);
   });

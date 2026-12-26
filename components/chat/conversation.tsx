@@ -56,7 +56,7 @@ export function Conversation({ session, messageId }: { session: Session; message
     watch.observe(over.current);
     return () => watch.disconnect();
   }, []);
-  // The composer grows as you type, and the map's window narrows the column:
+  // The composer grows as you type, and the thinkpad narrows the column:
   // stay at the end if you were there.
   useEffect(() => {
     const el = scroller.current;
@@ -123,7 +123,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                 latest={i === count - 1}
                 answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
               >
-                {m.map && <MessageMap message={m} />}
+                {m.map && <MessageMap message={m} session={session} />}
                 {m.question && (
                   <QuestionCard
                     key={m.question.id}

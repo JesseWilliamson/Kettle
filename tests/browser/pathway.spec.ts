@@ -1,11 +1,15 @@
-import type { Locator, Page } from "@playwright/test";
-import { createPathway, publicPathway } from "../../lib/server/pathways";
+import type { Page } from "@playwright/test";
+import { publicPathway } from "../../lib/server/pathways";
 import { expect, noOverflow, stream, test } from "../support/app";
-import { chatId, fresh, splitRatios, trigonometry, underWay } from "../support/pathway";
+import { chatId, fresh, splitRatios, trigonometry, underWay, wide } from "../support/pathway";
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Map" });
-const map = (page: Page) => panel(page).getByRole("group", { name: "Map of Trigonometry" });
-const strip = (page: Page) => page.getByRole("button", { name: /^Trigonometry pathway/ });
+/** The map in the reply that started the pathway. */
+const map = (page: Page) => page.getByRole("log").getByRole("group", { name: "Map of Trigonometry" });
+/** The large one: a dialog, or a sheet on a phone. */
+const modal = (page: Page) => page.getByRole("dialog", { name: "Map of Trigonometry" });
+const large = (page: Page) => modal(page).getByRole("group", { name: "Map of Trigonometry" });
+const strip = (page: Page) => page.getByRole("button", { name: /^Open the map of Trigonometry/ });
+const toEnd = (ui: any) => ui.scroller.evaluate((el: Element) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
 
 test("a broad topic becomes a map that follows the lesson", async ({ open }) => {
   const { page, ui } = await open({ live: true });
@@ -20,10 +24,13 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
   );
   await expect(map(page).locator(".node")).toHaveCount(9);
   await expect(map(page).getByRole("button", { name: "Similar triangles. Working on it." })).toHaveAttribute("aria-current", "step");
-  await expect(strip(page)).toHaveText(/Now Similar triangles 0 of 9 shown/);
+  await expect(strip(page)).toHaveText(/Now Similar triangles/);
+  await expect(page.getByText("0 of 9 shown")).toBeVisible();
   await expect(ui.section("Chats").getByRole("link", { name: /trigonometry/i })).toBeVisible();
-  // It opened by itself, without taking the focus.
+  // The large map doesn't open by itself, and the chat stays at its end.
+  await expect(modal(page)).toHaveCount(0);
   await expect(ui.message).toBeFocused();
+  await expect.poll(() => toEnd(ui)).toBeLessThan(2);
   // Progress changes the states without drawing the map again.
   const drawing = await map(page).locator("svg").first().elementHandle();
   await stream(page, { type: "pathway", pathway: publicPathway(underWay()) });
@@ -36,40 +43,78 @@ test("a broad topic becomes a map that follows the lesson", async ({ open }) => 
   await expect(ui.section("Chats").getByRole("link", { name: /1 of 9/ })).toBeVisible();
 });
 
-test("a piece opens beside the chat, and can be started, marked and taken back", async ({ open }) => {
-  const { page, ui, db } = await open({ ...trigonometry() });
+test("a map being drawn doesn't move someone who scrolled up", async ({ open }) => {
+  const { page, ui } = await open({ live: true, at: "/c/c_PrimeSeed001", height: 400 });
+  await ui.message.fill("Teach me trigonometry");
+  await ui.send.click();
+  await stream(page, { type: "text", text: "Line.\n\n".repeat(30) });
+  await expect.poll(() => ui.scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(600);
+  await ui.scroller.evaluate((el) => (el.scrollTop = 100));
+  await page.getByRole("button", { name: "Scroll to latest message" }).waitFor();
+  await stream(page, { type: "pathway", pathway: publicPathway(fresh()), map: "Mapped out Trigonometry" });
+  await expect(map(page).locator(".node")).toHaveCount(9);
+  expect(await ui.scroller.evaluate((el) => el.scrollTop)).toBe(100);
+});
+
+test("a piece opens in the large map, and can be started, marked and taken back", async ({ open }) => {
+  const { page, ui, db } = await open(trigonometry());
+  await expect(page.locator(".pw-map"), "only the reply that started it has the map").toHaveCount(1);
+  await ui.message.fill("half a thought");
   await map(page).getByRole("button", { name: /^The unit circle/ }).click();
-  const circle = panel(page).getByRole("region", { name: "The unit circle" });
+  const circle = modal(page).getByRole("region", { name: "The unit circle" });
   await expect(circle).toContainText("You can start here, but it builds on Sine, cosine and tangent, which you haven’t shown yet.");
   // Known and skipped are the person's word; both can be taken back.
   await circle.getByRole("button", { name: "I know this already" }).click();
   await expect(circle).toContainText("You said you know this");
   await circle.getByRole("button", { name: "I’m not sure of it" }).click();
   await circle.getByRole("button", { name: "Skip" }).click();
-  await expect(strip(page)).toHaveText(/1 of 7 shown/);
+  await expect(modal(page)).toContainText("1 of 7 shown");
   await circle.getByRole("button", { name: "Put it back" }).click();
-  await expect(strip(page)).toHaveText(/1 of 8 shown/);
-  // Going there says so in the chat, and keeps what was being written.
-  await ui.message.fill("half a thought");
+  await expect(modal(page)).toContainText("1 of 8 shown");
+  // Going there closes the map, says so in the chat, and keeps what was being written.
   await circle.getByRole("button", { name: "Work on this" }).click();
+  await expect(modal(page)).toHaveCount(0);
   await expect(ui.sent.last()).toContainText("Let’s work on “The unit circle”.");
   await expect(strip(page)).toHaveText(/Now The unit circle/);
+  await expect(map(page).getByRole("button", { name: /^The unit circle/ }), "the first reply's map is up to date").toHaveAttribute("aria-current", "step");
   expect(db.turns.at(-1)).toMatchObject({ chatId, text: "Let’s work on “The unit circle”.", jump: "circle" });
   await expect(ui.message).toHaveValue("half a thought");
+  await expect(ui.message).toBeFocused();
   // A shown piece says what showed it and links to what it put in the graph.
-  await expect(circle, "the details close, and the map stays").toBeHidden();
   await map(page).getByRole("button", { name: /^Similar triangles/ }).click();
-  await expect(panel(page)).toContainText("You kept the ratio the same");
-  await panel(page).getByRole("button", { name: "Similar triangles keep ratios" }).click();
+  await expect(modal(page)).toContainText("You kept the ratio the same");
+  await modal(page).getByRole("button", { name: "Similar triangles keep ratios" }).click();
   await expect(page).toHaveURL(/n_SimilarTri01$/);
+  await expect(modal(page)).toHaveCount(0);
+});
+
+test("the bar opens the map, and closing it returns there", async ({ open }) => {
+  const { page } = await open(trigonometry());
+  await expect(modal(page)).toHaveCount(0);
+  await strip(page).click();
+  await expect(modal(page).getByRole("region", { name: "Sine, cosine and tangent" }), "on the current piece").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal(page)).toHaveCount(0);
+  await expect(strip(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await modal(page).waitFor();
+  await page.mouse.click(5, 5);
+  await expect(modal(page)).toHaveCount(0);
+  await expect(strip(page)).toBeFocused();
+  // So does the line where a later reply changed the map.
+  await page.getByRole("log").getByRole("button", { name: "Added Radians" }).click();
+  await modal(page).getByRole("button", { name: "Close map" }).click();
+  await expect(modal(page)).toHaveCount(0);
 });
 
 test("the chat opens on its map again, and offers the next piece", async ({ open }) => {
-  const setup = trigonometry();
-  const { page, ui } = await open({ ...setup });
+  const { page, ui } = await open(trigonometry());
   await expect(ui.section("Chats").getByRole("link", { name: /Teach me trigonometry 1 of 8/ })).toBeVisible();
-  await map(page).getByRole("button", { name: /^Sine, cosine/ }).click();
-  await panel(page).getByRole("button", { name: "I know this already" }).click();
+  await expect(map(page).locator(".node")).toHaveCount(9);
+  await expect.poll(() => toEnd(ui)).toBeLessThan(2);
+  await strip(page).click();
+  await modal(page).getByRole("button", { name: "I know this already" }).click();
+  await page.keyboard.press("Escape");
   await expect(strip(page)).toHaveText(/Next Radians/);
   await page.reload();
   await expect(strip(page)).toHaveText(/Next Radians/);
@@ -78,28 +123,38 @@ test("the chat opens on its map again, and offers the next piece", async ({ open
 });
 
 test("the map works from the keyboard, and as a list", async ({ open }) => {
-  const { page, ui } = await open(trigonometry());
-  const current = map(page).getByRole("button", { name: /^Sine, cosine and tangent/ });
-  await current.focus();
+  const { page } = await open(trigonometry());
+  const inline = map(page).getByRole("button", { name: /^Finding angles/ });
+  await map(page).getByRole("button", { name: /^Sine, cosine and tangent/ }).focus();
   await expect(map(page).locator('[tabindex="0"]'), "one stop for Tab").toHaveCount(1);
   await page.keyboard.press("ArrowDown");
-  await expect(map(page).getByRole("button", { name: /^Finding angles/ })).toBeFocused();
+  await expect(inline).toBeFocused();
   await page.keyboard.press("Enter");
-  await panel(page).getByRole("region", { name: "Finding angles" }).waitFor();
-  await panel(page).getByRole("button", { name: "Show as a list" }).click();
-  const list = panel(page).getByRole("list", { name: "Pieces of Trigonometry" });
+  await modal(page).getByRole("region", { name: "Finding angles" }).waitFor();
+  await modal(page).getByRole("button", { name: "Close details" }).click();
+  await expect(large(page).getByRole("button", { name: /^Finding angles/ })).toBeFocused();
+  await modal(page).getByRole("button", { name: "Show as a list" }).click();
+  const list = modal(page).getByRole("list", { name: "Pieces of Trigonometry" });
   await expect(list.getByRole("button")).toHaveCount(9);
   await list.getByRole("button", { name: /^Radians Started/ }).press("Enter");
-  await panel(page).getByRole("region", { name: "Radians" }).waitFor();
+  await modal(page).getByRole("region", { name: "Radians" }).waitFor();
   await page.keyboard.press("Escape");
-  await expect(ui.message).toBeFocused();
+  await expect(inline).toBeFocused();
 });
 
-test("the map pans, zooms and fits", async ({ open }) => {
-  const { page } = await open(trigonometry());
-  const big = map(page);
+test("the large map pans, zooms and fits; the one in the chat scrolls with it", async ({ open }) => {
+  const { page, ui } = await open({ ...trigonometry(), height: 600 });
+  await map(page).hover();
+  const top = await ui.scroller.evaluate((el) => el.scrollTop);
+  await page.mouse.wheel(0, -120);
+  await expect.poll(() => ui.scroller.evaluate((el) => el.scrollTop)).toBeLessThan(top);
+  await expect(map(page).getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  await strip(page).click();
+  const big = large(page);
   const piece = big.getByRole("button", { name: /^Similar triangles/ });
   await piece.waitFor();
+  // The dialog grows as it opens.
+  await modal(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const box = (await big.boundingBox())!;
   const start = (await piece.boundingBox())!;
   await page.mouse.move(box.x + box.width - 30, box.y + 20);
@@ -110,14 +165,33 @@ test("the map pans, zooms and fits", async ({ open }) => {
   await big.getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(async () => (await piece.boundingBox())!.width).toBeGreaterThan(start.width * 1.2);
   await big.getByRole("button", { name: "Fit the map" }).click();
-  for (const name of [/^Similar/, /^Laws/, /^Sine and cosine waves/])
-    await expect
-      .poll(async () => {
-        const r = (await big.getByRole("button", { name }).boundingBox())!;
-        return r.x >= box.x && r.x + r.width <= box.x + box.width && r.y >= box.y && r.y + r.height <= box.y + box.height;
-      })
-      .toBe(true);
+  await expect(async () => {
+    for (const name of [/^Similar/, /^Laws/, /^Sine and cosine waves/]) {
+      const r = (await big.getByRole("button", { name }).boundingBox())!;
+      expect(r.x >= box.x && r.x + r.width <= box.x + box.width && r.y >= box.y && r.y + r.height <= box.y + box.height).toBe(true);
+    }
+  }).toPass();
 });
+
+// The column can be narrow in a wide window, so the map follows the column.
+for (const width of [760, 560, 420])
+  test(`a wide map can be read in a column of ${width} px`, async ({ open }) => {
+    const { page, ui } = await open({ ...trigonometry(wide()), width: 1440 });
+    await map(page).waitFor();
+    await page.getByRole("log").evaluate((el, w) => (el.style.width = w + "px"), width);
+    await expect(async () => {
+      const box = (await map(page).boundingBox())!;
+      expect(Math.round(box.width)).toBe(width - 2);
+      for (const g of await map(page).locator(".node").all()) {
+        const r = (await g.boundingBox())!;
+        expect(r.x >= box.x && r.x + r.width <= box.x + box.width).toBe(true);
+      }
+      // 14 px, scaled.
+      expect(await map(page).locator(".pw-layer").evaluate((el) => 14 * new DOMMatrix(getComputedStyle(el).transform).a)).toBeGreaterThan(8.5);
+    }).toPass();
+    await expect.poll(() => toEnd(ui)).toBeLessThan(2);
+    await noOverflow(page);
+  });
 
 test("if Mermaid can't be loaded, the list stands in for the map", async ({ open }) => {
   const { page, ui } = await open({ ...trigonometry(), at: "/", allowErrors: [/Failed to load resource/] });
@@ -126,139 +200,33 @@ test("if Mermaid can't be loaded, the list stands in for the map", async ({ open
   await page.waitForLoadState("networkidle");
   await page.route("**/_next/static/**", (route) => route.abort());
   await chat.click();
-  const list = panel(page).getByRole("list", { name: "Pieces of Trigonometry" });
+  const list = page.getByRole("log").getByRole("list", { name: "Pieces of Trigonometry" });
   await list.getByRole("button", { name: /^The unit circle Not started · builds on/ }).click();
-  await panel(page).getByRole("region", { name: "The unit circle" }).waitFor();
+  await modal(page).getByRole("region", { name: "The unit circle" }).waitFor();
 });
 
-/** In whole pixels. */
-const box = async (l: Locator) => {
-  const { x, y, width, height } = (await l.boundingBox())!;
-  const [left, top] = [Math.round(x), Math.round(y)];
-  return { x: left, y: top, width: Math.round(x + width) - left, height: Math.round(y + height) - top };
-};
-const apart = (a: DOMRect | any, b: DOMRect | any) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-
-for (const width of [1280, 1440, 2560])
-  test(`the map's window covers nothing at ${width} px`, async ({ open }) => {
-    const { page, ui } = await open({ ...trigonometry(), width });
-    await map(page).getByRole("button", { name: /^Laws/ }).waitFor();
-    const clear = async () => {
-      const window = await box(panel(page));
-      for (const part of [page.getByRole("log"), ui.composer, page.getByRole("group", { name: "Voice" })]) expect(apart(window, await box(part))).toBe(true);
-      expect((await box(ui.composer)).width, "the conversation keeps its room").toBeGreaterThan(550);
-    };
-    await expect(async () => clear()).toPass();
-    // The whole map shows, and the chat is at its end.
-    const [m, last] = [await box(map(page)), await box(map(page).getByRole("button", { name: /^Laws/ }))];
-    expect(last.y + last.height).toBeLessThan(m.y + m.height);
-    await expect.poll(() => ui.scroller.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThan(2);
-    // Details open inside the window, under the map.
-    await map(page).getByRole("button", { name: /^The unit circle/ }).click();
-    await panel(page).getByRole("button", { name: "Work on this" }).waitFor();
-    await expect(async () => clear()).toPass();
-    expect((await box(map(page))).height).toBeGreaterThanOrEqual(149);
-    await panel(page).getByRole("button", { name: "Close details" }).click();
-    await expect(map(page).getByRole("button", { name: /^The unit circle/ })).toBeFocused();
-    await panel(page).getByRole("button", { name: "Collapse map" }).click();
-    await expect(map(page)).toBeHidden();
-    await expect(async () => clear()).toPass();
-    await noOverflow(page);
-  });
-
-test("the window widens for a wide map, and still covers nothing", async ({ open }) => {
-  const wide = createPathway({
-    topic: "Trigonometry",
-    pieces: ["root", "one", "two", "three", "four"].map((id) => ({ id, title: "Piece " + id, goal: "Goal.", needs: id === "root" ? [] : ["root"], propositions: [], known: "" })),
-    first: "root",
-  });
-  const { page, ui } = await open({ ...trigonometry(wide), width: 1440 });
-  await expect(async () => {
-    const m = await box(map(page));
-    for (const id of ["one", "four"]) {
-      const piece = await box(map(page).getByRole("button", { name: new RegExp("^Piece " + id) }));
-      expect(piece.x >= m.x && piece.x + piece.width <= m.x + m.width).toBe(true);
-    }
-    expect(apart(await box(panel(page)), await box(ui.composer))).toBe(true);
-  }).toPass();
-});
-
-test("the window moves, resizes, and stays where it was put", async ({ open }) => {
-  const { page } = await open(trigonometry());
-  const window = panel(page);
-  const handle = window.getByRole("button", { name: "Move the map of Trigonometry" });
-  await map(page).waitFor();
-  const start = await box(window);
-  const drag = async (x: number, y: number, dx: number, dy: number) => {
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + dx, y + dy, { steps: 4 });
-    await page.mouse.up();
-  };
-  const middle = await box(handle);
-  await drag(middle.x + 60, middle.y + 15, -60, -40);
-  let now = await box(window);
-  expect([now.x - start.x, now.y - start.y]).toEqual([-60, -40]);
-  // Its corner changes its size; the other corner stays.
-  await drag(now.x + 2, now.y + 2, -50, -30);
-  const larger = await box(window);
-  expect([larger.width - now.width, larger.height - now.height, larger.x + larger.width]).toEqual([50, 30, now.x + now.width]);
-  // It can't leave the chat, and a smaller browser doesn't lose it.
-  const grip = await box(handle);
-  await drag(grip.x + 60, grip.y + 15, 900, 900);
-  now = await box(window);
-  const view = page.viewportSize()!;
-  expect([now.x + now.width, now.y + now.height]).toEqual([view.width, view.height]);
-  await page.setViewportSize({ width: 1200, height: 600 });
-  await expect(async () => {
-    const r = await box(window);
-    expect(r.x + r.width).toBeLessThanOrEqual(1200);
-    expect(r.y + r.height).toBeLessThanOrEqual(600);
-    expect(r.y).toBeGreaterThan(90);
-  }).toPass();
-  await page.setViewportSize(view);
-  await expect.poll(() => box(window)).toEqual(now);
-  await page.reload();
-  await expect.poll(() => box(window)).toEqual(now);
-  // The same from the keyboard.
-  await handle.focus();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowUp");
-  await expect.poll(async () => [(await box(window)).x - now.x, (await box(window)).y - now.y]).toEqual([-20, -20]);
-  await page.keyboard.press("Shift+ArrowRight");
-  await expect.poll(async () => (await box(window)).width - now.width).toBe(20);
-  await page.keyboard.press("Home");
-  await expect.poll(() => box(window)).toEqual(start);
-});
-
-test("the window stays closed or collapsed until it is asked for", async ({ open }) => {
-  const { page, ui } = await open(trigonometry());
-  await panel(page).getByRole("button", { name: "Collapse map" }).click();
-  await page.reload();
-  await panel(page).getByRole("button", { name: "Expand map" }).waitFor();
-  await expect(map(page)).toBeHidden();
-  await panel(page).getByRole("button", { name: "Close map" }).click();
-  await expect(ui.message).toBeFocused();
-  await page.reload();
-  await expect(strip(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(panel(page)).toHaveCount(0);
-  // Both the strip and the line in the conversation open it.
-  await page.getByRole("log").getByRole("button", { name: "Added Radians" }).click();
-  await expect(map(page), "and it is no longer collapsed").toBeVisible();
+test("voice keeps listening behind the map, and can be stopped there", async ({ open }) => {
+  const { page } = await open({ ...trigonometry(), speech: "ok" });
+  await page.getByRole("button", { name: "Think aloud" }).click();
+  await page.getByRole("button", { name: "Stop listening" }).waitFor();
   await strip(page).click();
-  await expect(panel(page)).toHaveCount(0);
+  await modal(page).getByRole("button", { name: "Stop listening" }).waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
   await strip(page).click();
-  await expect(map(page)).toBeVisible();
+  await modal(page).getByRole("button", { name: "Stop listening" }).click();
+  await expect(modal(page).locator("[data-voice-indicator]")).toHaveCount(0);
 });
 
 for (const width of [390, 320])
   test(`on a phone ${width} px wide the map opens as a sheet`, async ({ open }) => {
     const { page, ui } = await open({ ...trigonometry(), phone: true, width, speech: "ok" });
-    await strip(page).waitFor();
-    await expect(panel(page)).toHaveCount(0);
+    await expect(map(page).locator(".node")).toHaveCount(9);
+    await expect.poll(() => toEnd(ui)).toBeLessThan(2);
+    await noOverflow(page);
     await page.getByRole("button", { name: "Think aloud" }).tap();
     await strip(page).click();
-    const sheet = page.getByRole("dialog", { name: "Map of Trigonometry" });
+    const sheet = modal(page);
     await sheet.getByRole("button", { name: /^Finding angles/ }).first().click();
     await noOverflow(page);
     // The sheet covers the voice row, so voice can be turned off here.

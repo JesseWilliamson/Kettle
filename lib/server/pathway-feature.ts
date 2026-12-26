@@ -3,7 +3,7 @@
 // deleting the chat deletes it.
 import type { ChatEvent } from "@/lib/schema/chat";
 import { fromAnswers } from "../schema/knowledge";
-import type { Mark, Pathway } from "@/lib/schema/pathway";
+import { MAPPED_OUT, type Mark, type Pathway } from "@/lib/schema/pathway";
 import type { ChatFeature, ToolContext } from "./ai";
 import type { createChats, StoredChat, StoredMessage } from "./chats";
 import { Invalid } from "./errors";
@@ -116,7 +116,7 @@ export function createPathways({
             );
           return createPathway(input, { ...about, answers });
         });
-        tell(ctx, pathway, "Mapped out " + pathway.topic);
+        tell(ctx, pathway, MAPPED_OUT + pathway.topic);
         return "The user now sees this map in the chat.\n\n" + pathwayText(pathway);
       },
       label: (input: Record<string, unknown>) => ({ label: "Mapped out the topic", detail: input.topic as string }),
