@@ -93,9 +93,11 @@ export function neon(headers: Headers, { only }: { only?: (cookie: string) => bo
 }
 
 export type Account = { account: string; email: string; name?: string; cookies: string[] };
-/** Signed-in local dev: no sign-in exists there. Compiled out of a build. */
+/** On one's own computer there is no sign-in. LOCAL_SITE is fixed when building
+    (next.config.ts), so what is deployed doesn't have this; and it counts only
+    once dev.ts has seen that nobody else can reach the server. */
 const devAccount = (): Account | undefined =>
-  process.env.NODE_ENV === "development"
+  process.env.LOCAL_SITE === "1" && (globalThis as { fillamentDev?: unknown }).fillamentDev
     ? { account: sha256("fillament-dev"), email: "dev@localhost", cookies: [] }
     : undefined;
 

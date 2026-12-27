@@ -12,7 +12,7 @@ await build({
   target: "node22",
   minify: true,
   keepNames: true,
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.NODE_ENV": '"production"', "process.env.LOCAL_SITE": '""' },
 });
 const read = (f) => fs.readFileSync(f, "utf8");
 // A hosted session must never connect to services on a visitor's computer.

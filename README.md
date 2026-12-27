@@ -13,7 +13,8 @@ Use Node 24.
 ```sh
 npm ci --ignore-scripts
 (cd cloud && npm ci --ignore-scripts)
-npm run dev:account        # http://localhost:8787, with local data
+npm run local              # http://localhost:8787, with local data
+npm run dev:account        # the same, slower, for working on it: changes show when you save
 ```
 
 Local chat uses canned replies until Claude is connected: run `ant auth login` and send a message again, or set `ANTHROPIC_API_KEY` and restart. Without either, a message containing "quiz" shows a sample question.

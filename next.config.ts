@@ -32,14 +32,23 @@ function pdfjs() {
   return `/pdfjs/${version}/`;
 }
 
+/** The site on one's own computer signs everybody in (lib/server/dev.ts). That is
+    `next dev`, and the finished build of `npm run local`, which has folders of
+    its own and no standalone server, so there is nothing of it to deploy. */
+const local = process.env.FILLAMENT_LOCAL;
+const signsEverybodyIn = process.env.NODE_ENV === "development" || !!local;
+
 export default {
   // The server that cloud/ packs into the Lambda ZIP.
-  output: "standalone",
+  output: local ? undefined : "standalone",
   // Two servers in one checkout (say, yours and a test's) need a folder each.
-  distDir: process.env.NEXT_DIST_DIR || ".next",
+  distDir: local ? ".next-local/" + local : process.env.NEXT_DIST_DIR || ".next",
+  // What is tried out here was checked before. The file keeps Next from adding the folders to tsconfig.json.
+  ...(local ? { typescript: { ignoreBuildErrors: true, tsconfigPath: "tsconfig.local.json" } } : {}),
   // Open tabs reload instead of asking a newer release for old chunks.
   deploymentId: process.env.DEPLOYMENT_ID,
-  env: { PDFJS: pdfjs() },
+  // Put into the code while building: without it, all that asks for it is dropped.
+  env: { PDFJS: pdfjs(), LOCAL_SITE: signsEverybodyIn ? "1" : "" },
   headers: async () => [{ source: "/pdfjs/:path*", headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] }],
   poweredByHeader: false,
   // CLAUDE.md points agents at the bundled docs.
@@ -47,9 +56,9 @@ export default {
   devIndicators: false,
   outputFileTracingRoot: import.meta.dirname,
   // Without a sign-in, / is the home page. Not decided in the app's own page,
-  // which would then load the home page's parts as well. In dev everybody is signed in.
+  // which would then load the home page's parts as well. On one's own computer everybody is signed in.
   rewrites: () => ({
-    beforeFiles: process.env.NODE_ENV === "development" ? [] : [{ source: "/", missing: [{ type: "cookie", key: session }], destination: "/home" }],
+    beforeFiles: signsEverybodyIn ? [] : [{ source: "/", missing: [{ type: "cookie", key: session }], destination: "/home" }],
     afterFiles: [],
     fallback: [],
   }),

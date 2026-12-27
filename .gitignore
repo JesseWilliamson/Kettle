@@ -27,5 +27,6 @@ __pycache__/
 .next/
 next-env.d.ts
 .next-test/
+.next-local/
 # Copied from its package by next.config.ts
 /public/pdfjs/

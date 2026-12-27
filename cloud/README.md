@@ -50,6 +50,12 @@ npm run dev:account        # from the repo root, then open http://localhost:8787
 - Claude is real when the Anthropic SDK finds local credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). API usage is then billed to that Console organization. Without credentials, chat replies with a note saying Claude isn't connected. `FAKE_AI=1` forces the stand-in.
 - `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data and build folders: `PORT=9000 NEXT_DIST_DIR=.next-test FILLAMENT_DEV_DATA=/tmp/fillament-dev npm run dev:account`.
 
+To use the app instead of working on it, run `npm run local`: the finished build on the same address and data, also without a sign-in. Every view opens at once, because nothing is compiled while you wait. It builds only when something changed since the last time (into `.next-local/`). Run it again after a change: the site that is running goes on until the new build is ready, and then gives way to it. `LOCAL_CLAUDE=1 npm run local` uses your Claude plan, as `npm run dev:claude` does. The drawing lab is only in the dev server.
+
+Only one server at a time can have a data folder. The second one says so and stops.
+
+What signs everybody in is put into a build by `LOCAL_SITE` (`next.config.ts`), which only these two have. A normal build drops that code, `cloud/assemble.mjs` and `cloud/package.mjs` refuse one that has any of it, and the code itself refuses to run in a Lambda function or on an address others can reach.
+
 Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 
 ## Staging

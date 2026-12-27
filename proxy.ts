@@ -102,7 +102,7 @@ export function proxy(request: NextRequest) {
   if (from && from !== origin) return refuse(403);
   if (method !== "GET" && method !== "HEAD" && from !== origin) return refuse(403);
   if (isFile(path)) return NextResponse.next({ headers: { "content-security-policy": path.startsWith("/_next/static/") ? chunkPolicy : filePolicy, "x-content-type-options": "nosniff" } });
-  if (!process.env.NEON_AUTH_URL && process.env.NODE_ENV !== "development")
+  if (!process.env.NEON_AUTH_URL && process.env.LOCAL_SITE !== "1")
     return isApi(path) ? refuse(503, { error: "auth_unavailable" }) : new NextResponse(setup, { status: 503, headers: { ...securityHeaders, "content-type": "text/html; charset=utf-8" } });
 
   // API paths too: one without a route is answered by the page.

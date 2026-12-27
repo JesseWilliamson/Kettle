@@ -1,6 +1,8 @@
-// Local dev (`npm run dev:account`): the real server code over in-memory S3
+// The site on one's own computer (`npm run local`, or `npm run dev:account` while
+// working on it): the real server code over in-memory S3
 // and S3 Vectors, saved to cloud/.dev-data/ between runs. No AWS, no sign-in.
-// A second server needs its own PORT and FILLAMENT_DEV_DATA folder.
+// A second server needs its own PORT and FILLAMENT_DEV_DATA folder. No other build
+// has this file; see LOCAL_SITE in next.config.ts and own-computer.ts.
 //
 // With LOCAL_CLAUDE=1 (`npm run dev:claude`) the `claude` command answers, on the
 // plan it is signed in with; see local-claude.ts. Use this for trials. Otherwise
@@ -25,6 +27,7 @@ import { EMBED_HTML, EMBED_PATH, embedHeaders } from "./interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
 import { useClients } from "./services";
+import { hold, onlyHere } from "./own-computer";
 import { localSounds } from "./sounds-local";
 import { worker } from "./worker";
 
@@ -202,10 +205,19 @@ const verifyPage: Clients["verify"] = async (html, checks, signal) => {
 };
 
 /** Where local dev keeps everything. */
-export const dataFolder = () => resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+export const dataFolder = () => resolve(/*turbopackIgnore: true*/ process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
 
 export async function startDev() {
   if (held.fillamentDev) return;
+  const folder = dataFolder();
+  let release: () => void;
+  try {
+    onlyHere();
+    release = hold(folder, process.env.NODE_ENV !== "development");
+  } catch (e: any) {
+    console.error(e.message);
+    process.exit(1);
+  }
   const origin = "http://localhost:" + (process.env.PORT || 3000);
   const account = sha256("fillament-dev");
   Object.assign(process.env, {
@@ -223,7 +235,6 @@ export async function startDev() {
 
   await interactivePages(origin);
 
-  const folder = dataFolder();
   // A model of one's own for judging speech (cloud/SPEECH.md).
   process.env.SPEECH_FILES ||= join(folder, "speech");
   const file = join(folder, "state.bin");
@@ -253,7 +264,10 @@ export async function startDev() {
     renameSync(temp, file);
   };
   setInterval(save, 1000).unref();
-  process.on("exit", save);
+  process.on("exit", () => {
+    save();
+    release();
+  });
 
   const { ai, connect, isConnected } = claude();
   let jobs: Promise<unknown> = Promise.resolve();
