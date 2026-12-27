@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
-/** A frame whose content changes height without moving a conversation away from its end. */
-export function KeepsEnd({ className, children }: { className?: string; children: ReactNode }) {
+/** A frame whose content changes height without moving a conversation away from its end.
+    `head`: what stays in sight even when the end then doesn't. */
+export function KeepsEnd({ className, head, children }: { className?: string; head?: RefObject<HTMLElement | null>; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const scroller = frame.current?.closest<HTMLElement>("[data-scroller]");
@@ -19,7 +20,10 @@ export function KeepsEnd({ className, children }: { className?: string; children
     const scrolled = () => void (box.offsetHeight === height && measure());
     measure();
     const watch = new ResizeObserver(() => {
-      if (gap < 80) scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
+      if (gap < 80) {
+        scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
+        if (head?.current) scroller.scrollTop += Math.min(0, head.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12);
+      }
       measure();
     });
     watch.observe(box);

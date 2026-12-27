@@ -26,6 +26,11 @@ Parameters:
     Default: ''
     AllowedPattern: '^$|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
     Description: The secret that holds the ElevenLabs API key (cloud/VOICE.md). Empty leaves voice to the browser.
+  SoundsKey:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|sounds/[a-f0-9]{64}\.zip'
+    Description: The package that works out how a phrase sounds (cloud/SPEECH.md). Empty leaves speaking practice off.
   NeonAuthUrl:
     Type: String
     Default: ''
@@ -80,6 +85,7 @@ Parameters:
 Conditions:
   Staging: !Equals [!Ref SiteDomain, '']
   Voice: !Not [!Equals [!Ref ElevenLabsSecretArn, '']]
+  Sounds: !Not [!Equals [!Ref SoundsKey, '']]
 Resources:
   ChatSecret:
     Type: AWS::SecretsManager::Secret
@@ -196,6 +202,11 @@ Resources:
             Status: Enabled
             NoncurrentVersionExpiration:
               NoncurrentDays: 30
+          # Phrases people practised, under no name. They are worked out again.
+          - Id: sounds
+            Status: Enabled
+            Prefix: v2/sounds/
+            ExpirationInDays: 90
   SecureVaults:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -274,6 +285,12 @@ Resources:
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref ElevenLabsSecretArn
                 - !Ref AWS::NoValue
+              - !If
+                - Sounds
+                - Effect: Allow
+                  Action: lambda:InvokeFunction
+                  Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-sounds'
+                - !Ref AWS::NoValue
               # Short-lived identity tokens for Claude API workload identity
               # federation. The Claude Console rule trusts only this role.
               - Effect: Allow
@@ -319,6 +336,7 @@ Resources:
           ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
           CHAT_URL: !GetAtt ChatUrl.FunctionUrl
           WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
+          SOUNDS_FUNCTION: !If [Sounds, !Sub '${AWS::StackName}-sounds', !Ref AWS::NoValue]
   # API Gateway can't stream and caps requests at 30 s, so chat replies come
   # from a function URL. Requests carry a token minted by the signed-in API.
   Chat:
@@ -359,6 +377,48 @@ Resources:
           ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
           ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
           WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
+          SOUNDS_FUNCTION: !If [Sounds, !Sub '${AWS::StackName}-sounds', !Ref AWS::NoValue]
+  # The sounds of a phrase, in Python. It has no address, reads nothing of
+  # anybody's, and may do nothing but log.
+  SoundsLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: Sounds
+    Properties:
+      RetentionInDays: 7
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-sounds'
+  SoundsRole:
+    Type: AWS::IAM::Role
+    Condition: Sounds
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt SoundsLogs.Arn
+  SoundsFunction:
+    Type: AWS::Lambda::Function
+    Condition: Sounds
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-sounds'
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref SoundsKey
+      Role: !GetAtt SoundsRole.Arn
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: sounds.handler
+      # Less than the API's own 20 s, so its answer is an error and not a silence.
+      Timeout: 15
+      MemorySize: 1024
   # Extraction of imported sources and chats into the knowledge graph. Same
   # role as the API, so the Claude Console federation rule covers it too.
   Worker:

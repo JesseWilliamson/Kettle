@@ -15,6 +15,8 @@ export type MicOptions = {
   calls: boolean;
   /** Each piece, at 16 kHz, and its loudness in decibels. */
   heard?: (samples: Float32Array, db: number) => void;
+  /** Each piece as the microphone gave it, at `rate`. */
+  raw?: (samples: Float32Array, db: number, rate: number) => void;
   /** Something else took it. */
   ended: () => void;
 };
@@ -69,7 +71,7 @@ async function tap(audio: AudioContext, source: AudioNode, take: (samples: Float
 }
 
 /** Opens the microphone. Call it in the tap: phones start no sound otherwise. */
-export async function openMic({ calls, heard, ended }: MicOptions): Promise<Mic> {
+export async function openMic({ calls, heard, raw: given, ended }: MicOptions): Promise<Mic> {
   if (!canOpenMic()) throw new VoiceTrouble("device");
   // At 16 kHz the browser converts better than we do; Firefox can't here.
   let audio = new AudioContext({ sampleRate: 16_000 });
@@ -119,6 +121,7 @@ export async function openMic({ calls, heard, ended }: MicOptions): Promise<Mic>
     const rest = Math.max(floor + 6, top - 30);
     level = Math.min(1, Math.max(0, (now - rest) / (top - rest))) ** 1.6;
     heard?.(resample(raw), now);
+    given?.(raw, now, audio.sampleRate);
   });
   return {
     level: () => (closed || !track?.enabled ? 0 : level),

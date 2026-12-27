@@ -14,9 +14,11 @@ import { createMemory } from "./memory";
 import { createNoteReader } from "./note-reader";
 import { createNotes } from "./notes";
 import { withOtherModels } from "./openrouter";
+import { sayFeature } from "./say-feature";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
 import { createSketches } from "./sketches";
+import { createSounds } from "./sounds";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import { pagesOf } from "@/lib/pdf/pages";
@@ -38,6 +40,7 @@ import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
 import { keyTerms } from "./key-terms";
+import { createSpeaking } from "./speaking";
 import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
@@ -194,9 +197,10 @@ function build(clients: Clients) {
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
   const readPage = createPageReader({ client, usage });
+  const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
   return {
     store,
     search,
@@ -213,6 +217,8 @@ function build(clients: Clients) {
     reader,
     checker,
     voices,
+    /** A phrase in its language's voice. */
+    spoken: createSpeaking({ s3, bucket, voices, usage }),
     /** For hearing someone in a chat. None is better than late. */
     keyTerms: async (account: string, chatId: unknown, email: string): Promise<string[]> => {
       const make = async () => {
@@ -224,6 +230,7 @@ function build(clients: Clients) {
     },
     spokenMaths,
     readPage,
+    sounds,
     upkeep,
     forgetNote,
     extraction,

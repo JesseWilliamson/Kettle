@@ -48,14 +48,17 @@ note says so quietly. Where there is neither, the buttons aren't there.
 - **The key** is `ELEVENLABS_API_KEY`, in `.env.local` for local development. In
   production the server reads it from the secret `ELEVENLABS_SECRET_ARN` names
   (`cloud/terraform`, `elevenlabs_secret_arn`). It needs the scopes Text to
-  Speech, Speech to Text and Voices (read), and no others. Give it a credit limit:
+  Speech, Speech to Text and Voices (read). With Voices (write) somebody can also
+  choose a voice for a language straight from ElevenLabs' library; without it they
+  add the voice at elevenlabs.io first. Give it no other scope, and a credit limit:
   a pass opens one connection, and how much is read on it can't be capped.
 - **Passes.** `POST /v2/voice` gives the page a pass for one connection, for
   hearing or for reading, 500 a day for each account. The page then talks to
   `wss://api.elevenlabs.io` directly, which `proxy.ts` allows only with a key.
 - **What it costs** counts towards the account's monthly AI budget; see below.
 - **What it gets**: sound while someone dictates or talks, the words that are read
-  aloud, and up to 30 technical terms of the chat (below). No name, address, notes
+  aloud, phrases of a language someone is learning, and up to 30 technical terms of
+  the chat (below). No name, address, notes
   or ids. Fillament never keeps the sound.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
   voice to the end of the turn. It is paid by the time of the sound sent.
@@ -79,9 +82,11 @@ Each pass to hear comes with the technical terms of the chat (`key-terms.ts`, by
 rules, no model): rare words, names such as "Krebs cycle", and what the teacher set
 in bold, the newest and most special first, at most 30. They come only from the
 teacher's words that the page shows (`publicChat`) and, near what the chat cites,
-from propositions that chats alone put in the graph. What the person wrote, their
+from propositions that chats alone put in the graph. In a language lesson the newest
+phrases that the teacher marked come first, up to ten, so that they are heard right
+in the middle of an English sentence. What the person wrote, their
 name and address, and replies that read or cite their notes are left out. While a
-question is open, nothing comes from the graph, and no word of its key or of the
+question is open, nothing comes from the graph, and no phrase is added, and no word of its key or of the
 propositions it tests, even if it is in the chat already; options all count alike.
 
 The page sends them as `update_keyterms` before the first sound, not as `keyterms`
@@ -97,8 +102,8 @@ cycle on the bays"). Everyday sentences with "bays" and "crabs … cycle" stayed
 
 ## What it costs
 
-Sound is $0.22 an hour, $0.05 more with key terms, and reading $0.04 per 1,000 characters (`VOICE_RATES` in
-`lib/server/usage.ts`). Both go into the same monthly budget as the model
+Sound is $0.22 an hour, $0.05 more with key terms, reading $0.04 per 1,000 characters,
+and phrases of a language $0.08 (`VOICE_RATES` in `lib/server/usage.ts`). Both go into the same monthly budget as the model
 (`AI_MONTHLY_USD`), and Settings → Usage & limits shows the voice's part. When the
 budget is used up there is no pass: the browser listens and reads from the next
 sentence on, and a note says why. A connection that is open is never cut for it.
@@ -133,6 +138,46 @@ offered, because they end on 31 December 2026. The choice is in `v2/<account>/vo
 The server names the voice with each pass. When a voice gives no sound, the page
 tries Talia, which ElevenLabs keeps for good, and then the browser's. Samples are
 ElevenLabs' own, pass through `/v2/voice/sample` and cost nothing.
+
+## Phrases of a language
+
+Somebody who learns a language hears its phrases in a native voice. **Settings →
+Voice → Languages you're learning** has the languages, the accent of each and its
+voice, kept as `learning` in `voice.json` (`lib/server/voices.ts`, `/v2/voice/learning`).
+
+- **Accents** are in `lib/speech/languages.ts`, with how ElevenLabs' voices are
+  labelled for each. The first is where a language starts: Hanoi for Vietnamese. They
+  are those the judge knows (SPEECH.md): it would mark down a phrase learnt from a
+  voice with another accent.
+- **Voices to choose from** (`/v2/voice/library`): first those in the account at
+  ElevenLabs that are labelled with the language, then up to 30 of its library, the
+  most used first. Left out are voices of another main language, those that cost more
+  than the usual rate, and those that check each text. Many owners label theirs only
+  "standard", so voices that name the city in their description are searched for too,
+  and those come first.
+- **Choosing one of the library** adds it to the account at ElevenLabs, only then
+  and only by the person's click, which needs Voices (write). Voices that are in the
+  account already need nothing, and show up when the list is opened again.
+- **Saying it** (`lib/server/speaking.ts`, `/v2/voice/say`): Eleven v4, which says a
+  language best, where replies are read by the quicker v4 Turbo. The language is
+  always given, since one or two words could be of several. The sound is kept in
+  `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
+  the same phrase is paid for once. The server makes it and knows its length, so
+  nobody has to report what was used.
+- **Without a voice for the language** the usual voice says it: every voice speaks
+  all languages of v4, and one of another language doesn't bring its accent along.
+  The same when the chosen one was withdrawn.
+
+A phrase of 20 characters costs $0.0016. Half an hour with 30 new phrases is about
+600 characters, or $0.05, and hearing them again is free.
+
+**In a conversation** the usual voice reads marked phrases like the rest of a reply.
+For the native one, a reply would have to be cut at each mark, since v4 takes one
+voice per connection; the phrases asked for ahead of time, as each takes a second or
+two; and two sources of sound played in turn, which stop together when somebody
+interrupts. Hearing expects one language. Scribe v3 Live can follow a change of
+language inside a sentence (`multilang_mode`), but ElevenLabs says that short phrases
+are then more often wrong and other people's talk gets in: try it on real speech first.
 
 ## Words for the ear
 

@@ -6,7 +6,7 @@
 //
 // Origins, hosts and the staging password are checked before this, in proxy.ts.
 import { authenticate } from "./auth";
-import { Conflict, Invalid, LimitReached } from "./errors";
+import { Conflict, Invalid, LimitReached, Unavailable } from "./errors";
 import { securityHeaders } from "./site";
 
 const headers = { ...securityHeaders, "x-slate-sync": "1" };
@@ -21,6 +21,7 @@ export const message = (status: number, error: string) => json(status, { error }
 export function explained(e: unknown) {
   if (e instanceof Conflict) return message(409, e.message);
   if (e instanceof Invalid) return message(400, e.message);
+  if (e instanceof Unavailable) return message(503, e.message);
   if (e instanceof LimitReached) return json(429, { error: e.message, ...(e.limit && { limit: e.limit }) });
 }
 
@@ -48,8 +49,8 @@ export const open =
   };
 /**
  * A route for the signed-in account. `run` returns a value to send as JSON, or
- * a Response; it may throw Invalid, Conflict or LimitReached with a message for
- * the person.
+ * a Response; it may throw Invalid, Conflict, Unavailable or LimitReached with a
+ * message for the person.
  */
 export const signedIn = (run: (context: Context) => Promise<unknown>, { limit = LIMIT } = {}) =>
   open(async (request) => {

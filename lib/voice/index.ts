@@ -24,7 +24,7 @@ type VoiceState = {
   /** The text box being dictated into, by its id. */
   dictating?: { box: string; phase: DictationPhase; words: string };
   /** The chat being talked with, by its session's uid. */
-  talking?: { chat: number; phase: ConversationPhase; muted: boolean };
+  talking?: { chat: number; phase: ConversationPhase; muted: boolean; lent?: boolean };
   /** What went wrong, until it is dismissed or voice is used again. */
   trouble?: { code: Trouble; again?: () => void };
   /** Shown once: where the sound goes. */
@@ -110,6 +110,8 @@ let dictation: Dictation | undefined;
 let conversation: Conversation | undefined;
 /** The person ended the dictation themselves. */
 let finishing = false;
+/** How many have what the conversation gave up for them (`lend`). */
+let lendings = 0;
 
 const channel = new BroadcastChannel("fillament-voice-" + accountId);
 function begin() {
@@ -190,7 +192,7 @@ export const voice = {
     chatNow = partner.chat;
     conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
       phase(phase) {
-        set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false } }));
+        set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false, lent: s.talking?.lent } }));
         tellOnce(phase);
       },
       trouble: (code, again) => set({ trouble: { code, again: again && (() => (set({ trouble: undefined }), again())) } }),
@@ -215,6 +217,28 @@ export const voice = {
     if (!talking) return;
     set({ talking: { ...talking, muted: !talking.muted } });
     conversation?.mute(!talking.muted);
+  },
+  /**
+   * Something else on the page records, or plays: a conversation waits until the
+   * function this gives is called. What it was reading aloud is over when the
+   * other one records. Dictation ends, so that nobody hears for both.
+   */
+  lend(to: "recorder" | "player"): () => void {
+    if (to === "recorder" && get().dictating) voice.finish();
+    const mine = conversation;
+    if (!mine) return () => {};
+    const back = mine.lend(to === "recorder");
+    let mineStill = true;
+    lendings++;
+    const lent = () => mine === conversation && set((s) => (s.talking ? { talking: { ...s.talking, lent: lendings > 0 } } : s));
+    lent();
+    return () => {
+      if (!mineStill) return;
+      mineStill = false;
+      lendings--;
+      lent();
+      back();
+    };
   },
   /** Leaving a chat: its conversation ends, and dictation is written down. */
   leave(chat: number) {

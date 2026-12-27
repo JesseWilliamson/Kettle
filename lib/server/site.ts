@@ -27,6 +27,9 @@ export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT
 export const interactiveUrl = () => (process.env.INTERACTIVE_URL ? new URL(process.env.INTERACTIVE_URL).href : "");
 /** Where the page sends speech and gets it (elevenlabs.ts), or "" without a key. */
 export const voiceHost = () => (process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_SECRET_ARN ? "wss://api.elevenlabs.io" : "");
+/** Where a browser gets what judges speech (speech-files.ts). Hugging Face sends
+    it on to hosts of its own, such as us.aws.cdn.hf.co. */
+export const speechHosts = "https://huggingface.co https://*.hf.co";
 /** Whether chats can use models that aren't Claude (openrouter.ts). Not in trials
     on the person's Claude plan, which must never bill anything. */
 export const otherModels = () => !!process.env.OPENROUTER_API_KEY && process.env.LOCAL_CLAUDE !== "1";

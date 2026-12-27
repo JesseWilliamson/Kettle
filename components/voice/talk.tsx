@@ -63,8 +63,8 @@ export function TalkPill({ className }: { className?: string }) {
     if (onTouch()) ref.current?.focus({ preventScroll: true });
   }, []);
   if (!talking) return null;
-  const { phase, muted } = talking;
-  const state = phase === "speaking" ? "speaking" : phase === "paused" || (phase === "listening" && muted) ? "off" : phase === "listening" ? "listening" : "thinking";
+  const { phase, muted, lent } = talking;
+  const state = phase === "speaking" ? "speaking" : phase === "paused" || lent || (phase === "listening" && muted) ? "off" : phase === "listening" ? "listening" : "thinking";
   return (
     <button ref={ref} type="button" className={cn(pill, className)} aria-label="Stop the conversation" title="Stop" onClick={voice.hangUp}>
       <Dots state={state} />
@@ -97,6 +97,7 @@ export function useTalkStatus(session: Session): string | undefined {
     return () => clearTimeout(t);
   }, [phase]);
   if (!talking) return undefined;
+  if (talking.lent) return "Waiting while you practise…";
   switch (phase) {
     case "starting":
       return slow ? "Allow the microphone if your browser asks" : "Starting…";
@@ -129,7 +130,9 @@ export function CoveredVoice({ className }: { className?: string }) {
 export function VoiceAnnouncer() {
   const said = useVoice(({ talking, dictating }) =>
     talking
-      ? talking.phase === "listening"
+      ? talking.lent
+        ? ""
+        : talking.phase === "listening"
         ? talking.muted
           ? "Microphone off."
           : "Listening."

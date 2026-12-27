@@ -1,0 +1,32 @@
+/* A phrase of a language being learnt, in a reply: as quiet as the words around
+   it, and no wider, so that nothing moves when it is marked. */
+.fa-say {
+  border-radius: 4px;
+  text-decoration: underline dotted 1.5px color-mix(in srgb, var(--brand) 60%, transparent);
+  text-underline-offset: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.fa-say:hover {
+  background: var(--brand-soft);
+}
+/* It is being said. */
+.fa-say[data-on] {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+/* Where it is practised, under its paragraph. */
+.fa-say-practice {
+  margin: 0.35em 0 0.95em;
+  white-space: normal;
+}
+li > .fa-say-practice {
+  margin-bottom: 0.5em;
+}
+/* A reply's own links are coloured; this one is an aside. */
+.fa-md a.fa-say-choose {
+  color: inherit;
+  text-decoration: none;
+}

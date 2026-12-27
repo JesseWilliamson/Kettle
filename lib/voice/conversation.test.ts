@@ -487,3 +487,68 @@ test("a first sentence with maths waits for its words for a moment, then uses th
   expect(t.spoke).toEqual(["So x squared equals four.", "Right?"]);
   expect(phase()).toBe("listening");
 });
+
+test("while something else has the microphone it is closed, and nothing is said into it by mistake", async () => {
+  const { t, pass, phase, conversation } = setUp();
+  await pass(1000);
+  await pass(600, VOICE);
+  const giveBack = conversation.lend(true);
+  expect(t.micClosed).toBe(true);
+  t.answers = ["Xin chào."];
+  await pass(4000, VOICE);
+  await pass(3000);
+  expect(t.sent, "what is said to the card isn't a message").toEqual([]);
+  expect(phase()).toBe("listening");
+  t.micClosed = false;
+  giveBack();
+  giveBack();
+  await pass(500);
+  expect(t.micClosed, "it is open again").toBe(false);
+  t.answers = ["What does it mean?"];
+  await pass(1500, VOICE);
+  await pass(PAUSE_MS + 600);
+  expect(t.sent).toEqual(["What does it mean?"]);
+});
+
+test("a reply waits while a phrase is heard, and goes on at the sentence it stopped at", async () => {
+  const { t, pass, answer, phase, conversation } = setUp();
+  await pass(500);
+  answer({ text: "One thing. Two things. Three things.", streaming: false });
+  await pass(1100);
+  expect(t.said).toEqual(["One thing.", "Two things."]);
+  const first = conversation.lend(false);
+  const second = conversation.lend(false);
+  await pass(3000);
+  expect(t.said.length, "quiet meanwhile").toBe(2);
+  first();
+  await pass(500);
+  expect(t.said.length, "somebody still has it").toBe(2);
+  second();
+  await pass(3500);
+  expect(t.said).toEqual(["One thing.", "Two things.", "Two things.", "Three things."]);
+  expect(phase()).toBe("listening");
+});
+
+test("a reply isn't read on once the person records", async () => {
+  const { t, pass, answer, phase, conversation } = setUp();
+  await pass(500);
+  answer({ text: "Say hello. Take your time.", streaming: false });
+  await pass(300);
+  const giveBack = conversation.lend(true);
+  await pass(1000);
+  giveBack();
+  await pass(2000);
+  expect(t.said).toEqual(["Say hello."]);
+  expect(phase()).toBe("listening");
+});
+
+test("words said before a phrase was played still count", async () => {
+  const { t, pass, conversation } = setUp();
+  await pass(1000);
+  t.answers = ["What does xin chào mean?"];
+  await pass(1200, VOICE);
+  const giveBack = conversation.lend(false);
+  await pass(1000);
+  expect(t.sent).toEqual(["What does xin chào mean?"]);
+  giveBack();
+});

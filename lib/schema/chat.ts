@@ -8,6 +8,7 @@ import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./intera
 import { LookupEvent, Source } from "./lookup";
 import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
+import { Phrase, Reading } from "./speech";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
 export const ChatId = id("c");
@@ -58,9 +59,12 @@ export const Question = z.discriminatedUnion("kind", [
     confidence: z.boolean(),
     sketch: Sketch,
   }),
+  /** Something to say aloud in a language being learnt. `question` is what to do. */
+  z.object({ id: z.string(), kind: z.literal("say"), question: z.string(), phrase: Phrase }),
 ]);
 export type Question = z.infer<typeof Question>;
 
+export const MOST_TRIES = 99;
 export const Answer = z.object({
   questionId: z.string(),
   /** Choice questions: the option's index, or "I don't know". */
@@ -73,6 +77,10 @@ export const Answer = z.object({
   thinking: z.string().optional(),
   /** Some of it was dictated. */
   dictated: z.boolean().optional(),
+  /** Something to say: how it was said. Without it the answer is "not now". */
+  reading: Reading.optional(),
+  /** How many times they said it before sending it, this one included. */
+  tries: z.number().int().min(1).max(MOST_TRIES).optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 

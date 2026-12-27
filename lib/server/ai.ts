@@ -14,7 +14,7 @@
 // the next turn carries the answer (or a typed reply) as that call's tool_result.
 import { CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ChatEvent, Step } from "@/lib/schema/chat";
+import type { ChatEvent, Question, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
 import { CLAUDE_MIND, effortFor, EFFORTS, isClaude, isEffort, isModel, makerOf, type Effort, type ModelId } from "@/lib/schema/models";
 import { assessesAnswer } from "./extract";
@@ -35,6 +35,7 @@ import {
   checkAnswer,
   answerSummary,
   publicQuestion,
+  refuseRound,
   replay,
   withContext,
 } from "./teacher";
@@ -103,6 +104,9 @@ export type ChatFeature = {
   /** Content to place before the text of stored messages, by message id, each
       time the chat is sent to Claude. */
   content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
+  /** Looks at a question before it is shown: what Claude reads instead when it
+      can't be asked. */
+  refuse?: (account: string, question: Question) => Promise<string | undefined>;
   /** Runs when Claude asks a question: fields to store on the reply. */
   asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | undefined>;
 };
@@ -536,7 +540,12 @@ export function createAi({
         }
         // A valid question ends the turn: no tool runs and no tool_result is
         // sent now; the answer (or a typed reply) is the next request's tool_result.
-        const teacher: any = teacherRound(message, { owed: responding && !answer.trim() });
+        let teacher: any = teacherRound(message, { owed: responding && !answer.trim() });
+        for (const feature of teacher?.question ? features : []) {
+          const wrong = await feature.refuse?.(account, teacher.question);
+          if (wrong) teacher = refuseRound(message, wrong);
+          if (wrong) break;
+        }
         if (teacher?.question) {
           question = teacher;
           if (teacher.message !== refused && teacher.message.startsWith(said.trimEnd())) speak(teacher.message);

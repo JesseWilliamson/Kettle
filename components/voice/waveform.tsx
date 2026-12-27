@@ -1,13 +1,14 @@
 "use client";
 
 // The picture of what the microphone hears, drawn on a canvas.
-// It shows while dictating.
+// It shows while dictating, and while a phrase is said (components/speech).
 // With a microphone level: bars that scroll in from the right as you speak,
 // and dashes where it is silent.
 // Without one (phones, Safari, a refused level): dashes that ripple
 // when words arrive, so nothing pretends to be a level that isn't measured.
 // With reduced motion: a still meter whose bars light up with the level.
 import { useEffect, useRef } from "react";
+import { cn } from "cn";
 import { voice } from "@/lib/voice";
 
 const BAR = 4;
@@ -16,8 +17,11 @@ const PITCH = 7;
 const STEP_MS = 100;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Waveform() {
+/** `level`: 0 to 1, where another recorder than dictation listens. */
+export function Waveform({ level = voice.level, className }: { level?: () => number | undefined; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const heard = useRef(level);
+  heard.current = level;
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
@@ -53,7 +57,7 @@ export function Waveform() {
       const still = reduced();
       if (still && now - drawn < 200) return;
       drawn = now;
-      const live = voice.level() ?? null;
+      const live = heard.current() ?? null;
       canvas.dataset.source = live === null ? "words" : "level";
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = color;
@@ -98,7 +102,7 @@ export function Waveform() {
   return (
     <canvas
       ref={ref}
-      className="h-6 w-0 min-w-0 flex-1 text-muted-foreground [mask-image:linear-gradient(90deg,transparent,#000_20px)]"
+      className={cn("h-6 w-0 min-w-0 flex-1 text-muted-foreground [mask-image:linear-gradient(90deg,transparent,#000_20px)]", className)}
       aria-hidden="true"
     />
   );

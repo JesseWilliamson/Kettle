@@ -25,6 +25,11 @@ const areas = {
     tests: ["question-card", "questions-in-chat", "voice", "conversation"],
     pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
   },
+  speech: {
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech))/,
+    tests: ["speech"],
+    pictures: ["saying a phrase", "phrases in a reply"],
+  },
   draw: {
     files: /^(components\/draw|lib\/(draw|maths)|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
     tests: ["draw"],

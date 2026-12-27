@@ -11,6 +11,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Answer, ChatMessage, Drawing, Question } from "@/lib/schema/chat";
 import type { StoredMessage } from "./chats";
 import { Invalid } from "./errors";
+import { askedToSay, checkSaid, publicSay, SAY, saidSummary, saidText, sayFromTool, sayInput, sayTool, typedNotSaid } from "./saying";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam & { content: string };
@@ -39,7 +40,7 @@ const TOOL_USE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const LABEL = /^(?:\*\*|__)?(?:option\s+)?[([]?([a-f]|[1-6])(?:[)\].:]|\s+[-–—])(?:\*\*|__)?\s+(?=\S)/i;
 const COMBINED =
   /^(?:all|none|both|neither)\b(?:\s+of)?(?:\s+the)?\s+(?:above|these|preceding|previous|others|other\s+(?:options|answers|choices)|options|answers|choices)\b/i;
-const NOT_SHOWN =
+export const NOT_SHOWN =
   " The question was not shown to the user. Fix this and call the tool again, without mentioning it to the user.";
 
 const newQuestionId = () => "q_" + Array.from({ length: 12 }, () => BASE62[randomInt(62)]).join("");
@@ -82,7 +83,7 @@ function stripLabels(options: string[]) {
   return lettered || numbered ? options.map((option, i) => option.slice(found[i][0].length)) : options;
 }
 
-export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name === OPEN;
+export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name === OPEN || name === SAY;
 
 // Validates a teacher tool call. Returns the public Question and the server-only
 // hidden part; throws Invalid with a message meant for Claude, sent back as an
@@ -90,6 +91,7 @@ export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name 
 export function questionFromTool(name: string, input: unknown): { question: Question; hidden: Hidden } {
   if (!isTeacherTool(name)) throw new Invalid(name + " is not a question tool.");
   if (!isObject(input)) throw new Invalid("The question must be an object with the tool's fields.");
+  if (name === SAY) return { question: sayFromTool(input, newQuestionId()), hidden: {} };
   const text = cleanText(input.question);
   if (!text) throw new Invalid("Write the question text.");
   if (text.length > LIMITS.question) throw tooLong("The question", text.length, LIMITS.question);
@@ -149,11 +151,12 @@ export function questionFromTool(name: string, input: unknown): { question: Ques
   };
 }
 
-const sketchOf = (question: Question) => (question.sketch ? { sketch: true } : {});
+const sketchOf = (question: Question) => ("sketch" in question && question.sketch ? { sketch: true } : {});
 
 // The tool input as the model is shown it again in later turns: the validated
 // question (labels stripped, defaults filled in) plus the hidden fields.
 function callInput(question: Question, hidden: Hidden = {}) {
+  if (question.kind === "say") return sayInput(question);
   const explanation = hidden.explanation ? { explanation: hidden.explanation } : {};
   if (question.kind === "choice")
     return {
@@ -196,10 +199,17 @@ export function toolUseFor(question: Question, hidden: Hidden = {}, text = "", p
   return {
     type: "tool_use",
     id,
-    name: question.kind === "choice" ? MULTIPLE_CHOICE : OPEN,
+    name: { choice: MULTIPLE_CHOICE, open: OPEN, say: SAY }[question.kind],
     input: { message: messageOf({ message: text }), ...callInput(question, hidden), ...(piece && { piece }) },
   };
 }
+
+/** The round whose questions can't be asked: each call gets `content` as its error. */
+export const refuseRound = (message: Pick<Anthropic.Beta.BetaMessage, "content">, content: string): Round => ({
+  results: message.content.flatMap((block) =>
+    block.type === "tool_use" && isTeacherTool(block.name) ? [{ type: "tool_result" as const, tool_use_id: block.id, content, is_error: true }] : [],
+  ),
+});
 
 // Inspects one model round (the message from finalMessage()) after the
 // refusal and max_tokens checks, before any tool runs. Returns:
@@ -229,19 +239,12 @@ export function teacherRound(
   const calls = message.content.filter((block) => block?.type === "tool_use");
   const asks = calls.filter((block) => isTeacherTool(block.name));
   if (!asks.length) return null;
-  const reject = (text: string): Round => ({
-    results: asks.map((call) => ({
-      type: "tool_result",
-      tool_use_id: call.id,
-      content: text + NOT_SHOWN,
-      is_error: true,
-    })),
-  });
+  const reject = (text: string) => refuseRound(message, text + NOT_SHOWN);
   if (asks.length > 1)
-    return reject("Ask one question at a time: call ask_multiple_choice or ask_open once per message.");
+    return reject("Ask one question at a time: call ask_multiple_choice, ask_open or ask_to_say once per message.");
   if (calls.length > 1)
     return reject(
-      "Ask questions on their own: call ask_multiple_choice or ask_open as the only tool call in a message, once your other tool calls have returned.",
+      "Ask questions on their own: call ask_multiple_choice, ask_open or ask_to_say as the only tool call in a message, once your other tool calls have returned.",
     );
   const [call] = asks;
   try {
@@ -273,6 +276,7 @@ export function pendingQuestion(messages: StoredMessage[]) {
 export function checkAnswer(question: Question, answer: unknown, alone = false): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
+  if (question.kind === "say") return checkSaid(question, answer);
   const out: Answer = { questionId: question.id };
   if (question.kind === "choice") {
     const { choice } = answer;
@@ -307,6 +311,7 @@ export function checkAnswer(question: Question, answer: unknown, alone = false):
 // The readable text stored on the user message that carries an answer, e.g.
 // "B · 70 % confident". The model never sees it: it gets answerText().
 export function answerSummary(question: Question, answer: Answer, instead = "Answered aloud") {
+  if (question.kind === "say") return saidSummary(question, answer);
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
   if (question.kind !== "choice") return [answer.text || instead, ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
@@ -337,6 +342,7 @@ type With = Pick<StoredMessage, "spoken" | "drawing">;
 // undefined: the user typed an ordinary message instead, which may or may not
 // be an answer; that message follows the tool_result as their own text.
 export function answerText(question: Question, hidden: Hidden | undefined, answer?: Answer | null, { spoken, drawing }: With = {}) {
+  if (question.kind === "say") return answer ? saidText(question, answer) : typedNotSaid(question);
   if (!answer) return typedText(question);
   const lines: string[] = [];
   if (question.kind === "choice") {
@@ -402,7 +408,7 @@ const nonEmpty = (text: unknown) => (typeof text === "string" && text.trim() ? t
 // more, and both replies were saved) was never answered; the API rejects a
 // tool_use without a result, so it becomes plain text.
 const askedText = (text: string, question: Question) =>
-  [text, question.question, ...optionsOf(question).map((option, i) => LETTERS[i] + ". " + oneLine(option))]
+  [text, question.question, ...(question.kind === "say" ? [askedToSay(question)] : []), ...optionsOf(question).map((option, i) => LETTERS[i] + ". " + oneLine(option))]
     .filter((line) => typeof line === "string" && line.trim())
     .join("\n\n");
 export function replay(messages: StoredMessage[]): { role: "user" | "assistant"; content: string | Block[] }[] {
@@ -427,7 +433,8 @@ export function replay(messages: StoredMessage[]): { role: "user" | "assistant";
 // ordinary text), and Claude's first complete reply after the answer, which
 // assesses it. reply is null while there is none, e.g. because it failed.
 // When the user typed a message instead of using the card, answer is null and
-// typed is that message, which may not be an answer at all.
+// typed is that message, which may not be an answer at all. Something to say is
+// left out: how it sounded says nothing about what they know, whatever came back.
 export type Exchange = {
   asked: StoredMessage & { question: Question };
   answer: Answer | null;
@@ -442,7 +449,7 @@ export function answeredExchanges(messages: StoredMessage[]) {
   const out: Exchange[] = [];
   messages.forEach((message, i) => {
     const asked = messages[i - 1];
-    if (message.role !== "user" || asked?.role !== "assistant" || !asked.question) return;
+    if (message.role !== "user" || asked?.role !== "assistant" || !asked.question || asked.question.kind === "say") return;
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
     if (!answer && !message.text?.trim() && !message.spoken && !message.drawing) return;
     const before = messages[i - 2];
@@ -471,6 +478,7 @@ export function withContext(content: string | Block[], text: string): Block[] {
 
 // Only the public Question fields, whatever else a stored question carries.
 export function publicQuestion(question: Question): Question {
+  if (question.kind === "say") return publicSay(question);
   if (question.kind === "choice")
     return { id: question.id, kind: question.kind, question: question.question, options: [...question.options], confidence: Boolean(question.confidence), ...sketchOf(question) };
   return {
@@ -628,4 +636,5 @@ export const teacherTools = deepFreeze([
       additionalProperties: false,
     },
   },
+  sayTool(MESSAGE_FIELD),
 ]);

@@ -128,3 +128,20 @@ run "reject_voice_key" {
   }
   expect_failures = [var.elevenlabs_secret_arn]
 }
+run "sounds_off" {
+  command = plan
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["SoundsKey"] == "" && length(aws_s3_object.sounds) == 0
+    error_message = "Speaking practice is off until it is asked for, and needs no package."
+  }
+}
+run "sounds_on" {
+  command = plan
+  variables {
+    speech_sounds = true
+  }
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["SoundsKey"] == "sounds/${local.sounds_digest}.zip" && local.sounds_digest != "" && aws_s3_object.sounds[0].key == aws_cloudformation_stack.notes.parameters["SoundsKey"]
+    error_message = "The package goes to the release bucket under its own digest."
+  }
+}

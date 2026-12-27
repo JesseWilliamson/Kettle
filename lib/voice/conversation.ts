@@ -73,6 +73,10 @@ export function createConversation(
   let phase: ConversationPhase = "starting";
   let ended = false;
   let muted = false;
+  /** How many others on the page have the microphone, or need quiet (`lend`). */
+  let lent = 0;
+  /** Changes when they get it. */
+  let lendings = 0;
   let mic: Mic | undefined;
   let lastHeard = now();
   /** Changes whenever what was under way no longer counts. */
@@ -126,8 +130,9 @@ export function createConversation(
     before = [];
     hearing.again();
     to("listening");
-    if (!muted) transcriber.prepare?.();
-    if (transcriber.ownMic && !muted) begin();
+    if (muted || lent) return;
+    transcriber.prepare?.();
+    if (transcriber.ownMic) begin();
   }
   function begin() {
     clearTimeout(waiting);
@@ -168,7 +173,7 @@ export function createConversation(
     to("listening");
   }
   function heard(samples: Float32Array, db: number) {
-    if (ended || muted) return;
+    if (ended || muted || lent) return;
     const at = now();
     const ms = (samples.length / RATE) * 1000;
     before.push(samples);
@@ -187,7 +192,7 @@ export function createConversation(
   }
   /** Ends the turn once it has been quiet for long enough. */
   function check() {
-    if (ended || muted) return;
+    if (ended || muted || lent) return;
     const at = now();
     if (phase === "listening" && at - lastHeard > FORGOTTEN_MS) return end("quiet");
     if (phase !== "listening" || !part) return;
@@ -299,7 +304,7 @@ export function createConversation(
     readOn();
   }
   function readOn() {
-    if (ended || held) return;
+    if (ended || held || lent) return;
     if (!silent) phrasing.ahead(queue.slice(0, AHEAD));
     // Only the next one: what is asked for and not heard is paid all the same.
     if (reading !== undefined) {
@@ -374,6 +379,26 @@ export function createConversation(
   }
 
   // The whole ---------------------------------------------------------------------
+  /** Opens the microphone and goes on: listens, or reads what waits to be read. */
+  function open() {
+    const mine = lendings;
+    const ready = () => (phase === "thinking" ? readOn() : (phase === "starting" || phase === "listening") && listen());
+    if (transcriber.ownMic && !shares) return void ready();
+    openMic({ calls: true, heard, ended: () => (transcriber.ownMic ? (mic = undefined) : end("taken")) }).then(
+      (opened) => {
+        if (ended || mine !== lendings) return opened.close();
+        mic = opened;
+        mic.mute(muted);
+        ready();
+      },
+      (e) => {
+        if (ended || mine !== lendings) return;
+        // Recognition may still get it, without a level.
+        if (transcriber.ownMic && troubleOf(e) !== "blocked") ready();
+        else end(troubleOf(e));
+      },
+    );
+  }
   function end(trouble?: Trouble) {
     if (ended) return;
     ended = true;
@@ -391,22 +416,7 @@ export function createConversation(
   const ticking = setInterval(() => !mic && check(), 200);
   speaker.unlock();
   on.phase("starting");
-  if (transcriber.ownMic && !shares) listen();
-  else
-    openMic({ calls: true, heard, ended: () => (transcriber.ownMic ? (mic = undefined) : end("taken")) }).then(
-      (opened) => {
-        if (ended) return opened.close();
-        mic = opened;
-        mic.mute(muted);
-        if (phase === "starting") listen();
-      },
-      (e) => {
-        if (ended) return;
-        // Recognition may still get it, without a level.
-        if (transcriber.ownMic && troubleOf(e) !== "blocked") listen();
-        else end(troubleOf(e));
-      },
-    );
+  open();
 
   return {
     end: () => end(),
@@ -423,6 +433,46 @@ export function createConversation(
       if (!on) return said.length ? undefined : listen();
       if (part && (transcriber.ownMic ? words : hearing.talking())) endPart();
       else if (!said.length) drop();
+    },
+    /**
+     * Closes the microphone and keeps quiet until the function it gives is
+     * called. A reply that is being read goes on afterwards at the sentence it
+     * stopped at. `skip`: it doesn't, and what was just said no longer counts.
+     */
+    lend(skip: boolean) {
+      if (ended) return () => {};
+      lent++;
+      lendings++;
+      if (reading !== undefined) {
+        speaker.stop();
+        queue.unshift({ said: reading });
+        reading = undefined;
+      }
+      if (skip && !partner.busy()) {
+        drop();
+        queue = [];
+        reader = undefined;
+        held = false;
+        to("listening");
+      } else if (phase === "speaking") {
+        drop();
+        to("thinking");
+      } else if (phase === "listening") {
+        // As when the microphone is turned off: what was being said counts.
+        if (part && (transcriber.ownMic ? words : hearing.talking())) endPart();
+        else if (held) goOn();
+        else if (!said.length) drop();
+      }
+      mic?.close();
+      mic = undefined;
+      let mine = true;
+      return () => {
+        if (!mine) return;
+        mine = false;
+        if (--lent || ended) return;
+        lastHeard = now();
+        open();
+      };
     },
     level: () => mic?.level(),
     reading: () => phase === "speaking",

@@ -5,6 +5,7 @@
 import { randomInt } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import type { Chat, ChatMessage, ChatSummary } from "@/lib/schema/chat";
+import { unmarked } from "@/lib/speech/marks";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
 import { pathwaySummary, type StoredPathway } from "./pathways";
@@ -41,7 +42,7 @@ function oneLine(text: unknown) {
   return cut.replace(/[\ud800-\udbff]$/, "").replace(/[\s,.;:!?-]+$/, "") + "…";
 }
 // A new chat's title, from its first message without leading Markdown marks.
-export const titleFrom = (text: unknown) => oneLine(String(text ?? "").replace(/^[\s#>*+-]+/, "")) || "New chat";
+export const titleFrom = (text: unknown) => oneLine(unmarked(String(text ?? "")).replace(/^[\s#>*+-]+/, "")) || "New chat";
 
 const missing = (e: any) => e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

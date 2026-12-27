@@ -38,7 +38,11 @@ type UsageDoc = {
   voice?: VoiceDoc;
   /** What the teacher had looked up on the web, by day. Absent until the first of the month. */
   lookups?: { days: Record<string, number> };
+  /** Phrases whose sounds were asked for, by day. */
+  sounds?: { days: Record<string, number> };
 };
+/** A pass, or a phrase that the server had said itself (speaking.ts). */
+type SpeechUse = VoiceUse | "phrase";
 type VoiceDoc = {
   /** Passes given, by day. */
   days: Record<string, number>;
@@ -48,7 +52,7 @@ type VoiceDoc = {
   characters?: number;
   /** Passes nobody has said yet what they were used for. `at`: when given (ms).
       `terms`: with key terms, which cost extra. */
-  open?: Record<string, { use: VoiceUse; at: number; terms?: true }>;
+  open?: Record<string, { use: SpeechUse; at: number; terms?: true }>;
   /** Passes this month of which nobody ever said it. */
   lost?: number;
 };
@@ -56,20 +60,23 @@ type VoiceDoc = {
 export const voiceUsed = (value: unknown): VoiceUsed[] =>
   (Array.isArray(value) ? value.slice(0, 100) : []).filter((v) => typeof v?.id === "string" && Number.isFinite(v.amount) && v.amount >= 0);
 
-/** Passes for the speech service in a day: one for each dictation, and for a turn
-    of a conversation one to hear it and one to read the reply. */
+/** Passes for the speech service in a day: one for each dictation, for a turn of a
+    conversation one to hear it and one to read the reply, and one for a phrase
+    that nobody has heard yet. */
 export const VOICE_PASSES = 500;
 /** Things looked up on the web for replies in a day, at a few cents each. */
 export const LOOKUPS = 30;
+/** Phrases to practise in a day. The page asks once for each. */
+export const SOUNDS_A_DAY = 1_000;
 /** The most one connection is charged for: a pass to hear ends after 600 s, and
     the longest reply is read in far fewer characters. */
-const MOST = { hear: 600, speak: 20_000 };
+const MOST = { hear: 600, speak: 20_000, phrase: 200 };
 /** When nobody has said it by then, the connection is over and the page is gone:
     15 minutes to open it, and the longest reply. */
 const SETTLES_MS = 45 * 60_000;
 /** What such a pass is charged for. A few a month are crashes and dead batteries,
     and cost what a turn does. More are a page that keeps silent. */
-const LOST = { some: 10, usual: { hear: 30, speak: 500 }, more: { hear: 600, speak: 2_000 } };
+const LOST = { some: 10, usual: { hear: 30, speak: 500, phrase: 20 }, more: { hear: 600, speak: 2_000, phrase: 200 } };
 
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);
@@ -113,10 +120,10 @@ const HIGHEST = Object.fromEntries(
   (["input", "output", "cacheRead", "cacheWrite"] as const).map((k) => [k, Math.max(...Object.values(RATES).map((r) => r[k]))]),
 ) as ModelRate;
 export const ratesFor = (model?: string | null) => RATES[String(model || "").replace(/-\d{8}$/, "")] || HIGHEST;
-// USD at ElevenLabs, from elevenlabs.io/pricing/api (checked 2026-12-26): Scribe v3
-// Live $0.22 an hour and $0.05 more with key terms, and Eleven v4 Turbo $0.04 per
-// 1,000 characters.
-export const VOICE_RATES = { hear: 0.22 / 3600, terms: 0.05 / 3600, speak: 0.04 / 1000 };
+// USD at ElevenLabs, from elevenlabs.io/pricing/api (checked 2026-12-27): Scribe v3
+// Live $0.22 an hour and $0.05 more with key terms, and per 1,000 characters Eleven
+// v4 Turbo $0.04, which reads replies, and Eleven v4 $0.08, which says phrases.
+export const VOICE_RATES = { hear: 0.22 / 3600, terms: 0.05 / 3600, speak: 0.04 / 1000, phrase: 0.08 / 1000 };
 /** USD per web search, on top of the tokens its results take. */
 const SEARCH = 0.01;
 const LONG_PROMPT = 100_000;
@@ -264,6 +271,13 @@ export function createUsage({
       doc.mcp.days[day] = (doc.mcp.days[day] || 0) + 1;
     });
   }
+  function countSounds(account: string) {
+    return update(account, (doc, { day }) => {
+      const { days } = (doc.sounds ??= { days: {} });
+      if ((days[day] || 0) >= SOUNDS_A_DAY) throw new LimitReached("That’s all the phrases for today. It resets at midnight UTC.");
+      days[day] = (days[day] || 0) + 1;
+    });
+  }
   // The page talks to the speech service by itself, so only it knows how much of
   // a pass was used (cloud/VOICE.md). Each pass is in `open` until the page says
   // it, which counts once, or until SETTLES_MS are over. One that is still open
@@ -287,7 +301,7 @@ export function createUsage({
     for (const { id, amount } of used) if (voice?.open && Object.hasOwn(voice.open, id)) charge(voice, id, amount);
   }
   // Gives a pass its id, and takes what the ones before it used in the same write.
-  async function startVoice(account: string, use: VoiceUse, used: VoiceUsed[] = [], terms = false) {
+  async function startVoice(account: string, use: SpeechUse, used: VoiceUsed[] = [], terms = false) {
     const id = randomBytes(9).toString("base64url");
     const refused = await update(account, (doc, { day }) => {
       settle(doc, used);
@@ -330,5 +344,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, startLookup, recordModel, countMcp, startVoice, settleVoice, summary, limits };
+  return { load, startTurn, checkBudget, startLookup, recordModel, countMcp, countSounds, startVoice, settleVoice, summary, limits };
 }

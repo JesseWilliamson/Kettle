@@ -10,7 +10,7 @@ Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS 
 | Where | What |
 | --- | --- |
 | `app/` | Routes only. `(app)/[[...view]]` is the one page behind every address of the signed-in app; the rest are route handlers |
-| `components/{shell,chat,graph,questions,interactive,sketch,diagram,draw,plot,pathway,voice,library,notes,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
+| `components/{shell,chat,graph,questions,speech,interactive,sketch,diagram,draw,plot,pathway,voice,library,notes,settings,auth}` | One folder per area. `components/ui` is shadcn's: add with `npx shadcn add`, don't restyle in place |
 | `lib/` | Browser code without markup: stores (zustand), API calls (`api.ts`), addresses (`route-path.ts`) |
 | `lib/plot/` | The graphing calculator's maths and store. It runs in a worker (`engine.ts`), and `components/plot` shows it |
 | `lib/schema/` | zod schemas and types both sides share |
@@ -40,7 +40,7 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 ## Tests
 
 - `npm run test:changed`: what your uncommitted changes can affect (`npm run test:changed main` for a whole branch). Use this while working.
-- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `interactive`, `draw`, `plot`, `sketch`, `pathway`, `library`, `notes`, `at-work`, `settings`, `sign-in`, `dev`).
+- `npm run test:area graph`: one area (`server`, `chat`, `graph`, `questions`, `speech`, `interactive`, `draw`, `plot`, `sketch`, `pathway`, `library`, `notes`, `at-work`, `settings`, `sign-in`, `dev`).
 - `npm test`: everything, before committing.
 - `npm run test:watch`: server and unit tests on save.
 - `npm run test:visual -- -u` updates the pictures. Only for an intended change to the design.

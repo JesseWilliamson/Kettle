@@ -1,8 +1,10 @@
 "use client";
 
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { usePhrases } from "@/components/speech/phrase";
 import { toast } from "@/components/toaster";
 import { render } from "@/lib/markdown";
+import { morph } from "@/lib/morph";
 import { navigate } from "@/lib/route";
 import type { Source } from "@/lib/schema/lookup";
 import { lookup, requestNodes, useApp } from "@/lib/store";
@@ -10,7 +12,7 @@ import "katex/dist/katex.min.css";
 import "./markdown.css";
 
 type Props = { text: string; streaming: boolean; /** The web pages it can cite, as in lib/markdown.ts. */ listed?: Source[]; earlier?: Source[] };
-/** Markdown with live citation chips. Clicks on chips open the graph. */
+/** Markdown with live citation chips, and phrases to hear and practise. Clicks on chips open the graph. */
 export const Markdown = memo(function Markdown({ text, streaming, listed, earlier }: Props) {
   // Re-render when cited propositions arrive.
   const version = useApp((s) => s.cacheVersion);
@@ -19,12 +21,23 @@ export const Markdown = memo(function Markdown({ text, streaming, listed, earlie
   useEffect(() => {
     if (cited.length) requestNodes(cited);
   }, [cited.join()]);
+  const root = useRef<HTMLDivElement>(null);
+  // Only what is new changes, so that a reply can be used while it arrives.
+  useLayoutEffect(() => {
+    const next = document.createElement("template");
+    next.innerHTML = html;
+    morph(root.current!, next.content);
+  }, [html]);
+  const phrases = usePhrases(root, html);
   return (
+    <>
     <div
+      ref={root}
       className="fa-md"
       data-streaming={streaming || undefined}
-      dangerouslySetInnerHTML={{ __html: html }}
+      onKeyDown={phrases.onKeyDown}
       onClick={(e) => {
+        if (phrases.onClick(e)) return;
         const target = e.target as HTMLElement;
         const chip = target.closest<HTMLElement>("[data-node]");
         if (chip?.dataset.node) {
@@ -45,5 +58,7 @@ export const Markdown = memo(function Markdown({ text, streaming, listed, earlie
         }
       }}
     />
+    {phrases.shown}
+    </>
   );
 });
