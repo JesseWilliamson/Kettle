@@ -15,10 +15,12 @@ export async function worker(event?: WorkerEvent, context?: Context) {
     console.error("worker: invalid event");
     return { ok: false };
   }
-  const { graph, chats, extraction, reader, checker, checks, memory, enqueue, startJob } = services();
+  const { graph, chats, extraction, reader, checker, checks, memory, groups, enqueue, startJob, startSorting } = services();
   const checkFacts = async (account: string, id: string) => {
     if ((await checks.settings(account)).facts) await startJob(account, "check", id, { reuse: true });
   };
+  // Beside what the job was for: that it can't start is no failure of the job.
+  const sortNew = () => startSorting(account).catch((e) => console.error("groups", e?.name, e?.message));
   const left = context?.getRemainingTimeInMillis?.() ?? Infinity;
   const until = Number.isFinite(left) ? Date.now() + left - RESERVE_MS : Infinity;
   const control = new AbortController();
@@ -30,6 +32,17 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       await graph.jobs.update(account, job.id, { state: "done" });
       return { ok: true };
     }
+    if (job.kind === "groups") {
+      const { more, error } = await groups[job.target === "find" ? "find" : "sort"](account, control.signal, { until });
+      // It goes on in a fresh invocation. The topics are found by then.
+      if (more) await enqueue(account, { ...job, target: "sort" });
+      else {
+        await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
+        // What was added as this job ended was handed to it too late.
+        if (!error) await startSorting(account);
+      }
+      return { ok: !error };
+    }
     if (job.kind === "note" || job.kind === "check") {
       const agent = job.kind === "note" ? reader.read : checker.check;
       const { more, error } = await agent(account, job.target, control.signal, { until });
@@ -40,7 +53,10 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       // Reading comes first, so that a check knows which propositions the claims
       // became. The check starts before this job ends: a page that follows the
       // jobs then always sees one at work.
-      if (job.kind === "note") await checkFacts(account, job.target);
+      if (job.kind === "note") {
+        await checkFacts(account, job.target);
+        await sortNew();
+      }
       await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
       return { ok: !error };
     }
@@ -54,7 +70,10 @@ export async function worker(event?: WorkerEvent, context?: Context) {
         return { ok: true, next: stats.next };
       }
       const state = stats.failed && !stats.processed ? "failed" : "done";
-      if (!stats.gone && stats.processed) await checkFacts(account, job.target);
+      if (!stats.gone && stats.processed) {
+        await checkFacts(account, job.target);
+        await sortNew();
+      }
       await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
       return { ok: state === "done", stats };
     }
@@ -66,6 +85,7 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       return { ok: true, next: stats.next };
     }
     const state = stats.failed && !stats.processed ? "failed" : "done";
+    if (stats.processed) await sortNew();
     await graph.jobs.update(account, job.id, { state, error: stats.error ?? null });
     // An answer assessed while this job ran was handed to it, perhaps after it
     // had read the chat. The job no longer counts as active, so this is a new one.

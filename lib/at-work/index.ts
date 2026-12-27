@@ -98,6 +98,7 @@ function rows(now: number): Row[] {
   };
   const name = ({ kind, target }: Job) => {
     if (kind === "memory") return "Your older answers";
+    if (kind === "groups") return "Your propositions";
     if (kind === "chat") return title(target);
     if (hiddenNotes.includes(target)) return undefined;
     const list: { id: string; name: string }[] | undefined = target.startsWith("src_") ? graph?.sources : notes;
@@ -164,7 +165,7 @@ export async function tryAgain(row: Row) {
       const source = kind === "source" && getApp().index?.sources.get(target);
       if (source) await (await import("@/lib/imports")).readAgain(source);
       else {
-        const { job } = kind === "chat" ? await api.extractChat(target) : await api.readNote(target);
+        const { job } = kind === "groups" ? await api.groups({ [target === "find" ? "find" : "sort"]: true }) : kind === "chat" ? await api.extractChat(target) : await api.readNote(target);
         if (job) startedJob(job);
       }
     }

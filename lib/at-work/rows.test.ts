@@ -8,7 +8,7 @@ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 let ids = 0;
 const job = (kind: Job["kind"], target: string, state: Job["state"], o: Partial<Job> = {}): Job => ({ id: "job_" + ++ids, kind, target, state, createdAt: ago(1), updatedAt: ago(1), ...o });
 const names: Record<string, string> = { c_1: "Prime numbers", c_2: "Graph theory", src_1: "Rings.md", src_2: "Fields.md", src_3: "Sets.md", note_1: "Why primes" };
-const list = (o: Partial<Parameters<typeof rowsOf>[0]> = {}) => rowsOf({ replies: [], lost: [], jobs: [], name: (j) => (j.kind === "memory" ? "Your older answers" : names[j.target]), away: [], now, ...o });
+const list = (o: Partial<Parameters<typeof rowsOf>[0]> = {}) => rowsOf({ replies: [], lost: [], jobs: [], name: (j) => (j.kind === "groups" ? "Your propositions" : j.kind === "memory" ? "Your older answers" : names[j.target]), away: [], now, ...o });
 /** As it reads in the sidebar. */
 const text = (rows: Row[]) => rows.map((r) => `${r.state}: ${r.agent} ${r.doing}, ${r.on}`);
 
@@ -16,7 +16,7 @@ describe("rows", () => {
   test("each agent at work has one, with what it works on", () => {
     const rows = list({
       replies: [{ chat: "c_1", title: "Prime numbers", doing: "replying" }, { chat: "c_2", title: "Graph theory", doing: "drawing a diagram" }],
-      jobs: [job("chat", "c_2", "running"), job("source", "src_1", "running"), job("check", "note_1", "queued"), job("memory", "answers", "running")],
+      jobs: [job("chat", "c_2", "running"), job("source", "src_1", "running"), job("check", "note_1", "queued"), job("memory", "answers", "running"), job("groups", "find", "running"), job("groups", "sort", "queued")],
     });
     expect(text(rows)).toEqual([
       "working: Teacher replying, Prime numbers",
@@ -25,6 +25,7 @@ describe("rows", () => {
       "working: Graph builder reading, Rings.md",
       "waiting: Fact checker waiting, Why primes",
       "working: Review planner catching up, Your older answers",
+      "working: Topic finder grouping, Your propositions",
     ]);
     expect(rows.map((r) => r.to)).toEqual([
       { view: "chat", chatId: "c_1" },
@@ -32,6 +33,7 @@ describe("rows", () => {
       { view: "chat", chatId: "c_2" },
       { view: "note", noteId: "src_1" },
       { view: "note", noteId: "note_1" },
+      { view: "graph" },
       { view: "graph" },
     ]);
   });

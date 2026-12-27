@@ -1,0 +1,124 @@
+// Groups by meaning: clouds behind the dots of a topic.
+import { expect, test } from "../support/app";
+import { account } from "../support/account";
+import { distance, graph, id, locate } from "../support/graph";
+import { openGraph } from "../support/graph-view";
+import { grouped, members, names, topic } from "../support/groups";
+
+const settings = async (page) => {
+  await page.getByRole("button", { name: "Graph settings" }).click();
+  await page.getByRole("button", { name: "Groups", exact: true }).click();
+};
+const middle = (frame, all: string[]) => {
+  const dots = all.map((n) => locate(frame, n));
+  return { x: dots.reduce((s, d) => s + d.x / dots.length, 0), y: dots.reduce((s, d) => s + d.y / dots.length, 0) };
+};
+/** Names of dots at any zoom, so that the tests find them. */
+const named = { fade: -3 };
+
+test("topics are clouds that stand apart, related ones nearer, and chains still point up", async ({ open }) => {
+  const db = grouped();
+  const { rest, box, page } = await openGraph(open, db, { settings: named });
+  const frame = await rest();
+  expect(frame.names.map((n) => n.text).sort()).toEqual(["Buddhism", "Calculus", "Mandarin", "Shaders", "Trigonometry", "Vietnamese"]);
+  expect(new Set(frame.tints.map((t) => t.color))).toEqual(new Set(db.groups.map((g) => g.color)));
+  for (const [i, a] of frame.names.entries()) {
+    expect(a.x - a.width / 2 > 0 && a.x + a.width / 2 < box.width && a.y > 0 && a.y < box.height, a.text + " is on the screen").toBe(true);
+    for (const b of frame.names.slice(i + 1))
+      expect(Math.abs(a.x - b.x) > (a.width + b.width) / 2 || Math.abs(a.y - b.y) > 12, a.text + " and " + b.text).toBe(true);
+  }
+  const at = (s) => middle(frame, names(s));
+  expect(distance(at("Vietnamese"), at("Mandarin"))).toBeLessThan(distance(at("Vietnamese"), at("Calculus")));
+  const down = db.chains.flatMap((c) => c.premises.map((p) => [p, c.conclusion])).filter(([p, c]) => {
+    const name = (key) => db.nodes.find((n) => n.id === key).name;
+    return locate(frame, name(p)).y <= locate(frame, name(c)).y;
+  });
+  expect(down.length, "links that point down").toBeLessThan(3);
+  // Lightness says how well a dot is known, whatever its group.
+  expect(new Set(names("Calculus").map((n) => locate(frame, n).color)).size).toBeGreaterThan(5);
+  await expect(page.getByText("Groups: Trigonometry, 12 propositions; Calculus, 12 propositions;")).toHaveCount(1);
+});
+
+test("a typed topic shows at once what has its words, and then what belongs to it", async ({ open }) => {
+  const { page, rest, run, trace, db } = await openGraph(open, grouped([]), { settings: named });
+  const before = await rest();
+  expect(before.names).toEqual([]);
+  await settings(page);
+  await page.getByRole("button", { name: "New group" }).click();
+  const field = page.getByRole("textbox", { name: "Group 1", exact: true });
+  await expect(field).toBeFocused();
+  await field.fill("sine");
+  await run(400);
+  expect((await trace()).names.map((n) => n.text)).toEqual(["sine"]);
+  expect(db.groupChanges, "not while typing").toEqual([]);
+  await field.fill("trigonometry");
+  await field.press("Enter");
+  await expect.poll(() => db.groupChanges.length).toBe(1);
+  expect(db.groupChanges[0].save).toMatchObject({ name: "trigonometry", color: "#e07b77" });
+  db.still = false;
+  await expect(async () => {
+    await run(1000);
+    await expect(field).toHaveAccessibleDescription("12", { timeout: 100 });
+  }).toPass({ timeout: 8000 });
+  const after = await rest();
+  const size = (frame) => Math.max(...names("Trigonometry").map((n) => distance(locate(frame, n), middle(frame, names("Trigonometry")))));
+  expect(size(after), "they come together").toBeLessThan(size(before) * 0.85);
+  // The words of the old settings go on working.
+  await field.fill('"cosine as"');
+  await run(1500);
+  await expect(field).toHaveAccessibleDescription("1");
+});
+
+test("an agent finds groups, and a removed one comes back with Undo", async ({ open }) => {
+  const { page, run, rest, trace, db } = await openGraph(open, grouped([]));
+  await rest();
+  await settings(page);
+  await page.getByRole("button", { name: "Find groups" }).click();
+  await expect(page.getByRole("button", { name: "Finding…" })).toBeDisabled();
+  db.still = false;
+  await expect(async () => {
+    await run(1000);
+    await expect(page.getByText("Found 6 groups.")).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 8000 });
+  await rest();
+  expect((await trace()).names).toHaveLength(6);
+  await page.getByRole("button", { name: "Remove group Shaders" }).click();
+  await run(1500);
+  expect((await trace()).names.map((n) => n.text)).not.toContain("Shaders");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await run(7000);
+  expect((await trace()).names.map((n) => n.text)).toContain("Shaders");
+  await page.getByRole("button", { name: "Remove group Shaders" }).click();
+  await run(7000);
+  expect(db.groupChanges.at(-1)).toEqual({ remove: topic("Shaders").id });
+  expect(db.groups).toHaveLength(5);
+});
+
+test("the account takes over the groups this browser kept", async ({ open }) => {
+  const db = Object.assign(graph(["Hub", "Ay", "Bee"], ["Hub > Ay"]), { groups: [] as any[], groupChanges: [] as any[] });
+  const old = [{ query: "bee", color: "#73a7e9" }, { query: "source:two", color: "#ecae68" }];
+  const { page, rest } = await openGraph(open, db, { settings: { groups: old } });
+  await rest();
+  await expect.poll(() => db.groupChanges).toEqual([{ take: old }]);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).groups, "slate-user-" + account + ":fillament:graph")).toEqual([]);
+  await page.reload();
+  await rest();
+  expect(db.groupChanges, "only once").toHaveLength(1);
+  await settings(page);
+  await expect(page.getByRole("textbox", { name: "Group 2", exact: true })).toHaveValue("source:two");
+});
+
+test("one dot and dots in two groups have their clouds, and pointing at a dot dims the others", async ({ open }) => {
+  const db = grouped(["Trigonometry", "Mandarin"]);
+  db.groups[0].members.push(...members("Mandarin").slice(0, 2));
+  db.groups.push({ ...topic("Buddhism"), name: "Zen", members: [id("Zen")] });
+  const { rest, moveTo, run, trace } = await openGraph(open, db, { settings: named });
+  const frame = await rest();
+  expect(frame.names.map((n) => n.text).sort()).toEqual(["Mandarin", "Trigonometry", "Zen"]);
+  const tint = (f, i) => f.tints.find((t) => t.color === db.groups[i].color).alpha;
+  await moveTo(locate(frame, "Zen"));
+  await run(1500);
+  const lit = await trace();
+  expect(tint(lit, 2)).toBeCloseTo(tint(frame, 2), 3);
+  expect(tint(lit, 0)).toBeLessThan(tint(frame, 0) * 0.5);
+});

@@ -9,6 +9,7 @@ import { createExtraction } from "./extract";
 import { createFactChecker } from "./fact-check";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
+import { createGroups } from "./groups";
 import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
 import { createNoteReader } from "./note-reader";
@@ -22,7 +23,7 @@ import { createSounds } from "./sounds";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import { pagesOf } from "@/lib/pdf/pages";
-import { atWork, Source as SourceShape, type Job, type Source } from "@/lib/schema/graph";
+import { atWork, Source as SourceShape, type Job, type Proposition, type Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats, isChatId } from "./chats";
 import { productionClients, type Clients } from "./clients";
@@ -102,6 +103,7 @@ function build(clients: Clients) {
   });
   const reader = createNoteReader({ client, model, graph, notes, checks, extraction, usage });
   const checker = createFactChecker({ client, model, graph, notes, checks, usage });
+  const groups = createGroups({ s3, bucket, client, usage, graph });
   /** Creates a job and hands it to the worker. With reuse, a job already
       queued or running for the same target is returned instead. */
   async function startJob(
@@ -123,6 +125,13 @@ function build(clients: Clients) {
       const failed = { state: "failed", error: "Extraction could not start. Try again." } as const;
       return (await graph.jobs.update(account, job.id, failed)) ?? job;
     }
+  }
+  /** Has what no group was asked about yet sorted into the groups, if there is anything. */
+  async function startSorting(account: string, nodes?: Record<string, Proposition>) {
+    if (!(await groups.waiting(account, nodes))) return;
+    // One that is at work, also to find groups, goes on until nothing is left.
+    const active = (await graph.jobs.list(account)).find((j) => j.kind === "groups" && atWork(j));
+    return active ?? startJob(account, "groups", "sort");
   }
   /** `pdf`: which file it is that the text was taken from, and how many pages it has. */
   async function importSource(account: string, rawPath: unknown, text: unknown, pdf?: unknown): Promise<{ source: Source; job: Job }> {
@@ -160,8 +169,8 @@ function build(clients: Clients) {
   }
   /**
    * Starts what should have started by itself: reading notes whose page closed
-   * before it could say that editing was over, and grading the answers in chats
-   * from before answers were graded. Runs when the graph is opened.
+   * before it could say that editing was over, grading the answers in chats
+   * from before answers were graded, and sorting propositions into groups. Runs when the graph is opened.
    */
   async function upkeep(account: string, { backfilled }: { backfilled: boolean }) {
     const [written, { notes: entries }] = await Promise.all([notes.index(account), checks.read(account)]);
@@ -174,10 +183,14 @@ function build(clients: Clients) {
       return read.state === "budget" && read.at.slice(0, 7) < month;
     });
     for (const n of waiting.slice(0, UPKEEP_NOTES)) await startJob(account, "note", n.id, { reuse: true });
-    if (backfilled || !(await chats.list(account)).length) return;
     // One that fails would otherwise start again each time the graph is loaded.
-    const last = (await graph.jobs.list(account)).find((j) => j.kind === "memory");
-    if (last?.state !== "failed" || Date.now() - Date.parse(last.updatedAt) > DAY) await startJob(account, "memory", "answers", { reuse: true });
+    const jobs = await graph.jobs.list(account);
+    const may = (kind: Job["kind"]) => {
+      const last = jobs.find((j) => j.kind === kind);
+      return last?.state !== "failed" || Date.now() - Date.parse(last.updatedAt) > DAY;
+    };
+    if (may("groups")) await startSorting(account);
+    if (!backfilled && may("memory") && (await chats.list(account)).length) await startJob(account, "memory", "answers", { reuse: true });
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
   const tools = graphTools({ graph, notes, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
@@ -208,6 +221,7 @@ function build(clients: Clients) {
     search,
     usage,
     graph,
+    groups,
     chats,
     drawings,
     notes,
@@ -239,6 +253,7 @@ function build(clients: Clients) {
     extraction,
     enqueue,
     startJob,
+    startSorting,
     importSource,
     ai: createAi({
       client: withOtherModels(client),

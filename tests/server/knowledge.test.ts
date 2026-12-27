@@ -579,7 +579,7 @@ test("another account can't read, check or see anything of a note", async () => 
   await read();
   expect((await post("/v2/notes/read", { id }, other)).status).toBe(404);
   expect((await post("/v2/notes/checks", { id }, other)).body).toEqual({ claims: [] });
-  expect((await post("/v2/graph", {}, other)).body).toEqual({ nodes: [], chains: [], sources: [], jobs: [], notes: [], recall: {}, checks: {}, disputes: {} });
+  expect((await post("/v2/graph", {}, other)).body).toEqual({ nodes: [], chains: [], sources: [], jobs: [], notes: [], groups: [], recall: {}, checks: {}, disputes: {} });
   for (const wrong of [undefined, 7, "x", "../" + id]) {
     expect((await post("/v2/notes/read", { id: wrong })).status).toBe(404);
     expect((await post("/v2/notes/checks", { id: wrong })).status).toBe(404);

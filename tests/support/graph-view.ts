@@ -40,6 +40,8 @@ export async function openGraph(open: Open, graph: any, { settings, realTime, in
   const run = (ms: number) => (realTime ? page.waitForTimeout(ms) : page.clock.runFor(ms));
   return {
     ...opened,
+    /** The account as it is served: a copy of what was given. */
+    db,
     canvas,
     box,
     trace,

@@ -179,6 +179,8 @@ let graphLoadedAt = 0;
 export function loadGraph() {
   if (graphRequest) return graphRequest;
   const turn = ++asked;
+  const { groups } = getApp().graph ?? {};
+  let late = false;
   graphRequest = api
     .graph()
     .then(
@@ -187,7 +189,10 @@ export function loadGraph() {
         graphMisses = 0;
         reached(true);
         hear(g.jobs, turn);
-        setGraph(g);
+        // Groups that were changed here meanwhile are newer than these.
+        const mine = getApp().graph?.groups;
+        late = !!groups && mine !== groups;
+        setGraph(late ? { ...g, groups: mine } : g);
       },
       (e) => {
         graphMisses++;
@@ -196,7 +201,10 @@ export function loadGraph() {
         follow();
       },
     )
-    .finally(() => (graphRequest = undefined));
+    .finally(() => {
+      graphRequest = undefined;
+      if (late) void loadGraph();
+    });
   return graphRequest;
 }
 /** Loads the graph if it is missing or older than maxAge. */

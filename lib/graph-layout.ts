@@ -71,6 +71,135 @@ export function heights(count: number, links: [low: number, high: number][]) {
   return { height, circle };
 }
 
+/** Bodies that belong together, by their places in the list, and how alike each two of these groups are, from -1 to 1. */
+export type Crowds = { members: number[][]; near: number[][] };
+export const noCrowds: Crowds = { members: [], near: [] };
+/** Room for so many bodies at the distance they keep. */
+const crowdRadius = (count: number) => 75 * Math.sqrt(count);
+/** Heights belong to the chains, so groups pull less up and down than across. */
+const FLAT = 0.35;
+/** How much faster a group makes a body in one step, at most, in a graph that is already on the screen. */
+const CALM = 12;
+
+/**
+ * Draws the bodies of a group together, keeps groups apart by how alike they
+ * are, and keeps others out of them. All of it only matters while a graph moves.
+ */
+function gathering<N extends Body>(nodes: N[], { members, near }: Crowds, calm: number) {
+  const crowds = members.map((m) => ({ all: m.map((i) => nodes[i]), r: crowdRadius(m.length), x: 0, y: 0, tall: 1 }));
+  const inside = members.map((m) => new Set(m));
+  /** How far a group reaches from its middle in a direction: chains make it taller than wide. */
+  const reach = ({ r, tall }: (typeof crowds)[number], dx: number, dy: number) => r / Math.hypot(dx * tall, dy / tall);
+  // One in several groups is drawn to a place between them.
+  const count = new Uint8Array(nodes.length);
+  for (const m of members) for (const i of m) count[i]++;
+  // The more belong to no group, the more stand in the way.
+  const pull = 0.12 + (0.3 * count.filter((c) => !c).length) / nodes.length;
+  const pairs = crowds.flatMap((a, i) =>
+    crowds.slice(0, i).map((b, j) => {
+      const shared = members[i].filter((k) => inside[j].has(k)).length / Math.min(members[i].length, members[j].length);
+      return { a, b, far: (1 + 0.7 * (1 - near[i][j])) * (1 - shared) };
+    }),
+  );
+  const before = new Float64Array(2 * nodes.length);
+  return (alpha: number) => {
+    nodes.forEach((n, i) => before.set([n.vx!, n.vy!], 2 * i));
+    for (const c of crowds) {
+      c.x = c.y = 0;
+      for (const n of c.all) {
+        c.x += n.x! / c.all.length;
+        c.y += n.y! / c.all.length;
+      }
+      let across = 1,
+        up = 1;
+      for (const n of c.all) {
+        across += (n.x! - c.x) ** 2;
+        up += (n.y! - c.y) ** 2;
+      }
+      c.tall = Math.max(0.7, Math.min(1.5, (up / across) ** 0.25));
+    }
+    for (const { all, x, y } of crowds)
+      for (const n of all) {
+        const f = (pull * alpha) / count[n.index!];
+        n.vx! += (x - n.x!) * f;
+        n.vy! += (y - n.y!) * f * FLAT;
+      }
+    for (const { a, b, far } of pairs) {
+      const dx = b.x - a.x || 1e-3,
+        dy = b.y - a.y || 1e-3,
+        d = Math.hypot(dx, dy),
+        want = (reach(a, dx / d, dy / d) + reach(b, dx / d, dy / d)) * far;
+      const f = ((d - want) / d) * (d < want ? 0.8 : 0.1) * FLAT * alpha;
+      for (const n of a.all) {
+        n.vx! += dx * f;
+        n.vy! += dy * f * 0.4;
+      }
+      for (const n of b.all) {
+        n.vx! -= dx * f;
+        n.vy! -= dy * f * 0.4;
+      }
+    }
+    crowds.forEach((c, k) => {
+      for (const n of nodes) {
+        const dx = n.x! - c.x || 1e-3,
+          dy = n.y! - c.y || 1e-3,
+          d = Math.hypot(dx, dy);
+        if (d > 1.5 * c.r + 40 || inside[k].has(n.index!)) continue;
+        const lack = reach(c, dx / d, dy / d) + 40 - d;
+        if (lack <= 0) continue;
+        const f = (lack / d) * (count[n.index!] ? 0.5 : 0.8) * alpha;
+        n.vx! += dx * f;
+        n.vy! += dy * f * 0.5;
+      }
+    });
+    // However far it has to go, each glides there.
+    nodes.forEach((n, i) => {
+      const dx = n.vx! - before[2 * i],
+        dy = n.vy! - before[2 * i + 1],
+        slower = calm / Math.hypot(dx, dy);
+      if (slower >= 1) return;
+      n.vx = before[2 * i] + dx * slower;
+      n.vy = before[2 * i + 1] + dy * slower;
+    });
+  };
+}
+
+/** The two directions in which the groups differ most: classical scaling, by power iteration. */
+function spread(near: number[][]) {
+  const n = near.length;
+  const row = near.map((r) => r.reduce((a, b) => a + b, 0) / n);
+  const all = row.reduce((a, b) => a + b, 0) / n;
+  let m = near.map((r, i) => r.map((v, j) => v - row[i] - row[j] + all));
+  return [0, 1].map((k) => {
+    let v = near.map((_, i) => Math.sin(i * 2.4 + 1 + k)),
+      size = 0;
+    for (let t = 0; t < 200; t++) {
+      const w = m.map((r) => r.reduce((s, x, j) => s + x * v[j], 0));
+      size = Math.hypot(...w);
+      if (size < 1e-9) return near.map(() => 0);
+      v = w.map((x) => x / size);
+    }
+    m = m.map((r, i) => r.map((x, j) => x - size * v[i] * v[j]));
+    return v.map((x) => x * Math.sqrt(size));
+  });
+}
+/** Starting places for the first layout: groups that are alike side by side, each body with its first group. */
+export function startPlaces({ members, near }: Crowds, count: number) {
+  const [across, up] = spread(near.map((r, i) => r.map((v, j) => (i === j ? 1 : v))));
+  const width = 120 * Math.sqrt(count);
+  const places = new Map<number, { x: number; y: number }>();
+  members.forEach((m, i) =>
+    m.forEach((n, k) => {
+      if (places.has(n)) return;
+      // A spiral, as D3 begins with.
+      const r = 40 * Math.sqrt(k + 0.5),
+        a = k * 2.4;
+      places.set(n, { x: across[i] * width + r * Math.cos(a), y: (up[i] * width) / 2 + r * Math.sin(a) });
+    }),
+  );
+  return places;
+}
+
 /** How far a conclusion should at least be above its premise, in lengths of a link. */
 const RISE = 0.6;
 
@@ -154,6 +283,10 @@ export function physics<N extends Body>() {
       sim.force("rise", push ? climb : null);
       sim.alphaTarget(0).alpha(alpha);
     },
+    /** After load. Without groups there is no such force, and nothing moves differently. `calm` limits how fast they come together. */
+    gather(crowds: Crowds, calm = CALM) {
+      sim.force("groups", crowds.members.length ? gathering(nodes, crowds, calm) : null);
+    },
     /** Pre-settles the first frame only; later changes advance a tick per frame. */
     settle() {
       const deadline = performance.now() + 32;
@@ -177,7 +310,7 @@ export interface Layout<N extends Body> {
   ready(): boolean;
   active(): boolean;
   alpha(): number;
-  start(nodes: N[], links: Links<N>, forces: Forces, alpha: number, settle: boolean): void;
+  start(nodes: N[], links: Links<N>, crowds: Crowds, forces: Forces, alpha: number, settle: boolean): void;
   tune(forces: Forces, alpha: number): void;
   /** Called every frame. Returns whether to ask for another. */
   step(): boolean;
@@ -193,8 +326,9 @@ export function pageLayout<N extends Body>(moved: () => void): Layout<N> {
     ready: () => true,
     active: p.active,
     alpha: () => p.sim.alpha(),
-    start(nodes, links, forces, alpha, settle) {
+    start(nodes, links, crowds, forces, alpha, settle) {
       p.load(nodes, links);
+      p.gather(crowds, settle ? Infinity : undefined);
       p.tune(forces, alpha);
       if (settle) p.settle();
     },
@@ -224,6 +358,7 @@ export type ToWorker =
       run: number;
       state: Float64Array;
       links: Uint32Array;
+      crowds: Crowds;
       forces: Forces;
       alpha: number;
       settle: boolean;
@@ -273,7 +408,7 @@ export function workerLayout<N extends Body>(worker: Worker, moved: () => void, 
     ready: () => ready,
     active: () => active,
     alpha: () => alpha,
-    start(items, links, forces, heat, settle) {
+    start(items, links, crowds, forces, heat, settle) {
       nodes = items;
       index = new Map(nodes.map((n, i) => [n, i]));
       // Gives nodes without a position the same first one as on the page.
@@ -289,7 +424,7 @@ export function workerLayout<N extends Body>(worker: Worker, moved: () => void, 
       active = true;
       ready = !settle;
       waiting = 1;
-      post({ type: "start", run, state, links: ends, forces, alpha, settle }, [
+      post({ type: "start", run, state, links: ends, crowds, forces, alpha, settle }, [
         state.buffer,
         ends.buffer,
       ]);

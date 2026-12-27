@@ -5,8 +5,9 @@
 // hold together is not drawn. The page's buttons float over the canvas: fitting
 // the graph and going to a node keep clear of them.
 import { preferences } from "./account";
+import { cloudLayer } from "./graph-clouds";
 import { defaults, matcher, type GraphItem, type Look, type Network } from "./graph-data";
-import { pageLayout, workerLayout, type Layout } from "./graph-layout";
+import { noCrowds, pageLayout, startPlaces, workerLayout, type Crowds, type Layout } from "./graph-layout";
 
 type Particle = GraphItem & {
   x: number;
@@ -115,6 +116,9 @@ export function graphEngine(
     ranked: Particle[] = [],
     byKey = new Map<string, Particle>();
   let springs: Edge[] = [];
+  const clouds = cloudLayer<Particle>();
+  let crowds: Crowds = noCrowds,
+    crowded = "";
   let room: Room = { top: 0, right: 0, bottom: 0 };
   let opt: Look = defaults,
     id = "",
@@ -262,6 +266,7 @@ export function graphEngine(
       all.top = Math.min(all.top, n.y * z - r);
       all.bottom = Math.max(all.bottom, n.y * z + low);
     }
+    clouds.around(z, all);
     return all;
   }
   /** The part of the canvas that nothing floats over, with a margin at the sides. */
@@ -517,11 +522,23 @@ export function graphEngine(
       drag = undefined;
       pointers.clear();
     }
-    if (forces) {
-      const alpha = Math.max(initial ? 1 : 0.3, layout.alpha());
-      if (changed) {
+    clouds.set(data.clouds ?? [], byKey);
+    // A cloud without dots pulls at nothing, and a first guess moves nothing.
+    const groups = (data.clouds ?? []).filter((c) => c.sorted && c.members.length);
+    const together = JSON.stringify(groups.map((c) => [c.members, groups.map((d) => c.near[d.id])]));
+    const regrouped = (crowded || "[]") !== together;
+    crowded = together;
+    if (changed || regrouped) {
+      const index = new Map(nodes.map((n, i) => [n.key, i]));
+      crowds = { members: groups.map((c) => c.members.map((key) => index.get(key)!)), near: groups.map((c) => groups.map((d) => c.near[d.id] ?? 0)) };
+      if (initial) for (const [i, at] of startPlaces(crowds, nodes.length)) Object.assign(nodes[i], at);
+    }
+    if (forces || regrouped) {
+      // New groups move much of the graph; less heat would leave strangers in them.
+      const alpha = Math.max(initial || regrouped ? 1 : 0.3, layout.alpha());
+      if (changed || regrouped) {
         place(workers && nodes.length >= WORKER_FROM);
-        layout.start(nodes, springs, o, alpha, initial);
+        layout.start(nodes, springs, crowds, o, alpha, initial);
       } else layout.tune(o, alpha);
       if (initial) {
         if (!restoredZoom && w > 260) {
@@ -558,7 +575,7 @@ export function graphEngine(
       const alpha = Math.max(0.3, layout.alpha());
       workers = false;
       place(false);
-      layout.start(nodes, springs, opt, alpha, false);
+      layout.start(nodes, springs, crowds, opt, alpha, false);
       schedule();
     };
     try {
@@ -689,6 +706,21 @@ export function graphEngine(
     ctx.clearRect(0, 0, w, h);
     if (!layout.ready()) return;
     if (focus) nearby.add(focus);
+    const spotlight = focus ? (n: Particle) => n === focus : matches ? matched : undefined;
+    const dark = style.colorScheme === "dark";
+    const place = (n: Particle) => ({ x: px(n), y: py(n), r: radius(n) });
+    const fading = clouds.any() && clouds.paint(ctx, {
+      z,
+      at: place,
+      dots: nodes.filter(visible).map(place),
+      shows: visible,
+      lit: spotlight,
+      smoothing,
+      ink: token("--graph-ink"),
+      surface,
+      tint: dark ? 0.13 : 0.16,
+    });
+    if (fading) schedule();
     const arrowOpacity = opt.arrows ? 0.5 * clamp((z - 0.3) * 2, 0, 1) : 0;
     const arrowSize = 2 * Math.sqrt(opt.thickness);
     // Batch common line styles. Clip at circle boundaries rather than

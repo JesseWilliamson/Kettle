@@ -74,12 +74,17 @@ export function spy() {
             rings: [],
             lines: [],
             labels: [],
+            /** The groups' names, and the tint of each layer of their clouds. */
+            names: [],
+            tints: [],
             tips: 0,
             tipColors: [],
           };
           window.history60.push(el.trace);
         }
         const alpha = this.globalAlpha;
+        if (method === "fillText") el.trace.names.push({ text: args[0], x: args[1], y: args[2], alpha, width: this.measureText(args[0]).width });
+        if (method === "fill" && !args[0] && !el.trace.arc) el.trace.tints.push({ color: this.fillStyle, alpha });
         if (method === "fill") {
           if (args[0]) {
             el.trace.tips += args[0].tips || 0;

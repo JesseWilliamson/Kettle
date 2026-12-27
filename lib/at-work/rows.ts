@@ -37,10 +37,11 @@ const groups = [
   { kinds: ["source", "note"], agent: "Graph builder", doing: "reading", one: "note", all: { view: "library", tab: "notes" } },
   { kinds: ["check"], agent: "Fact checker", doing: "checking claims", one: "note", all: { view: "library", tab: "notes" } },
   { kinds: ["memory"], agent: "Review planner", doing: "catching up", one: "", all: { view: "graph" } },
+  { kinds: ["groups"], agent: "Topic finder", doing: "grouping", one: "", all: { view: "graph" } },
 ] satisfies { kinds: Job["kind"][]; agent: string; doing: string; one: string; all: Target }[];
 
 const place = ({ kind, target }: Job): Target =>
-  kind === "chat" ? { view: "chat", chatId: target } : kind === "memory" ? { view: "graph" } : { view: "note", noteId: target };
+  kind === "chat" ? { view: "chat", chatId: target } : kind === "memory" || kind === "groups" ? { view: "graph" } : { view: "note", noteId: target };
 /** Part of a job can fail: it is done then, and says what went wrong. */
 export const broke = (job: Job) => job.state === "failed" || (job.state === "done" && !!job.error);
 
@@ -87,14 +88,14 @@ export function rowsOf({
   if (pdf.failed) failed.push({ ...reader, key: "pdf-failed", rank: groups.length + 1, state: "failed", doing: "stopped", on: pdf.failed.name, why: pdf.failed.why });
   groups.forEach(({ kinds, agent, doing, one, all }, i) => {
     const mine = latest.filter((j) => (kinds as string[]).includes(j.kind));
-    const row = (jobs: Job[], n = jobs.length) => ({ agent, jobs, on: jobs.length === 1 ? name(jobs[0])! : plural(n, one), to: jobs.length === 1 ? place(jobs[0]) : all });
+    const row = (jobs: Job[], n = jobs.length) => ({ agent, jobs, on: jobs.length === 1 || !one ? name(jobs[0])! : plural(n, one), to: jobs.length === 1 ? place(jobs[0]) : all });
     const active = mine.filter(atWork);
     const running = active.filter((j) => j.state === "running").length;
     const waiting = active.length - running;
     if (active.length)
       rows.push({
         ...row(active, running || waiting),
-        ...(active.length > 1 && running && waiting ? { on: plural(running, one) + ", " + waiting.toLocaleString() + " waiting" } : {}),
+        ...(one && active.length > 1 && running && waiting ? { on: plural(running, one) + ", " + waiting.toLocaleString() + " waiting" } : {}),
         key: kinds[0], rank: i + 1, state: running ? "working" : "waiting", doing: running ? doing : "waiting",
       });
     const broken = mine.filter((j) => broke(j) && now - Date.parse(j.updatedAt) < DAY && !away.includes(j.id));

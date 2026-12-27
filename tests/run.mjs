@@ -16,9 +16,9 @@ const areas = {
     pictures: ["start", "chat", "reply on its way", "attaching propositions", "looking something up"],
   },
   graph: {
-    files: /^(components\/graph|lib\/(graph|schema\/(graph|knowledge)))/,
-    tests: ["graph-controls", "graph-look", "graph-motion", "graph-page", "graph-touch-and-keys", "knowledge"],
-    pictures: ["small graph", "200 propositions", "empty graph", "knowledge"],
+    files: /^(components\/graph|lib\/(graph|groups|schema\/(graph|groups|knowledge)))/,
+    tests: ["graph-controls", "graph-groups", "graph-look", "graph-motion", "graph-page", "graph-touch-and-keys", "knowledge"],
+    pictures: ["small graph", "groups", "200 propositions", "empty graph", "knowledge"],
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,

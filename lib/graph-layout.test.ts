@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { heights, physics, type Body, type Forces } from "./graph-layout";
+import { heights, noCrowds, physics, startPlaces, type Body, type Forces } from "./graph-layout";
 import { defaults } from "./graph-data";
 
 /** "A > B" is a link from A up to B; "A + B > C" needs both. "A - B" is a flat one, as a note's. */
@@ -166,4 +166,88 @@ test("switched off, it leaves nothing behind", () => {
   run(50);
   for (let i = 0; i < 50; i++) fresh.sim.tick();
   expect(same.map((b) => [b.x, b.y])).toEqual(bodies.map((b) => [b.x, b.y]));
+});
+
+/** `size` ideas in each of some subjects, with chains inside them and a few between, and some that fit nowhere. */
+function grouped(near: number[][], size: number, loose = 0, shared = 0) {
+  const links: Graph["links"] = [];
+  const members = near.map((_, g) => Array.from({ length: size }, (_, i) => g * size + i));
+  for (const m of members) for (let i = 3; i < size; i++) links.push({ from: m[i - 1 - (i % 3)], to: m[i], flat: false });
+  for (let i = 0; i < shared; i++) members[1].push(members[0][i]);
+  const count = near.length * size + loose;
+  const bodies = Array.from({ length: count }, (): Body => ({}));
+  startPlaces({ members, near }, count).forEach((at, i) => Object.assign(bodies[i], at));
+  const p = physics<Body>();
+  p.load(bodies, links.map((l) => ({ source: bodies[l.from], target: bodies[l.to] })));
+  p.gather({ members, near }, Infinity);
+  p.tune(defaults, 1);
+  for (let i = 0; i < 304; i++) p.sim.tick();
+  const middle = members.map((m) => ({ x: mean(m.map((i) => bodies[i].x!)), y: mean(m.map((i) => bodies[i].y!)) }));
+  const between = (a: number, b: number) => Math.hypot(middle[a].x - middle[b].x, middle[a].y - middle[b].y);
+  /** Bodies inside the outline around a group they aren't in. */
+  const sides = Array.from({ length: 32 }, (_, k) => [Math.cos((k * Math.PI) / 16), Math.sin((k * Math.PI) / 16)]);
+  const strays = members.flatMap((m) => {
+    const reach = sides.map(([x, y]) => Math.max(...m.map((i) => bodies[i].x! * x + bodies[i].y! * y)));
+    return bodies.filter((b, i) => !m.includes(i) && sides.every(([x, y], k) => b.x! * x + b.y! * y < reach[k]));
+  });
+  return { graph: { links, count }, bodies, middle, between, strays };
+}
+
+test("groups stand apart, those that are alike next to each other, and chains still run upwards", () => {
+  // The first two are alike, and so are the last two.
+  const near = [[1, 0.4, -0.4, -0.4], [0.4, 1, -0.4, -0.4], [-0.4, -0.4, 1, 0.4], [-0.4, -0.4, 0.4, 1]];
+  const { graph, bodies, between, strays } = grouped(near, 14, 4);
+  expect(strays).toHaveLength(0);
+  expect(upward(graph, bodies)).toBeGreaterThan(0.97);
+  const related = mean([between(0, 1), between(2, 3)]);
+  const unrelated = mean([between(0, 2), between(0, 3), between(1, 2), between(1, 3)]);
+  expect(related).toBeLessThan(unrelated * 0.8);
+  expect(speed(bodies), "at rest").toBeLessThan(1);
+});
+
+test("one in two groups stands between them, and the size of a group does no harm", () => {
+  const near = [[1, 0], [0, 1]];
+  const { bodies, middle, between } = grouped(near, 12, 0, 2);
+  for (const i of [0, 1]) for (const c of middle) expect(Math.hypot(bodies[i].x! - c.x, bodies[i].y! - c.y)).toBeLessThan(between(0, 1));
+  for (const size of [1, 2, 100]) {
+    const { graph, bodies, strays } = grouped(near, size, 5);
+    expect(bodies.every((b) => Number.isFinite(b.x!) && Math.abs(b.x!) < 6000)).toBe(true);
+    expect(strays).toHaveLength(0);
+    if (graph.links.length) expect(upward(graph, bodies)).toBeGreaterThan(0.95);
+  }
+});
+
+test("without groups nothing moves differently", () => {
+  const g = subjects(60);
+  const plain = lay(g).bodies;
+  const bodies = Array.from({ length: g.count }, (): Body => ({}));
+  const p = physics<Body>();
+  p.load(bodies, g.links.map((l) => ({ source: bodies[l.from], target: bodies[l.to] })));
+  p.gather(noCrowds);
+  p.tune(defaults, 1);
+  for (let i = 0; i < 304; i++) p.sim.tick();
+  expect(bodies.map((b) => [b.x, b.y])).toEqual(plain.map((b) => [b.x, b.y]));
+});
+
+test("a topic named in a graph at rest gathers calmly, and leaves no stranger among its dots", () => {
+  const near = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const { graph, bodies } = grouped(near, 14, 4);
+  // The same graph as it lies without groups.
+  const start = lay(graph).bodies;
+  bodies.forEach((b, i) => Object.assign(b, { x: start[i].x, y: start[i].y, vx: 0, vy: 0 }));
+  const p = physics<Body>();
+  p.load(bodies, graph.links.map((l) => ({ source: bodies[l.from], target: bodies[l.to] })));
+  const mine = bodies.slice(0, 14);
+  const wide = () => Math.max(...mine.map((b) => b.x!)) - Math.min(...mine.map((b) => b.x!));
+  const before = wide();
+  p.gather({ members: [mine.map((_, i) => i)], near: [[1]] });
+  p.tune(defaults, 1);
+  for (let i = 0; i < 304; i++) {
+    p.sim.tick();
+    expect(Math.max(...bodies.map((b) => Math.hypot(b.vx!, b.vy!)))).toBeLessThan(60);
+  }
+  expect(wide()).toBeLessThan(before);
+  const sides = Array.from({ length: 32 }, (_, k) => [Math.cos((k * Math.PI) / 16), Math.sin((k * Math.PI) / 16)]);
+  const reach = sides.map(([x, y]) => Math.max(...mine.map((b) => b.x! * x + b.y! * y)));
+  expect(bodies.slice(14).filter((b) => sides.every(([x, y], k) => b.x! * x + b.y! * y < reach[k]))).toHaveLength(0);
 });

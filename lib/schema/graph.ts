@@ -1,6 +1,7 @@
 // The knowledge graph as the API returns it: propositions joined by reasoning
 // chains, the documents they came from, and the jobs reading those documents.
 import { z } from "zod";
+import type { Topic } from "./groups";
 import type { CheckSummary, Dispute, Recall } from "./knowledge";
 import type { NoteSummary } from "./notes";
 
@@ -60,11 +61,12 @@ export type Source = z.infer<typeof Source>;
 
 export const JobState = z.enum(["queued", "running", "done", "failed"]);
 export type JobState = z.infer<typeof JobState>;
-export const JobKind = z.enum(["source", "chat", "note", "check", "memory"]);
+export const JobKind = z.enum(["source", "chat", "note", "check", "memory", "groups"]);
 export const Job = z.object({
   id: z.string(),
   /** source: read an imported note. chat: read answers. note: read a written
-      note. check: check a note's facts. memory: grade the answers of old chats. */
+      note. check: check a note's facts. memory: grade the answers of old chats.
+      groups: "find" topics, or "sort" propositions into those there are. */
   kind: JobKind,
   target: z.string(),
   state: JobState,
@@ -89,5 +91,7 @@ export type GraphSnapshot = {
   jobs: Job[];
   /** Notes written here. */
   notes?: NoteSummary[];
+  /** Topics that propositions belong to. */
+  groups?: Topic[];
 } & Partial<Knowledge>;
 export type NodeDetail = { node: Proposition; supports: Chain[]; supportedBy: Chain[] };

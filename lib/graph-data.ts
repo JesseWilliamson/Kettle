@@ -3,6 +3,7 @@
 import { preferences } from "./account";
 import { type Chain, type GraphSnapshot, type Proposition, type Recall } from "./api";
 import { forcePosition } from "./graph-layout";
+import { isFilter, type Topic } from "./schema/groups";
 
 export type GraphItem = {
   key: string;
@@ -20,16 +21,16 @@ export type GraphItem = {
 /** Each premise is linked to the conclusion. A note's link to a proposition is
     a chain too, but a flat one: neither rests on the other. */
 export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion"> & { flat?: true };
-export type Network = { items: GraphItem[]; chains: GraphChain[] };
-
-/** The colours that new colour groups take, in turn. */
-export const palette = ["#e07b77", "#ecae68", "#a4c97c", "#62bbad", "#73a7e9", "#b49ae9", "#e695cb"];
+/** A group as it is drawn: a cloud behind its propositions. */
+export type Cloud = Pick<Topic, "id" | "name" | "color" | "members" | "near" | "sorted">;
+export type Network = { items: GraphItem[]; chains: GraphChain[]; clouds?: Cloud[] };
 
 export type ColourGroup = { query: string; color: string };
 export const defaults = {
   search: "",
   orphans: true,
   notes: true,
+  /** Groups from before they were stored with the account, until it has taken them over (lib/groups.ts). */
   groups: [] as ColourGroup[],
   /** What shows how well something is known: the lightness of its dot, or a colour. */
   recall: "lightness" as "lightness" | "colour" | "off",
@@ -165,7 +166,7 @@ export function greys(theme: Theme) {
     return "#" + level.toString(16).padStart(2, "0").repeat(3);
   });
 }
-/** What the engine draws with. `greys` colour whatever no group does, by how well it is known. */
+/** What the engine draws with: `groups` give their colour to dots. `greys` colour whatever no group does, by how well it is known. */
 export type Look = GraphSettings & { greys?: string[] };
 /** The settings as the engine takes them: notes and recall as colour groups. */
 export function colouring(o: GraphSettings, theme: Theme): Look {
@@ -174,7 +175,6 @@ export function colouring(o: GraphSettings, theme: Theme): Look {
     ...o,
     groups: [
       group("note", noteColours[theme]),
-      ...o.groups,
       ...(o.recall === "colour" ? bands.map((b) => group(b.band, b.color)) : []),
     ],
     greys: o.recall === "lightness" ? greys(theme) : undefined,
@@ -202,6 +202,21 @@ export function matcher(query: string): (n: GraphItem) => boolean {
   if (!options.length) return () => true;
   return (n) =>
     options.some((terms) => terms.every((t) => (t.source ? n.sourceText : n.text).includes(t.value) !== t.not));
+}
+
+/**
+ * The groups with who belongs to them among these items. A filter finds them by
+ * its words, and so does a topic, beside a first guess, until it is sorted.
+ */
+export function clouds(groups: Topic[], items: GraphItem[]): Cloud[] {
+  const propositions = items.filter((n) => !n.note);
+  return groups.flatMap(({ id, name, color, members, sorted, near }): Cloud[] => {
+    if (!name.trim()) return [];
+    const theirs = new Set(members);
+    const words = isFilter(name) || !sorted ? matcher(name) : undefined;
+    const here = propositions.filter((n) => theirs.has(n.key) || words?.(n)).map((n) => n.key);
+    return [{ id, name, color, near, sorted, members: here }];
+  });
 }
 
 /** The part of the graph to show. The open proposition always stays. */

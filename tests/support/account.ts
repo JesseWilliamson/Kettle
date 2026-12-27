@@ -112,6 +112,11 @@ export function seed({ empty = false } = {}) {
           },
         ],
     jobs: [],
+    groups: [],
+    /** Who belongs to a topic, by its name in lower case, once it was sorted. */
+    belongs: {},
+    /** The topics that an agent finds. */
+    topics: [],
     chats: empty
       ? []
       : [
@@ -206,6 +211,8 @@ export function seed({ empty = false } = {}) {
     deletes: [],
     inflight: 0,
     maxInflight: 0,
+    /** What was asked of the groups. */
+    groupChanges: [],
     graphCalls: 0,
     /** Of the small request that follows the jobs. */
     jobCalls: 0,
@@ -258,6 +265,14 @@ const detail = (db, id) => {
     }
   );
 };
+const words = (db, name) => db.nodes.filter((n) => (n.name + n.statement).toLowerCase().includes(name.toLowerCase())).map((n) => n.id);
+/** What finding topics and sorting propositions into groups leads to. */
+function sortGroups(db, target) {
+  const has = (name) => db.groups.some((g) => g.name.toLowerCase() === name.toLowerCase());
+  if (target === "find")
+    for (const { name, color } of db.topics) if (!has(name)) db.groups.push({ id: "g_" + name.replace(/\W/g, "").padEnd(12, "0").slice(0, 12), name, color, members: [], sorted: false, near: {} });
+  db.groups = db.groups.map((g) => (g.sorted ? g : { ...g, sorted: true, members: db.belongs[g.name.toLowerCase()] ?? words(db, g.name) }));
+}
 // Jobs move one step each time they are asked about: queued, running, done.
 function advance(db) {
   if (db.still) return;
@@ -271,6 +286,7 @@ function advance(db) {
       continue;
     }
     job.state = "done";
+    if (job.kind === "groups") sortGroups(db, job.target);
     if (!source) continue;
     const text = db.imports.findLast((i) => sourceId(i.path) === source.id)?.text || "";
     const page = (line) => pageAt(text, text.indexOf(line));
@@ -384,6 +400,7 @@ const routes = {
         sources: db.sources,
         jobs: db.jobs,
         notes: noteList(db),
+        groups: db.groups,
         recall: db.recall,
         ...knownOf(db),
       },
@@ -393,6 +410,22 @@ const routes = {
     db.jobCalls++;
     advance(db);
     return [200, { jobs: db.jobs }];
+  },
+  "/v2/graph/groups": (db, change) => {
+    db.groupChanges.push(change);
+    const { save, remove, take, find, sort } = change;
+    const put = (g) => {
+      const old = db.groups.find((o) => o.id === g.id);
+      const next = old?.name === g.name ? { ...old, ...g } : { ...g, members: words(db, g.name), sorted: /source:|"/.test(g.name), near: {} };
+      db.groups = old ? db.groups.map((o) => (o === old ? next : o)) : [...db.groups, next];
+    };
+    if (save) put(save);
+    for (const { query, color } of take ?? []) put({ id: "g_" + String(++db.seq).padStart(12, "0"), name: query, color });
+    if (remove) db.groups = db.groups.filter((g) => g.id !== remove);
+    if (!find && !sort && db.groups.every((g) => g.sorted)) return [200, { groups: db.groups, job: null }];
+    const job = { id: "job_" + ++db.seq, kind: "groups", target: find ? "find" : "sort", state: "queued", createdAt: iso(), updatedAt: iso() };
+    db.jobs.unshift(job);
+    return [200, { groups: db.groups, job }];
   },
   "/v2/graph/node": (db, { id }) => {
     if (!/^n_[A-Za-z0-9]{12}$/.test(id)) return [400, { error: "id must be a proposition id." }];

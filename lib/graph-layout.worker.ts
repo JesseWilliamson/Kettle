@@ -27,6 +27,7 @@ scope.addEventListener("message", ({ data }) => {
       run = data.run;
       changes = 0;
       p.load(nodes, links);
+      p.gather(data.crowds, data.settle ? Infinity : undefined);
       p.tune(data.forces, data.alpha);
       if (data.settle) p.settle();
       return post();

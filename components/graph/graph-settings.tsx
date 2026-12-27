@@ -1,14 +1,20 @@
 import type { ReactNode } from "react";
-import { ArrowUp, ChevronDown, Pause, Play, Plus, RotateCcw, X } from "lucide-react";
+import { ChevronDown, Pause, Play, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { cn } from "cn";
+import { Spinner } from "@/components/spinner";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
+import type { Topic } from "@/lib/api";
+import { plural } from "@/lib/format";
+import { defaults, type GraphSettings as Settings } from "@/lib/graph-data";
+import { add, edit, find, remove, save } from "@/lib/groups";
 import { GraphButton } from "./graph-button";
 
-/** Filters, colour groups, display and forces. `compact` is inside a sheet. */
+/** Filters, groups, display and forces. `compact` is inside a sheet. */
 export function GraphSettings({
   o,
+  groups,
+  busy,
   patch,
   reset,
   sections,
@@ -20,6 +26,10 @@ export function GraphSettings({
   close,
 }: {
   o: Settings;
+  /** With how many propositions each has now. */
+  groups: (Topic & { count: number })[];
+  /** Groups are being looked for, or propositions sorted into them. */
+  busy?: "finding" | "sorting";
   patch: (changes: Partial<Settings>) => void;
   reset: () => void;
   sections: Record<string, boolean>;
@@ -111,8 +121,6 @@ export function GraphSettings({
       {sections[label] && <div className={compact ? "pb-[9px]" : "px-0.5 pb-2.5"}>{content}</div>}
     </section>
   );
-  const group = (i: number, change: Partial<ColourGroup>) =>
-    patch({ groups: o.groups.map((g, j) => (i === j ? { ...g, ...change } : g)) });
   return (
     <div
       className={cn(
@@ -143,55 +151,46 @@ export function GraphSettings({
       {section(
         "Groups",
         <>
-          {o.groups.map((g, i) => (
-            <div className="flex items-center gap-1" key={i}>
-              <Input
-                type="text"
-                className={field}
-                aria-label={"Group " + (i + 1) + " search"}
-                placeholder="Search propositions…"
-                value={g.query}
-                onChange={(e) => group(i, { query: e.target.value })}
-              />
+          {groups.map((g, i) => (
+            <div className="flex items-center gap-1" key={g.id}>
               <input
                 type="color"
                 className={cn("graph-swatch flex-none cursor-pointer", ring, compact ? "size-8" : "size-[18px]")}
                 aria-label={"Group " + (i + 1) + " color"}
                 value={g.color}
-                onChange={(e) => group(i, { color: e.target.value })}
+                onChange={(e) => edit(g.id, { color: e.target.value })}
               />
-              {i > 0 && (
-                <GraphButton
-                  className={cn(button)}
-                  title="Move group up"
-                  onClick={() => {
-                    const groups = [...o.groups];
-                    groups.splice(i, 1);
-                    groups.splice(i - 1, 0, g);
-                    patch({ groups });
-                  }}
-                >
-                  <ArrowUp className={icon} />
-                </GraphButton>
-              )}
-              <GraphButton
-                className={cn(button)}
-                title="Remove group"
-                onClick={() => patch({ groups: o.groups.filter((_, j) => i !== j) })}
-              >
+              <Input
+                type="text"
+                className={cn(field, "min-w-0 flex-1")}
+                aria-label={"Group " + (i + 1)}
+                aria-describedby={"count-" + g.id}
+                placeholder="A topic, such as optics"
+                maxLength={80}
+                autoFocus={!g.name}
+                value={g.name}
+                onChange={(e) => edit(g.id, { name: e.target.value })}
+                onBlur={() => void save(g.id)}
+                onKeyDown={(e) => e.key === "Enter" && void save(g.id)}
+              />
+              <span id={"count-" + g.id} className="min-w-5 text-right text-[11.5px] text-(--graph-dim) tabular-nums" title={plural(g.count, "proposition")}>
+                {busy && !g.sorted && g.name.trim() ? <Spinner className="ml-auto size-3" /> : g.name.trim() ? g.count : ""}
+              </span>
+              <GraphButton className={cn(button)} title="Remove group" aria-label={"Remove group " + (g.name.trim() || i + 1)} onClick={() => remove(g.id)}>
                 <X className={icon} />
               </GraphButton>
             </div>
           ))}
-          <GraphButton
-            className={action}
-            onClick={() =>
-              patch({ groups: [...o.groups, { query: "", color: palette[o.groups.length % palette.length] }] })
-            }
-          >
-            <Plus className={icon} />
-            New group
-          </GraphButton>
+          <div className="flex gap-1.5">
+            <GraphButton className={cn(action, "w-auto min-w-0 flex-1 px-1")} onClick={add}>
+              <Plus className={icon} />
+              New group
+            </GraphButton>
+            <GraphButton className={cn(action, "w-auto min-w-0 flex-1 px-1 disabled:opacity-100")} disabled={busy === "finding"} onClick={() => void find()}>
+              {busy === "finding" ? <Spinner className={icon} /> : <Sparkles className={icon} />}
+              {busy === "finding" ? "Finding…" : "Find groups"}
+            </GraphButton>
+          </div>
           {/* Only one of them can be on: a dot has one colour. */}
           {toggle("Lightness by recall", o.recall === "lightness", (on) => ({ recall: on ? "lightness" : "off" }))}
           {toggle("Colour by recall", o.recall === "colour", (on) => ({ recall: on ? "colour" : "off" }))}

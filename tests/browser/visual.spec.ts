@@ -7,6 +7,7 @@ import { expect, go, stream, test as base, type OpenOptions } from "../support/a
 import { voice } from "../support/controls";
 import { elevenService } from "../support/elevenlabs";
 import { graph } from "../support/graph";
+import { grouped } from "../support/groups";
 import { drawn, withDiagrams } from "../support/diagram";
 import { charted, sketched, withSketches } from "../support/sketch";
 import { circle, market, mast } from "../../lib/diagram/examples";
@@ -434,6 +435,16 @@ state("200 propositions", async ({ open, options, shot }) => {
   await ui.graphSearch.fill("proof");
   await run(1200);
   await shot(page, "graph-search");
+});
+state("groups", async ({ open, options, shot }) => {
+  const { page, rest, button } = await openGraph(open, grouped(), graphOptions(options));
+  await button("Fit graph to view").click();
+  await rest();
+  await shot(page, "graph-groups");
+  await button("Graph settings").click();
+  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await rest();
+  await shot(page, "graph-groups-settings");
 });
 state("empty graph", async ({ open, shot }) => {
   const { page } = await open({ db: seed({ empty: true }), at: "/graph" });

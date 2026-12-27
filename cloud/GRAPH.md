@@ -90,8 +90,8 @@ type Note = {             // written in Fillament; lib/schema/notes.ts
 };
 type Job = {
   id: string;            // "job_…"
-  kind: "source" | "chat" | "note" | "check" | "memory";
-  target: string;        // source, chat or note id
+  kind: "source" | "chat" | "note" | "check" | "memory" | "groups";
+  target: string;        // source, chat or note id; "find" or "sort" for groups
   state: "queued" | "running" | "done" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -121,6 +121,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
 | `graph/checks.json` | `{ version: 1, settings: { facts, web, lookups }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
+| `graph/groups.json` | `{ version: 1, groups: { id, name, color, found?, members, judged, near? }[], gone: string[] }`: see "Groups" |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
 | `sources/<sourceId>.md` | the imported text; a PDF's says where each page begins |
 | `notes/<noteId>.json` | `Note` |
@@ -338,6 +339,34 @@ what it changed. A dismissal lasts until the claim's words change; it hides the
 flag, but the teacher is still told and may not teach or test the claim as true.
 The user's words are never changed for them. `facts` and `web` switch it off.
 
+### Groups (`lib/server/groups.ts`, `meaning.ts`)
+
+A group is a topic, and its name says all about it: "trigonometry" holds sines and
+radians, though no text has the word. A name with search syntax (`"…"`, `source:`, a
+leading `-`, `OR`) is a filter instead: the page matches its words, and no agent
+reads for it.
+
+- **Sorting**: Haiku 5.5 reads each proposition once for each group (`judged`), 80 in
+  a request, all groups that lack the same ones together. A proposition can be in
+  several groups or none. It starts by itself after a job that added propositions,
+  and when the graph is opened; after a failure only when asked, or a day later.
+  Another name is another topic, sorted anew. An answer for a name that has changed
+  meanwhile counts for nothing.
+- **Finding** ("Find groups"): Haiku reads the propositions (500 at most, spread over
+  the graph's time), proposes at most 12 topics, and everything is sorted into
+  them. Groups the person made, renamed or recoloured stay, and names they removed
+  (`gone`) aren't proposed again. Other found groups (`found`) are replaced, but one
+  that is found again keeps its id and colour and isn't read for again.
+- **Vectors** decide nothing about who belongs where. They give a first guess while a
+  new group is sorted (`sorted: false`), and `near`: how alike groups are, by the
+  averages of their members without what all propositions share. All of it goes
+  through one function in `meaning.ts`.
+- **Cost**: about 0.2 cents to find and sort 75 propositions, 0.1 for one more group.
+  With 1,000 about 1 cent for a group, and 1.5 to find them all. Counted in the
+  usage and stopped by the budget.
+- Groups that a browser kept in its settings, from before 27 December 2026, are
+  handed over once (`take`).
+
 ### PDFs (`lib/pdf`, `lib/server/page-reader.ts`)
 
 The browser takes the text out with pdf.js and imports it as Markdown. The file
@@ -437,8 +466,9 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/chats/rename` | `{ id, title }` | `{ ok: true }` |
 | `/v2/chats/delete` | `{ id }` | `{ ok: true }` (graph provenance is kept) |
 | `/v2/chats/drawing` | `{ id, drawing, part }`, part a picture's position or `"scene"` | the PNG, or the drawing as gzipped JSON; 404 unless it is this account's |
-| `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs, notes, recall, disputes, checks }` |
+| `/v2/graph` | `{}` | `{ nodes, chains, sources, jobs, notes, groups, recall, disputes, checks }` |
 | `/v2/graph/jobs` | `{}` | `{ jobs }`: those at work, those done in the last 10 minutes, and what went wrong in the last day |
+| `/v2/graph/groups` | one of `{ save: { id, name, color } }`, `{ remove: id }`, `{ find: true }`, `{ sort: true }`, `{ take: { query, color }[] }` | `{ groups: { id, name, color, members, sorted, near }[], job }`; the job, or null, sorts what is left to sort |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
 | `/v2/graph/import` | `{ path, text, pdf? }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
@@ -467,7 +497,7 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Agents at work: a row for each reply being written (**Teacher**, also in a chat
   that isn't open) and for each kind of job, with what it works on: **Graph
   builder** (`chat`; `source` and `note`), **Fact checker** (`check`), **Review
-  planner** (`memory`). A **PDF reader** is no job but this browser, and counts the
+  planner** (`memory`), **Topic finder** (`groups`). A **PDF reader** is no job but this browser, and counts the
   pages. A click goes there. There is no progress bar, because
   nobody knows how long a job takes. Work that is over within a moment doesn't
   show. What stopped says why for a day, to be tried again or dismissed. With
@@ -498,8 +528,12 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
     that was never tested has no number and is an outline.
   - "Colour by recall": a colour for each band (`bands`).
   A small scale at the bottom right, or in the settings on phones, says which end
-  is which, once something was tested. The user's own colour groups come before
-  this, and notes are quieter than any proposition.
+  is which, once something was tested. Notes are quieter than any proposition.
+- Groups are clouds behind the dots (`lib/graph-clouds.ts`), which keep their own
+  colour. The outline is a soft maximum over the dots in each direction, so it cuts
+  through none and never jumps. Clouds may overlap. A name stands above its cloud,
+  or below where that is taken, and hides when it would cover another. A first guess
+  is faint, and so are the clouds without the dot that is pointed at.
 - Library: a table of chats and notes. "Notes" are imported files and the notes
   the user writes. Import files or folders here (PDF, Markdown, text, ZIP) and
   follow their extraction.
@@ -518,4 +552,9 @@ a large graph, in a worker. Its forces are sliders in the graph's settings.
   foundations towards the bottom. Every link pushes its ends apart, and the centre
   pulls each proposition to a height by its steps from the foundations. What rests
   on itself in a circle is at one height. At 0, chains point any way.
+- Groups, if there are any, add a force: members are drawn together, mostly
+  sideways since heights belong to the chains; groups keep a distance by how
+  little they are alike; what isn't in a group is kept out of it. The first layout
+  starts with related groups side by side; later, no dot is hurried to its group.
+  Without groups the force isn't there.
 - A note's links are `flat`: they aren't reasoning, so nothing rises by them.

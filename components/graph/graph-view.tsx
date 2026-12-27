@@ -29,6 +29,7 @@ import { api, parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
 import {
+  clouds,
   colouring,
   defaults,
   filter,
@@ -40,6 +41,8 @@ import {
   type GraphSettings as Options,
 } from "@/lib/graph-data";
 import { graphEngine, narrowQuery, type GraphEngine, type Spot } from "@/lib/graph-engine";
+import { finding, groupsNow, handOver, useGroups } from "@/lib/groups";
+import { atWork } from "@/lib/schema/graph";
 import { practise } from "@/lib/practice/home";
 import { href, navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
@@ -203,6 +206,12 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
     return withNotes(network(graph.nodes, graph.chains, name), graph);
   }, [graph, index, chats]);
   const data = useMemo(() => filter(all, o, nodeId), [all, o.search, o.orphans, o.notes, nodeId]);
+  const changes = useGroups();
+  const groups = useMemo(() => groupsNow(graph.groups, changes), [graph.groups, changes]);
+  const drawnData = useMemo(() => ({ ...data, clouds: clouds(groups, data.items) }), [data, groups]);
+  const members = useMemo(() => new Map(clouds(groups, all.items).map((c) => [c.id, c.members])), [all, groups]);
+  const grouping = useApp((s) => (finding(s) ? "finding" : s.jobs.some((j) => j.kind === "groups" && atWork(j)) ? "sorting" : undefined));
+  const adding = useApp((s) => working(graph) && !(grouping && s.jobs.every((j) => j.kind === "groups" || !atWork(j))));
   const count = Math.ceil(data.items.length * progress);
   const notes = data.items.filter((n) => n.note).length;
   const arguments_ = data.chains.filter((c) => !isNote(c.premises[0])).length;
@@ -297,7 +306,7 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
-    e.update(data, drawnWith, nodeId || "");
+    e.update(drawnData, drawnWith, nodeId || "");
     // Go to a proposition opened from outside the canvas once it's here.
     if (nodeId && seen.current !== nodeId && e.has(nodeId)) {
       e.centre(nodeId, !drawn.current);
@@ -305,10 +314,14 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
     }
     if (!nodeId) seen.current = undefined;
     drawn.current = true;
-  }, [data, drawnWith, nodeId]);
+  }, [drawnData, drawnWith, nodeId]);
   useEffect(() => engine.current?.match(matches), [matches]);
   useEffect(() => engine.current?.show(progress < 1 ? count : Infinity), [count, progress]);
   useEffect(() => saveSettings(o), [o]);
+  // Once a graph is open, its account takes over the groups this browser kept.
+  useEffect(() => {
+    if (o.groups.length) void handOver(o.groups).then((taken) => taken && patch({ groups: [] }));
+  }, []);
   useEffect(() => {
     if (!playing) return;
     const duration = Math.max(3000, Math.min(55000, data.items.length * 135)),
@@ -364,9 +377,11 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const settings = panel && (
     <GraphSettings
       o={o}
+      groups={groups.map((g) => ({ ...g, count: members.get(g.id)?.length ?? 0 }))}
+      busy={changes.asking ? "finding" : grouping}
       patch={patch}
       reset={() => {
-        setSettings(defaults);
+        setSettings((s) => ({ ...defaults, groups: s.groups }));
         setPlaying(false);
         setProgress(1);
       }}
@@ -391,6 +406,10 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const pointed = over ? index?.nodes.get(over) : undefined;
   const heldNode = held?.key ? index?.nodes.get(held.key) : undefined;
   const selected = nodeId ? index?.nodes.get(nodeId) : undefined;
+  const groupsOf = (id: string) => {
+    const names = groups.filter((g) => members.get(g.id)?.includes(id)).map((g) => g.name);
+    return names.length ? " In " + names.join(", ") + "." : "";
+  };
   return (
     <div className="relative min-h-0 flex-1 text-[13px] leading-[normal] text-(--graph-ink) select-none">
       <ContextMenu onOpenChange={setMenuOpen}>
@@ -441,11 +460,12 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
       </ContextMenu>
       {pointed && !menuOpen && !held && !player && <NodeCard node={pointed} recall={graph.recall?.[pointed.id]} greys={drawnWith.greys} card={card} spot={spot} />}
       <p className="sr-only" aria-live="polite">
-        {selected && `${selected.name}. ${selected.statement} ${known(selected, graph.recall?.[selected.id])}.`}
+        {selected && `${selected.name}. ${selected.statement} ${known(selected, graph.recall?.[selected.id])}.${groupsOf(selected.id)}`}
       </p>
       <p id={hint} className="sr-only">
         Search to find a proposition or a note. With the graph focused, arrow keys pan, plus and minus zoom, and 0 fits everything
         in view.
+        {groups.length > 0 && " Groups: " + groups.filter((g) => g.name.trim()).map((g) => g.name + ", " + plural(members.get(g.id)?.length ?? 0, "proposition")).join("; ") + "."}
       </p>
       {!data.items.length && (
         <p className="pointer-events-none absolute top-1/2 w-full px-[18px] text-center text-(--graph-dim)">
@@ -497,7 +517,7 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
             <span className="text-(--graph-muted)">
               {player ? plural(count, notes ? "item" : "proposition") : plural(data.items.length - notes, "proposition")}
             </span>
-            {[plural(arguments_, "chain"), notes > 0 && plural(notes, "note"), working(graph) && "Adding more…"].map(
+            {[plural(arguments_, "chain"), notes > 0 && plural(notes, "note"), adding && "Adding more…"].map(
               (part) =>
                 part && (
                   <span key={part}>

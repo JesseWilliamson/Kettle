@@ -24,7 +24,7 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
   await filter.fill("");
   await button("Groups").click();
   await button("New group").click();
-  await page.getByLabel("Group 1 search").fill("bee");
+  await page.getByRole("textbox", { name: "Group 1", exact: true }).fill("bee");
   await button("Display").click();
   await expect(toggle("Arrows"), "arrows are on by default").toBeChecked();
   expect((await rest()).tips, "an arrow from each premise").toBe(4);
@@ -34,10 +34,12 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
   await button("Close graph settings").click();
   await page.reload();
   await count(5, 3);
-  expect(locate(await rest(), "Bee").color, "groups colour what they match").toBe("#e07b77");
+  const clouded = await rest();
+  expect(clouded.names.map((n) => n.text), "a group is a cloud with its name").toEqual(["bee"]);
+  expect(locate(clouded, "Bee").color, "its dots keep their own colour").toBe(locate(clouded, "Ay").color);
   await button("Graph settings").click();
   await button("Groups").click();
-  await expect(page.getByLabel("Group 1 search")).toHaveValue("bee");
+  await expect(page.getByRole("textbox", { name: "Group 1", exact: true })).toHaveValue("bee");
   await button("Display").click();
   await expect(toggle("Arrows")).not.toBeChecked();
   await button("Animate").click();
@@ -49,7 +51,7 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
   await button("Graph settings").click();
   await button("Restore default settings").click();
   await expect(toggle("Arrows")).toBeChecked();
-  await expect(page.getByLabel("Group 1 search")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Group 1", exact: true }), "groups are no setting").toHaveValue("bee");
 });
 
 test("hover tints the neighbourhood, and labels fade with zoom", async ({ open }) => {

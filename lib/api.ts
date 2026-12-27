@@ -4,6 +4,7 @@
 import { accountFetch } from "./account";
 import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
+import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
@@ -19,6 +20,7 @@ import type { SpeechFiles, Target } from "./speech/judged";
 export type * from "./schema/agents";
 export type * from "./schema/chat";
 export type * from "./schema/graph";
+export type * from "./schema/groups";
 export type * from "./schema/knowledge";
 export type * from "./schema/notes";
 export type * from "./schema/usage";
@@ -87,6 +89,7 @@ export async function call<T>(path: string, body: object = {}, timeout = 20000, 
 const list = <T>(value: unknown): T[] =>
   Array.isArray(value) ? value : value && typeof value === "object" ? (Object.values(value) as T[]) : [];
 
+type GroupChange = { save: TopicEdit } | { remove: string } | { take: { query: string; color: string }[] } | { find?: boolean; sort?: boolean };
 /** One version of an interactive page. */
 type PageRef = { id: string; version: number };
 
@@ -137,6 +140,7 @@ export const api = {
         sources: list<Source>(g.sources),
         jobs: list<Job>(g.jobs),
         notes: list<NoteSummary>(g.notes),
+        groups: list<Topic>(g.groups),
         recall: g.recall ?? {},
         disputes: g.disputes ?? {},
         checks: g.checks ?? {},
@@ -161,6 +165,9 @@ export const api = {
         throw e;
       },
     ),
+  /** `/v2/graph/groups` — saves or removes a group, takes over those of old settings, finds
+      topics, or goes on sorting. The job sorts what this left unsorted. */
+  groups: (change: GroupChange) => call<{ groups: Topic[]; job: Job | null }>("/v2/graph/groups", change),
   /** `/v2/graph/search` */
   search: (query: string, limit = 8) =>
     call<{ nodes: Proposition[] }>("/v2/graph/search", { query, limit }).then((r) => list<Proposition>(r.nodes)),
@@ -199,7 +206,7 @@ export const api = {
   /** `/v2/notes/settings` — reads them, after changing any that are given. */
   noteSettings: (change: Partial<CheckSettings> = {}) => call<CheckSettings>("/v2/notes/settings", change),
   /** Sent while the page closes. Browsers allow 64 KB for these. */
-  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read" | "/v2/voice/used", body: object) =>
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read" | "/v2/graph/groups" | "/v2/voice/used", body: object) =>
     void accountFetch(path, {
       method: "POST",
       keepalive: true,

@@ -66,7 +66,7 @@ test("graph routes validate what they are sent", async () => {
   const light = Object.values((await graph.read(account)).nodes).find((n) => n.name === "Light")!;
 
   const all = await post("", {});
-  expect(Object.keys(all.body)).toEqual(["nodes", "chains", "sources", "jobs", "notes", "recall", "checks", "disputes"]);
+  expect(Object.keys(all.body)).toEqual(["nodes", "chains", "sources", "jobs", "notes", "groups", "recall", "checks", "disputes"]);
   expect(all.body.nodes).toHaveLength(2);
 
   expect((await post("/node", {})).status).toBe(400);
