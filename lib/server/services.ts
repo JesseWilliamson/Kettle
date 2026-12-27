@@ -253,11 +253,14 @@ function build(clients: Clients) {
   }
   /** The graph with its notes: `sources` are the imported ones, `notes` those written here. */
   async function overview(account: string, today: Record<string, unknown> = {}) {
+    const read = () => Promise.all([graph.read(account), notes.index(account), knowledge.read(account)]);
+    let [{ sources }, index, { backfilled, ...known }] = await read();
     // An old instance may still import files the old way while a new one is deployed.
-    if (Object.keys((await graph.read(account)).sources).length) await notes.moveFiles(account).catch((e) => console.error("move files", e?.name, e?.message));
-    const index = await notes.index(account);
-    const { backfilled, ...known } = await knowledge.read(account);
-    await upkeep(account, { backfilled }).catch((e) => console.error("upkeep", e?.name, e?.message));
+    if (Object.keys(sources).length) {
+      await notes.moveFiles(account).catch((e) => console.error("move files", e?.name, e?.message));
+      [, index, { backfilled, ...known }] = await read();
+    }
+    await upkeep(account, { written: index, backfilled }).catch((e) => console.error("upkeep", e?.name, e?.message));
     const snapshot = await graph.snapshot(account);
     const topics = await groups.view(account, Object.fromEntries(snapshot.nodes.map((n) => [n.id, n])));
     return {
@@ -281,8 +284,8 @@ function build(clients: Clients) {
    * before it could say that editing was over, grading the answers in chats
    * from before answers were graded, and sorting propositions into groups. Runs when the graph is opened.
    */
-  async function upkeep(account: string, { backfilled }: { backfilled: boolean }) {
-    const [written, { notes: entries }] = await Promise.all([notes.index(account), checks.read(account)]);
+  async function upkeep(account: string, { written, backfilled }: { written: Awaited<ReturnType<typeof notes.index>>; backfilled: boolean }) {
+    const { notes: entries } = await checks.read(account);
     const month = new Date().toISOString().slice(0, 7);
     const waiting = written.filter((n) => {
       const read = entries[n.id]?.read;

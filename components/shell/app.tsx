@@ -9,6 +9,7 @@ import { ChatView } from "@/components/chat/chat-view";
 import { Toaster } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { Spinner } from "@/components/spinner";
 import { VoiceAnnouncer } from "@/components/voice/talk";
 import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
@@ -22,11 +23,27 @@ import { isVoiceShortcut, voice } from "@/lib/voice";
 import { AppSidebar } from "./app-sidebar";
 import { AtWorkAnnouncer } from "./at-work";
 import { SessionLock } from "./session-lock";
+import { ViewHeader } from "./view-header";
 
-const GraphView = dynamic(() => import("@/components/graph/graph-view"));
-const LibraryView = dynamic(() => import("@/components/library/library-view"));
-const NoteView = dynamic(() => import("@/components/notes/note-view"));
-const SettingsView = dynamic(() => import("@/components/settings/settings-view"));
+const load = {
+  graph: () => import("@/components/graph/graph-view"),
+  library: () => import("@/components/library/library-view"),
+  note: () => import("@/components/notes/note-view"),
+  settings: () => import("@/components/settings/settings-view"),
+};
+/** Stands in for a view whose code is still on its way. */
+const Coming = () => (
+  <section className="flex flex-col" aria-busy="true">
+    <ViewHeader />
+    <p className="flex animate-in justify-center p-16 text-muted-foreground delay-200 duration-150 fill-mode-backwards fade-in">
+      <Spinner label="Loading" />
+    </p>
+  </section>
+);
+const GraphView = dynamic(load.graph, { loading: Coming });
+const LibraryView = dynamic(load.library, { loading: Coming });
+const NoteView = dynamic(load.note, { loading: Coming });
+const SettingsView = dynamic(load.settings, { loading: Coming });
 const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
 const sidebarKey = "fillament:sidebar";
@@ -42,6 +59,7 @@ export default function App() {
     void loadNotes();
     void loadUsage();
     recoverChanges();
+    return loadAhead();
   }, []);
   return (
     // The frame is as tall as the window; only what is inside it scrolls.
@@ -81,6 +99,24 @@ export default function App() {
       <SessionLock />
     </SidebarProvider>
   );
+}
+
+/** Loads the other views while there is nothing else to do, one after the
+    other, so that each opens at once. Not for those who asked to save data. */
+function loadAhead() {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
+  let left: (() => Promise<unknown>)[] = [...Object.values(load), () => import("@/components/notes/editor/note-editor")];
+  const next = () => {
+    const view = left.shift();
+    // What can't be loaded now is asked for again when it is opened.
+    if (view) idle(() => void view().then(next, () => {}));
+  };
+  const timer = setTimeout(next, 1000);
+  return () => {
+    clearTimeout(timer);
+    left = [];
+  };
 }
 
 /** Loaded when there is something to ask. */
