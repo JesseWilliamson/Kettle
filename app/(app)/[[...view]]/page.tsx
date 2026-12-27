@@ -2,6 +2,7 @@
 // it checks the sign-in, and the browser takes it from there. The pages for
 // those who aren't signed in are elsewhere, so that the app doesn't load them:
 // app/auth/login, and app/home, which is also at / for them (next.config.ts).
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ClientApp } from "@/components/shell/client-app";
@@ -9,6 +10,10 @@ import { scopeOf } from "@/lib/account";
 import { href, parse } from "@/lib/route-path";
 import { authenticate, displayName } from "@/lib/server/auth";
 import { chatEnabled, interactiveUrl, otherModels, voiceHost } from "@/lib/server/site";
+
+/** The app names the tab. A title from Next belongs to React, which often gets
+    to it after the app has set its own, and would then write it back. */
+export const metadata: Metadata = { title: "" };
 
 export default async function Page({ params }: PageProps<"/[[...view]]">) {
   const { view = [] } = await params;
@@ -33,15 +38,17 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
       <script
         nonce={request.get("x-nonce") ?? undefined}
         suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: savedTheme(scopeOf(who.account)) }}
+        dangerouslySetInnerHTML={{ __html: atOnce(scopeOf(who.account)) }}
       />
       <ClientApp />
     </>
   );
 }
 
-/** Sets the theme before the first paint; lib/appearance.ts does the rest. */
-const savedTheme = (scope: string) => `try {
+/** Names the tab until the app does (components/shell/app.tsx), and sets the
+    theme before the first paint; lib/appearance.ts does the rest. */
+const atOnce = (scope: string) => `document.title = "Fillament";
+try {
   var theme = (JSON.parse(localStorage.getItem(${JSON.stringify(scope + "fillament:appearance")})) || {}).theme;
   if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   if (theme === "light") document.documentElement.dataset.theme = "light";

@@ -41,7 +41,7 @@ test("is what someone who isn't signed in gets, and the sign-in page everywhere 
 test("signed in, / is the app and /home is still there", async ({ visit, open }) => {
   const { ui, page: app } = await open();
   await expect(ui.message).toBeVisible();
-  await expect(app).toHaveTitle(/Fillament$/);
+  await expect(app).toHaveTitle("New chat · Fillament");
   const { page } = await visit("/home", { signedIn: true });
   await expect(title(page)).toHaveText(claim);
   await expect(page.getByText(/invite-only/i)).toHaveCount(0);

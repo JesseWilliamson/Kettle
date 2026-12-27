@@ -1,4 +1,5 @@
-// What the built server answers at addresses that look like files.
+// What the built server answers at addresses that look like files, and what the
+// tab says at the app's own.
 import { account } from "../support/account";
 import { test, expect } from "../support/app";
 
@@ -36,5 +37,19 @@ test("the drawing lab isn't in a build", async ({ request, site }) => {
     const response = await request.post(`${site.origin}/v2/lab/${what}`, { data: {}, headers: { cookie, origin: site.origin, "x-slate-account": account } });
     expect(response.status(), what).toBe(404);
     expect(await response.text(), what).toBe("");
+  }
+});
+
+test("the tab says which view it shows, however often it is loaded", async ({ open }) => {
+  for (const [at, title] of [["/graph", "Graph · Fillament"], ["/", "New chat · Fillament"]]) {
+    const { page } = await open({ at });
+    // The first load is the slowest, and what comes too late to undo the app's title shows on the next ones.
+    for (let i = 0; i < 4; i++) {
+      await page.reload();
+      await page.getByRole("main").first().waitFor();
+      // Time for anything else to write over it.
+      await page.waitForTimeout(300);
+      expect(await page.title(), at + ", loaded again " + (i + 1)).toBe(title);
+    }
   }
 });
