@@ -30,6 +30,8 @@ const Sent = z.object({
   accent: z.string().optional(),
   /** Its colours that aren't of the app's list, as "$#rrggbb", for the same. */
   custom: z.array(z.string()).optional(),
+  /** There is a photo on it, so it is shown as it is and not in the colours of the page. */
+  photo: z.literal(true).optional(),
 });
 /** A drawing or a plot sent with a message. Its pictures are fetched one by one. */
 export const Drawing = Sent.extend({
@@ -188,6 +190,7 @@ type SentTurn = {
   scene?: string;
   accent?: string;
   custom?: string[];
+  photo?: true;
 };
 
 /** What the browser sends for a turn. Without a chatId it starts a chat. */

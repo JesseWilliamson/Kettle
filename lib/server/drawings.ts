@@ -24,7 +24,7 @@ export const LIMITS = Object.freeze({
 export const MAX_BODY = 5 * 1024 * 1024;
 
 export type StoredImage = Drawing["images"][number];
-type Checked = { kind?: "plot"; images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string; custom?: string[] };
+type Checked = { kind?: "plot"; images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string; custom?: string[]; photo?: true };
 export type CheckedDrawing = Checked & { plot?: Checked };
 
 const ACCOUNT = /^[a-f0-9]{64}$/;
@@ -59,7 +59,7 @@ function checkOne(input: unknown, as?: "plot"): Checked {
   const what = kind === "plot" ? "The plot" : "The drawing";
   const unreadable = () => new Invalid(what + " couldn’t be read.");
   if (!given || (kind !== undefined && kind !== "plot")) throw unreadable();
-  const { images, text, scene, accent, custom } = given;
+  const { images, text, scene, accent, custom, photo } = given;
   if (!Array.isArray(images) || !images.length) throw new Invalid(what + " is empty.");
   if (images.length > LIMITS.images) throw new Invalid(`Send at most ${LIMITS.images} pictures of a ${kind ?? "drawing"}.`);
   const { data } = (images.at(-1) ?? {}) as Record<string, unknown>;
@@ -84,7 +84,7 @@ function checkOne(input: unknown, as?: "plot"): Checked {
       throw unreadable();
     }
   }
-  return { ...(kind ? { kind } : {}), images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}) };
+  return { ...(kind ? { kind } : {}), images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}), ...(photo === true ? { photo } : {}) };
 }
 
 export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) {
@@ -133,6 +133,7 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       ...(drawing.scene ? { scene: true } : {}),
       ...(drawing.accent ? { accent: drawing.accent } : {}),
       ...(drawing.custom ? { custom: drawing.custom } : {}),
+      ...(drawing.photo ? { photo: true } : {}),
     };
   }
   return {

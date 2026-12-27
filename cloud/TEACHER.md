@@ -257,6 +257,7 @@ type Drawing = {               // on the user message, beside `answer` or `text`
   scene?: boolean;             // it can be opened on the pad again
   accent?: string;             // the accent colour in the picture
   custom?: string[];           // its colours that aren't of the app's list
+  photo?: true;                // a plot with a picture on it: shown as it is, in every theme
   plot?: Drawing;              // the plot sent beside a drawing, with an id of its own
 };
 ```
@@ -363,7 +364,8 @@ stored, shown and limited like one. What is different:
 - **What Claude sees**: the picture, then that text: 2D or 3D, what is in view,
   radians or degrees, and each row by its number with its formula in LaTeX, its
   colour, slider, value, best fit, or why it isn't drawn. Charts, random numbers
-  and labels come as what they work out to. A folder is a row that says which rows
+  and labels come as what they work out to, and an action (`a → a + 1`) as what it
+  would do now. A folder is a row that says which rows
   it holds. The same plot always gives the same text, and it stays when the picture has become a note. Everything
   typed is quoted and never an instruction. The prompt says that the app draws the
   curves, so a right one shows only that its formula was typed.
@@ -389,6 +391,10 @@ stored, shown and limited like one. What is different:
 - **Whose a row is** shows in its id: the teacher's begin with `teacher`
   (`lib/plot/hand.ts`). It can't delete the person's. Marks are rows too: a
   labelled point, or a stretch of a graph.
+- **Pictures** that somebody puts on a plot are made small in the browser and kept
+  in the plot itself as `data:` addresses (at most 100,000 characters each and
+  300,000 together, `lib/plot/state.ts`). No other address is taken, so opening a
+  plot never fetches anything. Claude gets their name, place and size in words.
 - **Opened again** from the chat, it is in the calculator as it was sent, marked
   as sent. What it replaced comes back with Undo (`lib/draw/reopen.ts`).
 

@@ -4,14 +4,15 @@
 // made by letting the paper through.
 import { paint } from "@/lib/draw/palette";
 import { end, start, type Path, type View } from "./curves";
-import type { Drawn } from "./engine";
+import type { Built, Drawn } from "./engine";
 import { asDrawn } from "./folders";
 import { axisStep, marks, type Marks } from "./numbers";
 import type { Reading } from "./sheet";
+import { pictureOf } from "./pictures";
 import { SHADE, WIDTHS, type Look, type Plot, type Row, type Settings } from "./state";
 import { across, down, logsOf, viewOf, type Shown, type Sides } from "./view";
 
-export type Layer = { row: string; look: Look; /** What is written at it: one text, or one for each of its points. */ words?: string | string[]; shape: Drawn; /** What it was drawn for. */ view: View };
+export type Layer = { row: string; look: Look; /** What is written at it: one text, or one for each of its points. */ words?: string | string[]; shape: Drawn; /** What it was drawn for. */ view: View; /** Of each of its points, where they differ. */ colors?: string[]; /** Of a picture. */ src?: string };
 export type Scene = {
   shown: Shown;
   /** What covers the canvas: numbers and names stay clear of it. */
@@ -26,13 +27,22 @@ export type Scene = {
   mark?: { x: number; y: number; color: string };
   /** Rows whose point can be dragged, and columns of tables, as "row column". */
   loose?: ReadonlySet<string>;
+  /** The picture in hand has an edge. */
+  edged?: boolean;
 };
 
 export const FONT = '"Inter Variable", Inter, system-ui, sans-serif';
 const TURN = 2 * Math.PI;
 
 /** The look of one thing drawn: that of its row, or of its column in a table. */
-export const lookOf = (row: Row, shape: { column?: number }): Look | undefined => (row.kind === "maths" ? row : row.kind === "table" ? row.columns[shape.column ?? 1] : undefined);
+export const lookOf = (row: Row, shape: { column?: number }): Look | undefined => (row.kind === "maths" ? row : row.kind === "table" ? row.columns[shape.column ?? 1] : row.kind === "picture" ? { color: "$ink", opacity: row.opacity, hidden: row.hidden } : undefined);
+/** The same in the colours that its formula for them gives: one for all of it, or one for each curve or point. */
+function tinted(look: Look, shape: { as: string; column?: number; n?: number }, reading?: Reading): { look: Look; colors?: string[] } {
+  const tints = reading?.tints?.[shape.column ?? 0];
+  if (!tints?.length || !look.tint) return { look };
+  const of = (i: number) => "$" + tints[i % tints.length];
+  return { look: { ...look, color: of(shape.n ?? 0) }, ...(shape.as === "points" && shape.n === undefined && tints.length > 1 ? { colors: tints.map((_, i) => of(i)) } : {}) };
+}
 /** What is written at it, with what stands in braces worked out. */
 export const wordsOf = (look: Look, shape: { column?: number }, reading?: Reading) => reading?.labels?.[shape.column ?? 0] ?? look.label;
 /** What to paint, those at the top of the list last. */
@@ -40,20 +50,45 @@ export const layersOf = (plot: Pick<Plot, "rows">, made: (id: string) => { drawn
   asDrawn(plot.rows).flatMap((row) => {
     const { drawn, view } = made(row.id) ?? {};
     return (drawn ?? []).flatMap((shape) => {
-      const look = lookOf(row, shape);
-      return look && !look.hidden ? [{ row: row.id, look, words: wordsOf(look, shape, readings[row.id]), shape, view: view! }] : [];
+      const own = lookOf(row, shape);
+      if (!own || own.hidden) return [];
+      return [{ row: row.id, ...tinted(own, shape, readings[row.id]), words: wordsOf(own, shape, readings[row.id]), shape, view: view!, ...(row.kind === "picture" ? { src: row.src } : {}) }];
     });
   });
 
 /** The same for the box in 3D. */
-export const thingsOf = <B extends { column?: number }, X>(plot: Pick<Plot, "rows">, made: (id: string) => { built: readonly B[]; box: X } | undefined, readings: Record<string, Reading>) =>
+/** What is filled is seen through, or it would look like its surface alone. */
+export const FILLED = 0.5;
+export const thingsOf = <X>(plot: Pick<Plot, "rows">, made: (id: string) => { built: readonly Built[]; box: X } | undefined, readings: Record<string, Reading>) =>
   asDrawn(plot.rows).flatMap((row) => {
     const { built, box } = made(row.id) ?? {};
     return (built ?? []).flatMap((built) => {
-      const look = lookOf(row, built);
-      return look && !look.hidden ? [{ row: row.id, look, words: wordsOf(look, built, readings[row.id]), built, box: box! }] : [];
+      const own = lookOf(row, built);
+      if (!own || own.hidden) return [];
+      const { look, colors } = tinted(own, built, readings[row.id]);
+      const words = wordsOf(own, built, readings[row.id]);
+      const thing = { row: row.id, look: built.as === "mesh" && built.filled ? { ...look, opacity: look.opacity ?? FILLED } : look, words, built, box: box! };
+      return colors && built.as === "points" ? apart(built, colors).map((p) => ({ ...thing, look: { ...look, color: p.color }, built: p.built, words: typeof words === "string" || !words ? words : p.from.map((i) => words[i]) })) : [thing];
     });
   });
+
+type Points = Built & { as: "points" };
+type Part = { color: string; built: Points; from: number[] };
+const parted = new WeakMap<Points, { key: string; parts: Part[] }>();
+/** Points by their colour: each colour is drawn as a thing of its own. The same ones as long as nothing changes. */
+function apart(built: Points, colors: string[]): Part[] {
+  const key = colors.join();
+  const known = parted.get(built);
+  if (known?.key === key) return known.parts;
+  const by = new Map<string, number[]>();
+  for (let i = 0; i < built.at.length / 3; i++) {
+    const color = colors[i % colors.length];
+    by.set(color, [...(by.get(color) ?? []), i]);
+  }
+  const parts = [...by].map(([color, from]) => ({ color, from, built: { ...built, at: Float32Array.from(from.flatMap((i) => [...built.at.subarray(3 * i, 3 * i + 3)])) } }));
+  parted.set(built, { key, parts });
+  return parts;
+}
 
 // A line is turned into the canvas's own kind of path once, in the pixels of the
 // view it was made for, and only moved after that.
@@ -97,6 +132,24 @@ function moved(path: Path2D, view: View, s: Shown) {
   return next;
 }
 
+/** Where it is on the canvas: its left upper corner, and how wide and high it is. */
+function onScreen(s: Shown, [[x0, y0], [x1, y1]]: number[][]): [number, number, number, number] {
+  return [across(s, x0), down(s, y1), across(s, x1) - across(s, x0), down(s, y0) - down(s, y1)];
+}
+/** Whether a place on the canvas is in what is filled or closed. */
+export function holds(c: CanvasRenderingContext2D, { shape, view, look }: Layer, s: Shown, X: number, Y: number): boolean {
+  if (shape.as === "picture") {
+    const [x, y, w, h] = onScreen(s, shape.at);
+    return X >= x && X <= x + w && Y >= y && Y <= y + h;
+  }
+  if (look.hollow || (shape.as !== "inside" && !(shape.as === "lines" && shape.closed))) return false;
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const inside = c.isPointInPath(moved(trace(shape, view).line, view, s), X, Y, "evenodd");
+  c.restore();
+  return inside;
+}
+
 export const widthOf = (look: Look) => WIDTHS[look.width ?? 1];
 export const radiusOf = (look: Look) => [3.25, 4.5, 6.5][look.width ?? 1];
 const dashes = (line: Look["line"], w: number) => (line === "dashed" ? [w * 2 + 5, w * 1.5 + 4] : line === "dotted" ? [0.01, w * 1.6 + 2.5] : []);
@@ -108,6 +161,15 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   c.lineCap = "butt";
   c.lineJoin = "round";
   grid(c, scene);
+  for (const { shape, src, look } of [...layers].reverse()) {
+    if (shape.as !== "picture" || !src) continue;
+    const image = pictureOf(src);
+    const [X, Y, w, h] = onScreen(s, shape.at);
+    if (!image || ![X, Y, w, h].every(Number.isFinite)) continue;
+    c.globalAlpha = look.opacity ?? 1;
+    c.drawImage(image, X, Y, w, h);
+  }
+  c.globalAlpha = 1;
 
   // All that is shaded lies under all lines.
   for (const { shape, look, view } of layers) {
@@ -119,6 +181,12 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
     else if (shape.as === "lines" && shape.closed) c.fill(moved(trace(shape, view).line, view, s), "evenodd");
   }
   c.globalAlpha = 1;
+  const held = scene.edged && layers.find((l) => l.row === lead && l.shape.as === "picture");
+  if (held && held.shape.as === "picture") {
+    c.strokeStyle = paint("$accent");
+    c.lineWidth = 1.5;
+    c.strokeRect(...onScreen(s, held.shape.at));
+  }
   if (settings.numbers) numbers(c, scene);
   const stroke = ({ shape, look, view, row }: Layer) => {
     if (shape.as !== "line" && shape.as !== "lines") return;
@@ -145,7 +213,7 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   const last = lead === undefined ? order : [...order.filter((l) => l.row !== lead), ...order.filter((l) => l.row === lead)];
   last.forEach(stroke);
   c.lineCap = "round";
-  for (const { shape, look, row } of last) if (shape.as === "points") for (const [x, y] of shape.at) point(c, across(s, x), down(s, y), look, { lead: row === lead, loose: loose?.has(row) || loose?.has(`${row} ${shape.column}`) });
+  for (const { shape, look, row, colors } of last) if (shape.as === "points") for (const [i, [x, y]] of shape.at.entries()) point(c, across(s, x), down(s, y), colors ? { ...look, color: colors[i % colors.length] } : look, { lead: row === lead, loose: loose?.has(row) || loose?.has(`${row} ${shape.column}`) });
   c.globalAlpha = 1;
   for (const { x, y } of spots) {
     c.beginPath();
@@ -168,7 +236,7 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   // Of a row with many curves the first has its name, unless each has one of its own.
   const lines = new Map<string, number>();
   for (const layer of layers) {
-    if (!layer.words?.length || layer.shape.as === "inside") continue;
+    if (!layer.words?.length || layer.shape.as === "inside" || layer.shape.as === "picture") continue;
     const of = `${layer.row} ${layer.shape.column ?? ""}`;
     const k = lines.get(of) ?? 0;
     if (layer.shape.as !== "points") lines.set(of, k + 1);
@@ -230,7 +298,7 @@ function words(c: CanvasRenderingContext2D, text: string, X: number, Y: number, 
   c.fillText(text, X, Y);
 }
 /** Beside its point, or at a place on its line that can be seen. */
-function label(c: CanvasRenderingContext2D, { shown: s, covered }: Scene, { shape, look, words: said }: Layer, k: number) {
+function label(c: CanvasRenderingContext2D, { shown: s, covered }: Scene, { shape, look, words: said, colors }: Layer, k: number) {
   c.font = `550 13px ${FONT}`;
   c.textAlign = "left";
   c.textBaseline = "alphabetic";
@@ -240,12 +308,12 @@ function label(c: CanvasRenderingContext2D, { shown: s, covered }: Scene, { shap
     let left = 50;
     shape.at.forEach(([x, y], i) => {
       const text = typeof said === "string" ? said : said?.[i];
-      if (text && inside(across(s, x), down(s, y)) && left-- > 0) words(c, text, across(s, x) + radiusOf(look) + 5, down(s, y) - radiusOf(look) - 2, color);
+      if (text && inside(across(s, x), down(s, y)) && left-- > 0) words(c, text, across(s, x) + radiusOf(look) + 5, down(s, y) - radiusOf(look) - 2, colors ? paint(colors[i % colors.length]) : color);
     });
     return;
   }
   const text = typeof said === "string" ? !k && said : said?.[k];
-  if (shape.as === "inside" || !text) return;
+  if (shape.as === "inside" || shape.as === "picture" || !text) return;
   const { at } = shape.path;
   const seen: number[] = [];
   for (let i = 0; i < at.length; i += 2) if (inside(across(s, at[i]), down(s, at[i + 1]))) seen.push(i);

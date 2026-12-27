@@ -92,7 +92,7 @@ export function asDrawn(rows: readonly Row[]): readonly Row[] {
   if (!hidden.size) return rows;
   let made = drawn.get(rows);
   if (!made) {
-    made = rows.map((r) => (!r.in || !hidden.has(r.in) ? r : r.kind === "maths" ? { ...r, hidden: true } : r.kind === "table" ? { ...r, columns: r.columns.map((c) => ({ ...c, hidden: true })) } : r));
+    made = rows.map((r) => (!r.in || !hidden.has(r.in) ? r : r.kind === "maths" || r.kind === "picture" ? { ...r, hidden: true } : r.kind === "table" ? { ...r, columns: r.columns.map((c) => ({ ...c, hidden: true })) } : r));
     drawn.set(rows, made);
   }
   return made;

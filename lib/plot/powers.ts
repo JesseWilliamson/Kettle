@@ -31,6 +31,8 @@ export function powered(flat: Flat, { x, y }: Logs): Flat {
       return { ...flat, all: flat.all.map((a) => ({ ...a, f: from(a.f) })) };
     case "area":
       return { ...flat, from: x ? Math.log10(Math.max(0, flat.from)) : flat.from, to: x ? Math.log10(flat.to) : flat.to, f: into(x ? (s) => ((s[flat.at] = 10 ** s[flat.at]), flat.f(s)) : flat.f, y) };
+    case "picture":
+      return { ...flat, at: flat.at.map(([u, v]) => [x ? Math.log10(u) : u, y ? Math.log10(v) : v]) };
     case "points":
     case "lines": {
       const power = (log: boolean, v: number) => (!log ? v : v > 0 ? Math.log10(v) : flat.as === "lines" && flat.closed && v === 0 ? LOWEST : NaN);

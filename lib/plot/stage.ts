@@ -5,7 +5,8 @@ import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf, 
 import { onPaint } from "@/lib/draw/palette";
 import { snappedOn, written } from "./numbers";
 import { canMove } from "./sheet";
-import { layersOf, paintPlot, type Layer } from "./paint";
+import { holds, layersOf, paintPlot, type Layer } from "./paint";
+import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph } from "./near";
 import type { Pad } from "./pad";
 import type { Span } from "./state";
@@ -57,7 +58,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (mark && !layers.some((l) => l.row === mark!.row)) mark = undefined;
     const s = now();
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), mark, loose: loose() });
+    paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), mark, loose: loose(), edged: true });
     on.read(mark && { X: across(s, mark.x), Y: down(s, mark.y), text: said(mark.x, mark.y) });
   }
   const soon = () => void (frame ||= requestAnimationFrame(paint));
@@ -141,9 +142,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Pace = Point & { time: number; vx: number; vy: number; far: number };
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean }
+    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean; /** The row whose action a click here does. */ click?: string }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
-    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number] }
+    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; picture?: boolean }
     | { do: "trace"; on: Layer }
     | { do: "hold" };
   let doing: Doing | undefined;
@@ -192,6 +193,19 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const line = nearLine(layers, s, X, Y, NEAR.line[k]);
     return line ? { line } : {};
   }
+  /** What does something when it is clicked, also when that is inside its edge. */
+  function clicks({ X, Y }: Point, touch: boolean): string | undefined {
+    const { readings } = store.getState();
+    const s = now();
+    const k = touch ? 1 : 0;
+    return layers.find((l) => readings[l.row]?.click && (nearPoint([l], s, X, Y, NEAR.point[k]) || nearLine([l], s, X, Y, NEAR.line[k]) || holds(context, l, s, X, Y)))?.row;
+  }
+  /** The picture in hand, which can be moved then. */
+  function pictured({ X, Y }: Point) {
+    const { lead, readings } = store.getState();
+    const layer = layers.find((l) => l.row === lead && l.shape.as === "picture");
+    return layer && readings[layer.row]?.moves?.by.some(canMove) && holds(context, layer, now(), X, Y) ? layer : undefined;
+  }
   function begin(e: PointerEvent) {
     if (e.button > 0) return;
     const p = at(e);
@@ -207,12 +221,21 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const s = now();
     const pan = () => void (doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), stretch: e.shiftKey });
     if (e.shiftKey) return pan();
-    const { point, spot, fixed, line } = under(p, e.pointerType !== "mouse");
-    if (point) {
+    const touch = e.pointerType !== "mouse";
+    const { point, spot, fixed, line } = under(p, touch);
+    const click = point ? undefined : clicks(p, touch);
+    const picture = point || click ? undefined : pictured(p);
+    if (click) doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), click };
+    else if (picture && !spot && !fixed && !line && picture.shape.as === "picture") {
+      const [[x0, y0], [x1, y1]] = picture.shape.at;
+      const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      doing = { do: "drag", row: picture.row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, picture: true };
+      pad.settle();
+    } else if (point) {
       const { x, y, row, layer } = point;
       const { column } = layer.shape;
       const line = column === undefined ? undefined : store.getState().readings[row]?.lines?.[column]?.[point.point ?? 0];
-      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, ...(line === undefined ? {} : { cell: [column!, line] }) };
+      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, ...(line === undefined ? {} : { cell: [column!, line] }) };
       pad.settle();
       pad.lead(row);
       put({ x, y, row, color: layer.look.color });
@@ -266,6 +289,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing.do === "drag") {
       const s = now();
       const { cell, row } = doing;
+      // A press that hardly moves is a click.
+      if (!doing.moved && Math.hypot(p.X - doing.from.X, p.Y - doing.from.Y) < 4) return;
+      doing.moved = true;
       const [x, y] = unitsAt(s, p.X + doing.dx, p.Y + doing.dy);
       const free = cell ? pad.freeIn(row, cell[0]) : (store.getState().readings[row]?.moves?.by.map(canMove) ?? []);
       if (!free.some(Boolean)) return;
@@ -273,7 +299,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const [atX, atY] = [numberAt(logs().x, to.x), numberAt(logs().y, to.y)];
       if (cell) pad.dragCell(row, ...cell, atX, atY);
       else pad.drag(row, atX, atY);
-      put({ ...to, row, color: mark?.color ?? colorOf(row) });
+      if (!doing.picture) put({ ...to, row, color: mark?.color ?? colorOf(row) });
     }
   }
   function finish(e: PointerEvent) {
@@ -286,8 +312,10 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     if (doing?.do === "pan" && !doing.moved && e.type === "pointerup") {
       put();
-      pad.lead(undefined);
+      if (doing.click) pad.act(doing.click, "click");
+      else pad.lead(undefined);
     }
+    if (doing?.do === "drag" && !doing.moved && e.type === "pointerup" && store.getState().readings[doing.row]?.click) pad.act(doing.row, "click");
     if (doing?.do === "pan" && doing.moved && !doing.stretch && e.type === "pointerup" && !still.matches) {
       const { time, far, ...speed } = doing.pace;
       if (far >= SHORT && e.timeStamp - time < HELD_MS) {
@@ -301,7 +329,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   }
   function hover(p: Point) {
     const { point, spot, fixed, line } = under(p, false);
-    canvas.style.cursor = point ? "grab" : spot || fixed || line ? "pointer" : "";
+    canvas.style.cursor = point ? "grab" : spot || fixed || line || clicks(p, false) ? "pointer" : pictured(p) ? "grab" : "";
     const near = point ?? fixed;
     const row = near?.row ?? store.getState().lead;
     const found = near ?? spot;
@@ -354,6 +382,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   canvas.addEventListener("wheel", wheel, { passive: false });
   const stop = [
     onPaint(soon),
+    onPicture(soon),
     store.subscribe((next, last) => {
       if (next.plot !== last.plot || next.lead !== last.lead) want();
       // Put somewhere else, or something was typed. What a slider does that plays is neither.

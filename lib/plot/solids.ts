@@ -158,10 +158,10 @@ export function sheet({ at, u, v }: Solid & { as: "sheet" }, box: Box, scope: Sc
   return net.mesh(index);
 }
 
-/** Cells along each side of the box to look for a surface in, what each may be cut into, and about how many of those it may take. */
 /** Of a surface that is nearly everywhere, no more cells than this are drawn, larger ones then: turning it must not stutter. */
 const MOST_CELLS = 24_000;
 const FEWEST = 10;
+/** Cells along each side of the box to look for a surface in, what each may be cut into, and about how many of those it may take. */
 const CELLS = { rough: { n: 20, finest: 1, most: 0 }, quick: { n: 28, finest: 16, most: 7000 }, fine: { n: 48, finest: 16, most: 25_000 } };
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => [c & 1, (c >> 1) & 1, c >> 2]);
 const EDGES = CORNERS.flatMap((_, a) => [1, 2, 4].flatMap((by) => (a & by ? [] : [[a, a | by]])));
@@ -173,7 +173,7 @@ const EDGES = CORNERS.flatMap((_, a) => [1, 2, 4].flatMap((by) => (a & by ? [] :
  * Only those it passes through are cut into small ones, all alike, and from
  * each it is followed into the next. So the less of the box it takes, the finer it is.
  */
-export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1, coarser = 1, whole = false): Mesh {
+export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1, coarser = 1, /** How many large cells it is known to be in, from before. */ seen = 0): Mesh {
   const { into, out, sides } = fitting(box);
   const steps = boxSteps(box);
   const net = new Net();
@@ -186,7 +186,7 @@ export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1,
   };
   const own = CELLS[detail > 0.4 ? "fine" : detail > 0 ? "quick" : "rough"];
   const n = Math.max(FEWEST, Math.round(own.n * coarser));
-  const [finest, most, room] = [whole ? 1 : own.finest, own.most / parts, Math.max(1500, (detail > 0.4 ? MOST_CELLS : MOST_CELLS / 3) / parts)];
+  const [finest, most, room] = [own.finest, own.most / parts, Math.max(1500, (detail > 0.4 ? MOST_CELLS : MOST_CELLS / 3) / parts)];
   // One cell more on each side, so that the faces of the box cut it off cleanly.
   const side = n + 3;
   const lines = [0, 1, 2].map((k) => lattice(into(0, k), n));
@@ -236,11 +236,13 @@ export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1,
     const above = v > 0;
     for (let by = 0.5; by > 0.02 && v > 0 === above; ) {
       let better: number[] | undefined;
-      for (const k of [0, 1, 2])
+      // Once it is through, nothing nearer to 0 on this side takes it back.
+      search: for (const k of [0, 1, 2])
         for (const d of [-by, by]) {
           const q = p.map((c, m) => (m === k ? c + d : c));
           const w = worth(q);
           if (w > 0 === above ? Math.abs(w) < Math.abs(v) : !Number.isNaN(w)) [better, v] = [q, w];
+          if (v > 0 !== above) break search;
         }
       if (better) p = better;
       else by /= 2;
@@ -249,7 +251,7 @@ export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1,
   }
 
   // As finely as there is room for. It passes through about as many small cells as large ones times the square of this.
-  let fine = Math.min(finest, Math.max(1, Math.floor(Math.sqrt(most / Math.max(1, queue.length / 3)))));
+  let fine = Math.min(finest, Math.max(1, Math.floor(Math.sqrt(most / Math.max(1, queue.length / 3, seen)))));
   // A cell takes about 30 steps, or more if f is long.
   const before = remaining();
   value([0, 0, 0]);
@@ -278,8 +280,8 @@ export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1,
   /** Beyond the box, but for what its faces need to cut it off. */
   const outside = (i: number) => i < fine - 1 || i > wide - fine;
   for (let next = 0; next < queue.length; next += 3) {
-    // The large cells were far too large to see it all: it goes on and on into others.
-    if (fine > 1 && next > 9 * cells + 600) return level(f, box, scope, detail, parts, coarser, true);
+    // The large cells were far too large to see it all, and it goes on into others: again, with small ones that aren't as small.
+    if (fine > 1 && queue.length / 3 > 3 * Math.max(cells, seen) + 60) return level(f, box, scope, detail, parts, coarser, (2 * queue.length) / 3);
     const [bi, bj, bk] = [queue[next] * fine, queue[next + 1] * fine, queue[next + 2] * fine];
     for (let c = 0; c < local; c++) for (let b = 0; b < local; b++) for (let a = 0; a < local; a++) mine[(c * local + b) * local + a] = fine === 1 ? values[at(bi + a, bj + b, bk + c)] : value([spot(bi + a, 0), spot(bj + b, 1), spot(bk + c, 2)]);
     for (let c = 0; c < fine; c++)
@@ -343,6 +345,73 @@ export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1,
     net.index.push(a, b, c, a, c, d);
   }
   return net.mesh();
+}
+
+/** Where all of them are above 0: the surface round that, and where the faces of the box cut through it. */
+export function body(all: readonly Run[], box: Box, scope: Scope, detail: number, parts = 1): Mesh {
+  const f: Run = (s) => {
+    let least = Infinity;
+    for (const one of all) {
+      const v = one(s);
+      if (Number.isNaN(v)) return v;
+      least = Math.min(least, v);
+    }
+    return least;
+  };
+  const skin = level(f, box, scope, detail, parts);
+  const { out, sides } = fitting(box);
+  const steps = boxSteps(box);
+  const net = new Net();
+  const n = Math.max(8, Math.round((detail > 0.4 ? 64 : 28) / Math.sqrt(Math.max(1, parts / 2))));
+  for (const axis of [0, 1, 2])
+    for (const face of [-1, 1]) {
+      const [s, t] = [(axis + 1) % 3, (axis + 2) % 3];
+      const normal = [0, 0, 0];
+      normal[axis] = face;
+      const lines = [s, t].map((k) => lattice(fitting(box).into(0, k), n));
+      const corner = (i: number, j: number) => {
+        const p = [0, 0, 0];
+        [p[axis], p[s], p[t]] = [face, lines[0](i / n), lines[1](j / n)];
+        spend(1);
+        // Just inside, where a face of what it is may lie on that of the box.
+        [scope[X], scope[Y], scope[Z]] = p.map((c, k) => out(c * (1 - 1e-6), k));
+        const v = f(scope);
+        return { p, v: Number.isNaN(v) ? -Infinity : v };
+      };
+      type Corner = ReturnType<typeof corner>;
+      const rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => corner(i, j)));
+      const known = new Map<Corner, number>();
+      const put = (c: Corner) => {
+        let at = known.get(c);
+        if (at === undefined) known.set(c, (at = net.add(c.p, normal, c.p.map((d, k) => (k === axis ? BETWEEN : (sides[k].middle + d * sides[k].half) / steps[k])))));
+        return at;
+      };
+      const cut = (a: Corner, b: Corner): Corner => {
+        const share = Number.isFinite(a.v - b.v) ? a.v / (a.v - b.v) : 0.5;
+        return { p: a.p.map((c, k) => c + (b.p[k] - c) * share), v: 0 };
+      };
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const round = [rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]];
+          if (round.every((c) => c.v <= 0)) continue;
+          const kept = round.flatMap((c, k) => {
+            const next = round[(k + 1) % 4];
+            return [...(c.v > 0 ? [c] : []), ...(c.v > 0 !== next.v > 0 ? [cut(c, next)] : [])];
+          }).map(put);
+          for (let k = 2; k < kept.length; k++) net.index.push(kept[0], ...(face > 0 ? [kept[k - 1], kept[k]] : [kept[k], kept[k - 1]]));
+        }
+    }
+  const caps = net.mesh();
+  const join = (a: Float32Array, b: Float32Array) => {
+    const both = new Float32Array(a.length + b.length);
+    both.set(a);
+    both.set(b, a.length);
+    return both;
+  };
+  const index = new Uint32Array(skin.index.length + caps.index.length);
+  index.set(skin.index);
+  index.set(caps.index.map((i) => i + skin.at.length / 3), skin.index.length);
+  return { at: join(skin.at, caps.at), normal: join(skin.normal, caps.normal), lines: join(skin.lines, caps.lines), index };
 }
 
 /** (x(t), y(t), z(t)). */

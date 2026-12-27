@@ -209,3 +209,31 @@ test("what a best fit leaves over, as points", async () => {
   await read();
   expect(pad.store.getState().readings[id(2)].value).toMatch(/^\[\(1, /);
 });
+
+test("an action does its part each time, also when it is pressed faster than it is read", async () => {
+  const { pad, latexes, read, id } = make("a\\to2a", "a=1");
+  const stop = pad.store.subscribe(() => void read());
+  await read();
+  for (let i = 0; i < 4; i++) pad.act(id(0));
+  await expect.poll(() => latexes()[1]).toBe("a=16");
+  pad.undo();
+  expect(latexes()[1]).toBe("a=8");
+  stop();
+});
+test("one that repeats goes on until it is stopped, as one step to undo", async () => {
+  const { pad, latexes, read, id } = make("a\\to a+1", "a=1");
+  pad.patch<Maths>(id(0), { every: 0.02 });
+  const stop = pad.store.subscribe(() => void read());
+  await read();
+  expect(latexes()[1]).toBe("a=1");
+  pad.play(id(0));
+  await expect.poll(() => Number(latexes()[1].slice(2))).toBeGreaterThan(4);
+  pad.play(id(0));
+  await read();
+  const now = latexes()[1];
+  await new Promise((done) => setTimeout(done, 60));
+  expect(latexes()[1]).toBe(now);
+  pad.undo();
+  expect(latexes()[1]).toBe("a=1");
+  stop();
+});

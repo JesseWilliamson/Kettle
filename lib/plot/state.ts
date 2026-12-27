@@ -21,6 +21,10 @@ export type Look = {
   fill?: number;
   /** Words on the plot. What stands in {braces} is worked out: "slope {m}", "({x}, {y})". */
   label?: string;
+  /** A formula for its colour, in place of `color`: C, or rgb(255, 0, 40a). A list of colours goes over its curves or points. */
+  tint?: string;
+  /** What a click on it does, as an action: a -> a + 1. */
+  click?: string;
 };
 export type Slider = { min: number; max: number; step?: number; /** Seconds from one end to the other. */ time?: number; once?: boolean };
 /** What t, θ, u or v runs over, as typed. */
@@ -37,13 +41,17 @@ export type Maths = Look &
     drag?: "x" | "y" | "none";
     /** A best fit goes by the logarithms: far off counts as so many times too much. */
     logs?: boolean;
+    /** An action is done again after so many seconds, once somebody starts it. */
+    every?: number;
   };
 export type Note = Own & { kind: "note"; text: string };
 export type Column = Look & { latex: string; cells: string[]; /** Its points are joined by a line. */ joined?: boolean; /** Its points can be dragged. */ drag?: "xy" | "x" | "y" };
 /** The first column is x; every other one is drawn against it. */
 export type Table = Own & { kind: "table"; columns: Column[] };
 export type Folder = Own & { kind: "folder"; text: string; /** The list doesn't show what is in it. */ closed?: boolean; /** Nothing in it is drawn. */ hidden?: boolean };
-export type Row = Maths | Note | Table | Folder;
+/** A picture that somebody put in. Where its middle is and how large it is are formulas; without `h` it keeps its shape. */
+export type Picture = Own & { kind: "picture"; /** A data: address, never another one. */ src: string; name: string; /** Its height for a width of 1. */ shape: number; x: string; y: string; w: string; h?: string; opacity?: number; hidden?: boolean; click?: string };
+export type Row = Maths | Note | Table | Folder | Picture;
 
 export type Grid = "square" | "polar" | "none";
 /** The numbers along an axis. `pi` writes them in parts of π; `log` goes up by times ten, in 2D. */
@@ -92,13 +100,19 @@ export const emptyPlot = (): Plot => ({ version: VERSION, rows: [], space: false
 
 const blank = (latex: string) => !latex.replace(/\\(?:placeholder(?:\[[^\]]*\])?\{\}|[,;:! ])|\s/g, "");
 export const isEmptyRow = (row: Row) =>
-  row.kind === "maths" ? blank(row.latex) : row.kind === "note" || row.kind === "folder" ? !row.text.trim() : row.columns.every((c) => c.cells.every((cell) => !cell.trim()));
+  row.kind === "picture" ? false : row.kind === "maths" ? blank(row.latex) : row.kind === "note" || row.kind === "folder" ? !row.text.trim() : row.columns.every((c) => c.cells.every((cell) => !cell.trim()));
 /** Whether there is nothing on it worth sending or keeping. */
 export const isEmpty = (plot: Plot) => plot.rows.every(isEmptyRow);
 
 // Reading back ------------------------------------------------------------------
 const MOST_ROWS = 200;
 const MOST_CELLS = 1000;
+/** The characters of one picture, and of all of them: a plot with them still has to fit in a message (lib/draw/pack.ts). */
+export const MOST_PICTURE = 100_000;
+export const MOST_PICTURES = 300_000;
+const isPicture = (v: unknown): v is string => typeof v === "string" && v.length <= MOST_PICTURE && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+/** How many characters the pictures of a plot have. */
+export const pictured = (rows: readonly Row[]) => rows.reduce((n, r) => n + (r.kind === "picture" ? r.src.length : 0), 0);
 type Loose = Record<string, unknown>;
 const object = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});
 const text = (v: unknown, most = 2000) => (typeof v === "string" ? v.slice(0, most) : "");
@@ -122,6 +136,8 @@ const look = (v: Loose, color: string): Look =>
     opacity: share(v.opacity, 0.1, 0.99),
     fill: share(v.fill, 0, 1),
     label: text(v.label, 200) || undefined,
+    tint: text(v.tint, 200) || undefined,
+    click: text(v.click, 400) || undefined,
   });
 function slider(v: unknown): Slider | undefined {
   const { min, max, step, time, once } = object(v);
@@ -148,7 +164,15 @@ function row(v: unknown, before: readonly Row[], seen: Set<string>): Row | undef
   const own = { id, ...(typeof r.in === "string" && r.in !== id ? { in: r.in } : {}) };
   if (r.kind === "note") return { ...own, kind: "note", text: text(r.text, 4000) };
   if (r.kind === "folder") return some({ id, kind: "folder" as const, text: text(r.text, 200), closed: r.closed === true || undefined, hidden: r.hidden === true || undefined });
-  if (r.kind === "maths") return some({ ...own, kind: "maths" as const, latex: text(r.latex), ...look(r, nextColor(before)), slider: slider(r.slider), ranges: ranges(r.ranges), drag: one(r.drag, "x", "y", "none"), logs: r.logs === true || undefined });
+  if (r.kind === "maths") return some({ ...own, kind: "maths" as const, latex: text(r.latex), ...look(r, nextColor(before)), slider: slider(r.slider), ranges: ranges(r.ranges), drag: one(r.drag, "x", "y", "none"), logs: r.logs === true || undefined, every: share(r.every, 0.02, 3600) });
+  if (r.kind === "picture") {
+    if (!isPicture(r.src) || pictured(before) + r.src.length > MOST_PICTURES) return;
+    const formula = (v: unknown, otherwise: string) => text(v, 200) || otherwise;
+    return some({
+      ...own, kind: "picture" as const, src: r.src, name: text(r.name, 100), shape: share(r.shape, 0.01, 100) ?? 1, x: formula(r.x, "0"), y: formula(r.y, "0"), w: formula(r.w, "6"), h: text(r.h, 200) || undefined,
+      opacity: share(r.opacity, 0.1, 0.99), hidden: r.hidden === true || undefined, click: text(r.click, 400) || undefined,
+    });
+  }
   if (r.kind !== "table" || !Array.isArray(r.columns) || !r.columns.length) return;
   const columns = r.columns.slice(0, 8).map((c, i): Column => {
     const column = object(c);

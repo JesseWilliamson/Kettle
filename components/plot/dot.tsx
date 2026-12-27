@@ -6,12 +6,14 @@ import { cn } from "cn";
 import { paint } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
 import type { Folder, Look, Row } from "@/lib/plot/state";
-import { usePlot } from "./parts";
+import { usePadState, usePlot } from "./parts";
 
 export function Dot({ row, column, small }: { row: Row; column?: number; small?: boolean }) {
   const { pad } = usePlot();
   useLook();
-  const look = (row.kind === "table" ? row.columns[column ?? 1] : row) as Look;
+  const own = (row.kind === "table" ? row.columns[column ?? 1] : row) as Look;
+  const tint = usePadState((s) => s.readings[row.id]?.tints?.[row.kind === "table" ? (column ?? 1) : 0]?.[0]);
+  const look = { ...own, color: row.kind === "picture" ? "$ink-half" : own.tint && tint ? "$" + tint : own.color };
   const { hidden } = look;
   const toggle = () => (row.kind === "table" ? pad.column(row.id, column ?? 1, { hidden: !hidden || undefined }) : pad.patch(row.id, { hidden: !hidden || undefined }));
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 // The plot's menu, the axes in detail, and its shortcuts.
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { GraduationCap, PanelRightClose, Settings, SlidersHorizontal } from "lucide-react";
 import { ExportImageIcon, HelpIcon, PngIcon, TrashIcon } from "@/components/draw/excalidraw-icons";
 import { toast } from "@/components/toaster";
@@ -141,6 +141,8 @@ export function Axes({ stage, onClose }: { stage?: Stage; onClose: () => void })
   const { pad } = usePlot();
   const { space, box, view, settings } = usePadState((s) => s.plot);
   void view;
+  // A zoom that still glides would change the numbers under the cursor.
+  useLayoutEffect(() => pad.halt?.(), [pad]);
   const logs = space ? { x: false, y: false } : logsOf(settings);
   const isLog = (axis: AxisName) => axis !== "z" && logs[axis];
   const seen = space || !stage ? box : { ...box, ...stage.seen() };
@@ -294,6 +296,8 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Note", "\" in an empty row"],
     ["Best fit", "~"],
     ["With a value of its own", "with a = 3"],
+    ["An action", "a -> a + 1"],
+    ["A function by itself", "f(0) = 1", "f(n) = n f(n-1)"],
     ["One for each", "[n^2 for n = [1...5]]"],
     ["Leave the formula", "Esc"],
   ]],
@@ -309,6 +313,9 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Undo", "Ctrl+Z"],
     ["Redo", REDO],
     ["2D or 3D", "Alt+3"],
+    ["Show or hide the row", "Shift+Alt+H"],
+    ["Duplicate the row", "Shift+Alt+D"],
+    ["New table", "Shift+Alt+T"],
     ["Copy as image", "Shift+Alt+C"],
     ["Shortcuts", mac ? "⌘/" : "Ctrl+/", "?"],
   ]],

@@ -4,17 +4,19 @@
 // the rest. Where that is narrow, as on a phone, the list is below the plot.
 // Load it with next/dynamic and ssr: false, never directly: it needs a browser.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { FolderClosed, House, Keyboard, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen, Plus, SquareFunction, StickyNote, Table2 } from "lucide-react";
+import { FolderClosed, House, Image as ImageIcon, Keyboard, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen, Plus, SquareFunction, StickyNote, Table2 } from "lucide-react";
 import { cn } from "cn";
 import { ZoomInIcon, ZoomOutIcon } from "@/components/draw/excalidraw-icons";
+import { toast } from "@/components/toaster";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { preferences } from "@/lib/account";
 import { openedByHand } from "@/lib/draw/panel";
 import { plots } from "@/lib/plot/drafts";
 import { listed } from "@/lib/plot/folders";
+import { pictureFrom } from "@/lib/plot/pictures";
 import { keep, type Keeper } from "@/lib/plot/keep";
 import { createPad, type Pad } from "@/lib/plot/pad";
-import { emptyPlot, isEmptyRow, START_BOX } from "@/lib/plot/state";
+import { emptyPlot, isEmptyRow, MOST_PICTURES, pictured, START_BOX, type Folder, type Maths, type Picture, type Table } from "@/lib/plot/state";
 import { isHome, type Sides } from "@/lib/plot/view";
 import { Graph, type GraphHandle } from "./graph";
 import { Keypad } from "./keypad";
@@ -126,6 +128,16 @@ function Controls({ pad, graph, covers, root }: { pad: Pad; graph: React.RefObje
       else if (!ctrl && !typing && e.key === "?") setDialog("help");
       else if (!ctrl && e.altKey && !e.shiftKey && e.code === "Digit3") pad.change({ space: !pad.store.getState().plot.space });
       else if (!ctrl && e.shiftKey && e.altKey && e.code === "KeyC") copyAsImage(pad.store.getState().plot);
+      else if (!ctrl && e.shiftKey && e.altKey && (e.code === "KeyD" || e.code === "KeyH")) {
+        const { lead, plot } = pad.store.getState();
+        const row = plot.rows.find((r) => r.id === lead);
+        if (!row) return;
+        if (e.code === "KeyD") pad.duplicate(row.id);
+        else if (row.kind === "table") {
+          const hide = row.columns.slice(1).some((c) => !c.hidden);
+          pad.patch<Table>(row.id, { columns: row.columns.map((c, i) => (i ? { ...c, hidden: hide || undefined } : c)) });
+        } else if (row.kind !== "note") pad.patch<Maths | Picture | Folder>(row.id, { hidden: !row.hidden || undefined });
+      } else if (!ctrl && e.shiftKey && e.altKey && e.code === "KeyT") pad.addTable(undefined, pad.store.getState().lead);
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -332,42 +344,67 @@ function Beside({ onAxes, onHelp, small }: { onAxes: () => void; onHelp: () => v
 }
 
 /** What can be put on the list. */
-const ADD: { name: string; icon: ReactNode; do: (pad: Pad) => void }[] = [
+const ADD: { name: string; icon: ReactNode; /** Without it, a file is asked for. */ do?: (pad: Pad) => void }[] = [
   { name: "Formula", icon: <SquareFunction />, do: (pad) => pad.addMaths() },
   { name: "Table", icon: <Table2 />, do: (pad) => pad.addTable(undefined, pad.store.getState().lead) },
   { name: "Note", icon: <StickyNote />, do: (pad) => pad.addNote(pad.store.getState().lead) },
+  { name: "Picture", icon: <ImageIcon /> },
   { name: "Folder", icon: <FolderClosed />, do: (pad) => pad.addFolder(pad.store.getState().lead) },
 ];
 function Add() {
   const { pad } = usePlot();
   /** The row has the focus once the menu is gone. */
   const next = useRef<(typeof ADD)[number]>(undefined);
+  const file = useRef<HTMLInputElement>(null);
+  const take = async (picked?: File) => {
+    if (!picked) return;
+    try {
+      const { plot, lead } = pad.store.getState();
+      pad.addPicture(await pictureFrom(picked, MOST_PICTURES - pictured(plot.rows)), lead);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "The picture couldn’t be added.", { tone: "error" });
+    }
+  };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Tap aria-label="Add" title="Add">
-          <Plus />
-        </Tap>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        data-plot-part
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        className="min-w-[180px]"
-        onCloseAutoFocus={(e) => {
-          if (!next.current) return;
-          e.preventDefault();
-          next.current.do(pad);
-          next.current = undefined;
+    <>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Picture"
+        onChange={(e) => {
+          void take(e.target.files?.[0]);
+          // The same one again is a change, too.
+          e.target.value = "";
         }}
-      >
-        {ADD.map((a) => (
-          <Item key={a.name} icon={a.icon} onSelect={() => void (next.current = a)}>
-            {a.name}
-          </Item>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Tap aria-label="Add" title="Add">
+            <Plus />
+          </Tap>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          data-plot-part
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          className="min-w-[180px]"
+          onCloseAutoFocus={(e) => {
+            if (!next.current) return;
+            e.preventDefault();
+            next.current.do?.(pad);
+            next.current = undefined;
+          }}
+        >
+          {ADD.map((a) => (
+            <Item key={a.name} icon={a.icon} onSelect={() => (a.do ? void (next.current = a) : file.current!.click())}>
+              {a.name}
+            </Item>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

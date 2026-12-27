@@ -36,11 +36,13 @@ async function inTheme(src: string, made: Made, surface: Surface, look: Look, ti
   const context = canvas.getContext("2d")!;
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const under = getComputedStyle(document.documentElement).getPropertyValue(surface).trim();
-  // Lines get too faint to see when they are made this small, so they are laid down twice.
-  recolor(pixels.data, made, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!, tiny ? 2 : 1);
-  context.putImageData(pixels, 0, 0);
+  if (!made.photo) {
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    const under = getComputedStyle(document.documentElement).getPropertyValue(surface).trim();
+    // Lines get too faint to see when they are made this small, so they are laid down twice.
+    recolor(pixels.data, made, colors(look), rgb(under) ?? rgb(look.dark ? DARK_SURFACE : LIGHT_SURFACE)!, tiny ? 2 : 1);
+    context.putImageData(pixels, 0, 0);
+  }
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done));
   if (!blob) throw Error("The picture couldn’t be drawn.");
   return URL.createObjectURL(blob);
@@ -51,21 +53,21 @@ async function inTheme(src: string, made: Made, surface: Surface, look: Look, ti
  * a real picture of what is seen, so copying or saving it gives the same.
  * `made` is what the drawing was painted with, as far as it's known. `tiny` is for thumbnails.
  */
-export function useThemed(src: string | undefined, { accent, custom }: Made, surface: Surface, tiny = false) {
+export function useThemed(src: string | undefined, { accent, custom, photo }: Made, surface: Surface, tiny = false) {
   const look = useLook();
   const [shown, setShown] = useState<string>();
   const own = custom?.join(" ");
   useEffect(() => {
     if (!src) return setShown(undefined);
     let current = true;
-    inTheme(src, { accent, custom: own?.split(" ") }, surface, look, tiny).then(
+    inTheme(src, { accent, custom: own?.split(" "), photo }, surface, look, tiny).then(
       (url) => (current ? setShown(url) : URL.revokeObjectURL(url)),
       (e) => console.error("drawing", e),
     );
     return () => {
       current = false;
     };
-  }, [src, accent, own, surface, look, tiny]);
+  }, [src, accent, own, photo, surface, look, tiny]);
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown)), [shown]);
   return shown;
 }

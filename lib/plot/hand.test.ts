@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { describe } from "./describe";
 import { Engine } from "./engine";
-import { isTeachers, join, patchOf, putBelow, teachersId, viewWith, withoutTeachers } from "./hand";
+import { isTeachers, join, patchOf, putBelow, teachersId, viewWith, withoutPictures, withoutTeachers } from "./hand";
 import { emptyPlot, maths, readPlot, type Maths, type Plot, type Row } from "./state";
 
 const row = (id: string, latex: string, more: object = {}) => ({ ...maths(latex), id, ...more }) as Maths;
@@ -64,4 +64,17 @@ test("a view has all in it that was asked for, with round circles unless the axe
 test("the description says whose a row is", () => {
   const all = plot(row("a", "y=x"), row(teachersId(), "y=2"));
   expect(describe(all, new Engine().read(all)).split("\n").slice(1)).toEqual([expect.stringMatching(/^1\. \$y=x\$/), expect.stringMatching(/^2\. \(by the teacher\) \$y=2\$/)]);
+});
+
+test("a picture goes to the teacher without what it shows, and has it still when the teacher has hidden it", () => {
+  const src = "data:image/png;base64," + "iVBORw0K".repeat(9000);
+  const picture: Row = { id: "p", kind: "picture", src, name: "Map", shape: 1, x: "0", y: "0", w: "4" };
+  const now = readPlot(plot(row("a", "y=x"), picture));
+  const sent = readPlot(JSON.parse(JSON.stringify({ ...now, rows: withoutPictures(now.rows) })));
+  expect(JSON.stringify(sent).length).toBeLessThan(2000);
+  expect(sent.rows).toHaveLength(2);
+  const after = { ...sent, rows: sent.rows.map((r) => (r.id === "p" ? ({ ...r, hidden: true } as Row) : r)) };
+  const { rows, missed } = join(now, patchOf(sent, after));
+  expect(missed).toEqual([]);
+  expect(rows[1]).toMatchObject({ src, hidden: true });
 });

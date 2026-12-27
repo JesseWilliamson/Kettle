@@ -29,6 +29,8 @@ export type Sendable = {
   accent?: string;
   /** Its colours that aren't of the list, as "$#rrggbb". */
   custom?: string[];
+  /** There is a photo on it, whose colours stay. */
+  photo?: true;
 };
 export type PadDraft = Sendable & { scene: readonly Mark[] };
 export type PadState<Draft = PadDraft> = {
@@ -266,10 +268,11 @@ export async function giveBack(key: string, draft: PadDraft) {
 }
 
 /** As it goes to the server; see lib/schema/chat.ts. */
-export const drawingTurn = ({ picture, text, packed, accent, custom }: Sendable): DrawingTurn => ({
+export const drawingTurn = ({ picture, text, packed, accent, custom, photo }: Sendable): DrawingTurn => ({
   images: [{ data: picture.src.slice(picture.src.indexOf(",") + 1) }],
   ...(text ? { text } : {}),
   ...(packed ? { scene: packed } : {}),
   ...(accent ? { accent } : {}),
   ...(custom ? { custom } : {}),
+  ...(photo ? { photo } : {}),
 });

@@ -87,6 +87,8 @@ test("Pictures are stored by account and chat, read back only there, and go with
   assert.equal(await drawings.read(me, chat2, kept.id, 0), null);
   for (const part of [1, 5, -1, 0.5, "0", "../0", null]) assert.equal(await drawings.read(me, chatId, kept.id, part), null);
   for (const [c, d] of [["../" + chatId, kept.id], [chatId, "../" + kept.id], [null, kept.id], [chatId, {}]]) assert.equal(await drawings.read(me, c, d, 0), null);
+  assert.equal((await drawings.save(me, chat2, checkDrawing({ images: [{ data: b64(png()) }], photo: true })!)).photo, true);
+  assert.equal(checkDrawing({ images: [{ data: b64(png()) }], photo: "yes" })!.photo, undefined);
   const second = await drawings.save(me, chat2, sent);
   const third = await drawings.save(me, chat2, sent);
   await drawings.discard(me, chat2, third.id);

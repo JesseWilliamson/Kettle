@@ -5,10 +5,12 @@ import { colors, DARK_SURFACE, isCustom, paint, rgb, withColors } from "@/lib/dr
 import { pack } from "@/lib/draw/pack";
 import { recolor } from "@/lib/draw/recolor";
 import { describe } from "./describe";
+import { asDrawn } from "./folders";
 import type { PlotDraft } from "./drafts";
 import { layersOf, paintPlot, thingsOf } from "./paint";
+import { picturesReady } from "./pictures";
 import type { Reading } from "./sheet";
-import { isEmpty, type Plot, type Span } from "./state";
+import { isEmpty, type Look, type Plot, type Span } from "./state";
 import { shown, type Size } from "./view";
 import { Work } from "./work";
 
@@ -72,6 +74,7 @@ const draw = (plot: Plot, all: Record<string, string>, scale: number) =>
       const named = (name: string) => withColors(all, () => paint(name));
       return { canvas: await spacePicture({ things, box, settings, paint: named, covered: OPEN }, { ...size, scale }), readings };
     }
+    await picturesReady(picturesOf(plot));
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [Math.round(size.w * scale), Math.round(size.h * scale)];
     // It is read straight back, which the page would have to wait for if the graphics card had painted it.
@@ -94,8 +97,14 @@ const urlOf = async (canvas: HTMLCanvasElement) => {
   });
 };
 
-const customOf = (plot: Plot) =>
-  [...new Set(plot.rows.flatMap((r) => (r.kind === "maths" ? [r.color] : r.kind === "table" ? r.columns.map((c) => c.color) : [])))].filter(isCustom).slice(0, MAX_CUSTOM);
+/** The pictures that are seen on it. */
+const picturesOf = ({ rows, space }: Plot) => (space ? [] : asDrawn(rows).flatMap((r) => (r.kind === "picture" && !r.hidden ? [r.src] : [])));
+/** Its colours that aren't of the app's list, also those that formulas give. */
+function customOf(plot: Plot, readings: Record<string, Reading>) {
+  const looks = plot.rows.flatMap((r): Look[] => (r.kind === "maths" ? [r] : r.kind === "table" ? r.columns : []));
+  const tints = plot.rows.flatMap((r) => Object.values(readings[r.id]?.tints ?? {}).flat());
+  return [...new Set([...looks.map((l) => l.color), ...tints.map((t) => "$" + t)])].filter(isCustom).slice(0, MAX_CUSTOM);
+}
 
 /** All that is sent for this state of a plot, or nothing if it is empty. Dark on white whatever the theme. */
 export async function renderPlot(plot: Plot): Promise<PlotDraft | undefined> {
@@ -108,8 +117,8 @@ export async function renderPlot(plot: Plot): Promise<PlotDraft | undefined> {
     const src = await urlOf(canvas);
     if (src.length > MAX_IMAGE_CHARS && scale > 0.4) continue;
     const packed = await pack([plot]);
-    const custom = customOf(plot);
-    return { plot, picture: { src, w: canvas.width, h: canvas.height }, text: describe(plot, readings, accent), ...(packed ? { packed } : {}), accent, ...(custom.length ? { custom } : {}) };
+    const custom = customOf(plot, readings);
+    return { plot, picture: { src, w: canvas.width, h: canvas.height }, text: describe(plot, readings, accent), ...(packed ? { packed } : {}), accent, ...(custom.length ? { custom } : {}), ...(picturesOf(plot).length ? { photo: true as const } : {}) };
   }
 }
 
@@ -119,11 +128,11 @@ async function picture(plot: Plot): Promise<Blob> {
   const dark = resolvedTheme(appearance) === "dark";
   const { accent } = appearance;
   const now = colors({ dark, accent });
-  const { canvas } = await draw(plot, plot.space ? colors({ dark: false, accent }) : now, 3);
+  const { canvas, readings } = await draw(plot, plot.space ? colors({ dark: false, accent }) : now, 3);
   if (plot.space && dark) {
     const context = canvas.getContext("2d")!;
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    recolor(pixels.data, { accent, custom: customOf(plot) }, now, rgb(DARK_SURFACE)!);
+    recolor(pixels.data, { accent, custom: customOf(plot, readings) }, now, rgb(DARK_SURFACE)!);
     context.putImageData(pixels, 0, 0);
   }
   return blobOf(canvas);

@@ -133,6 +133,7 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
           };
           space = openSpace(el, { box: turned, lost: () => setState("lost") });
           pad.zoom = space.zoom;
+          pad.halt = space.halt;
           setState("shown");
           show();
         } catch (e) {
@@ -145,24 +146,34 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
     const read = (e: PointerEvent) => {
       if (e.type === "pointermove" && (e.buttons || e.pointerType !== "mouse")) return;
       const at = space?.at(e.clientX, e.clientY);
+      el.style.cursor = at && pad.store.getState().readings[at.row]?.click ? "pointer" : "";
       const box = el.getBoundingClientRect();
       write(sides.current)(at && { X: e.clientX - box.left, Y: e.clientY - box.top, text: name(at.x, at.y, at.z) });
     };
     const leave = () => write(sides.current)();
+    /** A click on something that does something then, and not the end of turning it. */
+    let from: [number, number] = [0, 0];
+    const press = (e: PointerEvent) => void ((from = [e.clientX, e.clientY]), leave());
+    const click = (e: Event) => {
+      const { clientX, clientY } = e as PointerEvent;
+      const row = Math.hypot(clientX - from[0], clientY - from[1]) < 5 && space?.at(clientX, clientY)?.row;
+      if (row && pad.store.getState().readings[row]?.click) pad.act(row, "click");
+      else read(e as PointerEvent);
+    };
     el.addEventListener("pointermove", read);
-    el.addEventListener("click", read as (e: Event) => void);
-    el.addEventListener("pointerdown", leave);
+    el.addEventListener("click", click);
+    el.addEventListener("pointerdown", press);
     el.addEventListener("pointerleave", leave);
     return () => {
       over = true;
       cancelAnimationFrame(frame);
       stop.forEach((s) => s());
       el.removeEventListener("pointermove", read);
-      el.removeEventListener("click", read as (e: Event) => void);
-      el.removeEventListener("pointerdown", leave);
+      el.removeEventListener("click", click);
+      el.removeEventListener("pointerdown", press);
       el.removeEventListener("pointerleave", leave);
       space?.close();
-      pad.zoom = undefined;
+      pad.zoom = pad.halt = undefined;
       give(ref, null);
     };
   }, [pad, turn]);

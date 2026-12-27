@@ -20,7 +20,7 @@ tight.replaceSync('span[style$="width:0.17em"]:has(+ .ML__left-right) { width: 0
 
 const COMMANDS = "sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh coth ln log exp min max gcd";
 const WORDS =
-  "arcsec arccsc arccot sech csch arsinh arcosh artanh lcm abs floor ceil round sign mod mean median total length count sort join unique stdev stdevp var varp corr quantile polygon triangle segment vector circle sphere distance midpoint nCr nPr for with quartile stats cov covp spearman random shuffle normaldist tdist uniformdist poissondist binomialdist pdf cdf inversecdf histogram dotplot boxplot";
+  "arcsec arccsc arccot sech csch arsinh arcosh artanh lcm abs floor ceil round sign mod mean median total length count sort join unique stdev stdevp var varp corr quantile polygon triangle segment vector circle sphere distance midpoint nCr nPr for with quartile stats cov covp spearman random shuffle normaldist tdist uniformdist poissondist binomialdist pdf cdf inversecdf histogram dotplot boxplot rgb hsv tone";
 const GREEK = "alpha beta gamma delta epsilon zeta eta theta kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Xi Sigma Phi Psi Omega";
 const words = (all: string, latex: (word: string) => string) => Object.fromEntries(all.split(" ").map((w) => [w, latex(w)]));
 const shortcuts = {
@@ -29,7 +29,7 @@ const shortcuts = {
   ...words(GREEK, (w) => "\\" + w),
   sqrt: "\\sqrt{#?}", cbrt: "\\sqrt[3]{#?}", nthroot: "\\sqrt[#?]{#?}", infinity: "\\infty", infty: "\\infty",
   sum: "\\sum_{n=#?}^{#?}", prod: "\\prod_{n=#?}^{#?}", int: "\\int_{#?}^{#?}",
-  "<=": "\\le", ">=": "\\ge", "=<": "\\le", "=>": "\\ge", "!=": "\\ne", "*": "\\cdot", "~": "\\sim", "...": "\\ldots",
+  "<=": "\\le", ">=": "\\ge", "=<": "\\le", "=>": "\\ge", "!=": "\\ne", "*": "\\cdot", "~": "\\sim", "...": "\\ldots", "->": "\\to",
 };
 const MOVES: [string, string, string?][] = [
   ["left", "moveToPreviousChar"], ["right", "moveToNextChar"], ["up", "moveUp"], ["down", "moveDown"],

@@ -26,6 +26,9 @@ export type Node =
   | { t: "part"; of: Node; part: number }
   | { t: "each"; body: Node; over: { name: string; list: Node }[]; /** Only those it holds for. */ when?: Node };
 
+/** What an action does: gives names new values, all at once. */
+export type Act = { set: string; to: Node } | { all: Act[] } | { cases: { when?: Node; then: Act }[] };
+
 /** Something in a row that can't be read or worked out, in words for the person. */
 export class Mistake extends Error {
   /** `unfinished`: it may well be right once more is typed. */
@@ -55,6 +58,7 @@ export const FUNCTIONS: Record<string, [number, number]> = {
   normaldist: [0, 2], tdist: [0, 1], uniformdist: [0, 2], poissondist: [0, 1], binomialdist: [0, 2], pdf: [2, 2], cdf: [2, 3], inversecdf: [2, 2],
   histogram: [1, 2], dotplot: [1, 2], boxplot: [1, 2],
   polygon: [1, 99], segment: [2, 2], vector: [1, 2], circle: [2, 2], sphere: [2, 2],
+  rgb: [3, 3], hsv: [3, 3], tone: [1, 2],
 };
 const ALIASES: Record<string, string> = {
   asin: "arcsin", acos: "arccos", atan: "arctan", arctg: "arctan", tg: "tan", arcsinh: "arsinh", arccosh: "arcosh", arctanh: "artanh",
@@ -69,11 +73,11 @@ const SAME: Record<string, string> = { varepsilon: "epsilon", vartheta: "theta",
 const SYMBOLS: Record<string, string> = {
   cdot: "*", times: "*", ast: "*", div: "/", le: "<=", leq: "<=", leqslant: "<=", ge: ">=", geq: ">=", geqslant: ">=", ne: "!=", neq: "!=",
   lt: "<", gt: ">", sim: "~", lbrace: "{:", rbrace: ":}", "{": "{:", "}": ":}", lbrack: "[", rbrack: "]", lparen: "(", rparen: ")",
-  dots: "...", ldots: "...", cdots: "...", prime: "'", "%": "%", vert: "|", mid: "|", lvert: "|(", rvert: ")|", colon: ":", minus: "-", plus: "+",
+  dots: "...", ldots: "...", cdots: "...", prime: "'", "%": "%", vert: "|", mid: "|", lvert: "|(", rvert: ")|", colon: ":", minus: "-", plus: "+", to: "->", rightarrow: "->",
   lfloor: "floor(", rfloor: ")floor", lceil: "ceil(", rceil: ")ceil",
 };
 const PASTED: Record<string, string> = {
-  "−": "-", "–": "-", "·": "*", "×": "*", "∗": "*", "÷": "/", "≤": "<=", "≥": ">=", "≠": "!=", "…": "...", "′": "'", "’": "'",
+  "−": "-", "–": "-", "·": "*", "×": "*", "∗": "*", "÷": "/", "≤": "<=", "≥": ">=", "≠": "!=", "…": "...", "→": "->", "′": "'", "’": "'",
 };
 const IGNORED = new Set(["left", "right", "mleft", "mright", "big", "Big", "bigl", "bigr", "Bigl", "Bigr", "limits", "nolimits", "displaystyle", "textstyle", "quad", "qquad", ",", ";", ":", "!", " ", "relax"]);
 const BUILT = new Set(["frac", "dfrac", "tfrac", "cfrac", "sqrt", "sum", "prod", "int"]);
@@ -147,7 +151,7 @@ export function tokens(latex: string): Token[] {
       else if (GREEK.has(SAME[name] ?? name) || functionName(name)) out.push(word(name));
       else throw new Mistake(`“\\${name}” isn’t something this can read.`);
     } else {
-      const sign = /^(?:\.\.\.|<=|>=|!=|[-+*/^_=<>~()[\]{},:;|'!%.])/.exec(rest)?.[0];
+      const sign = /^(?:\.\.\.|<=|>=|!=|->|[-+*/^_=<>~()[\]{},:;|'!%.])/.exec(rest)?.[0];
       const char = String.fromCodePoint(latex.codePointAt(i)!);
       i += (sign ?? char).length;
       if (sign) out.push({ k: "s", v: sign });
@@ -205,6 +209,46 @@ class Reader {
     return token.k === "gap" ? "An empty box" : `“${(shown[token.v] ?? token.v).replace("\\", "")}”`;
   }
 
+  /** a → a + 1, b → 2: with cases {a < 5: a → a + 1, a → 0}, or several in brackets. */
+  acts(end = ""): Act {
+    const all: Act[] = [];
+    do all.push(this.act());
+    while (this.take(","));
+    if (!this.is(end)) {
+      if (this.next === END) throw unfinished("A bracket is still open.");
+      throw new Mistake(`${this.said()} is in a place where it can’t be read.`);
+    }
+    return all.length > 1 ? { all } : all[0];
+  }
+  private act(): Act {
+    if (this.take("(")) {
+      const act = this.acts(")");
+      this.close(")");
+      return act;
+    }
+    if (this.take("{:")) {
+      const cases: { when?: Node; then: Act }[] = [];
+      do {
+        // The last may have no condition. Looking ahead can cut a number in two, which is put back.
+        const [at, before] = [this.at, [...this.all]];
+        const bare = this.is("{:") || (!!this.name() && this.is("->"));
+        this.at = at;
+        this.all.splice(0, Infinity, ...before);
+        if (bare) cases.push({ then: this.act() });
+        else {
+          const when = this.relation();
+          if (when.t !== "rel" || !this.take(":")) throw unfinished("Write a condition and what to do then: {a < 5: a → a + 1}.");
+          cases.push({ when, then: this.act() });
+        }
+      } while (this.take(","));
+      this.close(":}");
+      return { cases };
+    }
+    const set = this.name();
+    if (!set || !this.take("->")) throw unfinished("An action gives a name a new value: a → a + 1.");
+    if (this.next === END) throw unfinished("Write something after “→”.");
+    return { set, to: this.with(this.sum()) };
+  }
   row(): Node {
     const node = this.with(this.relation());
     if (this.next === END) return node;
@@ -272,7 +316,8 @@ class Reader {
     const token = this.next;
     if (token.k !== "s") return !this.atDifferential();
     if (token.v === "|") return !this.openBars;
-    return ["(", "{:", "{", "|(", "floor(", "ceil(", "\\frac", "\\sqrt", "\\sum", "\\prod", "\\int"].includes(token.v);
+    // After anything but a number, "[" has been taken for a place in a list.
+    return ["(", "[", "{:", "{", "|(", "floor(", "ceil(", "\\frac", "\\sqrt", "\\sum", "\\prod", "\\int"].includes(token.v);
   }
   private atDifferential() {
     const after = this.all[this.at + 1];
@@ -672,7 +717,7 @@ class Reader {
   }
   /** What a function without brackets takes: sin 2x cos x is sin(2x)·cos(x). */
   private bare(fn: string): Node {
-    if (this.next === END || !(this.startsFactor() || this.is("["))) throw unfinished(`Write what ${fn} works on: ${fn}(x).`);
+    if (this.next === END || !this.startsFactor()) throw unfinished(`Write what ${fn} works on: ${fn}(x).`);
     if (++this.depth > MAX_DEPTH) throw new Mistake("There are too many functions inside each other to read this.");
     let node = this.power();
     while (this.startsFactor() && this.next.k !== "fn") node = op("*", node, this.power());
@@ -743,5 +788,9 @@ export function functionOf(latex: string): string | undefined {
   }
 }
 
+/** Whether a row is an action: a → a + 1. */
+export const isAct = (latex: string) => /\\(to|rightarrow)(?![a-zA-Z])|->|→/.test(latex);
+/** What an action does. Throws a Mistake. */
+export const readAct = (latex: string, functions: ReadonlySet<string> = new Set()): Act => new Reader(tokens(latex), functions).acts();
 /** The tree of a row. Throws a Mistake. */
 export const read = (latex: string, functions: ReadonlySet<string> = new Set()): Node => new Reader(tokens(latex), functions).row();

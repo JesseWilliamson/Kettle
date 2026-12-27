@@ -58,6 +58,18 @@ export type CalculatorTurn = {
 /** In characters, as JSON. */
 export const MOST_PLOT = 60_000;
 
+/** What goes in place of a picture's data where only its place counts. readPlot() takes it for a picture. */
+const STAND_IN = "data:image/png;base64,AAAA";
+/** Rows without what their pictures show, which would be too much to send each time. */
+export const withoutPictures = (rows: readonly Row[]): Row[] => rows.map((r) => (r.kind === "picture" ? { ...r, src: STAND_IN } : r));
+/** The same row with its picture again, if that is among these. */
+export function withPicture(row: Row, from: readonly Row[]): Row {
+  if (row.kind !== "picture" || row.src !== STAND_IN) return row;
+  const own = from.find((r) => r.id === row.id);
+  return own?.kind === "picture" ? { ...row, src: own.src } : row;
+}
+export const isBare = (row: Row) => row.kind === "picture" && row.src === STAND_IN;
+
 const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v;
 /** The same row, wherever it lies and whatever order its fields were written in. */
@@ -98,7 +110,8 @@ export function join(now: Pick<Plot, "rows" | "space">, patch: Patch): Pick<Plot
   let rows = [...now.rows];
   const missed: string[] = [];
   const put: string[] = [];
-  for (const { row, was, below } of patch.put) {
+  for (const { row: bare, was: before, below } of patch.put) {
+    const [row, was] = [withPicture(bare, rows), before && withPicture(before, rows)];
     const there = rows.find((r) => r.id === row.id);
     if (!was) {
       if (there) continue;

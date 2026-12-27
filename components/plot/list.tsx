@@ -3,19 +3,22 @@
 // The rows of the plot: formulas, notes, tables, and folders for them.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { convertAsciiMathToLatex } from "mathlive";
-import { ChevronRight, Dices, GraduationCap, X } from "lucide-react";
+import { ChevronRight, Dices, GraduationCap, MousePointerClick, Volume2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { paint } from "@/lib/draw/palette";
+import { useLook } from "@/lib/draw/theme";
 import { folderOf, listed, type Place } from "@/lib/plot/folders";
 import { isTeachers } from "@/lib/plot/hand";
 import { minus, written } from "@/lib/plot/numbers";
+import { openTone, type Tone } from "@/lib/plot/tones";
 import { pastedFormulas, pastedTable } from "@/lib/plot/paste";
 import { isBlank, shownName } from "@/lib/plot/read";
-import { isEmptyRow, type Folder, type Maths, type Note, type Range, type Row } from "@/lib/plot/state";
+import { isEmptyRow, type Folder, type Maths, type Note, type Picture, type Range, type Row } from "@/lib/plot/state";
 import { Dot, FolderDot, Warning } from "./dot";
 import { Field, type FieldHandle } from "./field";
 import { RowMenu } from "./look";
-import { Tap, usePadState, usePlot } from "./parts";
+import { Entry, numberOf, Tap, usePadState, usePlot } from "./parts";
 import { PlayButton, SliderLine } from "./slider";
 import { Table } from "./table";
 
@@ -175,7 +178,7 @@ const RowLine = memo(function RowLine({ row, number, inside, alone, by, held, on
     if (next) pad.focus(next.id, "end", next.kind === "table" && to === "up" ? [0, Math.max(0, ...next.columns.map((c) => c.cells.length - 1))] : undefined);
     else if (to === "down" && !isEmptyRow(row)) pad.addMaths();
   };
-  const Kind = { maths: MathsRow, note: NoteRow, table: TableLine, folder: FolderRow }[row.kind] as (props: { row: any; step: typeof step; alone: boolean }) => ReactNode;
+  const Kind = { maths: MathsRow, note: NoteRow, table: TableLine, folder: FolderRow, picture: PictureRow }[row.kind] as (props: { row: any; step: typeof step; alone: boolean }) => ReactNode;
   return (
     <li
       ref={el}
@@ -233,8 +236,11 @@ function Lead({ row }: { row: Row }) {
   const draws = usePadState((s) => s.draws.has(row.id));
   const wrong = usePadState((s) => s.wrong[row.id]);
   if (row.kind === "folder") return <FolderDot row={row} />;
+  if (row.kind === "picture") return reading?.wrong ? <Warning title={reading.wrong} /> : draws ? <Dot row={row} /> : null;
   if (row.kind !== "maths" || isEmptyRow(row)) return null;
   if (reading?.slider !== undefined) return <PlayButton id={row.id} />;
+  if (reading?.acts && !reading.needs) return row.every ? <PlayButton id={row.id} /> : <DoButton id={row.id} what="acts" name="Do it" />;
+  if (reading?.tone) return <ToneButton tone={reading.tone} />;
   if (reading?.space && !space) return null;
   if (wrong || (reading?.wrong && !reading.unfinished && !reading.needs)) return <Warning title={wrong || reading.wrong!} />;
   return draws ? <Dot row={row} /> : null;
@@ -299,13 +305,15 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
             return true;
           }}
         />
-        {(shown || reading?.random) && (
+        {(shown || reading?.random || reading?.swatch || reading?.click) && (
           <div className="my-0.5 ml-auto flex max-w-full min-w-0 items-center gap-1">
             {shown && (
               <output className="truncate rounded-[7px] border bg-background/40 px-2 py-0.5 text-[13.5px] tabular-nums select-text" title={/^\[/.test(value!) ? value : undefined}>
                 = {value}
               </output>
             )}
+            {reading?.swatch && <Swatches all={reading.swatch} />}
+            {reading?.click && <DoButton id={row.id} what="click" name="What a click on it does" />}
             {reading?.random && (
               <Tap className="size-7 flex-none text-muted-foreground" aria-label="Other random numbers" title="Other random numbers" onClick={pad.shake}>
                 <Dices />
@@ -341,6 +349,7 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
           )}
         </div>
       )}
+      {reading?.acts && !reading.needs && (lead || row.every) && <Repeat row={row} />}
       {ranges && (lead || row.ranges) && <Ranges row={row} ranges={ranges} />}
       {needs?.length && !blank ? (
         <div className="flex flex-wrap items-center gap-1.5 pb-1.5 pl-0.5 text-[13px] text-muted-foreground">
@@ -365,6 +374,72 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
         )
       )}
     </div>
+  );
+}
+
+/** The colours a row gives, as they are on the plot. */
+function Swatches({ all }: { all: string[] }) {
+  useLook();
+  const first = all.slice(0, 6);
+  return (
+    <span className="flex gap-1" role="img" aria-label={first.join(", ")} title={first.join(", ")}>
+      {first.map((hex, i) => (
+        <span key={i} className="size-5 rounded-[6px] border border-input" style={{ background: paint("$" + hex) }} />
+      ))}
+    </span>
+  );
+}
+/** Does an action once, or what a click on something does: for the keys, and where it is hard to hit. */
+function DoButton({ id, what, name }: { id: string; what: "acts" | "click"; name: string }) {
+  const { pad } = usePlot();
+  return (
+    <Tap className={cn("size-7 flex-none text-muted-foreground", what === "acts" && "rounded-full pointer-coarse:size-11")} aria-label={name} title={name} onClick={() => pad.act(id, what)}>
+      <MousePointerClick />
+    </Tap>
+  );
+}
+/** Whether an action goes on by itself once it is started, and how soon again. */
+function Repeat({ row }: { row: Maths }) {
+  const { pad } = usePlot();
+  const set = (every?: number) => {
+    pad.play(row.id, false);
+    pad.patch<Maths>(row.id, { every });
+  };
+  const valid = (text: string) => {
+    const v = numberOf(text);
+    return v !== undefined && v >= 0.02 && v <= 3600;
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pb-2 pl-0.5 text-[13px] text-muted-foreground">
+      <Chip name="Do it again and again" pressed={!!row.every} onClick={() => set(row.every ? undefined : 1)}>
+        Repeat
+      </Chip>
+      {row.every && (
+        <>
+          every
+          <Entry label="Seconds between" className="w-14 text-center tabular-nums" inputMode="decimal" value={written(row.every)} valid={valid} onChange={(v) => set(numberOf(v))} />s
+        </>
+      )}
+    </div>
+  );
+}
+/** Heard while it is on. It is never on by itself. */
+function ToneButton({ tone }: { tone: Tone }) {
+  const [on, setOn] = useState(false);
+  const now = useRef<ReturnType<typeof openTone>>(undefined);
+  useEffect(() => {
+    if (on) now.current?.set(tone);
+  }, [on, tone]);
+  useEffect(() => () => now.current?.close(), []);
+  const toggle = () => {
+    now.current?.close();
+    now.current = on ? undefined : openTone();
+    setOn(!on);
+  };
+  return (
+    <Tap className="size-7 rounded-full text-muted-foreground pointer-coarse:size-11" aria-label={on ? "Stop the tone" : "Play the tone"} aria-pressed={on} title={on ? "Stop the tone" : "Play the tone"} onClick={toggle}>
+      <Volume2 />
+    </Tap>
   );
 }
 
@@ -440,6 +515,75 @@ function NoteRow({ row, step }: { row: Note; step: (to: "up" | "down") => void }
         e.preventDefault();
       }}
     />
+  );
+}
+
+/** A picture, and where it is once it is in hand. */
+function PictureRow({ row, step }: { row: Picture; step: (to: "up" | "down") => void }) {
+  const { pad } = usePlot();
+  const reading = usePadState((s) => s.readings[row.id]);
+  const lead = usePadState((s) => s.lead === row.id);
+  const focus = usePadState((s) => (s.focus?.id === row.id ? s.focus : undefined));
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) box.current?.focus();
+  }, [focus]);
+  const part = (key: "x" | "y" | "w" | "h", label: string, name: string) => (
+    <label className="flex min-w-0 items-center gap-1.5">
+      <span className="w-3 text-right font-serif text-[15px] italic" aria-hidden="true">{name}</span>
+      <Entry
+        label={label}
+        className="w-full"
+        maxLength={200}
+        placeholder={key === "h" ? "Auto" : undefined}
+        value={row[key] ?? ""}
+        onChange={(v) => pad.patch<Picture>(row.id, { [key]: v.trim() || (key === "h" ? undefined : key === "w" ? "6" : "0") })}
+      />
+    </label>
+  );
+  return (
+    <div className="min-w-0 flex-1 py-1.5">
+      <div className="flex items-center gap-2.5">
+        <img src={row.src} alt="" className="size-9 flex-none rounded-[7px] border border-input object-cover" />
+        <input
+          ref={box}
+          aria-label="Name of the picture"
+          placeholder="Picture"
+          maxLength={100}
+          autoComplete="off"
+          className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint pointer-coarse:h-11 pointer-coarse:text-base"
+          value={row.name}
+          onChange={(e) => pad.patch<Picture>(row.id, { name: e.target.value }, "picture " + row.id)}
+          onFocus={() => pad.lead(row.id)}
+          onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.key === "Enter") pad.addMaths(row.id);
+            else if (e.key === "ArrowUp") step("up");
+            else if (e.key === "ArrowDown") step("down");
+            else if (e.key === "Escape") e.currentTarget.blur();
+            else return;
+            e.preventDefault();
+          }}
+        />
+        {reading?.click && <DoButton id={row.id} what="click" name="What a click on it does" />}
+      </div>
+      {lead && (
+        <div className="pt-1.5 text-muted-foreground">
+          <div className="grid grid-cols-2 gap-1.5">
+            {part("x", "Middle, across", "x")}
+            {part("y", "Middle, up", "y")}
+            {part("w", "Width", "w")}
+            {part("h", "Height", "h")}
+          </div>
+          <p className="pt-1.5 text-[12.5px]">Drag it on the plot to move it.</p>
+        </div>
+      )}
+      {reading?.wrong && (
+        <p className="pt-1.5 text-[13px] leading-[1.4] text-warn" role="status">
+          {reading.wrong}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 import { colors, customIn, OLD_STROKES, rgb, STROKES } from "./palette";
 
 /** What a picture was painted with, beside the colours of the list. */
-export type Made = { accent?: string; custom?: string[] };
+export type Made = { accent?: string; custom?: string[]; /** With a photo on it, whose colours stay. */ photo?: true };
 
 /**
  * Repaints a picture of a drawing, made in the light colours on white, with

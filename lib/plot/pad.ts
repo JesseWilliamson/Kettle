@@ -3,11 +3,11 @@
 // through `change` or `look`.
 import { createStore } from "zustand";
 import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
-import { latexOf } from "./numbers";
+import { latexOf, snapped } from "./numbers";
 import { nameLatex } from "./read";
 import type { Reading } from "./sheet";
-import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
-import { between, homeOf, logsOf, rescaled } from "./view";
+import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Picture, type Plot, type Row, type Slider, type Table } from "./state";
+import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
 
 /** What Undo goes back to: not where somebody looked. */
@@ -52,6 +52,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const known = get().draws;
       set({ readings, ...(draws.length !== known.size || draws.some((id) => !known.has(id)) ? { draws: new Set(draws) } : {}) });
     }
+    if (read) catchUp();
     const wrong = Object.fromEntries(work.wrong);
     if (work.stuck !== get().stuck || JSON.stringify(wrong) !== JSON.stringify(get().wrong)) set({ wrong, stuck: work.stuck });
     on.drawn();
@@ -128,7 +129,35 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     return Array.from({ length: count }, (_, i) => (i ? `${"yzwvuts"[i - 1]}_{${n}}` : `x_{${n}}`));
   }
 
-  // Sliders that play ----------------------------------------------------------------
+  // Actions ---------------------------------------------------------------------------
+  /** Those that wait until it is known what the ones before them did. */
+  let due: { id: string; what: "acts" | "click"; merge?: string }[] = [];
+  function catchUp() {
+    while (due.length && work.fresh()) {
+      const { id, what, merge } = due.shift()!;
+      const { readings } = get();
+      const doing = readings[id]?.[what];
+      if (!doing?.length) continue;
+      const to = new Map(doing.map((d) => [d.name, `${nameLatex(d.name)}=${d.latex}`]));
+      const before = rows();
+      const next = before.map((r) => {
+        const latex = r.kind === "maths" && readings[r.id]?.name !== undefined ? to.get(readings[r.id].name!) : undefined;
+        return latex === undefined || (r as Maths).latex === latex ? r : ({ ...r, latex } as Row);
+      });
+      // It may have asked for a random number that is the one there was.
+      if (next.every((r, i) => r === before[i])) work.again();
+      else change({ rows: next }, merge);
+    }
+  }
+  /** Does what an action's row says, or what a click on a row's curve does. */
+  function act(id: string, what: "acts" | "click" = "acts", merge?: string) {
+    // One that takes longer than it is given doesn't pile up.
+    if (due.length > 20 || (merge && due.some((d) => d.id === id))) return;
+    due.push({ id, what, merge });
+    catchUp();
+  }
+
+  // Sliders that play, and actions that go on ---------------------------------------------------------------------------------------------------------
   let frame = 0;
   let before = 0;
   const ways = new Map<string, { way: 1 | -1; /** Between its steps. */ at: number }>();
@@ -137,8 +166,15 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     const passed = Math.min(0.1, Math.max(0, (now - before) / 1000));
     before = now;
     const done: string[] = [];
+    const again: string[] = [];
     const next = rows().map((row) => {
       if (!playing.has(row.id) || row.kind !== "maths") return row;
+      if (row.every && readings[row.id]?.acts) {
+        const at = (ways.get(row.id)?.at ?? row.every) + passed;
+        if (at >= row.every) again.push(row.id);
+        ways.set(row.id, { way: 1, at: at >= row.every ? Math.min(at - row.every, row.every) : at });
+        return row;
+      }
       const value = readings[row.id]?.slider;
       const name = readings[row.id]?.name;
       if (value === undefined || !name) return done.push(row.id), row;
@@ -153,7 +189,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       ways.set(row.id, { way, at });
       return { ...row, latex: `${nameLatex(name)}=${latexOf(stepped(at, { min, max, step }))}` };
     });
-    change({ rows: next }, "play");
+    if (next.some((r, i) => r !== rows()[i])) change({ rows: next }, "play");
+    again.forEach((id) => act(id, "acts", "play"));
     if (done.length) for (const id of done) play(id, false);
     if (get().playing.size) frame = requestAnimationFrame(tick);
   }
@@ -168,7 +205,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     before = performance.now();
     frame = requestAnimationFrame(tick);
   }
-  const pause = () => [...get().playing].forEach((id) => play(id, false));
+  const pause = () => ((due = []), [...get().playing].forEach((id) => play(id, false)));
 
   // Moving the view by itself -----------------------------------------------------------
   let gliding = 0;
@@ -232,6 +269,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const name = get().readings[id]?.name;
       if (name) patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
     },
+    act,
     setSlider: (id: string, slider: Slider) => patch<Maths>(id, { slider }),
     play,
     /** An empty row after this one, or at the end, with the caret in it. */
@@ -264,6 +302,23 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const made = table(cells, freeNames(Math.max(2, Math.min(8, ...cells.map((r) => r.length)))));
       add([made], after);
       focus(made.id, "end", [0, 0]);
+    },
+    /** A picture from lib/plot/pictures.ts, in the middle of what is seen and a good half of it. */
+    addPicture(picture: Pick<Picture, "src" | "shape" | "name">, after?: string) {
+      const { view, settings } = get().plot;
+      const logs = logsOf(settings);
+      const [x, y] = (["x", "y"] as const).map((k) => view[k].map((u) => numberAt(logs[k], u)));
+      const [wide, high] = [x[1] - x[0], y[1] - y[0]];
+      const short = (v: number) => latexOf(v, 2);
+      /** On a number that reads well, a fortieth of what is seen at most beside the middle. */
+      const middle = (s: number[], long: number) => latexOf(snapped((s[0] + s[1]) / 2, long / 40), 6);
+      // Where a square isn't one, it keeps its shape on the screen and not in numbers.
+      const even = !logs.x && !logs.y && Math.abs(view.ratio - 1) < 1e-6;
+      const w = Math.min(0.55, (0.55 * (high / wide)) / picture.shape) * wide;
+      const row: Picture = { id: newId(), kind: "picture", ...picture, x: middle(x, wide), y: middle(y, high), w: short(even ? w : wide * 0.5), ...(even ? {} : { h: short(high * 0.5) }) };
+      add([row], after);
+      if (get().plot.space) change({ space: false });
+      set({ lead: row.id });
     },
     /** An empty folder, with the caret in its name. */
     addFolder(after?: string) {
@@ -376,6 +431,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const to = [x, y];
       change((plot) => ({
         rows: plot.rows.map((row) => {
+          if (row.kind === "picture" && row.id === id) return { ...row, ...Object.fromEntries((["x", "y"] as const).flatMap((k, i) => (moves.by[i] === "number" ? [[k, latexOf(to[i])]] : []))) };
           if (row.kind !== "maths") return row;
           if (row.id === id && moves.by.some((m) => m === "number")) {
             const inside = moves.by.map((m, i) => (m === "number" ? latexOf(to[i]) : m === "no" ? "" : "stays" in m ? (typeof m.stays === "string" ? nameLatex(m.stays) : latexOf(m.stays)) : nameLatex(m.slider)));

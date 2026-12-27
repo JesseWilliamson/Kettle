@@ -1,7 +1,7 @@
 "use client";
 
 // How a row is drawn, and what else can be done with it.
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, FolderMinus, Lock, Move, MoveHorizontal, MoveVertical, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { paint, STROKES } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
 import { endOf, step } from "@/lib/plot/folders";
 import { shownName } from "@/lib/plot/read";
-import { SHADE, type Column, type Look, type Maths, type Row } from "@/lib/plot/state";
+import { FILLED } from "@/lib/plot/paint";
+import { SHADE, type Column, type Look, type Maths, type Picture, type Row } from "@/lib/plot/state";
 import { Act, Choices, Entry, Pop, Section, Tap, usePadState, usePlot, type Choice } from "./parts";
 
 const NAMES: Record<string, string> = {
@@ -82,7 +83,26 @@ function Share({ label, value, least, onChange }: { label: string; value: number
   );
 }
 
-function Colors({ value, onChoose }: { value: string; onChoose: (color: string) => void }) {
+const Wrong = ({ children }: { children?: string }) =>
+  children && (
+    <p className="max-w-[232px] pt-1 text-[12.5px] leading-[1.4] text-warn pointer-coarse:max-w-[306px]" role="status">
+      {children}
+    </p>
+  );
+/** Something to write about a row, beside its name, and what is wrong with it below. */
+function Line({ label, name, wrong, ...entry }: { label: string; name: string; wrong?: string } & Omit<ComponentProps<typeof Entry>, "label" | "className">) {
+  return (
+    <div>
+      <label className="flex items-center gap-2.5 text-xs text-muted-foreground">
+        <span className="w-14">{name}</span>
+        <Entry label={label} className="min-w-0 flex-1 text-foreground" {...entry} />
+      </label>
+      <Wrong>{wrong}</Wrong>
+    </div>
+  );
+}
+
+function Colors({ value, onChoose }: { value?: string; onChoose: (color: string) => void }) {
   // The accent may change while it is open.
   useLook();
   return (
@@ -113,6 +133,7 @@ function kindsOf(pad: ReturnType<typeof usePlot>["pad"], id: string, column?: nu
     points: flat.some((d) => d.as === "points") || solid.some((d) => d.as === "points"),
     shade: flat.some((d) => d.as === "inside" || (d.as === "line" && d.shade) || (d.as === "lines" && d.closed)),
     mesh: solid.some((d) => d.as === "mesh"),
+    filled: solid.some((d) => d.as === "mesh" && d.filled),
   };
 }
 
@@ -155,6 +176,19 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
   };
   const drag = (look as { drag?: Drag } | undefined)?.drag;
   const drags = space ? undefined : table ? (kinds.dots && !reading?.columns?.[at ?? 1] ? DRAGS.table : undefined) : reading?.moves || drag ? DRAGS.maths : undefined;
+  const usual = kinds.filled ? FILLED : 1;
+  const own = row.kind === "maths" || row.kind === "picture" ? row : undefined;
+  const click = own && (
+    <Line
+      label="What a click on it does"
+      name="On click"
+      maxLength={400}
+      placeholder="a -> a + 1"
+      value={own.click ?? ""}
+      wrong={own.click ? reading?.amiss?.click : undefined}
+      onChange={(v) => pad.patch<Maths | Picture>(row.id, { click: v.trim() || undefined })}
+    />
+  );
   return (
     <>
       {table && table.columns.length > 2 && (
@@ -168,7 +202,18 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
       )}
       {look && draws && (
         <>
-          <Colors value={look.color} onChoose={(color) => set({ color })} />
+          <div>
+            <Colors value={look.tint ? undefined : look.color} onChoose={(color) => set({ color, tint: undefined })} />
+            <Entry
+              label="Colour by a formula"
+              className="mt-1.5 w-full"
+              maxLength={200}
+              placeholder="Or a formula: rgb(255, 40a, 0)"
+              value={look.tint ?? ""}
+              onChange={(tint) => set({ tint: tint.trim() || undefined })}
+            />
+            {look.tint && <Wrong>{reading?.amiss?.tint?.[at ?? 0]}</Wrong>}
+          </div>
           <div className="flex flex-wrap gap-x-5 gap-y-3">
             <Choices label={kinds.line || kinds.mesh ? "Width" : "Size"} options={WIDTHS} value={look.width} onChoose={(width) => set({ width })} />
             {kinds.line && <Choices label="Line" options={LINES} value={look.line} onChoose={(line) => set({ line })} />}
@@ -188,13 +233,20 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
           </div>
           {drags && <Choices label="Drag its points" options={drags} value={drag} onChoose={(drag) => set({ drag })} />}
           <div className="flex flex-col gap-2 pointer-coarse:gap-4">
-            <Share label="Opacity" least={0.1} value={look.opacity ?? 1} onChange={(v) => set({ opacity: v < 1 ? v : undefined }, "opacity")} />
+            <Share label="Opacity" least={0.1} value={look.opacity ?? usual} onChange={(v) => set({ opacity: Math.abs(v - usual) < 1e-6 ? undefined : Math.min(v, 0.99) }, "opacity")} />
             {kinds.shade && !look.hollow && <Share label="Shading" least={0} value={look.fill ?? SHADE} onChange={(fill) => set({ fill: Math.abs(fill - SHADE) < 1e-6 ? undefined : fill }, "fill")} />}
           </div>
-          <Section label="Label on the plot">
-            <Entry label="Label on the plot" className="w-full" maxLength={200} placeholder="Text, or a = {a} for what a is" value={look.label ?? ""} onChange={(label) => set({ label: label.trim() || undefined })} />
-          </Section>
+          <div className="flex flex-col gap-2">
+            <Line label="Label on the plot" name="Label" maxLength={200} placeholder="a = {a}" value={look.label ?? ""} onChange={(label) => set({ label: label.trim() || undefined })} />
+            {!table && click}
+          </div>
         </>
+      )}
+      {row.kind === "picture" && (
+        <div className="flex w-[232px] flex-col gap-2 pointer-coarse:w-[306px]">
+          <Share label="Opacity" least={0.1} value={row.opacity ?? 1} onChange={(v) => pad.patch<Picture>(row.id, { opacity: v < 1 ? v : undefined }, `opacity ${row.id}`)} />
+          {click}
+        </div>
       )}
       {!!folders.length && (
         <Section label="Folder" className="max-w-[232px] pointer-coarse:max-w-[306px]">
@@ -210,7 +262,7 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
           ))}
         </Section>
       )}
-      <div className={cn("flex items-center gap-0.5", draws && "-mx-3 -mb-1 border-t px-3 pt-2")}>
+      <div className={cn("flex items-center gap-0.5", (draws || row.kind === "picture") && "-mx-3 -mb-1 border-t px-3 pt-2")}>
         <Act name="Move up" hint="Alt+↑" disabled={!up} onClick={() => pad.step(row.id, -1)}>
           <ArrowUp />
         </Act>

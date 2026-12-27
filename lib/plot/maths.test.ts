@@ -84,7 +84,7 @@ describe("rows together", () => {
     expect(sheet(["r=2", "x^2+y^2=r^2"])).toMatchObject({ name: "r", slider: 2 });
   });
   test.each<[string[], RegExp]>([
-    [["a=1", "a=2"], /^$/], [["a=b", "b=a"], /b can’t be worked out|depends on itself/], [["f\\left(x\\right)=f\\left(x-1\\right)"], /f depends on itself/], [["f\\left(x\\right)=xy"], /y isn’t in the brackets of f\(x\)/],
+    [["a=1", "a=2"], /^$/], [["a=b", "b=a"], /b can’t be worked out|depends on itself/], [["f\\left(x\\right)=f\\left(x-1\\right)"], /f uses itself, so it needs a start/], [["f\\left(x\\right)=xy"], /y isn’t in the brackets of f\(x\)/],
     [["f\\left(1,2\\right)", "f\\left(x\\right)=x"], /f works on one thing: f\(x\)/], [["y=g'\\left(x\\right)"], /g isn’t defined/], [["1,2"], /Put a point in brackets/], [["y=x)"], /“\)” too many/], [["2=3"], /no x or y/],
     [["y=x\\ne2"], /can’t be drawn|row of its own/], [["\\left(1,2\\right)\\left(3,4\\right)"], /can’t be multiplied/], [["y=\\left(1,2\\right)"], /not a point/], [["\\sin"], /sin works on: sin\(x\)/], [["y="], /after “=”/],
     [["h=5t"], /h\(t\) = …/], [["t^2"], /\(cos t, sin t\)/], [["\\sum_{n=1}^{\\infty}\\frac{1}{n^2}"], /needs an end/], [["\\left[1,\\left(1,2\\right)\\right]"], /not both/], [["\\frac{x}{}"], /empty box/], [["y=\\sum n"], /starts below it/],

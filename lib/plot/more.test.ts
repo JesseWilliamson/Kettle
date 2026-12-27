@@ -6,6 +6,7 @@ import { end, start, type Path, type View } from "./curves";
 import { describe } from "./describe";
 import { Engine, type Drawn } from "./engine";
 import { axisStep, marks, snappedOn, stepFrom, told } from "./numbers";
+import { layersOf, thingsOf } from "./paint";
 import { emptyPlot, readPlot, SETTINGS, type Maths, type Row, type Settings, type Table } from "./state";
 import { homeOf, isHome, logsOf, rescaled } from "./view";
 
@@ -265,4 +266,162 @@ test("however dense a surface is, what is drawn of it stays small enough to turn
     expect(triangles("r0", half, 0.35)).toBeLessThan(20_000);
   }
   expect(triangles("r1", 7, 1)).toBeLessThan(100_000);
+});
+
+group("colours by a formula", () => {
+  test("a number before a list is a times", () => expect(value("2\\left[1,2\\right]")).toBe("[2, 4]"));
+  test("rgb and hsv, by name and for each of a list", () => {
+    expect(read(["C=\\operatorname{rgb}\\left(255,128,0\\right)"]).all[0].swatch).toEqual(["#ff8000"]);
+    expect(read(["\\operatorname{hsv}\\left(\\left[0,120,240\\right],1,1\\right)"]).all[0].swatch).toEqual(["#ff0000", "#00ff00", "#0000ff"]);
+    expect(read([{ latex: "y=x", tint: "hsv(40a, 1, 1)" }, "a=3"]).all[0].tints).toEqual({ 0: ["#00ff00"] });
+    expect(read([{ latex: "y=x", tint: "C" }, "C=\\operatorname{rgb}\\left(0,0,300\\right)"]).all[0].tints).toEqual({ 0: ["#0000ff"] });
+  });
+  test("each curve and each point gets its own", () => {
+    const tint = "hsv([0,120],1,1)";
+    const flat = (latex: string) => {
+      const { engine, plot, readings } = read([{ latex, tint }]);
+      return layersOf(plot, (id) => ({ drawn: engine.flat(id, view), view }), readings).map((l) => l.colors ?? l.look.color);
+    };
+    expect(flat("y=\\left[1,2\\right]x")).toEqual(["$#ff0000", "$#00ff00"]);
+    expect(flat("\\left(\\left[1,2\\right],0\\right)")).toEqual([["$#ff0000", "$#00ff00"]]);
+  });
+  test("what is wrong with it isn't wrong with the row", () => {
+    const [row] = read([{ latex: "y=x", tint: "3" }]).all;
+    expect(row.wrong).toBeUndefined();
+    expect(row.amiss?.tint?.[0]).toMatch(/isn’t a colour/);
+    expect(read([{ latex: "y=x", tint: "rgb(x,0,0)" }]).all[0].amiss?.tint?.[0]).toBeTruthy();
+  });
+  test("points in 3D are drawn by their colour", () => {
+    const { engine, plot, readings } = read([{ latex: "\\left(\\left[1,2,3\\right],0,0\\right)", tint: "hsv([0,120],1,1)" }], {}, true);
+    const box = { x: [-5, 5], y: [-5, 5], z: [-5, 5] } as const;
+    const built = engine.solid("r0", box as never, 1);
+    const things = () => thingsOf(plot, () => ({ built, box }), readings);
+    expect(things().map((t) => [t.look.color, t.built.as === "points" && t.built.at.length / 3])).toEqual([["$#ff0000", 2], ["$#00ff00", 1]]);
+    expect(things()[0].built).toBe(things()[0].built);
+  });
+});
+
+group("inequalities in 3D", () => {
+  const box = { x: [-5, 5], y: [-5, 5], z: [-5, 5] } as never;
+  const mesh = (latex: string) => {
+    const { engine, all } = read([latex], {}, true);
+    expect(all[0].wrong).toBeUndefined();
+    const [made] = engine.solid("r0", box, 1);
+    if (made.as !== "mesh") throw Error("not a mesh");
+    return made;
+  };
+  /** By the divergence theorem, from the way its triangles face. */
+  const volume = ({ mesh: { at, index } }: ReturnType<typeof mesh>) => {
+    let sum = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [...at.subarray(3 * index[i + k], 3 * index[i + k] + 3)]);
+      sum += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return Math.abs(sum) * 125;
+  };
+  test("a ball is closed, and as large as it is", () => {
+    const ball = mesh("x^2+y^2+z^2<9");
+    expect(ball.filled).toBe(true);
+    expect(volume(ball)).toBeCloseTo(36 * Math.PI, -1);
+  });
+  test("what goes on is cut off by the box", () => {
+    expect(volume(mesh("z<0"))).toBeCloseTo(500, -1);
+    expect(volume(mesh("x^2+y^2\\le4"))).toBeCloseTo(40 * Math.PI, -1);
+    expect(volume(mesh("0<z<x"))).toBeCloseTo(125, -1);
+  });
+});
+
+group("actions", () => {
+  const acts = (...rows: Parameters<typeof rowsOf>[0]) => read(rows).all[0];
+  test("say what they would do now", () => {
+    expect(acts("a\\to a+1", "a=2").acts).toEqual([{ name: "a", latex: "3" }]);
+    expect(acts("a\\to b,b\\to a", "a=1", "b=2").acts).toEqual([{ name: "a", latex: "2" }, { name: "b", latex: "1" }]);
+    expect(acts("L\\to\\operatorname{join}\\left(L,3\\right)", "L=\\left[1,2\\right]").acts).toEqual([{ name: "L", latex: "\\left[1,2,3\\right]" }]);
+    expect(acts("P\\to\\left(P.x+1,0\\right)", "P=\\left(1,2\\right)").acts).toEqual([{ name: "P", latex: "\\left(2,0\\right)" }]);
+  });
+  test("with conditions, the first that holds", () => {
+    const rule = "\\left\\{a<5:a\\to a+1,a\\to0\\right\\}";
+    expect(acts(rule, "a=2").acts).toEqual([{ name: "a", latex: "3" }]);
+    expect(acts(rule, "a=5").acts).toEqual([{ name: "a", latex: "0" }]);
+    expect(acts("\\left\\{a<5:\\left(a\\to a+1,b\\to2\\right)\\right\\}", "a=2", "b=1").acts).toHaveLength(2);
+    expect(acts("\\left\\{a<5:a\\to a+1\\right\\}", "a=9").acts).toEqual([]);
+  });
+  test("a name without a row is asked for, and what can't be changed is said", () => {
+    expect(acts("a\\to b+1", "b=1").needs).toEqual(["a"]);
+    expect(acts("a\\to c+1", "a=1").needs).toEqual(["c"]);
+    expect(acts("f\\to2", "f\\left(x\\right)=x").wrong).toMatch(/can’t change f/);
+    expect(acts("a\\to x", "a=1").wrong).toMatch(/can’t have x/);
+    expect(acts("a\\to", "a=1").unfinished).toBe(true);
+    expect(acts("a\\to\\frac{1}{0}", "a=1").wrong).toMatch(/no value/);
+  });
+  test("random numbers are others each time", () => {
+    const { engine, plot } = read(["a\\to\\operatorname{random}\\left(\\right)", "a=1"]);
+    const next = () => engine.read(plot).r0.acts![0].latex;
+    expect(next()).not.toBe(next());
+  });
+  test("a click on a curve has one, too", () => {
+    expect(acts({ latex: "y=x", click: "a -> a + 1" }, "a=1").click).toEqual([{ name: "a", latex: "2" }]);
+    const wrong = acts({ latex: "y=x", click: "a + 1" }, "a=1");
+    expect([wrong.wrong, wrong.click]).toEqual([undefined, undefined]);
+    expect(wrong.amiss?.click).toMatch(/→/);
+    expect(acts({ latex: "y=x", click: "q -> 1" }).amiss?.click).toMatch(/q has no row/);
+  });
+});
+
+group("functions that use themselves", () => {
+  test("from a start in a row of its own", () => {
+    expect(value("f\\left(5\\right)", "f\\left(0\\right)=1", "f\\left(n\\right)=n f\\left(n-1\\right)")).toBe("120");
+    const fib = ["F\\left(0\\right)=0", "F\\left(1\\right)=1", "F\\left(n\\right)=F\\left(n-1\\right)+F\\left(n-2\\right)"];
+    expect(value("F\\left(30\\right)", ...fib)).toBe("832040");
+    expect(value("F\\left(\\left[1,2,10\\right]\\right)", ...fib)).toBe("[1, 1, 55]");
+  });
+  test("a start says nothing of its own", () => {
+    const { engine, readings } = read(["f\\left(0\\right)=1", "f\\left(n\\right)=2f\\left(n-1\\right)"]);
+    expect(readings.r0).toEqual({});
+    expect(engine.drawable(false)).toEqual(["r1"]);
+  });
+  test("a long way, and by cases", () => {
+    expect(value("s\\left(5000\\right)", "s\\left(0\\right)=0", "s\\left(n\\right)=s\\left(n-1\\right)+n")).toMatch(/12502500|1\.25025/);
+    expect(value("g\\left(48,18\\right)", "g\\left(a,b\\right)=\\left\\{b=0:a,g\\left(b,\\operatorname{mod}\\left(a,b\\right)\\right)\\right\\}")).toBe("6");
+  });
+  test("is drawn as points, needs a start, and never hangs", () => {
+    const { engine } = read(["f\\left(0\\right)=1", "f\\left(n\\right)=2f\\left(n-1\\right)"]);
+    const [drawn] = engine.flat("r1", view);
+    expect(drawn.as === "points" && drawn.at.slice(0, 3)).toEqual([[0, 1], [1, 2], [2, 4]]);
+    expect(read(["f\\left(n\\right)=2f\\left(n-1\\right)"]).all[0].wrong).toMatch(/needs a start/);
+    const began = performance.now();
+    read(["h\\left(0\\right)=1", "h\\left(n\\right)=h\\left(n+1\\right)", "h\\left(7\\right)", "h\\left(0.5\\right)"]);
+    expect(performance.now() - began).toBeLessThan(4000);
+  });
+});
+
+group("pictures and tones", () => {
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  const picture = (more = {}) => ({ kind: "picture", src, name: "Map", shape: 0.5, x: "a", y: "1", w: "4", ...more }) as never;
+  test("a picture is where its formulas say", () => {
+    const { engine, all, plot, readings } = read([picture(), "a=2"]);
+    expect(engine.flat("r0", view)).toMatchObject([{ as: "picture", at: [[0, 0], [4, 2]] }]);
+    expect(all[0].moves).toEqual({ by: [{ slider: "a" }, "number"] });
+    expect(describe({ ...emptyPlot(), ...plot }, readings)).toContain("1. Picture “Map”: its middle at (a, 1), 4 wide, 0.5 times as high as wide");
+    expect(read([picture({ x: "q" })]).all[0].wrong).toMatch(/q isn’t defined/);
+  });
+  test("only pictures kept as data are taken, up to so much", () => {
+    const kept = (...rows: object[]) => readPlot({ ...emptyPlot(), rows: rows.map((r, i) => ({ id: "p" + i, ...r })) }).rows.filter((r) => r.kind === "picture").length;
+    const big = "data:image/png;base64," + "A".repeat(90_000);
+    expect(kept(picture())).toBe(1);
+    for (const bad of ["https://example.com/a.png", "data:image/svg+xml;base64,AAAA", "javascript:1", "data:image/png;base64," + "A".repeat(200_000)]) expect(kept(picture({ src: bad }))).toBe(0);
+    expect(kept(...Array.from({ length: 5 }, () => picture({ src: big })))).toBe(3);
+  });
+  test("a tone, and several", () => {
+    expect(read([fn("tone", "440")]).all[0].tone).toEqual({ hz: [440], gain: [1] });
+    expect(read([fn("tone", "\\left[440,550\\right],0.5")]).all[0].tone).toEqual({ hz: [440, 550], gain: [0.5] });
+  });
+  test("the teacher reads it all", () => {
+    const { plot, readings } = read(["a\\to a+1", "a=1", { latex: "y=ax", tint: "hsv(120, 1, 1)", click: "a -> 0" }, fn("tone", "440"), "C=\\operatorname{rgb}\\left(255,0,0\\right)"]);
+    const said = describe({ ...emptyPlot(), ...plot }, readings);
+    expect(said).toContain("1. $a\\to a+1$: an action, which would now set a to $2$");
+    expect(said).toContain("coloured by “hsv(120, 1, 1)” (#00ff00), a click on it sets a to $0$");
+    expect(said).toContain("a tone of 440 Hz, heard when it is played");
+    expect(said).toContain("a colour: #ff0000");
+  });
 });

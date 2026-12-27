@@ -10,15 +10,14 @@ import { Button } from "@/components/ui/button";
 import { useThemed } from "@/lib/draw/theme";
 import type { PlotDraft } from "@/lib/plot/drafts";
 import type { CalculatorRef } from "@/lib/plot/hand";
-import { readPlot } from "@/lib/plot/state";
-import { openTaught } from "@/lib/plot/teach";
+import { openTaught, taughtPlot } from "@/lib/plot/teach";
 
 /** Pictures made on this page. */
 const made = new WeakMap<CalculatorRef, Promise<PlotDraft | undefined>>();
-function drawn(ref: CalculatorRef) {
+function drawn(ref: CalculatorRef, chatId?: string) {
   let picture = made.get(ref);
   if (!picture) {
-    picture = import("@/lib/plot/render").then(({ renderPlot }) => renderPlot(readPlot(ref.plot)));
+    picture = Promise.all([import("@/lib/plot/render"), taughtPlot(chatId, ref)]).then(([{ renderPlot }, plot]) => renderPlot(plot));
     picture.catch(() => made.delete(ref));
     made.set(ref, picture);
   }
@@ -36,7 +35,7 @@ export function Taught({ calculator, chatId }: { calculator: CalculatorRef; chat
       ([entry]) => {
         if (!entry.isIntersecting) return;
         watch.disconnect();
-        drawn(calculator).then(
+        drawn(calculator, chatId).then(
           (next) => current && setPicture(next),
           (e) => console.error("plot", e),
         );
@@ -48,7 +47,7 @@ export function Taught({ calculator, chatId }: { calculator: CalculatorRef; chat
       current = false;
       watch.disconnect();
     };
-  }, [calculator]);
+  }, [calculator, chatId]);
   const shown = useThemed(picture?.picture.src, picture ?? {}, "--background");
   const open = () => void openTaught(chatId, calculator).catch((e) => console.error("plot", e));
   return (

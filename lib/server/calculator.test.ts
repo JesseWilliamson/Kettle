@@ -116,6 +116,16 @@ describe("the tool", () => {
     expect(wrong).toBe(true);
     expect(text).toMatch(/This would break row 1/);
   });
+  test("a picture of theirs is told in words, and can only be hidden; a colour of its own takes the place of a formula's", async () => {
+    const picture: Row = { id: "m", kind: "picture", src: "data:image/png;base64,AAAA", name: "Map", shape: 1, x: "0", y: "0", w: "4" };
+    const both = plotOf(own("p", "y=x", { tint: "rgb(255,0,0)" }), picture, own("a", "a\\to a+1"), own("b", "a=1"));
+    const { ref, text, rows } = await after(both, { do: "change", row: 2, hidden: true }, { do: "change", row: 1, color: "green" });
+    expect(text).toContain("2. Picture “Map”: its middle at (0, 0), 4 wide");
+    expect(text).not.toContain("base64");
+    expect(ref.changed).toContain("Hid your picture “Map”");
+    expect([rows[0].color, rows[0].tint]).toEqual(["$green", undefined]);
+    expect((await after(both, { do: "change", row: 2, formula: "y=1" })).text).toMatch(/row 2 is a picture, which has no formula/);
+  });
   test("its own go one by one or together", async () => {
     const taught = plotOf(own("p", "y=x"), own("teacheraaaaaaaa", "y=1"), own("teacherbbbbbbbb", "y=2"));
     expect((await after(taught, { do: "remove", row: 2 })).rows.map((r) => r.latex)).toEqual(["y=x", "y=2"]);

@@ -83,7 +83,7 @@ const read = (plot: Plot) => new Engine().read(plot);
 const PIXELS = 800;
 const viewOf = ({ x, y }: { x: [number, number]; y: [number, number] }): View => ({ x, y, px: (x[1] - x[0]) / PIXELS, py: (y[1] - y[0]) / PIXELS });
 const colorOf = (name: (typeof COLORS)[number]) => (name === "black" ? "$ink" : name === "magenta" ? "$grape" : "$" + name);
-const shownRow = (r: Row) => (r.kind === "maths" ? `$${r.latex.replaceAll("$", "")}$` : r.kind === "table" ? "the table" : `“${r.text.replace(/\s+/g, " ").slice(0, 80)}”`);
+const shownRow = (r: Row) => (r.kind === "maths" ? `$${r.latex.replaceAll("$", "")}$` : r.kind === "table" ? "the table" : r.kind === "picture" ? `picture “${r.name.replace(/\s+/g, " ").slice(0, 80)}”` : `“${r.text.replace(/\s+/g, " ").slice(0, 80)}”`);
 
 type Done = { plot: Plot; patch: Patch; changed: string[]; notes: string[] };
 /** Does the steps on a plot. All of them work, or none is done and what is wrong with them is thrown. */
@@ -117,7 +117,7 @@ export function perform(before: Plot, steps: Step[]): Done {
     ids.set(ids.size + 1, next.id);
   }
   const lookOf = ({ color, line, hidden, label }: Pick<Of<"add">, "color" | "line" | "hidden" | "label">): Partial<Look> => ({
-    ...(color ? { color: colorOf(color) } : {}),
+    ...(color ? { color: colorOf(color), tint: undefined } : {}),
     ...(line ? { line: line === "solid" ? undefined : line } : {}),
     ...(hidden !== undefined ? { hidden: hidden || undefined } : {}),
     ...(label !== undefined ? { label: label || undefined } : {}),
@@ -143,12 +143,13 @@ export function perform(before: Plot, steps: Step[]): Done {
     },
     change(step) {
       const old = find(step.row);
-      const wants = { maths: ["formula", "slider"], note: ["note"], folder: ["folder"], table: ["table"] }[old.kind];
+      const wants = { maths: ["formula", "slider"], note: ["note"], folder: ["folder"], table: ["table"], picture: [] as string[] }[old.kind];
       const odd = (["formula", "slider", "note", "folder", "table"] as const).find((k) => step[k] !== undefined && !wants.includes(k));
       if (odd) throw new Invalid(`row ${step.row} is a ${old.kind === "maths" ? "formula" : old.kind}, which has no ${odd}`);
       const look = lookOf(step);
       if (old.kind === "note") swap({ ...old, text: step.note ?? old.text });
       else if (old.kind === "folder") swap({ ...old, text: step.folder ?? old.text, ...("hidden" in look ? { hidden: look.hidden } : {}) });
+      else if (old.kind === "picture") swap({ ...old, ...("hidden" in look ? { hidden: look.hidden } : {}) });
       else if (old.kind === "table") {
         const columns = step.table ? tableOf(step.table, old) : old.columns;
         swap({ ...old, columns: columns.map((c, i) => (i === 1 ? { ...c, ...look } : i && "hidden" in look ? { ...c, hidden: look.hidden } : c)) });
@@ -268,6 +269,8 @@ function drawn(engine: Engine, id: string, view: View): { shapes: Drawn[]; wrong
 function inSight(shape: Drawn, { view: { x, y } }: Plot) {
   const inside = (a: number, b: number) => a >= x[0] && a <= x[1] && b >= y[0] && b <= y[1];
   if (shape.as === "points") return shape.at.some(([a, b]) => inside(a, b));
+  // Only of curves and points is it said, and a picture is neither.
+  if (shape.as === "picture") return true;
   const { at } = shape.path;
   for (let i = 0; i < at.length; i += 2) if (inside(at[i], at[i + 1])) return true;
   return false;

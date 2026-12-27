@@ -6,7 +6,7 @@ import { chatPad, drawings } from "@/lib/draw/pads";
 import { openPad, panelNow } from "@/lib/draw/panel";
 import { getRoute } from "@/lib/route";
 import { plots } from "./drafts";
-import { HIGH, join, MOST_PLOT, viewWith, type CalculatorRef, type CalculatorTurn, type Patch } from "./hand";
+import { HIGH, isBare, join, MOST_PLOT, viewWith, withoutPictures, withPicture, type CalculatorRef, type CalculatorTurn, type Patch } from "./hand";
 import type { Pad } from "./pad";
 import { emptyPlot, isEmpty, readPlot, type Plot } from "./state";
 
@@ -46,8 +46,9 @@ export function calculatorNow(key: string): { calculator?: CalculatorTurn } {
   if (isEmpty(plot)) return missed.length ? { calculator: { missed } } : {};
   // Left out means left out: not as words either.
   if (plots.state(key).out) return { calculator: { out: true, ...(missed.length ? { missed } : {}) } };
-  const large = JSON.stringify(plot).length > MOST_PLOT;
-  return { calculator: { ...(large ? { large: true } : { plot }), accent: currentAppearance().accent, ...(missed.length ? { missed } : {}) } };
+  const sent = { ...plot, rows: withoutPictures(plot.rows) };
+  const large = JSON.stringify(sent).length > MOST_PLOT;
+  return { calculator: { ...(large ? { large: true } : { plot: sent }), accent: currentAppearance().accent, ...(missed.length ? { missed } : {}) } };
 }
 
 /** The new chat has its id. */
@@ -154,11 +155,18 @@ function bringUp(key: string, now: Lesson) {
   openPad("plot", false);
 }
 
-/** From a reply: the calculator as it is, when what the reply left there still is, and otherwise as the reply left it. */
-export async function openTaught(chatId: string | undefined, ref: CalculatorRef) {
+/** The calculator as a reply left it. Its pictures aren't stored there: those that are gone since are left out. */
+export async function taughtPlot(chatId: string | undefined, ref: CalculatorRef): Promise<Plot> {
   const key = chatPad(chatId);
   await plots.read(key);
   const plot = readPlot(ref.plot);
+  const { rows } = plotOf(key);
+  return { ...plot, rows: plot.rows.map((r) => withPicture(r, rows)).filter((r) => !isBare(r)) };
+}
+/** From a reply: the calculator as it is, when what the reply left there still is, and otherwise as the reply left it. */
+export async function openTaught(chatId: string | undefined, ref: CalculatorRef) {
+  const key = chatPad(chatId);
+  const plot = await taughtPlot(chatId, ref);
   const there = new Set(plotOf(key).rows.map((r) => r.id));
   if (plot.rows.every((r) => there.has(r.id))) return openPad("plot");
   const [{ continuePlot }, { renderPlot }] = await Promise.all([import("@/lib/draw/reopen"), import("./render")]);

@@ -13,12 +13,14 @@ export type Num = { k: "num"; run: Run; v?: number };
 export type List = { k: "list"; len: Run; at: (s: Scope, i: number) => number; v?: number[] };
 /** One point, or as many as its longest list. */
 export type Point = { k: "point"; c: (Num | List)[] };
-export type Figure = { k: "figure"; figure: "polygon" | "segment" | "vector" | "circle" | "sphere" | "histogram" | "dotplot" | "boxplot" | keyof typeof LAWS; of: Value[] };
+export type Figure = { k: "figure"; figure: "polygon" | "segment" | "vector" | "circle" | "sphere" | "histogram" | "dotplot" | "boxplot" | "rgb" | "hsv" | "tone" | keyof typeof LAWS; of: Value[] };
 export type Value = Num | List | Point | Figure;
 
+/** A function of the person's own. With `starts` it uses itself, and those say what it is at some places: f(0) = 1. */
+export type Made = { params: string[]; body: Node; starts?: { at: number[]; to: Num }[] };
 export type Names = {
   values: ReadonlyMap<string, Value>;
-  functions: ReadonlyMap<string, { params: string[]; body: Node }>;
+  functions: ReadonlyMap<string, Made>;
   degrees: boolean;
 };
 
@@ -26,6 +28,8 @@ export type Names = {
 type Repeated = Extract<Node, { from: Node; body: Node }>;
 
 const LONGEST_LIST = 10_000;
+/** How often a function may go into itself before it is given up. */
+const DEEPEST = 300;
 const tooLong = () => new Mistake(`A list can have at most ${LONGEST_LIST.toLocaleString("en")} things in it.`);
 /** The largest tree, with the functions it uses written out in it. */
 const LARGEST = 30_000;
@@ -348,6 +352,9 @@ export class Compiler {
   size = 0;
   private built = 0;
   private readonly made = new Map<string, { slots: number[]; body: Value }>();
+  /** Those that use themselves, and the ones that aren't ready to be asked. */
+  private readonly again = new Map<string, (...n: number[]) => number>();
+  private readonly opening = new Set<string>();
   private readonly fns: Record<string, (...n: number[]) => number>;
   /** What random numbers go by: the row they are in, and which others are asked for. */
   salt = "";
@@ -567,6 +574,7 @@ export class Compiler {
       if (args[1]) this.one(args[1], fn);
       return { k: "figure", figure: fn, of: args };
     }
+    if (fn === "rgb" || fn === "hsv" || fn === "tone") return { k: "figure", figure: fn, of: args.map((a) => this.plain(a, fn)) };
     if (fn === "random" || fn === "shuffle") return this.random(fn, args);
     if (fn === "pdf" || fn === "cdf" || fn === "inversecdf") return this.chance(fn, args);
     if (fn === "distance") {
@@ -812,6 +820,53 @@ export class Compiler {
     });
   }
 
+  /** A function that uses itself: f(n) = n f(n − 1). What it was once is kept, and it has a scope of its own. */
+  private itself(name: string, { params, body, starts }: Made) {
+    const known = this.again.get(name);
+    if (known) return known;
+    const scope: Scope = [];
+    const key = (at: number[]) => at.map((v) => Number(v.toPrecision(12))).join();
+    const kept = new Map(starts!.map((s) => [key(s.at), s.to.run([])]));
+    const lowest = params.length === 1 ? Math.min(...starts!.map((s) => s.at[0])) : Infinity;
+    let deep = 0;
+    let run: Run = () => NaN;
+    let [first, last] = [0, 0];
+    const work = (at: number[]): number => {
+      const own = key(at);
+      const before = kept.get(own);
+      if (before !== undefined) return before;
+      if (deep >= DEEPEST || at.some(Number.isNaN)) return NaN;
+      spend(4 + last - first);
+      // What it was working on goes on after this.
+      const outer = scope.slice(first, last);
+      params.forEach((_, i) => (scope[first + i] = at[i]));
+      deep++;
+      let v: number;
+      try {
+        v = run(scope);
+      } finally {
+        deep--;
+        outer.forEach((o, i) => (scope[first + i] = o));
+      }
+      if (kept.size < 50_000) kept.set(own, v);
+      return v;
+    };
+    const f = (...at: number[]) => {
+      // From below, so that it never goes in deep.
+      if (!deep && Number.isInteger(at[0] - lowest)) for (let n = lowest + 1; n < at[0] && n - lowest < 20_000; n++) work([n]);
+      return work(at);
+    };
+    this.again.set(name, f);
+    this.opening.add(name);
+    first = this.size;
+    const slots = params.map(() => this.place());
+    const value = this.priced(this.one(this.value(body, new Map(params.map((p, i) => [p, running(slots[i])]))), shownName(name)), 1) as Num;
+    last = this.size;
+    run = value.run;
+    this.opening.delete(name);
+    return f;
+  }
+
   private call(node: Node & { t: "call" }, local: ReadonlyMap<string, Value>): Value {
     const made = this.names.functions.get(node.name);
     if (!made) throw new Mistake(`${shownName(node.name)} isn’t defined. Give it a row: ${shownName(node.name)}(x) = …`);
@@ -819,6 +874,13 @@ export class Compiler {
     if (node.args.length !== params.length)
       throw new Mistake(`${shownName(node.name)} works on ${params.length === 1 ? "one thing" : params.length + " things"}: ${shownName(node.name)}(${params.map(shownName).join(", ")}).`);
     const args = node.args.map((a) => this.value(a, local));
+    if (made.starts) {
+      if (node.d.some(Boolean)) throw new Mistake("A function that uses itself has no derivative here.");
+      const f = this.itself(node.name, made);
+      const plain = args.map((a) => this.plain(a, shownName(node.name)));
+      if (!this.opening.has(node.name)) return each(f, plain);
+      return { k: "num", run: (s) => f(...plain.map((a) => this.one(a, shownName(node.name)).run(s))) };
+    }
     let body = made.body;
     node.d.forEach((times, i) => {
       for (let k = 0; k < times; k++) body = derive(body, params[i], this.names.degrees);

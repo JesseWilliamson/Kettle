@@ -43,12 +43,14 @@ const holds = (a: View, b: View) => a.x[0] <= b.x[0] && a.x[1] >= b.x[1] && a.y[
 const close = (a: number, b: number) => Math.abs(a / b - 1) < 1e-9;
 /** All that the maths depends on: not the colours. */
 const said = ({ rows, space, settings }: Wanted) =>
-  JSON.stringify([space, settings.degrees, settings.seed, logsOf(settings), rows.map((r) => (r.kind === "maths" ? [r.id, r.latex, r.ranges, r.logs, r.drag, worded(r.label)] : r.kind === "table" ? [r.id, r.columns.map((c) => [c.latex, c.cells, c.joined, c.drag, worded(c.label)])] : 0))]);
+  JSON.stringify([space, settings.degrees, settings.seed, logsOf(settings), rows.map((r) => (r.kind === "maths" ? [r.id, r.latex, r.ranges, r.logs, r.drag, worded(r.label), r.tint, r.click] : r.kind === "table" ? [r.id, r.columns.map((c) => [c.latex, c.cells, c.joined, c.drag, worded(c.label), c.tint])] : r.kind === "picture" ? [r.id, r.x, r.y, r.w, r.h, r.shape, r.click] : 0))]);
 /** A label, if there is something to work out in it. */
 const worded = (label?: string) => (label?.includes("{") ? label : 0);
+/** What the worker needs of them: not the pictures themselves. */
+const told = (rows: readonly Row[]) => rows.map((r) => (r.kind === "picture" ? { ...r, src: "" } : r));
 /** With the steps of its numbers, where the person has set them: the lines on a surface go by them. */
 const stepped = ({ x, y, z }: Box, { axis }: Settings): Box => ({ x, y, z, ...(axis ? { steps: ([x, y, z] as const).map((s, i) => axisStep((s[1] - s[0]) / 7, axis[(["x", "y", "z"] as const)[i]]).step) } : {}) });
-const isHidden = (r: Row) => (r.kind === "maths" ? !!r.hidden : r.kind === "table" && r.columns.slice(1).every((c) => c.hidden));
+const isHidden = (r: Row) => (r.kind === "maths" || r.kind === "picture" ? !!r.hidden : r.kind === "table" && r.columns.slice(1).every((c) => c.hidden));
 
 export class Work {
   readings: Record<string, Reading> = {};
@@ -107,6 +109,15 @@ export class Work {
   /** The rows with something to draw, hidden ones too. */
   draws(): string[] {
     return Object.keys(this.versions);
+  }
+  /** Whether the readings are of the rows as they are now. */
+  fresh() {
+    return !this.stuck && this.read?.text === this.text;
+  }
+  /** Reads the same rows once more: random numbers in actions are others then. */
+  again() {
+    this.read = undefined;
+    this.pump();
   }
   /** The points worth knowing of the row that leads, unless the rows have changed since. */
   worthKnowing(): readonly Spot[] {
@@ -178,7 +189,7 @@ export class Work {
     const ids = Object.keys(this.versions).filter((id) => !hidden.has(id) && !this.lost.has(this.versions[id]));
     // What was read is shown before more is read, or a slider that plays would never be seen to move.
     const due = read?.space === space && (space || view) ? ids.filter((id) => (space ? this.solid : this.flat).get(id)?.version !== this.versions[id] && !slow(id)) : [];
-    if (read?.text !== text && !due.length) return { do: "read", plot: { rows: rows as Row[], space, settings } };
+    if (read?.text !== text && !due.length) return { do: "read", plot: { rows: told(rows), space, settings } };
     const question = this.questions[0];
     if (question) return question.ask;
 

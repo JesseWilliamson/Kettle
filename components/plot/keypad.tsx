@@ -15,7 +15,7 @@ const digit = (text: string): Key => ({ ...type(text, text), kind: "digit" });
 const put = (latex: string, show: ReactNode, name?: string): Key => ({ show, name, do: (to) => to.insert(latex) });
 const fn = (word: string, latex = `\\${word}`): Key => put(`${latex}\\left(#?\\right)`, word.length > 4 ? <span className="text-[0.76em]">{word}</span> : word, word);
 /** A function with a longer name. */
-const word = (name: string): Key => put(`\\operatorname{${name}}\\left(#?\\right)`, <span className="text-[0.82em]">{name}</span>, name);
+const word = (name: string): Key => put(`\\operatorname{${name}}\\left(#?\\right)`, <span className={name.length > 8 ? "text-[0.68em]" : "text-[0.82em]"}>{name}</span>, name);
 const run = (command: string, show: ReactNode, name: string, wide?: boolean): Key => ({ show, name, kind: "act", wide, do: (to) => to.run(command) });
 
 /** A sign a little above or below the letter before it, and a root. */
@@ -63,12 +63,12 @@ const PAGES: { name: string; label: string; /** In a line, if not eight. */ acro
   {
     name: "data",
     label: "Lists and chance",
-    across: 4,
+    across: 5,
     rows: [
-      ["mean", "median", "stdev", "total"].map(word),
-      ["histogram", "dotplot", "boxplot", "sort"].map(word),
-      ["random", "normaldist", "binomialdist", "tdist"].map(word),
-      [word("cdf"), word("pdf"), put("\\operatorname{for}", "for"), put("\\operatorname{with}", "with")],
+      ["mean", "median", "stdev", "total", "sort"].map(word),
+      [...["histogram", "dotplot", "boxplot", "random"].map(word), put("\\operatorname{for}", "for")],
+      ["normaldist", "binomialdist", "tdist", "cdf", "pdf"].map(word),
+      [...["rgb", "hsv", "tone"].map(word), put("\\to", "→", "Becomes"), put("\\operatorname{with}", "with")],
     ],
   },
   {
@@ -139,7 +139,7 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
           <X className="size-4" />
         </button>
       </div>
-      <div className={cn("grid gap-1", PAGES[page].across === 4 ? "grid-cols-4" : "grid-cols-8")}>
+      <div className={cn("grid gap-1", PAGES[page].across === 5 ? "grid-cols-5" : "grid-cols-8")}>
         {PAGES[page].rows.flat().map((key, i) => (
           <KeyButton key={page + "." + i} of={key} onPress={press} touch={touch} />
         ))}

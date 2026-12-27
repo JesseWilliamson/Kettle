@@ -5,8 +5,8 @@ import { colors, isCustom, rgb } from "@/lib/draw/palette";
 import { asDrawn, endOf } from "./folders";
 import { isTeachers } from "./hand";
 import { shownName } from "./read";
-import type { Reading } from "./sheet";
-import { isEmptyRow, SLIDER, type Folder, type Look, type Maths, type Plot, type Span, type Table } from "./state";
+import type { Doing, Reading } from "./sheet";
+import { isEmptyRow, SLIDER, type Folder, type Look, type Maths, type Picture, type Plot, type Span, type Table } from "./state";
 import { logsOf } from "./view";
 
 /** The server takes 4,000 characters, as of a drawing. */
@@ -48,9 +48,12 @@ function colour(name: string, accent?: string): string {
   return colour(HUES.reduce((best, next) => (away(next) < away(best) ? next : best)));
 }
 
+const several = (all: string[], most = 6) => all.slice(0, most).join(", ") + (all.length > most ? ` … ${all.length} in all` : "");
+/** What an action does as things are now. */
+const does = (doing: Doing[]) => (doing.length ? doing.map((d) => `${shownName(d.name)} to ${formula(d.latex)}`).join(" and ") : "nothing");
 /** How something looks, as far as it helps to find it in the picture. */
-const look = ({ color, line: style, dot, label, hidden, opacity, fill }: Look, accent?: string, words?: string | string[]) => [
-  colour(color, accent),
+const look = ({ color, tint, line: style, dot, label, hidden, opacity, fill }: Look, accent?: string, words?: string | string[], tints?: string[]) => [
+  tint && tints ? `coloured by “${line(tint, 80)}” (${several(tints)})` : colour(color, accent),
   ...(style && style !== "solid" ? [style] : []),
   ...(dot === "open" ? ["open dots"] : dot === "cross" ? ["crosses"] : []),
   ...(opacity ? [`${Math.round(opacity * 100)}% opaque`] : []),
@@ -60,10 +63,13 @@ const look = ({ color, line: style, dot, label, hidden, opacity, fill }: Look, a
 ];
 
 function maths(row: Maths, reading: Reading, accent?: string) {
-  const { wrong, needs, slider, value, ranges, fit, says, labels } = reading;
+  const { wrong, needs, slider, value, ranges, fit, says, labels, acts, click, swatch, tone, tints } = reading;
   const about: string[] = [];
   if (wrong) about.push("not drawn: " + line(wrong, 200));
   else if (needs?.length) about.push(`not drawn: ${needs.map(shownName).join(", ")} without a value`);
+  else if (acts) about.push(`an action, which would now set ${does(acts)}${row.every ? `, repeated every ${number(row.every)} s once it is started` : ""}`);
+  else if (swatch) about.push(`${swatch.length > 1 ? "colours" : "a colour"}: ${several(swatch)}`);
+  else if (tone) about.push(`a tone of ${tone.hz.map((v) => number(v)).join(", ")} Hz, heard when it is played`);
   else if (slider !== undefined) {
     const { min, max, step } = row.slider ?? SLIDER;
     about.push(`slider from ${number(min)} to ${number(max)}` + (step ? `, step ${number(step)}` : ""));
@@ -72,15 +78,16 @@ function maths(row: Maths, reading: Reading, accent?: string) {
     if (fit) about.push(`best fit ${fit.params.map((p) => `${shownName(p.name)} = ${number(p.value)}`).join(", ")}, R² = ${number(fit.r2, 4)}${row.logs ? " (by logarithms)" : ""}`);
     if (says) about.push(line(says, 600));
     for (const { name, range } of ranges ?? []) about.push(`${shownName(name)} from ${formula(range[0])} to ${formula(range[1])}`);
-    about.push(...look(row, accent, labels?.[0]));
+    about.push(...look(row, accent, labels?.[0], tints?.[0]));
+    if (row.click) about.push(click ? `a click on it sets ${does(click)}` : "a click on it does nothing: its action has a mistake");
   }
   return `${formula(row.latex)}: ${about.join(", ")}`;
 }
 
-function table({ columns }: Table, { wrong, columns: worked = [], labels }: Reading, most: number, accent?: string) {
+function table({ columns }: Table, { wrong, columns: worked = [], labels, tints }: Reading, most: number, accent?: string) {
   const heads = columns.map((c, i) => {
     const name = c.latex.trim() ? formula(c.latex) : i ? "(no name)" : "x";
-    return i ? `${name} (${[...look(c, accent, labels?.[i]), ...(c.joined ? ["joined"] : []), ...(worked[i] ? ["worked out"] : [])].join(", ")})` : name;
+    return i ? `${name} (${[...look(c, accent, labels?.[i], tints?.[i]), ...(c.joined ? ["joined"] : []), ...(worked[i] ? ["worked out"] : [])].join(", ")})` : name;
   });
   const cells = columns.map((c, i) => worked[i] ?? c.cells);
   const count = Math.max(0, ...cells.map((all) => all.findLastIndex((cell) => cell.trim()) + 1));
@@ -89,6 +96,13 @@ function table({ columns }: Table, { wrong, columns: worked = [], labels }: Read
   return `Table of ${heads.join(", ")}: ${lines.join(", ")}` + (wrong ? `. Not all of it is drawn: ${line(wrong, 200)}` : "");
 }
 
+function picture({ name, x, y, w, h, shape, hidden, click }: Picture, reading: Reading) {
+  const about = [`its middle at (${line(x, 80)}, ${line(y, 80)})`, `${line(w, 80)} wide`, h ? `${line(h, 80)} high` : `${number(shape, 3)} times as high as wide`];
+  if (hidden) about.push("hidden");
+  if (reading.wrong) about.push("not drawn: " + line(reading.wrong, 200));
+  if (click && reading.click) about.push(`a click on it sets ${does(reading.click)}`);
+  return `Picture${name.trim() ? ` “${line(name, 100)}”` : ""}: ${about.join(", ")}`;
+}
 /** Its name, and which rows are in it. */
 function folder({ text, hidden, closed }: Folder, from: number, to: number) {
   if (to < from && !text.trim()) return;
@@ -116,7 +130,7 @@ export function describe(plot: Plot, readings: Record<string, Reading>, accent?:
       if (row.kind === "folder") return ((text) => (text ? start + text : []))(folder(row, i + 2, endOf(rows, i)));
       if (isEmptyRow(row)) return [];
       const reading = readings[row.id] ?? {};
-      return start + (row.kind === "note" ? `Note: ${line(row.text, 600)}` : row.kind === "table" ? table(row, reading, most, accent) : maths(row, reading, accent));
+      return start + (row.kind === "note" ? `Note: ${line(row.text, 600)}` : row.kind === "table" ? table(row, reading, most, accent) : row.kind === "picture" ? picture(row, reading) : maths(row, reading, accent));
     });
     if ([head, ...all].join("\n").length <= MOST) return [head, ...all].join("\n");
   }

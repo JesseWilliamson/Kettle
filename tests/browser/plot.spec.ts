@@ -329,7 +329,8 @@ test("the plot coasts after a quick drag and glides to another zoom, until somet
     await page.mouse.up();
   };
   await swipe();
-  const released = await across();
+  // Where the drag alone takes it: by the time a picture is taken it may have come to rest.
+  const { x: released } = await plot.at(0, 0);
   await page.waitForTimeout(900);
   const rest = await across();
   expect(rest, "it goes on the same way").toBeGreaterThan(released + 5);
@@ -397,6 +398,10 @@ test("zoom, move, the axes in detail and the way back", async ({ open }) => {
   await page.mouse.wheel(0, 300);
   await plot.menu("Axes in detail…");
   const axes = page.getByRole("dialog", { name: "Axes" });
+  // The zoom that was gliding has ended: its numbers stay as they are while somebody types.
+  const from = await axes.getByRole("textbox", { name: "y from" }).inputValue();
+  await page.waitForTimeout(300);
+  await expect(axes.getByRole("textbox", { name: "y from" })).toHaveValue(from);
   await axes.getByRole("textbox", { name: "x from" }).fill("0");
   await axes.getByRole("textbox", { name: "x to" }).fill("4");
   await axes.getByRole("textbox", { name: "y from" }).fill("100");
@@ -454,6 +459,73 @@ test("chance, charts, and how a row looks and moves", async ({ open }) => {
   await page.keyboard.press("Escape");
   await plot.drag([2, 5], [4, 8]);
   await expect.poll(async () => (await plot.rows())[3]).toBe("\\left(4,5\\right)");
+});
+
+test("actions: once, over and over, and by a click on what is drawn", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("a->a+1", "a=1", "(a,3)");
+  expect((await plot.rows())[0]).toBe("a\\to a+1");
+  const a = async () => Number((await plot.rows())[1].slice(2));
+  await plot.row(0).getByRole("button", { name: "Do it", exact: true }).click();
+  await expect.poll(a).toBe(2);
+  await plot.row(0).getByRole("button", { name: "Repeat", exact: false }).or(plot.button("Do it again and again")).first().click();
+  await plot.row(0).getByRole("textbox", { name: "Seconds between" }).fill("0.05");
+  await page.keyboard.press("Enter");
+  expect(await a()).toBe(2);
+  await plot.row(0).getByRole("button", { name: "Play" }).click();
+  await expect.poll(a).toBeGreaterThan(5);
+  await plot.row(0).getByRole("button", { name: "Pause" }).click();
+  await plot.button("Undo").click();
+  await expect.poll(a).toBe(2);
+  // The circle does something when it is clicked, inside it too, and nothing when the plot is moved from there.
+  await plot.button("Add a formula").click();
+  await plot.type("(x-5)^2+y^2<4");
+  await plot.row(3).getByRole("button", { name: "More" }).click();
+  await page.getByRole("textbox", { name: "What a click on it does" }).fill("a -> -5");
+  await page.getByRole("textbox", { name: "Colour by a formula" }).fill("rgb(200, 0, 100)");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await plot.drag([5, 0], [5.5, 0]);
+  expect(await a()).toBe(2);
+  const to = await plot.at(6, 0);
+  await page.mouse.click(to.x, to.y);
+  await expect.poll(a).toBe(-5);
+});
+
+test("a picture from a file: put on the plot, moved, sent as it is, and there again", async ({ open }) => {
+  const { page, plot, db } = await start(open);
+  await plot.type("y=x");
+  const png = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 800 });
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#c86414";
+    context.fillRect(0, 0, 1600, 800);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await plot.button("Add").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Picture" }).click();
+  await (await chooser).setFiles({ name: "Bridge.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const x = plot.row(1).getByRole("textbox", { name: "Middle, across" });
+  await expect(x).toHaveValue("0");
+  await expect(plot.row(1).getByRole("textbox", { name: "Name of the picture" })).toHaveValue("Bridge");
+  const orange = async () => (await plot.colors()).some((c) => /^#c[5-9a-b]6[0-9]1[0-9]$/.test(c));
+  await expect.poll(orange).toBe(true);
+  await plot.drag([1, -1], [4, 1]);
+  await expect(x).toHaveValue(/^(2\.9|3|3\.0)/);
+  await page.getByRole("textbox", { name: "Message" }).fill("What is this?");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => db.turns.at(-1)?.drawing?.photo).toBe(true);
+  expect(db.turns.at(-1).drawing.text).toContain("Picture “Bridge”: its middle at (");
+  await page.reload();
+  await plot.ready();
+  await expect.poll(orange).toBe(true);
+  // Something else than a picture is refused in words.
+  await plot.button("Add").click();
+  const again = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Picture" }).click();
+  await (await again).setFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not a picture") });
+  await expect(page.getByText("This file isn’t a picture that can be opened here.")).toBeVisible();
 });
 
 test("the whiteboard and the plot take turns, and each keeps what is on it", async ({ open }) => {
