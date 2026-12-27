@@ -4,7 +4,6 @@
 //   /                       new chat
 //   /c/<chatId>[/<msgId>]   a chat, optionally scrolled to a message
 //   /graph[/<nodeId>]       the graph, optionally with a proposition open
-//   /practice[/<sessionId>] practice, optionally one session of it
 //   /library[/<tab>]        chats and notes
 //   /note[/<id>]            a new note; a written one (note_…) or an imported file (src_…)
 //   /settings[/<section>]   settings
@@ -16,7 +15,6 @@ export type Tab = (typeof tabs)[number];
 export type Route =
   | { view: "chat"; chatId?: string; messageId?: string }
   | { view: "graph"; nodeId?: string }
-  | { view: "practice"; sessionId?: string }
   | { view: "library"; tab?: Tab }
   | { view: "note"; noteId?: string }
   | { view: "settings"; section: Section };
@@ -41,8 +39,9 @@ export function parse(path: string): Route | null {
       return a ? { view: "chat", chatId: part(a), messageId: part(b) } : { view: "chat" };
     case "graph":
       return { view: "graph", nodeId: part(a) };
+    // A page there used to be; the server redirects.
     case "practice":
-      return { view: "practice", sessionId: part(a) };
+      return { view: "chat" };
     case "library":
       return a && !tabs.some((t) => t === a) ? null : { view: "library", tab: tabs.find((t) => t === a) };
     case "note":
@@ -63,8 +62,6 @@ export function href(route: Target): string {
       return route.chatId ? "/c/" + enc(route.chatId) + (route.messageId ? "/" + enc(route.messageId) : "") : "/";
     case "graph":
       return "/graph" + (route.nodeId ? "/" + enc(route.nodeId) : "");
-    case "practice":
-      return "/practice" + (route.sessionId ? "/" + enc(route.sessionId) : "");
     case "library":
       return "/library" + (route.tab ? "/" + route.tab : "");
     case "note":

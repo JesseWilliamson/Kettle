@@ -23,12 +23,9 @@ import { SayQuestion } from "@/components/speech/say-question";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
-import { mod } from "@/lib/keys";
-import { languageName } from "@/lib/practice/code";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { goesAlong, usePad } from "@/lib/draw/pads";
 import { plots, takeAlong, type Along } from "@/lib/plot/drafts";
-import { codeBox, codeKeys } from "./code-keys";
 import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
@@ -57,23 +54,7 @@ export type QuestionCardProps = {
    *  answer: show the question compactly. */
   skipped?: boolean;
   onSubmit(answer: Answer, along: Along): void;
-  /** On a page of its own (components/practice): larger, without a frame. */
-  page?: QuestionPage;
 };
-export type QuestionPage = {
-  /** Belongs to the question: a picture. */
-  figure?: ReactNode;
-  /** The answer is code in this language. */
-  code?: string;
-  /** The answer may be long, so Enter adds a line and Ctrl+Enter submits. */
-  long?: boolean;
-  /** What stands in the box at first, and where what is written is kept. */
-  text?: string;
-  onText?(text: string): void;
-  /** An open question can be answered so too. */
-  onUnknown?(): void;
-};
-
 /** Longest answer or thinking the server accepts, in characters. */
 const MAX_ANSWER_TEXT = 10_000;
 
@@ -98,21 +79,23 @@ function Asked({
   disabled = false,
   skipped = false,
   onSubmit,
-  page,
 }: QuestionCardProps & { question: Exclude<Question, { kind: "say" }> }) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   // Unset until they set it, so the middle is only sent when it was meant.
   const [confidence, setConfidence] = useState<number | null>(null);
   // The thinking for a choice question, the answer itself for an open one.
-  const [text, setText] = useState(page?.text ?? "");
-  useEffect(() => void page?.onText?.(text), [text]);
+  const [text, setText] = useState("");
   const [dictated, setDictated] = useState(false);
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const lastSent = useRef(0);
   const refocus = useRef(false);
+
+  // A reply often ends right after its question. Chromium leaves a box that nobody
+  // can type in when it is disabled and enabled before its style was worked out.
+  useLayoutEffect(() => void box.current?.offsetHeight, [disabled]);
 
   // A second Enter before the chat has taken the answer is ignored; once the
   // card is answered, reopened or re-enabled, sending works again.
@@ -215,7 +198,7 @@ function Asked({
     const target = e.target as HTMLElement;
     // Buttons, links and disclosure toggles keep their own Enter.
     if (target.closest("button, a, summary")) return;
-    if (target instanceof HTMLTextAreaElement && (onTouch() || page?.long) && !e.ctrlKey && !e.metaKey) return;
+    if (target instanceof HTMLTextAreaElement && onTouch() && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     void submit();
   }
@@ -241,7 +224,6 @@ function Asked({
       <div className="mb-2 flex items-baseline gap-2">
         <label htmlFor={textId} className={label}>
           {open ? "Your answer" : "Your thinking"}
-          {page?.code && <span className="font-normal text-muted-foreground"> in {languageName(page.code)}</span>}
         </label>
         {!open && <span className="text-xs leading-normal text-faint">Optional</span>}
         {question.sketch && (
@@ -256,8 +238,7 @@ function Asked({
         <textarea
           ref={box}
           id={textId}
-          className={cn(writing, "resize-none placeholder:text-faint", page && "text-[15.5px]", page?.long && "max-h-[46dvh] min-h-[132px]", page?.code && codeBox)}
-          {...(page?.code ? codeKeys(page.code) : {})}
+          className={cn(writing, "resize-none placeholder:text-faint")}
           rows={3}
           maxLength={MAX_ANSWER_TEXT}
           value={text}
@@ -285,9 +266,9 @@ function Asked({
           ) : (
             <>
               <span className="ml-1.5 min-w-0 flex-1 truncate text-[13px] text-faint">
-                <span className="@max-[300px]:hidden">{goes || (text || page ? "" : "Half-formed thoughts are fine.")}</span>
+                <span className="@max-[300px]:hidden">{goes || (text ? "" : "Half-formed thoughts are fine.")}</span>
               </span>
-              {!page?.code && <MicButton box={dictation} disabled={disabled} focus={() => box.current} />}
+              <MicButton box={dictation} disabled={disabled} focus={() => box.current} />
             </>
           )}
         </div>
@@ -299,15 +280,14 @@ function Asked({
     <form
       ref={root as RefObject<HTMLFormElement | null>}
       data-question-card
-      className={page ? "@container/card block text-left text-sm leading-normal" : shell}
+      className={shell}
       aria-label="Question"
       noValidate
       onSubmit={submit}
       onKeyDown={onKeyDown}
     >
-      <fieldset className={page ? "min-w-0" : inner} disabled={disabled}>
-        <QuestionText id={questionId} text={question.question} className={page && onItsPage} />
-        {page?.figure}
+      <fieldset className={inner} disabled={disabled}>
+        <QuestionText id={questionId} text={question.question} />
         {question.kind === "choice" && (
           <div className={cn("mt-4 grid gap-2", quiet)} role="radiogroup" aria-labelledby={questionId}>
             {question.options.map((option, i) => (
@@ -392,29 +372,10 @@ function Asked({
                   disabled && "invisible",
                 )}
               >
-                {page?.long ? (
-                  <>
-                    <kbd>{mod}</kbd>+<kbd>Enter</kbd> to submit
-                    {page.code && (
-                      <>
-                        {" "}
-                        · <kbd>Tab</kbd> indents<span className="sr-only">. Press Escape first to leave the box with Tab.</span>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <kbd>Enter</kbd> to submit · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line
-                  </>
-                )}
+                <kbd>Enter</kbd> to submit · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line
               </p>
             )}
           </div>
-          {page?.onUnknown && open && (
-            <Button type="button" variant="ghost" className="h-[38px] pointer-coarse:h-11" disabled={disabled} onClick={page.onUnknown}>
-              I don’t know
-            </Button>
-          )}
           <Button
             type="submit"
             className="h-[38px] border-0 px-[18px] font-semibold transition-[background-color,color,scale] active:not-aria-disabled:scale-97 disabled:bg-input disabled:text-faint disabled:opacity-100 aria-disabled:cursor-default aria-disabled:bg-input! aria-disabled:text-faint pointer-coarse:h-11 pointer-coarse:px-[22px]"
@@ -428,8 +389,6 @@ function Asked({
   );
 }
 
-/** A question that has the page to itself. */
-export const onItsPage = "text-[18px] leading-[1.55] font-[550] @max-[460px]/card:text-[17px]";
 const writing =
   "block max-h-[min(280px,40dvh)] min-h-[66px] w-full field-sizing-content py-[3px] pr-1.5 text-[14.5px] leading-normal outline-none";
 

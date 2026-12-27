@@ -43,7 +43,7 @@ import {
 import { graphEngine, narrowQuery, type GraphEngine, type Spot } from "@/lib/graph-engine";
 import { finding, groupsNow, handOver, useGroups } from "@/lib/groups";
 import { atWork } from "@/lib/schema/graph";
-import { practise } from "@/lib/practice/home";
+import { startReview } from "@/lib/review/start";
 import { href, navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { linkToNote } from "@/lib/library";
@@ -363,7 +363,7 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
     return node
       ? [
           ["Ask about this", () => startChat([node])],
-          ["Practise this", () => void practise({ length: 5, node: node.id })],
+          ["Review this", () => void startReview(node.id)],
           ["Delete", () => setDeleting(node.id)],
         ]
       : [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterRight, afterWrong, ceiling, isShort, stronger, testOf } from "./evidence";
-import { demands, formIds, forms, formsFor, places } from "./forms";
+import { formIds, forms } from "./forms";
 
 const chances = [0.05, 0.3, 0.5, 0.7, 0.9];
 
@@ -37,22 +37,5 @@ describe("what an answer proves", () => {
     expect(stronger(undefined, "recall")).toBe("recall");
     expect(stronger("recall", "use")).toBe("use");
     expect(stronger("use", "recall")).toBe("use");
-  });
-});
-
-describe("the forms", () => {
-  it("offer something for every demand, on a phone and on a computer", () => {
-    for (const place of places) for (const demand of demands) expect(formsFor(demand, place), demand + " " + place).not.toHaveLength(0);
-  });
-  it("ask for the whole thing only where somebody can write it, and there for nothing less", () => {
-    expect(formsFor("solve", "keys")).toEqual(["solve"]);
-    expect(formsFor("solve", "touch")).toEqual(["order", "spot", "next", "plan"]);
-  });
-  it("ask for the idea itself where somebody can write, and let them pick it on a phone", () => {
-    expect(formsFor("recall", "keys")).toEqual(["recall"]);
-    expect(formsFor("recall", "touch")).toEqual(["choose", "recall"]);
-  });
-  it("ask how sure they are only where a guess could pass for knowledge", () => {
-    for (const id of formIds) if (forms[id].sure) expect(isShort(id), id).toBe(true);
   });
 });

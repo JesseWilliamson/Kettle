@@ -11,7 +11,6 @@ import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./intera
 import { LookupEvent, Source } from "./lookup";
 import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
-import { PracticeEvent } from "./practice";
 import { Phrase, Reading } from "./speech";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
@@ -144,7 +143,9 @@ export const ChatMessage = z.object({
   spoken: z.string().optional(),
   /** Replies: the pathway piece the question is about. */
   piece: z.string().optional(),
-  /** Replies: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
+  /** User messages: nothing they wrote. They started a review, which the teacher opens. */
+  opens: z.literal(true).optional(),
+  /** Replies, and what opens a review: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
   map: z.string().optional(),
   /** Replies: the interactive pages in it, placed by [[i_…]] in the text. */
   interactives: z.array(InteractiveRef).optional(),
@@ -193,7 +194,6 @@ export const ChatEvent = z.discriminatedUnion("type", [
   InteractiveEvent,
   DiagramEvent,
   SketchEvent,
-  PracticeEvent,
   CalculatorEvent,
   BoardEvent,
   z.object({ type: z.literal("added"), added: Added }),
@@ -238,6 +238,8 @@ export type ChatTurn = {
 } & Partial<Mind> & (
   /** `jump`: the pathway piece the person chose on the map. */
   | { text: string; attachments?: string[]; jump?: string }
+  /** The teacher opens the review that this chat is. */
+  | { text: ""; opens: true }
   | { answer: Answer }
 );
 

@@ -5,14 +5,14 @@ import { useSyncExternalStore } from "react";
 import { chatAvailable } from "./account";
 import { againGoing, attachFile, dropGoing, readyFiles, type Going } from "./attachments";
 import { MAX_FILES } from "./schema/chat";
-import { api, failure, type Answer, type Attached, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
+import { api, failure, type Answer, type Attached, type Chat, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
 import { askChat } from "./chat-stream";
 import { currentMind } from "./mind";
 import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
-import type { Mark, Pathway, Piece } from "./schema/pathway";
+import { MAPPED_OUT, type Mark, type Pathway, type Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
-import { checkJobs, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
+import { checkJobs, loadGraph, loadReview, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
 import { chatPad, drawings, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
@@ -76,7 +76,8 @@ export class Session {
   shows?: (run: () => void) => void;
   view: SessionView;
 
-  constructor(chatId?: string) {
+  /** `chat`: as it is, when that is known. */
+  constructor(chatId?: string, chat?: Chat) {
     this.view = {
       chatId,
       messages: [],
@@ -86,7 +87,8 @@ export class Session {
       files: [],
       busy: false,
     };
-    if (chatId) void this.load();
+    if (chat) this.show(chat);
+    else if (chatId) void this.load();
   }
   subscribe = (l: () => void) => {
     this.listeners.add(l);
@@ -111,11 +113,14 @@ export class Session {
     try {
       const chat = await api.chat(id);
       if (this.view.busy) return;
-      this.set({ status: "ready", title: chat.title, pathway: chat.pathway, messages: chat.messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
+      this.show(chat);
     } catch (e) {
       const missing = e instanceof Error && "status" in e && (e as { status: number }).status === 404;
       this.set(missing ? { status: "missing" } : { status: "error", loadError: failure(e, "Couldn’t load this chat.") });
     }
+  }
+  private show({ title, pathway, messages }: Chat) {
+    this.set({ status: "ready", title, pathway, messages: messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
   }
   setDraft(draft: string) {
     this.set({ draft });
@@ -175,6 +180,14 @@ export class Session {
   /** Sends a sentence of the app's own. */
   ask(text: string) {
     return this.send(text, [], { keepDraft: true });
+  }
+  /** Has the teacher open a review, in which the person has written nothing yet. */
+  open() {
+    const { chatId, pathway, busy, messages } = this.view;
+    if (!chatId || busy || !chatAvailable) return;
+    const id = localId("m_");
+    const map = pathway && !messages.some((m) => m.map) ? { map: MAPPED_OUT + pathway.topic } : {};
+    this.begin({ id, key: id, role: "user", text: "", at: new Date().toISOString(), opens: true, ...map }, { chatId, text: "", opens: true });
   }
   /** Goes to a piece of the pathway. */
   goTo(piece: Piece) {
@@ -382,6 +395,8 @@ export class Session {
     if (this.unassessed && !this.view.messages.find((m) => m.id === replyId)?.state) {
       this.unassessed = false;
       void checkJobs();
+      // A wrong choice counts at once, and nothing is read into the graph for it.
+      void loadReview();
     }
   }
 
@@ -439,7 +454,8 @@ export class Session {
     const sent = this.view.messages[i - 1];
     if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", [], { files: [] });
     const question = this.takeBack(replyId);
-    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, files: question.files ?? [] });
+    if (question?.opens) this.open();
+    else if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, files: question.files ?? [] });
   }
   edit(replyId: string) {
     if (this.view.busy) return;
@@ -459,7 +475,7 @@ export class Session {
 
 const turnFiles = (files: Attached[]): Pick<ChatTurn, "files"> => (files.length ? { files: files.map(({ id, name }) => ({ id, name })) } : {});
 /** A plot goes beside the drawing, or in its place when there is none. */
-export function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
+function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
   const plot = plotted && { ...drawingTurn(plotted), kind: "plot" as const };
   return drawn ? { drawing: { ...drawingTurn(drawn), ...(plot ? { plot } : {}) } } : plot ? { drawing: plot } : {};
 }
@@ -505,6 +521,15 @@ export function startChat(attachments: Proposition[] = []) {
   for (const a of attachments) fresh.attach(a);
   navigate({ view: "chat" });
   return fresh;
+}
+/** Shows a review the server has made, or goes on with it. The teacher begins a new one. */
+export function openReview(chat: Chat) {
+  let s = sessions.get(chat.id);
+  if (!s) sessions.set(chat.id, (s = new Session(chat.id, chat)));
+  const { messages, ...summary } = chat;
+  upsertChat({ ...summary, messages: messages.length, pathway: chat.pathway });
+  navigate({ view: "chat", chatId: chat.id });
+  if (!messages.length && !s.view.messages.length) s.open();
 }
 export function forgetSession(chatId: string) {
   sessions.get(chatId)?.close();

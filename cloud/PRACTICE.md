@@ -1,9 +1,10 @@
-# Practice
+# Review
 
-A section that asks people about what they are least sure to know, one question
-at a time, and shows on which days they practised. Code decides which piece
-comes next, how demanding the question is and what an answer proves. The model
-writes the question, judges the answer and explains.
+The app asks people about what they are least sure to know. A ring in the sidebar
+shows how much of today's is done, and pressing it opens a chat with a learning
+plan made for it. The heatmap on the start page shows on which days questions
+were answered. Code decides what is asked about and what an answer proves. The
+teacher asks, judges and explains, as in every chat.
 
 This page gives the rules, what each rests on and how far that can be trusted.
 Numbers in square brackets are the [sources](#sources).
@@ -33,7 +34,7 @@ That is a reason to climb to real problems (rule 5), not to stay with recall.
 
 ### 2. Wait before asking again (firm that; fair how long)
 
-A piece rests for at least 12 hours after any question about it, and one that
+A proposition rests for at least 12 hours after any question about it, and one that
 went well until its memory falls below 90 %, as FSRS-7 works it out. Spread
 practice beats massed practice in hundreds of experiments [9, 10], and the gap
 that works best grows with how long something has to last: a fifth to two fifths
@@ -47,41 +48,32 @@ percentages are estimates, good for an order. The 12 hours are our choice.
 
 ### 3. A miss comes back soon, then on another day (fair)
 
-A missed piece returns in the same session after two or three others, with a
-lighter question, and again on another day. Learning until it is right and then
-relearning on later days ("successive relearning") did far better than a single
-session [13, 14], and a retrieval that is harder because more lies in between
-helps more, as long as it succeeds [15]. Nearly all of this was word pairs and
-definitions with students. People drop things too early when they decide
-themselves [16], so the code decides. No piece is asked more than three times in
-a session, also when the session is about that one piece: then what it is
-connected with comes in between, and the session ends when nothing is left.
+The teacher is told to bring back what was missed a few questions later, asked in
+another way, and it is due again on another day. Learning until it is right and
+then relearning on later days ("successive relearning") did far better than a
+single session [13, 14], and a retrieval that is harder because more lies in
+between helps more, as long as it succeeds [15]. Nearly all of this was word pairs
+and definitions with students. People drop things too early when they decide
+themselves [16], so code decides what is due. Within the chat it is the teacher's
+judgement, and nothing enforces it.
 
-### 4. Weakest first, foundations before that, topics mixed (thin to fair)
+### 4. Weakest first, foundations before that (thin)
 
-The least likely to be recalled comes first. If it rests on something that is
-itself more likely lost than not (below 50 %), that is asked first, and what
-rests on a piece just missed waits. No study tested this order. It is ordinary
-reason: a question about the whole says little when a part is missing (rule 7).
+The least likely to be recalled comes first, and every third may be something
+never asked. What rests on each other or came from the same place makes one step
+of the plan, foundations before what rests on them. No study tested this order. It
+is ordinary reason: a question about the whole says little when a part is missing.
 
-Two questions in a row come from different topics where possible, and never from
-the same piece. Mixing helps where things are easily confused, as in kinds of
-maths problems or painters' styles (g = 0.42 overall), and not for words or
-texts [17, 18]. So it is a preference here and no more, and a session about one
-topic is fine.
+Mixing topics helps where things are easily confused, as in kinds of maths
+problems or painters' styles (g = 0.42 overall), and not for words or texts
+[17, 18]. A plan mixes them from step to step, not from question to question.
 
 ### 5. Hard, but not hopeless (fair that; thin how hard)
 
-Six demands: **recall** it, **explain** it, **use** it in a new case, **tell it
-apart** from something similar, **combine** it with others, **solve** a whole
-problem. A right answer moves the piece one step up, a miss one down, and two
-misses in a row make the next question lighter whatever it is about. On a
-computer the whole problem comes right after the first use in a new case.
-
 Difficulty that makes people work for the answer helps; difficulty they can't
 overcome doesn't [19, 20]. Beginners learn more from worked examples than from
-problems, and the advantage turns around as they get better [21, 22]. So after
-two misses of the same piece the feedback works one example through.
+problems, and the advantage turns around as they get better [21, 22]. So the
+teacher asks harder once something holds and teaches what was lost.
 
 *The popular version is wrong.* "85 % right is ideal" comes from a calculation
 about machines that learn to sort things into two classes [23], not from people
@@ -95,62 +87,50 @@ helps at all (0.49 against 0.05) [26, 27]. What an explanation adds to the bare
 answer shows in new questions, not in the same one again [28]. In classrooms feedback at once did better,
 in laboratories later was sometimes better [29]. We give it at once.
 
-Then the person does it again rather than only reading it: producing something
-beats reading it (0.40) [30]. Doing it again straight away proves nothing about
-memory, so it doesn't count.
-
-**How sure are you?** is asked where a guess could look like knowledge: in short
-questions. Feedback doubled how many doubtful right answers were kept [31], sure
-mistakes are corrected best [32], and people who are too sure stop too early [33].
-Judging one's own memory hardly improves it by itself [34], so whole problems go
-without.
+**How sure are you?** is asked where a guess could look like knowledge. Feedback
+doubled how many doubtful right answers were kept [31], sure mistakes are
+corrected best [32], and people who are too sure stop too early [33]. Judging
+one's own memory hardly improves it by itself [34].
 
 ### 7. What an answer proves (the idea firm, the figures judgement)
 
 See [the next section](#what-an-answer-proves).
 
-### 8. Phone and computer: other questions, not easier ones (fair)
+### 8. A day has an end (thin)
 
-People type about 36 words a minute on a phone [35] and speak about three times
-as fast [36]. Code or a derivation is misery there, a sentence is not. So on a
-phone the questions ask for the technique and why it fits, the running time, the
-invariant, the deciding line, what goes wrong, what comes next, the order of the
-steps, a drawing, or an explanation said aloud. Choice and written answers to the
-same question measure nearly the same [37], and putting code in order teaches
-about as much as writing it, in less time [38]. But they don't prove the same:
-who can trace or explain code can't always write it [39, 40]. Hence rule 7.
+A day asks for at most ten. There is no good evidence for a best length. The claim
+that attention collapses after 10 to 15 minutes has little behind it [41]. In a
+large study of school tests, results fell by 0.9 % of a standard deviation an
+hour, and a break more than undid it [42]. Going on after that is always possible.
 
-On a computer the idea has to be written: nothing is picked from a list only to
-recall it.
+### 9. Show the day and the days, without scolding (fair)
 
-What counts is what the device can do: a mouse or trackpad and enough width mean
-that there is a keyboard. The person can say otherwise.
+Seeing one's own progress helps to reach goals (d = 0.40) [43], hence the ring and
+the heatmap. Both count every answer that tested something, wherever it was given.
+There are no points or reminders. A broken streak makes people do less afterwards
+[44], so days in a row are only mentioned in the ring's hover text, a day with
+nothing due doesn't break them, and a missed one isn't mentioned at all. Rewards
+that are expected undermine interest [45], and a missed day doesn't hurt a habit
+[46]. Habits took 18 to 254 days to form, not 21.
 
-### 9. A session is as long as you like (thin)
-
-5, 10 or 20 questions, and stopping early loses nothing. There is no good
-evidence for a best length. The claim that attention collapses after 10 to 15
-minutes has little behind it [41]. In a large study of school tests, results fell
-by 0.9 % of a standard deviation an hour, and a break more than undid it [42].
-
-### 10. Show the days, and leave it at that (fair)
-
-Seeing one's own progress helps to reach goals (d = 0.40) [43], hence the
-heatmap. It counts every answer that tested something, wherever it was given.
-There are no streaks, points or reminders. A broken streak makes people do less
-afterwards [44], rewards that are expected undermine interest [45], and a missed
-day doesn't hurt a habit [46]. Habits took 18 to 254 days to form, not 21.
-
-### 11. The model must not do the work (fair)
+### 10. The model must not do the work (fair)
 
 In a school trial, plain access to GPT-4 raised practice results by 48 % and
 lowered the exam without it by 17 %; a tutor with safeguards mostly removed the
-harm [47]. So there are no hints before an answer, and "I don't know" leads
-to an explanation and to doing it again, not to the solution alone. Models mark
+harm [47]. So the teacher asks before it explains, and the plan's titles name ideas
+without stating them. Models mark
 short answers about as well as people do (kappa 0.70 against 0.75) [48], which is
 good and not perfect: hence the slips below.
 
 ## What an answer proves
+
+**Answers in chats, reviews included**, count in full: right means the chance is
+back at the top and FSRS-7 takes its full step, wrong halves the chance.
+
+**The practice sessions there used to be**, until December 2026, asked every
+question in a known form, and an answer counted for as much as its form proves.
+Their answers are in the log and are still read so. The rest of this section is
+about them.
 
 The percentage of a piece is the chance that the person could **do it in full**
 now. A question is a test of that, and like any test it can be wrong in two ways:
@@ -204,10 +184,6 @@ answer. At weight 1 this is FSRS unchanged. Doubt so counts twice, in the chance
 and in how long it lasts. That is cautious on purpose: the price is a question
 too many, not a false "you know this".
 
-**Answers in chats** have no form and count as they always did: right means the
-chance is back at the top and FSRS takes its full step, wrong halves the chance.
-Old logs give the same numbers as before, to the last digit; a test holds that.
-
 ### Examples
 
 1. *Explained once, never asked: 30 %.* Recalled rightly on a phone: 50 %, and
@@ -218,39 +194,35 @@ Old logs give the same numbers as before, to the last digit; a test holds that.
    64 %.
 3. *50 %.* Explained well: 89 %. Half: 52 %. Not at all: 14 %.
 
-A piece known only from forms with a ceiling below 80 % is asked in full the next
-time the person is at a computer, and its card says that it rests on short
-questions only.
-
 ## How it is built
 
 | Where | What |
 | --- | --- |
-| `lib/practice/forms.ts` | The one list of forms: when and where each may be asked, guess and slip |
-| `lib/practice/evidence.ts`, `lib/server/memory.ts` | What an answer proves, and the memory it leaves |
-| `lib/practice/choose.ts` | Which piece comes next, and how demanding |
-| `lib/server/practice*.ts` | Sessions, the prompt, and reading what the model answers |
-| `components/practice/` | The page: the year, a session, its end |
+| `lib/review/choose.ts` | What a day asks for, and how it becomes the steps of a plan. Pure |
+| `lib/review/days.ts` | The days of the heatmap |
+| `lib/server/review.ts` | The ring, starting a review, and what the teacher is told about it |
+| `lib/practice/`, `lib/server/memory.ts` | What an answer proves, and the memory it leaves |
+| `components/review/` | The ring and the year |
 
-A session is a document of its own and not a chat. It can be continued for 24
-hours. One call judges an answer and writes the next question. Code has picked
-two pieces before it: one in case the answer was right, one in case it was wrong.
-What code can compare (a choice, an order, "I don't know") it compares itself.
-Then the model can only say that the question was at fault, or that a right
-choice had a wrong reason. A result is kept even if the next question fails. A second
-try never counts. The key never leaves the server, and the piece's name and the
-right option only do once the answer is judged.
+**The ring.** The first look of a day fixes its goal: up to ten propositions that
+are due before the day ends, by the person's own clock. While nothing is due, each
+look tries again. Every answer in the log since the day began fills it, right or
+wrong, whatever chat it was given in. `review/index.json` keeps the goal, today's
+chat, and the days that were closed or had nothing due. No model is asked. It
+comes with `/v2/graph`, which the sidebar loads anyway, and from `/v2/review` after
+an assessed answer. A wrong choice or "I don't know" counts at once. Any other
+answer counts when it has been read into the graph, which takes a model call after
+the reply (`cloud/GRAPH.md`), so the ring fills some seconds later.
 
-**What it costs**, from tokens measured in trials and the rates in
-`lib/server/usage.ts`, not from bills. A question takes about 1,300 tokens in and
-500 to 1,250 out, besides a prompt of about 4,500 that is cached for an hour on a
-computer and five minutes on a phone.
-
-| Model | A question | A session of 10 |
-| --- | --- | --- |
-| Opus, medium | 3 cents | about 35 cents |
-| Sonnet or Kimi, low | 0.8 cents | about 10 cents |
-| Haiku | below 0.1 cents | below 1 cent |
+**The chat.** `/v2/review/start` goes on with today's review until its plan is done,
+then makes a new one from what is left, or from the weakest when nothing is. It is
+an ordinary chat with a pathway (`cloud/PATHWAYS.md`). A step is named after its
+propositions, unless a name says what the proposition states: then after the note
+or chat it came from. What the plan was made of is in the chat's `review`, which
+never leaves the server. The browser then sends a turn with `opens` and no text,
+and the teacher asks the first question. The statements, how sure the person is of
+each and why it was chosen go into that message's context, so the system prompt
+is the same as in every chat and stays cached.
 
 ## Sources
 

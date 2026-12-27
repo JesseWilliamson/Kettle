@@ -20,7 +20,7 @@ import { cites, question, sources } from "../support/lookups";
 import { trigonometry, wide } from "../support/pathway";
 import { lines, makePdf } from "../support/pdf";
 import { square } from "../support/png";
-import * as P from "../support/practice";
+import { review } from "../support/review";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
@@ -765,53 +765,24 @@ state("knowledge", async ({ open, options, shot, phone }) => {
   await shot(chat.page, "chat-still-to-learn");
 });
 
-state("practice", async ({ open, shot }) => {
-  const { page } = await open({ at: "/practice" });
-  await page.getByRole("button", { name: "Start" }).waitFor();
-  await shot(page, "practice");
-  const db: any = seed({ empty: true });
-  db.practice.home = P.nothing;
-  const fresh = await open({ db, at: "/practice" });
-  await fresh.page.getByText("Nothing to practise yet").waitFor();
-  await shot(fresh.page, "practice-empty");
-});
-
-state("practice session", async ({ open, shot }) => {
-  const over: Parameters<typeof P.session>[1] = [
-    P.judged(P.recall, { text: "The remainder is 1.", confidence: 60 }, "half", P.fell(P.recall, 0.27)),
-    P.judged(P.choose, { choice: 0, confidence: 80, thinking: "One counterexample is enough to break an argument." }, "wrong", P.fell(P.choose)),
-    P.judged(P.order, { order: P.order.key }, "right"),
-    P.judged(P.solve, { text: P.code }, "right"),
-    P.judged(P.explain, { text: "Take the smallest divisor above 1." }, "right"),
-  ];
-  const at = async (items: Parameters<typeof P.session>[1], more = {}) => {
+state("review", async ({ open, shot, phone, options }) => {
+  // The ring at every stage: nothing due, none, all but one, and closed.
+  for (const [name, more] of Object.entries({ free: { goal: 0, done: 0 }, none: { done: 0 }, almost: { done: 9 }, closed: { done: 10 } })) {
     const db: any = seed();
-    db.practice.sessions[P.sessionId] = P.session(now, items, more);
-    return (await open({ db, at: "/practice/" + P.sessionId })).page;
-  };
-  const card = (page: Page) => page.getByRole("form", { name: "Question" });
-  const choosing = await at([over[0], P.choose]);
-  await card(choosing).waitFor();
-  await shot(choosing, "practice-question");
-  const placing = await at([over[0], P.order]);
-  for (const step of ["Suppose", "Set"]) await card(placing).getByRole("button", { name: step }).click();
-  await shot(placing, "practice-order");
-  const code = await at([over[0], P.solve]);
-  await card(code).getByRole("textbox").fill(P.code);
-  await shot(code, "practice-code");
-  const wrong = await at([over[0], P.choose]);
-  await card(wrong).getByRole("radio").first().check({ force: true });
-  await card(wrong).getByRole("slider").fill("80");
-  await card(wrong).getByRole("textbox").fill("One counterexample is enough to break an argument.");
-  await card(wrong).getByRole("button", { name: "Submit answer" }).click();
-  await expect(async () => {
-    await wrong.clock.runFor(100);
-    await expect(wrong.getByText("is all that was claimed").first()).toBeVisible({ timeout: 100 });
-  }).toPass();
-  await shot(wrong, "practice-wrong");
-  const end = await at(over, { done: true, due: [now + 86400e3, now + 86400e3, now + 4 * 86400e3].map((t) => t / 60_000) });
-  await end.getByRole("heading", { name: "5 questions answered" }).waitFor();
-  await shot(end, "practice-end");
+    db.review = review(now, more);
+    const { page, ui } = await open({ db });
+    if (phone) await ui.openMenu.click();
+    const ring = page.getByRole("button", { name: /^Review:/ });
+    await ring.waitFor();
+    await page.clock.runFor(400);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(ring).toHaveScreenshot(`review-ring-${name}-${looks.find((l) => l.phone === phone && l.theme === (options.theme as string))!.look}.png`);
+  }
+  const { page, ui } = await open();
+  if (phone) await ui.openMenu.click();
+  await page.getByRole("button", { name: /^Review:/ }).click();
+  await page.getByRole("form", { name: "Question" }).waitFor();
+  await shot(page, "review-chat");
 });
 
 state("settings", async ({ open, shot }) => {

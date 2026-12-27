@@ -58,8 +58,8 @@ function ToolButton({ tool, name, icon: Icon, className, disabled }: ButtonProps
 
 const Slot = createContext<HTMLElement | null>(null);
 
-/** The chat, with the pad beside or over it. `off` is for a chat that has nothing in it yet, `cover` for a page where it always goes over. */
-export function PadLayout({ padKey, uid, shown, off, cover, children }: { padKey: string; uid: number; shown: boolean; off: boolean; cover?: boolean; children: ReactNode }) {
+/** The chat, with the pad beside or over it. `off` is for a chat that has nothing in it yet. */
+export function PadLayout({ padKey, uid, shown, off, children }: { padKey: string; uid: number; shown: boolean; off: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { open: wanted, tool, side, width, most } = usePanel();
@@ -70,7 +70,7 @@ export function PadLayout({ padKey, uid, shown, off, cover, children }: { padKey
   }, [off]);
   useLayoutEffect(() => {
     const el = root.current!;
-    const measure = () => setRoom(cover ? 0 : el.clientWidth);
+    const measure = () => setRoom(el.clientWidth);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);

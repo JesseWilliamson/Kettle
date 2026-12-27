@@ -14,7 +14,9 @@ import {
   type Source,
   type Usage,
 } from "./api";
+import { startOfDay } from "./review/days";
 import { atWork } from "./schema/graph";
+import type { Review } from "./schema/review";
 import { voice } from "./voice";
 
 export type GraphIndex = {
@@ -35,6 +37,9 @@ type State = {
   graph?: GraphSnapshot;
   index?: GraphIndex;
   graphError?: string;
+  /** How far today's review is, and the days with answers. */
+  review?: Review;
+  startingReview?: boolean;
   /** Background jobs, as last heard: those at work and those that ended lately. */
   jobs: Job[];
   /** Asking after them has failed for a while, so nobody knows how they are now. */
@@ -180,15 +185,17 @@ export function loadGraph() {
   if (graphRequest) return graphRequest;
   const turn = ++asked;
   const { groups } = getApp().graph ?? {};
+  const looked = ++looks;
   let late = false;
   graphRequest = api
-    .graph()
+    .graph(startOfDay())
     .then(
       (g) => {
         graphLoadedAt = Date.now();
         graphMisses = 0;
         reached(true);
         hear(g.jobs, turn);
+        if (g.review) sawReview(g.review, looked);
         // Groups that were changed here meanwhile are newer than these.
         const mine = getApp().graph?.groups;
         late = !!groups && mine !== groups;
@@ -215,6 +222,31 @@ export function ensureGraph(maxAge = 15000) {
 /** True while imports or answers are still being read into the graph. */
 export const working = (g?: GraphSnapshot) =>
   !!g && (getApp().jobs.some(atWork) || g.sources.some((s) => s.status === "queued" || s.status === "extracting"));
+
+// Review --------------------------------------------------------------------
+/** Looks that crossed on the way: an older one's news is dropped. */
+let looks = 0;
+let seen = 0;
+let reviewLoadedAt = 0;
+function sawReview(review: Review, look: number) {
+  if (look < seen) return;
+  seen = look;
+  reviewLoadedAt = Date.now();
+  setApp({ review });
+}
+/** Asks how far today's review is. It also comes with every look at the graph. */
+export function loadReview() {
+  const look = ++looks;
+  return api.review(startOfDay()).then(
+    (review) => sawReview(review, look),
+    () => {},
+  );
+}
+// A new day may have begun, or another device done some of it.
+document.addEventListener("visibilitychange", () => {
+  const { review, signedOut } = getApp();
+  if (!document.hidden && review && !signedOut && (review.day < startOfDay().day || Date.now() - reviewLoadedAt > 300000)) void loadReview();
+});
 
 // Background jobs ------------------------------------------------------------
 // While something is at work, a small request every few seconds asks how far the

@@ -52,10 +52,10 @@ const areas = {
     tests: ["sketch"],
     pictures: ["sketch"],
   },
-  practice: {
-    files: /^(components\/practice|lib\/(practice|schema\/practice))/,
-    tests: ["practice", "question-card"],
-    pictures: ["practice", "practice session"],
+  review: {
+    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/review))/,
+    tests: ["review"],
+    pictures: ["review", "start"],
   },
   library: {
     files: /^(components\/library|lib\/(imports|library|pdf))/,

@@ -1,0 +1,63 @@
+.review-done,
+.review-tick {
+  stroke: var(--brand);
+}
+.review-done {
+  transition: stroke-dasharray 0.8s var(--ease);
+}
+.review-sweep {
+  stroke: color-mix(in oklab, var(--brand) 35%, white);
+  opacity: 0;
+}
+/* It closes, light runs once around it, and it glows for a moment. */
+@media (prefers-reduced-motion: no-preference) {
+  .review-ring[data-closing] {
+    animation: review-glow 1.5s ease-out;
+  }
+  .review-ring[data-closing] .review-sweep {
+    transform-origin: center;
+    animation: review-sweep 0.95s 0.3s cubic-bezier(0.45, 0, 0.3, 1);
+  }
+  .review-ring[data-closing] .review-tick {
+    stroke-dasharray: 12;
+    animation: review-tick 0.35s 0.9s ease-out backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-done {
+    transition: none;
+  }
+  .review-sweep {
+    display: none;
+  }
+}
+@keyframes review-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+    scale: 1;
+  }
+  45% {
+    filter: drop-shadow(0 0 7px var(--brand));
+    scale: 1.09;
+  }
+}
+@keyframes review-sweep {
+  0% {
+    opacity: 0;
+    transform: rotate(-90deg);
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(270deg);
+  }
+}
+@keyframes review-tick {
+  from {
+    stroke-dashoffset: 12;
+  }
+}

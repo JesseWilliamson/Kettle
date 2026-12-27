@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Topic } from "./groups";
 import type { CheckSummary, Dispute, Recall } from "./knowledge";
 import type { NoteSummary } from "./notes";
+import type { Review } from "./review";
 
 /** Where something came from: `chat:<id>` (an answer; `messageId` holds its
     question), `note:<id>` (a note written here) or `src:<id>` (an imported one).
@@ -93,5 +94,7 @@ export type GraphSnapshot = {
   notes?: NoteSummary[];
   /** Topics that propositions belong to. */
   groups?: Topic[];
+  /** How far today's review is. */
+  review?: Review;
 } & Partial<Knowledge>;
 export type NodeDetail = { node: Proposition; supports: Chain[]; supportedBy: Chain[] };

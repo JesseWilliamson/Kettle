@@ -115,6 +115,8 @@ export function Conversation({ session, messageId }: { session: Session; message
           {view.messages.map((m, i) => {
             // The answered card above already shows this message.
             if (m.answer) return null;
+            // The teacher opened this review: the person wrote nothing, and the plan stands first.
+            if (m.opens) return m.map && <MessageMap key={m.key ?? m.id} message={m} session={session} />;
             const next = view.messages[i + 1];
             const sent = next?.answer ? partsOf(next.drawing) : {};
             return (

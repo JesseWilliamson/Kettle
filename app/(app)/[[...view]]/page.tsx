@@ -19,8 +19,8 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
   const { view = [] } = await params;
   const route = parse("/" + view.join("/"));
   if (!route) notFound();
-  // Links from before the Library.
-  if (view[0] === "sources") redirect(href(route));
+  // Links from before the Library, and to the practice page there used to be.
+  if (view[0] === "sources" || view[0] === "practice") redirect(href(route));
   const request = await headers();
   const who = await authenticate(request);
   if ("refused" in who) {

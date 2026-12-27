@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Menu, PanelLeftOpen, SquarePen } from "lucide-react";
 import { cn } from "cn";
+import { ReviewBadge, useReviewLeft } from "@/components/review/review-item";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { mod } from "@/lib/keys";
@@ -10,11 +11,12 @@ import { startChat } from "@/lib/sessions";
 import { AccountButton } from "./account-menu";
 import { AtWorkDot, useOutOfSight } from "./at-work";
 
-/** Shows the sidebar, with a dot while agents are at work in it, and starts a
-    chat. For while the sidebar is out of sight. */
+/** Shows the sidebar, with a dot while agents are at work in it and a ring
+    while there is something to review, and starts a chat. For while the sidebar is out of sight. */
 export function SidebarButtons({ className, buttons }: { className?: string; buttons?: string }) {
   const { mode, toggle } = useSidebar();
   const atWork = useOutOfSight();
+  const left = useReviewLeft();
   const drawer = mode === "drawer";
   if (mode === "open") return null;
   return (
@@ -24,12 +26,13 @@ export function SidebarButtons({ className, buttons }: { className?: string; but
         size="icon"
         onClick={toggle}
         aria-label={drawer ? "Open menu" : "Show sidebar"}
-        aria-describedby={atWork && "at-work-dot"}
+        aria-describedby={[atWork && "at-work-dot", left && "review-badge"].filter(Boolean).join(" ") || undefined}
         title={drawer ? "Menu" : "Show sidebar (" + mod + "+Shift+S)"}
         className={cn("relative", buttons)}
       >
         {drawer ? <Menu /> : <PanelLeftOpen />}
         {atWork && <AtWorkDot id="at-work-dot" state={atWork} />}
+        {!!left && <ReviewBadge id="review-badge" />}
       </Button>
       <Button
         variant="ghost"

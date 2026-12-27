@@ -10,7 +10,6 @@ import {
   Pencil,
   RotateCw,
   SquarePen,
-  TargetIcon,
   Trash2,
   Waypoints,
   X,
@@ -20,6 +19,7 @@ import { cn } from "cn";
 import { Logo } from "@/components/logo";
 import { NoteRow } from "@/components/notes/note-row";
 import { PathwayProgress } from "@/components/pathway/pathway-progress";
+import { ReviewItem } from "@/components/review/review-item";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -161,14 +161,7 @@ function Lists() {
             </ViewLink>
           </SidebarMenuButton>
         </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarMenuButton asChild>
-            <ViewLink to={{ view: "practice" }} aria-current={current(route.view === "practice")} onClick={closeDrawer}>
-              <TargetIcon />
-              <span>Practice</span>
-            </ViewLink>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+        <ReviewItem />
       </SidebarMenu>
       <SidebarContent>
         {!!recent?.length && <Section title="Recents" items={recent} all={{ view: "library" }} />}

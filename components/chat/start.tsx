@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { ViewLink } from "@/components/view-link";
 import { accountName, chatAvailable } from "@/lib/account";
+import { Year } from "@/components/review/year";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { greeting } from "@/lib/greeting";
 import { useSession, type Session } from "@/lib/sessions";
@@ -15,6 +16,7 @@ import { LimitNotice } from "./limit-notice";
 export function Start({ session }: { session: Session }) {
   const view = useSession(session);
   const graph = useApp((s) => s.graph);
+  const review = useApp((s) => s.review);
   const [hello] = useState(() => greeting(accountName));
   const fresh = graph && !graph.nodes.length && !graph.sources.length;
   return (
@@ -41,6 +43,12 @@ export function Start({ session }: { session: Session }) {
           </p>
         )}
       </div>
+      {/* Its room is kept until the answers are there. */}
+      {(!review || !!review.answers.length) && (
+        <div className="mt-auto w-[min(700px,100%)] pt-10">
+          <div className="review-year">{review && <Year answers={review.answers} closed={review.closed} />}</div>
+        </div>
+      )}
     </div>
   );
 }

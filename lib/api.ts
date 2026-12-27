@@ -8,8 +8,7 @@ import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
-import type { PracticeHome, PracticeSession, PracticeStart } from "./schema/practice";
-import type { Place } from "./practice/forms";
+import type { Review, Today } from "./schema/review";
 import type { Agent } from "./schema/agents";
 import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
@@ -161,8 +160,8 @@ export const api = {
   /** `/v2/interactives/feedback` */
   rateInteractive: (page: PageRef, vote: Vote, reason?: Reason) => call<{ ok: true }>("/v2/interactives/feedback", { ...page, vote, reason }),
   /** `/v2/graph` — the whole graph with sources, recent jobs, and what is known about it all. */
-  graph: () =>
-    call<GraphSnapshot>("/v2/graph", {}, 30000).then(
+  graph: (today: Today) =>
+    call<GraphSnapshot>("/v2/graph", today, 30000).then(
       (g): GraphSnapshot => ({
         nodes: list<Proposition>(g.nodes),
         chains: list<Chain>(g.chains),
@@ -173,6 +172,7 @@ export const api = {
         recall: g.recall ?? {},
         disputes: g.disputes ?? {},
         checks: g.checks ?? {},
+        review: g.review,
       }),
     ),
   /** `/v2/graph/jobs` — the background jobs at work and those that ended lately, newest first. */
@@ -265,18 +265,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => {}),
-  /** `/v2/practice` — the days, what is weakest, and a session that isn't over. */
-  practice: (place: Place) => call<PracticeHome>("/v2/practice", { place }, 30000),
-  /** `/v2/practice/start` — ends the session before it, if there is one. */
-  startPractice: (start: PracticeStart) => call<PracticeSession>("/v2/practice/start", start, 30000),
-  /** `/v2/practice/get` — null when it no longer exists. */
-  practiceSession: (id: string) =>
-    call<PracticeSession>("/v2/practice/get", { id }).catch((e) => {
-      if (e instanceof ApiError && e.status === 404) return null;
-      throw e;
-    }),
-  /** `/v2/practice/finish` */
-  finishPractice: (id: string) => call<PracticeSession>("/v2/practice/finish", { id }, 30000),
+  /** `/v2/review` — how far today's review is, and the days with answers. It comes with the graph too. */
+  review: (today: Today) => call<Review>("/v2/review", today, 30000),
+  /** `/v2/review/start` — the chat it is done in, or a new one about one proposition. */
+  startReview: (start: Today & { node?: string }) => call<{ chat: Chat }>("/v2/review/start", start, 30000).then((r) => r.chat),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
   /** Opens one connection to the speech service: to hear someone (in a chat), or to read a reply. */

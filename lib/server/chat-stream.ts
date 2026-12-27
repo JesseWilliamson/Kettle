@@ -1,4 +1,4 @@
-// One turn of a chat, or of a practice session, as a streamed response of
+// One turn of a chat as a streamed response of
 // newline-delimited JSON events (ChatEvent in lib/schema/chat.ts).
 import type { ChatEvent } from "@/lib/schema/chat";
 import { explain } from "./ai";
@@ -15,15 +15,6 @@ const refuse = (status: number, message: string) =>
   new Response(line({ type: "error", message }), { status, headers });
 
 type Emit = (event: ChatEvent) => void;
-type Loop<Prepared> = {
-  /** Refuses what can't be done, such as an answer to a question that is no longer open. */
-  prepare(account: string, input: unknown): Promise<Prepared>;
-  run(account: string, input: unknown, emit: Emit, signal: AbortSignal, prepared: Prepared): Promise<void>;
-};
-async function begin<Prepared>(loop: Loop<Prepared>, account: string, input: unknown) {
-  const prepared = await loop.prepare(account, input);
-  return (emit: Emit, signal: AbortSignal) => loop.run(account, input, emit, signal, prepared);
-}
 
 export async function chatResponse(request: Request) {
   const { SITE_DOMAIN, APP_ORIGIN } = process.env;
@@ -37,15 +28,15 @@ export async function chatResponse(request: Request) {
   const body = await request.text();
   const tooLong = () => refuse(413, "This message is too long to send.");
   if (body.length > MAX_WITH_DRAWING) return tooLong();
-  const { ai, practice } = services();
+  const { ai } = services();
   let input: any;
-  let run: Awaited<ReturnType<typeof begin>>;
+  let run: (emit: Emit, signal: AbortSignal) => Promise<void>;
   try {
     input = JSON.parse(body);
     if (body.length > MAX_BODY && body.length - (JSON.stringify(input?.drawing)?.length ?? 0) > MAX_BODY) return tooLong();
-    // Only a chat looks things up, and what goes out for that is checked for their name.
-    const chat: Loop<Awaited<ReturnType<typeof ai.prepare>>> = { ...ai, prepare: async (...turn) => ({ ...(await ai.prepare(...turn)), person: personOf(token) }) };
-    run = await (input?.practice === undefined ? begin(chat, account, input) : begin(practice, account, input));
+    // What goes out to look something up is checked for their name.
+    const prepared = { ...(await ai.prepare(account, input)), person: personOf(token) };
+    run = (emit, signal) => ai.run(account, input, emit, signal, prepared);
   } catch (e: any) {
     if (!(e instanceof Invalid || e instanceof SyntaxError)) {
       console.error("chat", e?.name, e?.status, e?.message);

@@ -52,7 +52,7 @@ import { DAY, RUN_MS } from "./jobs";
 import { createPageReader } from "./page-reader";
 import { createPictures } from "./pictures";
 import { createPathways } from "./pathway-feature";
-import { createPractice } from "./practice";
+import { createReview } from "./review";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
 import { sourcesOf } from "./sources";
@@ -252,7 +252,7 @@ function build(clients: Clients) {
     return row ? { id, title: row.title, text: "", createdAt: row.createdAt, updatedAt: row.updatedAt, rev: 0, database: db!.id } : null;
   }
   /** The graph with its notes: `sources` are the imported ones, `notes` those written here. */
-  async function overview(account: string) {
+  async function overview(account: string, today: Record<string, unknown> = {}) {
     // An old instance may still import files the old way while a new one is deployed.
     if (Object.keys((await graph.read(account)).sources).length) await notes.moveFiles(account).catch((e) => console.error("move files", e?.name, e?.message));
     const index = await notes.index(account);
@@ -266,6 +266,8 @@ function build(clients: Clients) {
       notes: index.filter((n) => !n.file).map(publicSummary),
       groups: topics,
       ...known,
+      // The graph is shown without it.
+      review: today.day ? await review.today(account, today).catch((e) => void console.error("review", e?.name, e?.message)) : undefined,
     };
   }
   /** Every imported note, with how far reading it is. */
@@ -314,7 +316,7 @@ function build(clients: Clients) {
       usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output },
     }),
   });
-  const practice = createPractice({ client: withOtherModels(client), model: chatModel, s3, bucket, graph, memory, checks, chats, notes, drawings, usage });
+  const review = createReview({ s3, bucket, graph, memory, checks, chats, notes });
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
@@ -325,7 +327,7 @@ function build(clients: Clients) {
   const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
   return {
     store,
     search,
@@ -343,7 +345,7 @@ function build(clients: Clients) {
     openNote,
     tags,
     pathways,
-    practice,
+    review,
     interactives,
     memory,
     checks,

@@ -6,6 +6,7 @@ import { randomInt } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import type { Chat, ChatMessage, ChatSummary } from "@/lib/schema/chat";
 import { unmarked } from "@/lib/speech/marks";
+import type { Choice } from "@/lib/review/choose";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
 import { pathwaySummary, type StoredPathway } from "./pathways";
@@ -14,7 +15,9 @@ import { pathwaySummary, type StoredPathway } from "./pathways";
 export type StoredMessage = ChatMessage & { hidden?: Record<string, unknown>; context?: string;
   /** Replies: ids of the propositions the question was written to test. */
   tests?: string[] };
-export type StoredChat = Omit<Chat, "messages" | "pathway"> & { messages: StoredMessage[]; pathway?: StoredPathway };
+/** What a review's plan was made of (review.ts), by piece. It stays on the server: the statements are the answers. */
+export type StoredReview = { about: Record<string, Choice[]> };
+export type StoredChat = Omit<Chat, "messages" | "pathway"> & { messages: StoredMessage[]; pathway?: StoredPathway; review?: StoredReview };
 export type NewMessage = Omit<StoredMessage, "id" | "at"> & { id?: string };
 type ChatDoc = StoredChat & { rev: number };
 type IndexEntry = ChatSummary & { rev: number };
@@ -156,9 +159,9 @@ export function createChats({ s3, bucket, now = () => new Date() }: { s3: Storag
     const { doc } = await load<ChatDoc>(chatKey(account, id));
     return doc ? publicChat(doc) : null;
   }
-  async function create(account: string, title: string) {
+  async function create(account: string, title: string, more: Pick<StoredChat, "pathway" | "review"> = {}) {
     const at = iso();
-    const chat: ChatDoc = { id: newId("c_"), title: titleFrom(title), createdAt: at, updatedAt: at, messages: [], rev: 1 };
+    const chat: ChatDoc = { id: newId("c_"), title: titleFrom(title), createdAt: at, updatedAt: at, messages: [], ...more, rev: 1 };
     await s3.send(
       new PutObjectCommand({
         Bucket: bucket,

@@ -374,13 +374,7 @@ test("groups and answers stay with what a moved file says, and what an edit adds
   expect((await post("/v2/graph")).body.groups).toMatchObject([{ name: "Cells", members: [mitosis, meiosis], sorted: true }]);
   expect(queued).toEqual([]);
   expect(JSON.parse(s3.objects.get(path)!.body.toString()).groups).toEqual([topic]);
-  const practice = (await post("/v2/practice", { place: "touch" })).body;
-  expect(practice.next[0]).toMatchObject({ name: MITOSIS.slice(0, 20), reason: { why: "missed" } });
   const id = idOf(files.done.path);
-  // What the fact check disputes in it is not asked about.
-  expect(practice.topics).toContainEqual({ key: "src:" + id, name: "Cells", pieces: 1, ready: 1 });
-  expect(practice.topics).toContainEqual(expect.objectContaining({ key: "note:" + written, name: "Rocks" }));
-
   const more = "Crossing over mixes the genes of both parents.";
   await post("/v2/notes/save", { id, title: "Cells", text: files.done.text + "\n" + more + "\n", rev: 1 });
   script = [

@@ -325,7 +325,7 @@ the pad always opens with the pen.
   comes first, unless the person leaves it out. The message box and the question
   card show it as a thumbnail. The drawing stays when it was sent, because the
   teacher works on it too, and goes again once the person has changed it. Only a
-  practice session and a note start each time with an empty pad. An empty pad sends nothing. A question with `sketch: true` says
+  note starts each time with an empty pad. An empty pad sends nothing. A question with `sketch: true` says
   a drawing would help; it never requires one.
 - **Request**: the turn's `drawing: { images: [{ data }], text?, scene?, accent?, custom? }`,
   base64: one PNG of the drawing as it is, the text typed on it, and the drawing
@@ -429,7 +429,6 @@ stored, shown and limited like one. What is different:
   context of the person's message, unless the last one said the same or the plot
   is attached (`lib/server/calculator.ts`). It is sent only with a message. A plot
   that the person left out isn't sent at all: `out` only says that there is one.
-  A practice session has neither this nor the tool.
 - **The teacher uses it** with one tool, `use_calculator`: steps that `add`,
   `change`, `remove`, `mark` or `view`, naming rows by number. All are done on the
   plot as it was sent, in `perform`, and read by the calculator's own engine; if

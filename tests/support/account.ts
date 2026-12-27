@@ -4,7 +4,7 @@ import { aliasesOf, propertyOf, splitFront } from "../../lib/editor/front";
 import { retag, scan } from "../../lib/editor/scan";
 import { apply } from "../../lib/database/change";
 import { isImported, noteName } from "../../lib/schema/notes";
-import { practice, practiceRoutes, practiceTurn } from "./practice";
+import { nothing, opening, review, reviewRoutes } from "./review";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
 // one source, every route in cloud/GRAPH.md and the chat stream.
@@ -187,8 +187,9 @@ export function seed({ empty = false } = {}) {
     checkSettings: { facts: true, web: true, lookups: true },
     /** Whether handwriting is read in conversations, what each look at it finds, and what was asked. */
     handwriting: { on: true, reads: [] as (string | null)[], asked: [] as any[] },
-    /** What there is to practise, and sessions (practice.ts). */
-    practice: practice(server.now()),
+    /** How far today's review is, and what was asked for with /v2/review/start (review.ts). */
+    review: empty ? nothing(server.now()) : review(server.now()),
+    reviews: [] as any[],
     /** `VoiceSettings` in lib/schema/voice.ts. */
     voices: {
       voice: "v_adam",
@@ -478,6 +479,7 @@ const routes = {
         notes: noteList(db).filter((n) => !isImported(n.id)),
         groups: db.groups,
         recall: db.recall,
+        review: db.review,
         ...knownOf(db),
       },
     ];
@@ -667,7 +669,7 @@ const routes = {
     return [200, { ok: true }];
   },
   "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
-  ...practiceRoutes,
+  ...reviewRoutes,
   "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
   "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
   "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
@@ -736,10 +738,6 @@ async function chatStream(route, db, { closed, reply: custom }) {
   // The model and its thinking are on every turn, and kept apart.
   const { model, effort, ...input } = req.postDataJSON();
   db.minds.push({ model, effort });
-  if (input.practice) {
-    const { status, events, drop } = practiceTurn(db, input, drawn(db, input.drawing));
-    return drop ? route.abort().catch(() => {}) : send(status, events);
-  }
   db.turns.push(input);
   if (input.answer) return answerStream(send, db, input);
   // Never answers: the reply is on its way until it's stopped or the page closes.
@@ -764,6 +762,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     db.chats.push(chat);
   }
   chat.updatedAt = iso();
+  if (input.opens && !custom) return send(200, [{ type: "chat", id: chat.id, title: chat.title }, ...opening(chat, iso())]);
   chat.messages.push({
     id: "m_u" + ++db.seq,
     role: "user",

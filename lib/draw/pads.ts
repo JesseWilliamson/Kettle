@@ -291,7 +291,7 @@ export const {
   setLive,
 } = drawings;
 
-/** An empty pad, for the next question of a practice session or the next drawing in a note. */
+/** An empty pad, for the next drawing in a note. */
 export function clearDraft(key: string) {
   const live = drawings.live();
   if (live?.key === key) live.clear();

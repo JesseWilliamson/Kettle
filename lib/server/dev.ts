@@ -24,7 +24,6 @@ import { demo } from "./interactive/demo";
 import { EMBED_HTML, EMBED_PATH, embedHeaders } from "./interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
-import { practiceDemo } from "./practice-demo";
 import { useClients } from "./services";
 import { localSounds } from "./sounds-local";
 import { worker } from "./worker";
@@ -126,10 +125,11 @@ function standIn(): Clients["ai"] {
   };
   const usage = { input_tokens: 0, output_tokens: 0 };
   const say = (text: string) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
+  const ask = () => ({ stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: quiz }] });
   function respond(params: { messages: any[] }) {
     const { messages } = params;
-    const practice = practiceDemo(params);
-    if (practice) return { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), name: "practice", input: practice }] };
+    // A review. What the teacher is told with it would set off the others.
+    if (messages.length === 1 && JSON.stringify(messages[0].content).includes("open the lesson")) return ask();
     const page = demo(params);
     if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const looked = lookup(params);
@@ -142,12 +142,7 @@ function standIn(): Clients["ai"] {
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;
     const text = blocks.filter((b: any) => b.type === "text").at(-1)?.text || "";
     if (result && (blocks.length <= 2 || blocks.some((b: any) => b.type === "image"))) return say("Local dev received your answer:\n\n" + result.content);
-    if (/quiz/i.test(text))
-      return {
-        stop_reason: "tool_use",
-        usage,
-        content: [{ type: "tool_use", id: "toolu_dev" + Date.now(), name: "ask_multiple_choice", input: quiz }],
-      };
+    if (/quiz/i.test(text)) return ask();
     return say(reply);
   }
   const stream = (params: { messages: any[] }) => {

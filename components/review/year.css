@@ -1,0 +1,60 @@
+/* The year of days. Four steps of the person's accent, at the same lightness
+   whatever the accent is, so that the steps are as easy to tell apart in all of
+   them: at least 2:1 against the page and 0.1 apart from each other (OKLCH). */
+.review-year {
+  --day-0: #2a2a2a;
+  --day-1: oklch(from var(--brand) 0.435 calc(c * 0.6) h);
+  --day-2: oklch(from var(--brand) 0.545 calc(c * 0.8) h);
+  --day-3: oklch(from var(--brand) 0.66 calc(c * 0.92) h);
+  --day-4: oklch(from var(--brand) 0.785 calc(c * 0.7) h);
+  /* A day and the gap around it: a year fits in the column, and fewer weeks where that is narrow. */
+  --day: 12px;
+  height: calc(20px + 7 * var(--day));
+}
+:root[data-theme="light"] .review-year {
+  --day-0: #ebebe9;
+  --day-1: oklch(from var(--brand) 0.765 calc(c * 0.62) h);
+  --day-2: oklch(from var(--brand) 0.64 calc(c * 0.85) h);
+  --day-3: oklch(from var(--brand) 0.5 calc(c * 0.72) h);
+  --day-4: oklch(from var(--brand) 0.365 calc(c * 0.5) h);
+}
+@media (pointer: coarse) {
+  .review-year {
+    --day: 15px;
+  }
+}
+.review-day {
+  width: var(--day);
+  height: var(--day);
+  padding: 1.5px;
+  border-radius: 4px;
+  background: var(--day-0) content-box;
+}
+.review-day[data-level="1"] {
+  background-color: var(--day-1);
+}
+.review-day[data-level="2"] {
+  background-color: var(--day-2);
+}
+.review-day[data-level="3"] {
+  background-color: var(--day-3);
+}
+.review-day[data-level="4"] {
+  background-color: var(--day-4);
+}
+/* The day's review was done. */
+.review-day[data-closed] {
+  background-image: radial-gradient(circle, var(--background) 1.4px, transparent 2px);
+  background-clip: content-box;
+}
+.review-day[data-on],
+.review-day:focus-visible {
+  outline: 1.5px solid var(--foreground);
+  outline-offset: -1.5px;
+}
+/* Where the browser sets the colours itself. */
+@media (forced-colors: active) {
+  .review-day {
+    forced-color-adjust: none;
+  }
+}

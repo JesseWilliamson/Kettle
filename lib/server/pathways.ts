@@ -252,12 +252,12 @@ export function goTo(pathway: StoredPathway, id: string): StoredPathway {
 export type InGraph = { known?: Set<string>; shown?: Set<string> };
 export function createPathway(
   input: Input,
-  { answers = [], shown = new Set(), known: exists = new Set() }: { answers?: Evidence[] } & InGraph = {},
+  { answers = [], shown = new Set(), known: exists = new Set(), least = LIMITS.minPieces }: { answers?: Evidence[]; least?: number } & InGraph = {},
 ): StoredPathway {
   const topic = line(input?.topic, "The topic", LIMITS.topic);
   const given = list(input?.pieces, "pieces", 100);
-  if (given.length < LIMITS.minPieces)
-    throw new Invalid(`A pathway needs at least ${LIMITS.minPieces} pieces. Teach something smaller without one.`);
+  if (given.length < least)
+    throw new Invalid(`A pathway needs at least ${least} pieces. Teach something smaller without one.`);
   const opening = answers.filter((x) => !x.piece && x.counts);
   const pieces = given.map((raw) => {
     const piece = newPiece(raw);
@@ -366,7 +366,8 @@ export function changePathway(
     if (next.current === gone.id) next.current = null;
     notes.push("removed " + gone.title);
   }
-  if (next.pieces.length < 2) throw new Invalid("Keep at least two pieces.");
+  // A review can have one alone.
+  if (next.pieces.length < Math.min(2, pathway.pieces.length)) throw new Invalid("Keep at least two pieces.");
   next.pieces = direct(checkGraph(next.pieces));
   if (input?.current) next = goTo(next, find(input.current).id);
   // A part that took over from a split piece has been begun.

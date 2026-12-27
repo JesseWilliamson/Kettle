@@ -1,7 +1,8 @@
 # Learning pathways
 
 A broad topic ("trigonometry") becomes a small directed graph of pieces that the
-teacher and the user work through. A narrow or factual request gets none.
+teacher and the user work through. A narrow or factual request gets none. A
+review (`cloud/PRACTICE.md`) is a chat whose pathway the app made before it began.
 
 ## Files
 
@@ -26,7 +27,7 @@ a `state`, and maybe a `mark`, `because`, `propositions` and `partOf`. `from` an
 `spent` are bookkeeping and never leave the server. Pieces are kept in an order
 where each follows what it needs.
 
-Limits are in `LIMITS`: 3 to 12 pieces to start, 24 at most. Cycles, unknown or
+Limits are in `LIMITS`: 3 to 12 pieces to start (one is enough in a review), 24 at most. Cycles, unknown or
 repeated ids, and repeated titles are refused with a message Claude can act on.
 A prerequisite already implied by another is dropped.
 
