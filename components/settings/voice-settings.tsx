@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { voiceHost } from "@/lib/account";
 import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
 import { onLearning } from "@/lib/speech/learning";
+import { HandwritingSetting } from "./handwriting-setting";
 import { LanguageVoices } from "./language-voices";
 import { Panel, Problem } from "./panel";
 import { SampleButton } from "./sample-button";
@@ -16,6 +17,7 @@ export function VoiceSettings() {
   return (
     <>
       {voiceHost ? <Voices /> : <Panel>In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
+      <HandwritingSetting />
       <LanguageVoices />
       {voiceHost && (
         <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">

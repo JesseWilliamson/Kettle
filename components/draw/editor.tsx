@@ -4,14 +4,18 @@
 // a browser and is large.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App, CaptureUpdateAction, newElementWith, type AppState, type ExcalidrawElement, type ExcalidrawImperativeAPI } from "@excalidraw/excalidraw";
-import { thingOf } from "@/lib/draw/board";
+import { itemsOf, thingOf, type Item } from "@/lib/draw/board";
 import { hide, type TeachersMark } from "@/lib/draw/hand";
 import { handsOn, setOffer } from "@/lib/draw/hands";
 import { drawings, setLive, setMarked, type Mark, type PadDraft } from "@/lib/draw/pads";
-import { around, holds, type Box } from "@/lib/draw/place";
+import { around, covers, grown, holds, type Box } from "@/lib/draw/place";
 import { madeBefore } from "@/lib/draw/teach";
 import { isTeachers } from "@/lib/plot/hand";
 import { render, restored } from "@/lib/draw/render";
+import { watchBoard } from "@/lib/timeline/board";
+import { note } from "@/lib/timeline/log";
+import { pointed, pointedAway } from "@/lib/timeline/pointer";
+import { mayRead, stillWriting } from "@/lib/timeline/reader";
 import { covered, layout } from "@/lib/draw/layout";
 import { keepOptions, optionsOf, readOptions } from "@/lib/draw/options";
 import { Tools, type Asked } from "./tools";
@@ -59,6 +63,7 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
         await keep.flush();
       },
       scene: keep.scene,
+      at: keep.at,
       seen: keep.seen,
       ready: keep.ready,
       idle: keep.idle,
@@ -90,7 +95,7 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
   }, []);
 
   return (
-    <div className="size-full" ref={root}>
+    <div className="size-full" ref={root} onPointerMoveCapture={(e) => pointed(e, "board")} onPointerLeave={() => pointedAway()}>
       <App
         excalidrawAPI={(api) => pad.current!.connect(api)}
         initialData={{
@@ -138,6 +143,10 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   let after = START;
   let options: string | undefined;
   let gone = false;
+  /** Tells what the person changes, and when each change began (lib/timeline). */
+  const watch = watchBoard();
+  let begun = 0;
+  let found: { of: string; items: Item[] } | undefined;
 
   function draw() {
     clearTimeout(due);
@@ -178,6 +187,15 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   function remember() {
     seen = signature(all());
     own = signature(all().filter((e) => !isTeachers(e)));
+    watch.know(scene());
+  }
+  function tell() {
+    const [at, to] = [begun, Date.now()];
+    begun = 0;
+    for (const change of watch.see(scene(), at)) {
+      note(key(), { ...change, to });
+      mayRead(key(), change, scene());
+    }
   }
   /** Shows the scene as the next step to undo, and not as something the person did. */
   function commit(next: readonly ExcalidrawElement[], drawn = false) {
@@ -214,6 +232,17 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   let offered: Box | undefined;
   return {
     scene,
+    at(x: number, y: number) {
+      if (!api || seen === undefined) return;
+      const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = api.getAppState();
+      const place: [number, number] = [(x - offsetLeft) / zoom.value - scrollX, (y - offsetTop) / zoom.value - scrollY];
+      if (found?.of !== seen) found = { of: seen, items: itemsOf(scene().map(thingOf)) };
+      // What it touches, or else the smallest that it is in: a label before the shape around it.
+      const parts = found.items.flatMap((item) => (item.parts.length ? item.parts : [item])).sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h);
+      const dot = grown({ x: place[0], y: place[1], w: 0, h: 0 }, 8 / zoom.value);
+      const on = parts.find((p) => p.things.some((t) => covers(t, dot))) ?? parts.find((p) => holds(p.box, dot, dot.w));
+      return on && { ids: on.things.map((t) => t.id).slice(0, 400), place };
+    },
     seen: inSight,
     ready: () => !!api && seen !== undefined,
     async idle() {
@@ -269,6 +298,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
         const something = elements.some((e) => !blank(e));
         // The first call only reports what was loaded.
         if (seen === undefined) {
+          watch.know(scene());
           if (something) api?.scrollToContent(undefined, { fitToContent: true });
           setTimeout(replay);
         } else dirty = true;
@@ -281,10 +311,15 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
           onHint("");
           after = START;
         } else onHint(after);
-        if (byThem) setMarked(key(), something);
+        if (byThem) {
+          setMarked(key(), something);
+          begun ||= Date.now();
+          stillWriting(key());
+        }
         clearTimeout(due);
         due = 0;
       }
+      if (begun && !busy(state)) tell();
       if (dirty && !busy(state) && !due) due = window.setTimeout(draw, SETTLE_MS);
     },
     flush: draw,

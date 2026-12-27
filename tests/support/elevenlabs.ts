@@ -7,7 +7,7 @@ import { RATE } from "../../lib/voice/pcm";
 
 const CROSSES_MS = 100;
 export const HOST = "wss://api.elevenlabs.io";
-const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs"]);
+const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs", "include_timestamps"]);
 const speaking = new Set(["model_id", "output_format", "single_use_token"]);
 const between = (value: string, least: number, most: number) => value !== undefined && +value >= least && +value <= most;
 
@@ -40,6 +40,8 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     refuse: [] as string[],
     /** Cuts the connection after this many words, once. */
     cutAfter: undefined as number | undefined,
+    /** Whether the end of a segment comes once, with its times, and not also without. */
+    timesOnly: false,
     /** What it was asked to read, connection by connection. */
     read: [] as string[][],
     /** The words each connection that hears was told to listen for. */
@@ -117,11 +119,20 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     /** Words in the segments before this one, and in what was last sent. */
     let done = 0;
     let told = 0;
+    /** When each word began, in ms of the sound. */
+    const began: number[] = [];
     const heard = () => Math.min(words.length, Math.floor(loud / 200));
     function segment(final: boolean) {
-      const text = words.slice(done, heard()).join(" ");
+      const spoken = words.slice(done, heard());
+      const text = spoken.join(" ");
       told = heard();
-      send(final ? { message_type: "committed_transcript", text } : { message_type: "partial_transcript", text, turn_probability: 0.1 });
+      const timed = query.include_timestamps === "true";
+      if (!final) send({ message_type: "partial_transcript", text, turn_probability: 0.1 });
+      else if (!timed || !state.timesOnly) send({ message_type: "committed_transcript", text });
+      if (final && timed) {
+        const all = spoken.flatMap((text, i) => [...(i ? [{ text: " ", type: "spacing", start: began[done + i] / 1000 }] : []), { text, type: "word", start: began[done + i] / 1000 }]);
+        send({ message_type: "committed_transcript_with_timestamps", text, language_code: "en", words: all });
+      }
       if (final) done = told;
     }
     const fail = (type: string) => (send({ message_type: type, error: "in words" }), close(1008));
@@ -160,6 +171,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
       const isLoud = length && Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length) > 330;
       if (isLoud) [loud, quiet] = [loud + length, 0];
       else quiet += length;
+      while (began.length < heard()) began.push(ms - 200);
       if (heard() > told) segment(false);
       if (state.cutAfter !== undefined && heard() >= state.cutAfter) {
         state.cutAfter = undefined;

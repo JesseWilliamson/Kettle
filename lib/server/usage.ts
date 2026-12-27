@@ -40,6 +40,8 @@ type UsageDoc = {
   lookups?: { days: Record<string, number> };
   /** Phrases whose sounds were asked for, by day. */
   sounds?: { days: Record<string, number> };
+  /** How often handwriting on the whiteboard was read, in the newest hour that it was. */
+  readings?: { hour: string; count: number };
 };
 /** A pass, or a phrase that the server had said itself (speaking.ts). */
 type SpeechUse = VoiceUse | "phrase";
@@ -68,6 +70,8 @@ export const VOICE_PASSES = 500;
 export const LOOKUPS = 30;
 /** Phrases to practise in a day. The page asks once for each. */
 export const SOUNDS_A_DAY = 1_000;
+/** Times that handwriting is read in an hour. Writing without a break comes to about 200 in a lesson of half an hour. */
+export const READINGS_AN_HOUR = 300;
 /** The most one connection is charged for: a pass to hear ends after 600 s, and
     the longest reply is read in far fewer characters. */
 const MOST = { hear: 600, speak: 20_000, phrase: 200 };
@@ -249,6 +253,16 @@ export function createUsage({
       days[day] = (days[day] || 0) + 1;
     });
   }
+  /** Reserves one look at what was written by hand. */
+  function startReading(account: string) {
+    return update(account, (doc) => {
+      if (isSpent(doc)) throw budgetUsed();
+      const hour = now().toISOString().slice(0, 13);
+      const before = doc.readings?.hour === hour ? doc.readings.count : 0;
+      if (before >= READINGS_AN_HOUR) throw new LimitReached("That’s all the handwriting that can be read this hour.");
+      doc.readings = { hour, count: before + 1 };
+    });
+  }
   // Records one model response of the requested model. Returns whether the
   // budget still has room.
   function recordModel(account: string, usage: ModelUsage | null | undefined, model: string) {
@@ -344,5 +358,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, startLookup, recordModel, countMcp, countSounds, startVoice, settleVoice, summary, limits };
+  return { load, startTurn, checkBudget, startLookup, startReading, recordModel, countMcp, countSounds, startVoice, settleVoice, summary, limits };
 }

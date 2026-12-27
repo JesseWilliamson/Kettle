@@ -29,7 +29,7 @@ const parts = (others: boolean) => [
   ],
   [
     "Voice",
-    "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Fillament never keeps the sound.",
+    "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Fillament never keeps the sound. While you talk, a small Claude model reads what you write by hand on the whiteboard, unless you turn that off in Settings. When you did what there goes with your message and is kept in the chat.",
   ],
   ["Signing in", "Neon Auth signs you in and has your email address. A cookie keeps you signed in."],
   ["In this browser", "Your display settings, unsaved changes to notes, and what is on each chat’s whiteboard and calculator stay in this browser, even after you sign out."],

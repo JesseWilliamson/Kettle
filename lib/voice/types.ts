@@ -1,6 +1,8 @@
 // What the parts of voice agree on: where text comes from (Transcriber) and
 // where sound goes (Speaker). Each has one file per service behind it.
 
+import type { Word } from "@/lib/schema/timeline";
+
 /** blocked: not allowed. device: no microphone. busy: another app has it.
  *  taken: it went away while in use. elsewhere: another tab has it.
  *  service: speech to text can't be reached or failed. language: not offered.
@@ -28,6 +30,8 @@ export type Utterance = {
   /** Says that it is over and gives all its words. When this fails it can be
       asked again, so a service that is given sound keeps it until it is text. */
   finish(): Promise<string>;
+  /** When its first words were said, as many as the service has times for. */
+  when?(): Word[];
   cancel(): void;
 };
 /** A service that turns speech into text. */

@@ -286,6 +286,10 @@ export const api = {
   },
   /** `/v2/voice/maths` — a sentence with maths as it is said, or null. */
   spokenMaths: (text: string) => call<{ said: string | null }>("/v2/voice/maths", { text }, 6_000),
+  /** `/v2/handwriting` — what was just written by hand on the whiteboard, or null when that isn't certain. Pictures are PNGs in base64. */
+  readHandwriting: (part: { before?: string; after: string; changes: string; last?: string }) => call<{ text: string | null; off?: true }>("/v2/handwriting", part, 10_000),
+  /** `/v2/handwriting/settings` — whether that is done, after changing it when `on` is given. */
+  handwritingSettings: (on?: boolean) => call<{ on: boolean }>("/v2/handwriting/settings", { on }),
   /** `/v2/speech/sounds` — the sounds a phrase should have. */
   phraseSounds: ({ lang, text }: Phrase, accent?: string) => call<{ target: Target }>("/v2/speech/sounds", { lang, text, accent }).then((r) => r.target),
   /** `/v2/speech/files` — where to get what judges a language. */

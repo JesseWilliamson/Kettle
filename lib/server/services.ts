@@ -11,6 +11,7 @@ import { createFactChecker } from "./fact-check";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
 import { createGroups } from "./groups";
+import { createHandwriting } from "./handwriting";
 import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
 import { letters } from "@/lib/database/ids";
@@ -27,6 +28,7 @@ import { createSketches } from "./sketches";
 import { createSounds } from "./sounds";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
+import { timelineFeature } from "./timeline";
 import { pagesOf } from "@/lib/pdf/pages";
 import { atWork, type Job, type Proposition, type Source } from "@/lib/schema/graph";
 import { isImported, noteName, titleLimit, type Note } from "@/lib/schema/notes";
@@ -316,7 +318,7 @@ function build(clients: Clients) {
   const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), whiteboardFeature(), calculatorFeature(), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
   return {
     store,
     search,
@@ -353,6 +355,7 @@ function build(clients: Clients) {
       return Promise.race([make().catch(() => []), new Promise<string[]>((r) => setTimeout(() => r([]), TERMS_MS).unref?.())]);
     },
     spokenMaths,
+    handwriting: createHandwriting({ client, usage, s3, bucket }),
     readPage,
     sounds,
     overview,

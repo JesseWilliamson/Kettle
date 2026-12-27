@@ -185,6 +185,8 @@ export function seed({ empty = false } = {}) {
     recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
     checks: {},
     checkSettings: { facts: true, web: true, lookups: true },
+    /** Whether handwriting is read in conversations, what each look at it finds, and what was asked. */
+    handwriting: { on: true, reads: [] as (string | null)[], asked: [] as any[] },
     /** What there is to practise, and sessions (practice.ts). */
     practice: practice(server.now()),
     /** `VoiceSettings` in lib/schema/voice.ts. */
@@ -649,6 +651,8 @@ const routes = {
   },
   "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
   ...practiceRoutes,
+  "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
+  "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
   "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": () => [200, silence],

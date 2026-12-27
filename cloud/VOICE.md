@@ -62,6 +62,10 @@ note says so quietly. Where there is neither, the buttons aren't there.
   or ids. Fillament never keeps the sound.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
   voice to the end of the turn. It is paid by the time of the sound sent.
+  In a conversation it asks for the times of the words (`include_timestamps`), for the
+  list of what happened when (TEACHER.md). ElevenLabs doesn't say whether the end of a
+  segment then comes once or twice, nor what the times count from, so either is taken,
+  and times that can't be are replaced by when the words came. Not tried with the real service.
 - **Reading** (`elevenlabs-voice.ts`): one connection for a reply, so it sounds like
   one piece, opened when the service says that the person has finished, and at the
   latest when the message is sent. A pass takes 0.2-0.6 s, connecting 0.3 s and

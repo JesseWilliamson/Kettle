@@ -7,8 +7,9 @@ import { sayMaths } from "./maths";
 import { sayNumbers } from "./numbers";
 
 /** What is read in one go. `maths`: how it is written, where it holds maths that
-    a model can put in better words than the rules here (spoken-maths.ts). */
-export type Sentence = { said: string; maths?: string };
+    a model can put in better words than the rules here (spoken-maths.ts). `to`:
+    where it ends in the reply. */
+export type Sentence = { said: string; maths?: string; to?: number };
 
 /** The name of what a [[…]] stands for: a proposition, a page or a diagram. Sources on the web ([[w_…]]) are only shown. */
 export type NameOf = (id: string) => string | undefined;
@@ -133,7 +134,9 @@ export function createReader(nameOf: NameOf = () => undefined) {
   }
   function read(text: string, done = false): Sentence[] {
     const out: Sentence[] = [];
+    let ended = 0;
     while (at < text.length) {
+      for (; ended < out.length; ended++) out[ended].to = at;
       const rest = text.slice(at);
       const gap = /^\s+/.exec(rest);
       if (gap) {
@@ -188,6 +191,7 @@ export function createReader(nameOf: NameOf = () => undefined) {
         out.push(...say(until));
       } else break;
     }
+    for (; ended < out.length; ended++) out[ended].to = at;
     return out;
   }
   return {
@@ -200,7 +204,7 @@ export function createReader(nameOf: NameOf = () => undefined) {
 /** A question as it is asked aloud. It gets only what is on the card. The phrase
     of something to say isn't read: the card says it in its language's voice. */
 export function sayQuestion(question: Question, nameOf?: NameOf): Sentence[] {
-  const out = createReader(nameOf).read(question.question, true);
+  const out: Sentence[] = createReader(nameOf).read(question.question, true).map(({ to: _, ...sentence }) => sentence);
   if (question.kind === "choice")
     question.options.forEach((option, i) => {
       const parts = createReader(nameOf).read(option, true);

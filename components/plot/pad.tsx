@@ -18,6 +18,7 @@ import { keep, type Keeper } from "@/lib/plot/keep";
 import { createPad, type Pad } from "@/lib/plot/pad";
 import { emptyPlot, isEmptyRow, MOST_PICTURES, pictured, START_BOX, type Folder, type Maths, type Picture, type Table } from "@/lib/plot/state";
 import { isHome, type Sides } from "@/lib/plot/view";
+import { pointed, pointedAway } from "@/lib/timeline/pointer";
 import { Graph, type GraphHandle } from "./graph";
 import { Keypad } from "./keypad";
 import { List } from "./list";
@@ -71,7 +72,7 @@ export default function PlotPad({ padKey, covers }: PlotProps) {
   }, [padKey]);
 
   return (
-    <div className="absolute inset-0 overflow-hidden" ref={root}>
+    <div className="absolute inset-0 overflow-hidden" ref={root} onPointerMoveCapture={(e) => pointed(e, "plot")} onPointerLeave={() => pointedAway()}>
       {pad && <Controls pad={pad} graph={graph} covers={covers} root={root} />}
     </div>
   );

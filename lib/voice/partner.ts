@@ -1,9 +1,11 @@
 // A chat as the other side of a conversation (conversation.ts).
-import { chatPad } from "@/lib/draw/pads";
+import { chatPad, drawings } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
 import { takeAlong } from "@/lib/plot/drafts";
 import type { Session } from "@/lib/sessions";
 import { lookup } from "@/lib/store";
+import { listenIn } from "@/lib/timeline/pointer";
+import { readFrom, readNoMore } from "@/lib/timeline/reader";
 import type { Partner } from "./conversation";
 
 export function partnerOf(session: Session): Partner {
@@ -33,20 +35,27 @@ export function partnerOf(session: Session): Partner {
       );
     },
     busy: () => session.view.busy,
-    subscribe(changed) {
+    subscribe(changed, show) {
       session.aloud = true;
+      session.shows = show;
+      const pad = () => chatPad(session.view.chatId);
+      listenIn(pad);
+      readFrom(drawings.live()?.scene() ?? drawings.state(pad()).draft?.scene ?? []);
       const off = session.subscribe(changed);
       return () => {
         session.aloud = false;
+        session.shows = undefined;
+        listenIn();
+        readNoMore();
         off();
       };
     },
-    async send(text) {
+    async send(text, words) {
       // What is attached, drawn and plotted goes along, as it does with typed messages.
       // What is being typed stays.
       const pad = chatPad(session.view.chatId);
       const along = await takeAlong(pad);
-      const sent = session.send(text, undefined, { ...along, spoken: true });
+      const sent = session.send(text, undefined, { ...along, spoken: true, words });
       // Nothing that was said is lost.
       if (!sent) session.setDraft((session.view.draft + " " + text).trim());
       return sent;

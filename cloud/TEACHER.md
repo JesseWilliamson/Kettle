@@ -378,6 +378,31 @@ The teacher works on the same pad, with one tool, `use_whiteboard`
   of it, a button at the edge offers it instead. A pad they closed since their
   message stays closed, and on a phone the card in the reply opens it.
 
+### What happened when
+
+What the person changes on the whiteboard and the calculator is noted in the page as
+it happens (`lib/timeline`): when, what, in which order, and what it was before.
+Strokes that follow each other are one change. It is only in memory, so it is lost
+when the page is reloaded before a message is sent. It goes with the next message as `timeline`,
+and `lib/server/timeline.ts` makes at most 60 lines of it, with the names of the
+lists. That text is stored with the message and deleted with the chat. A pad that
+is left out isn't told of.
+
+- **In a voice conversation** the words come with their times (`lib/voice/when.ts`),
+  from ElevenLabs' `include_timestamps` or else from when they arrived. The list then has them
+  between the changes, so that "this side here" meets the side. Where the mouse or pen
+  rests for a third of a second counts too, by the name of the thing and its place.
+- **The teacher's marks wait for its voice**: what a reply does on the two pads is shown when the
+  sentence before the call begins to be read (`show` in `lib/voice/conversation.ts`),
+  and at once when nothing is read, or when somebody talks over it.
+- **A small model reads handwriting** (`lib/timeline/reader.ts`, `lib/server/handwriting.ts`):
+  only freehand, only in a voice conversation, 1.5 s after the pen stopped, one at a time. It
+  gets the part of the board that has changed, before and after, and what it said last.
+  When it isn't sure, its words aren't used and the list says so. The picture of the
+  board still goes with the message, and the teacher is told that the picture decides.
+  A typed message needs none of it: nobody spoke while they wrote. It counts in the
+  budget, stops with it, has a limit for an hour, and a switch in Settings → Voice.
+
 ## Plots
 
 A plot from the graphing calculator goes as a drawing does, and is checked,

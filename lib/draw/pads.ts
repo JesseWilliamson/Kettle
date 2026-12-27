@@ -231,6 +231,8 @@ type LiveDrawing = LivePad & {
   clear(): void;
   /** What is on it now. */
   scene(): readonly Mark[];
+  /** What is at a place of the window, and where that is on the board. */
+  at(x: number, y: number): { ids: string[]; place: [number, number] } | undefined;
   /** The part of it that is on the screen and not under the controls. */
   seen(): Box;
   /** It has loaded and shows its drawing. */

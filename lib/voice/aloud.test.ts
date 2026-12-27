@@ -166,9 +166,9 @@ test("long sentences become pieces a voice can finish", () => {
 
 test("a sentence with maths comes with how it is written, without Markdown", () => {
   expect(reading(names).read("So **here** $x^2 = 4$, see [[n_InfPrimes001]]. The rest is *plain* with $x$ and $5.\n\n$$\nE = mc^2\n$$", true)).toEqual([
-    { said: "So here x squared equals four, see Infinitely many primes.", maths: "So here $x^2 = 4$, see Infinitely many primes." },
-    { said: "The rest is plain with x and five dollars." },
-    { said: "E equals m c squared.", maths: "$$E = mc^2$$" },
+    { said: "So here x squared equals four, see Infinitely many primes.", maths: "So here $x^2 = 4$, see Infinitely many primes.", to: 46 },
+    { said: "The rest is plain with x and five dollars.", to: 83 },
+    { said: "E equals m c squared.", maths: "$$E = mc^2$$", to: 99 },
   ]);
   expect(["$n$ and $\\pi$", "costs $5 or $6", "a -> b", "word"].filter(holdsMaths)).toEqual([]);
   expect(["$2x$", "x² + 1", "H₂O", "A → B", "∴ so", "x^2"].filter((s) => !holdsMaths(s))).toEqual([]);

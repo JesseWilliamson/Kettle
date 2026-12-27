@@ -23,6 +23,9 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     said: [] as string[],
     spoke: [] as string[],
     sent: [] as string[],
+    /** The words of the last message with their times. */
+    timed: [] as { text: string; at: number }[],
+    show: (_: () => void) => {},
     stopped: 0,
     muted: false,
     micClosed: false,
@@ -70,9 +73,10 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     chat: () => undefined,
     reply: () => t.reply,
     busy: () => t.busy,
-    subscribe: (changed) => ((t.changed = changed), () => (t.changed = () => {})),
-    async send(text) {
+    subscribe: (changed, show) => ((t.changed = changed), (t.show = show), () => (t.changed = () => {})),
+    async send(text, words) {
       t.sent.push(text);
+      t.timed = words;
       return true;
     },
     stop() {
@@ -551,4 +555,64 @@ test("words said before a phrase was played still count", async () => {
   await pass(1000);
   expect(t.sent).toEqual(["What does xin chào mean?"]);
   giveBack();
+});
+
+test("a message has the times of its words, over all its pieces", async () => {
+  const { service, ...rest } = { service: streamingService(["this side here is", "four long"]) };
+  const { t, pass } = setUp({ service: service.transcriber, ...rest });
+  await pass(500);
+  const begun = Date.now();
+  await pass(800, VOICE);
+  await pass(6000);
+  expect(t.sent).toEqual(["this side here is"]);
+  expect(t.timed.map((w) => w.text)).toEqual(["this", "side", "here", "is"]);
+  expect(t.timed.every((w, i) => !i || w.at >= t.timed[i - 1].at)).toBe(true);
+  // From when they came, so only nearly.
+  expect(Math.abs(t.timed[3].at - begun)).toBeLessThan(1200);
+});
+
+test("what the reply shows waits for the voice to come to the sentence before it", async () => {
+  const { t, pass, answer, conversation } = setUp();
+  await pass(500);
+  t.answers = ["Where is it?"];
+  await pass(800, VOICE);
+  await pass(PAUSE_MS + 500);
+  const seen: string[] = [];
+  const show = (what: string) => t.show(() => seen.push(what));
+  show("before a word");
+  expect(seen, "nothing to wait for").toEqual(["before a word"]);
+  answer({ text: "Your first line is fine. Now look here." });
+  show("ring");
+  answer({ text: "Your first line is fine. Now look here.\n\nWhat is five less?" });
+  show("note");
+  expect(seen).toHaveLength(1);
+  await pass(1100);
+  expect(t.said.at(-1)).toBe("Now look here.");
+  expect(seen).toEqual(["before a word", "ring"]);
+  // Talking over it: the teacher takes the rest to be there.
+  await pass(900, VOICE);
+  expect(seen).toEqual(["before a word", "ring", "note"]);
+  conversation.end();
+});
+
+test("a sentence before something that is shown is read without waiting for more, and doesn't hold it up", async () => {
+  for (const text of ["I'll put it back.", "I'll put it back.\n\n", "[[w_Source0001]]"]) {
+    const { t, pass, answer, conversation } = setUp();
+    await pass(500);
+    t.answers = ["Where is it?"];
+    await pass(800, VOICE);
+    await pass(PAUSE_MS + 500);
+    answer({ text });
+    const seen: string[] = [];
+    t.show(() => seen.push("mark"));
+    await pass(50);
+    expect([t.said, seen], text).toEqual([text[0] === "I" ? ["I'll put it back."] : [], ["mark"]]);
+    await pass(3000);
+    t.show(() => seen.push("later"));
+    expect(seen, "read already").toEqual(["mark", "later"]);
+    answer({ text: text + " It is green.", streaming: false });
+    await pass(3000);
+    expect(t.said.at(-1), "nothing is lost or read twice").toBe("It is green.");
+    conversation.end();
+  }
 });

@@ -18,6 +18,10 @@ import { plots, type Along, type PlotDraft } from "./plot/drafts";
 import { calculatorNow, moveLesson, teach } from "./plot/teach";
 import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
 import { newTurn } from "./draw/hands";
+import type { Word } from "./schema/timeline";
+import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
+import { pointedAway } from "./timeline/pointer";
+import { messageSent } from "./timeline/reader";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -64,6 +68,8 @@ export class Session {
   private frame = 0;
   /** A voice conversation is on: the replies are read aloud (lib/voice/partner.ts). */
   aloud = false;
+  /** Runs something when that voice comes to it. */
+  shows?: (run: () => void) => void;
   view: SessionView;
 
   constructor(chatId?: string) {
@@ -121,11 +127,11 @@ export class Session {
   }
 
   /** Sends a message. Returns false when nothing could be sent. `spoken`: it
-      was said in a conversation. */
+      was said in a conversation, with the times of its `words`. */
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, plotted, spoken = false, keepDraft = !!jump }: { jump?: string; spoken?: boolean; keepDraft?: boolean } & Along = {},
+    { jump, drawn, plotted, spoken = false, words, keepDraft = !!jump }: { jump?: string; spoken?: boolean; words?: Word[]; keepDraft?: boolean } & Along = {},
   ) {
     const message = text.trim();
     if (!(message || drawn || plotted) || this.view.busy || !chatAvailable) return false;
@@ -143,7 +149,7 @@ export class Session {
     };
     const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing({ drawn, plotted }) };
     // Choosing a piece leaves what is being written alone, and so does speech.
-    this.begin(user, turn, keepDraft ? {} : spoken ? { attachments: [] } : { draft: "", attachments: [] }, spoken);
+    this.begin(user, turn, keepDraft ? {} : spoken ? { attachments: [] } : { draft: "", attachments: [] }, spoken, words);
     return true;
   }
   /** Sends a sentence of the app's own. */
@@ -180,10 +186,12 @@ export class Session {
     return true;
   }
 
-  private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false) {
+  private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false, words?: Word[]) {
     const pad = chatPad(this.view.chatId);
     newTurn();
-    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad) };
+    pointedAway();
+    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, { board: drawings.state(pad).out, plot: plots.state(pad).out }) };
+    messageSent();
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
@@ -199,6 +207,12 @@ export class Session {
     if (user.plotted) plots.markSent(pad, user.plotted);
     if (user.drawn) drawings.markSent(pad, user.drawn);
     void this.stream(replyId, turn);
+  }
+
+  /** What the teacher does beside the chat, now or when its voice is there. */
+  private showing(run: () => void) {
+    if (this.shows) this.shows(run);
+    else run();
   }
 
   private async stream(replyId: string, turn: ChatTurn) {
@@ -263,12 +277,12 @@ export class Session {
         case "calculator":
           flush();
           this.patchMessage(replyId, { calculator: event.ref });
-          teach(chatPad(this.view.chatId), event.patch);
+          this.showing(() => teach(chatPad(this.view.chatId), event.patch));
           break;
         case "board":
           flush();
           this.patchMessage(replyId, { board: event.ref });
-          teachBoard(chatPad(this.view.chatId), event.patch);
+          this.showing(() => teachBoard(chatPad(this.view.chatId), event.patch));
           break;
         case "lookup": {
           flush();
@@ -328,6 +342,7 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
+    if (!taken) giveTimelineBack(chatPad(this.view.chatId), turn.timeline);
     const unseen = taken ? undefined : this.sentWith(replyId);
     if (unseen?.plotted) plots.giveBack(chatPad(this.view.chatId), unseen.plotted);
     if (unseen?.drawn) giveBack(chatPad(this.view.chatId), unseen.drawn);
@@ -360,6 +375,7 @@ export class Session {
       plots.move(chatPad(), chatPad(id));
       moveLesson(chatPad(), chatPad(id));
       moveBoardLesson(chatPad(), chatPad(id));
+      moveTimeline(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
@@ -472,6 +488,7 @@ export function forgetSession(chatId: string) {
   setBusy(chatId, false);
   forgetDrafts(chatId);
   plots.forget(chatId);
+  forgetTimeline(chatId);
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
 

@@ -4,6 +4,7 @@
 // a connection for each stretch of speech and it always closes.
 // Text comes in segments: "partial" while it may change, then "committed".
 // https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
+import type { Word } from "@/lib/schema/timeline";
 import type { VoicePass } from "@/lib/schema/voice";
 import { createPasses } from "./passes";
 import { loudness, RATE, toPcm } from "./pcm";
@@ -35,7 +36,10 @@ const BUSY = new Set(["rate_limited", "resource_exhausted", "queue_overflow"]);
 const ENDED = new Set(["session_time_limit_exceeded", "insufficient_audio_activity"]);
 const BROKEN = new Set(["error", "transcriber_error"]);
 
-type Answer = { message_type?: string; text?: string };
+/** `words`: with their times, in seconds of the connection's sound. */
+type Answer = { message_type?: string; text?: string; words?: { text?: string; start?: number; type?: string }[] | null };
+const ENDS_SEGMENT = "committed_transcript";
+const WITH_TIMES = "committed_transcript_with_timestamps";
 
 /** 16-bit samples as Base64. */
 function base64(samples: Int16Array) {
@@ -82,7 +86,7 @@ export function elevenTranscriber({
       audio_format: "pcm_16000",
       // Dictation has no turns: it ends when the person says so. An "um" there
       // is noise; in a conversation it says that more is coming.
-      ...(turns ? TURN : { commit_strategy: "manual", no_verbatim: "true" }),
+      ...(turns ? { ...TURN, include_timestamps: "true" } : { commit_strategy: "manual", no_verbatim: "true" }),
       ...(LANGUAGES.has(code) && { language_code: code }),
     });
 
@@ -105,6 +109,17 @@ export function elevenTranscriber({
       /** Text that stays, and text that may change. */
       let done = "";
       let partial = "";
+      /** When the words that stay were said. */
+      let times: Word[] = [];
+      /** How many words came before the last segment. */
+      let earlier = 0;
+      /** The clock when the sound began (ms), how much there was since, how much of it is text, and how much was when this connection began, in samples. */
+      let clock = Infinity;
+      let total = 0;
+      let gone = 0;
+      let from = 0;
+      /** The end of a segment as it was said first: it comes once with times and once without. */
+      let told: { type: string; text: string } | undefined;
       /** The last segment had words and nothing came after it. */
       let settled = false;
       let socket: WebSocket | undefined;
@@ -148,6 +163,7 @@ export function elevenTranscriber({
         close();
         sent = samples = length = loud = 0;
         asked = [];
+        told = undefined;
         if (over) return;
         if (again !== undefined) return void (timer = setTimeout(connect, again));
         given = why;
@@ -200,6 +216,7 @@ export function elevenTranscriber({
             if (over || attempt !== mine) return used(pass.id, 0);
             id = pass.id;
             terms = (!plain && pass.from === chat() && pass.terms) || [];
+            from = gone;
             const ws = (socket = new Socket(address(pass.token, !!turn)));
             timer = setTimeout(broke, OPENS_MS);
             ws.onmessage = ({ data }) => {
@@ -223,7 +240,16 @@ export function elevenTranscriber({
         failures = 0;
         words?.(text());
       }
-      function heard({ message_type: type = "", text: heard = "" }: Answer) {
+      /** Times that make no sense are left out: those of the words' coming are near enough. */
+      function timed(words: Answer["words"]) {
+        const known = (words ?? []).filter((w) => w.type !== "spacing" && w.text?.trim());
+        const next = known.map((w) => ({ text: w.text!.trim(), at: Math.round(clock + (from / RATE + (w.start ?? NaN)) * 1000) }));
+        // Only as long as none is missing before them.
+        if (times.length !== earlier) return;
+        if (next.some(({ at }, i) => !(at >= (next[i - 1] ?? times.at(-1) ?? { at: clock }).at - 200 && at <= Date.now()))) return;
+        times.push(...next);
+      }
+      function heard({ message_type: type = "", text: heard = "", words: spoken }: Answer) {
         if (type === "session_started") {
           clearTimeout(timer);
           open = true;
@@ -237,18 +263,26 @@ export function elevenTranscriber({
           if (heard.trim()) said(() => ((partial = heard.trim()), (settled = false)));
           return;
         }
-        if (type === "committed_transcript") {
+        if (type === ENDS_SEGMENT || type === WITH_TIMES) {
+          const text = heard.trim();
+          if (told && told.type !== type && told.text === text) {
+            told = undefined;
+            return void (type === WITH_TIMES && timed(spoken));
+          }
+          told = { type, text };
+          earlier = done.split(" ").filter(Boolean).length;
+          if (type === WITH_TIMES) timed(spoken);
           said(() => {
-            done = [done, heard.trim()].filter(Boolean).join(" ");
+            done = [done, text].filter(Boolean).join(" ");
             partial = "";
           });
-          if (heard.trim()) settled = true;
+          if (text) settled = true;
           // What has become text isn't needed again.
           const upTo = asked.shift() ?? sent;
-          sound.splice(0, upTo);
+          gone += sound.splice(0, upTo).reduce((n, piece) => n + piece.length, 0);
           sent -= upTo;
           asked = asked.map((at) => at - upTo);
-          if (!ending) return void (heard.trim() && turn?.());
+          if (!ending) return void (text && turn?.());
           if (!asked.length && sent === sound.length) ending.resolve();
           return;
         }
@@ -265,6 +299,9 @@ export function elevenTranscriber({
         hear(samples) {
           if (over || ending) return;
           sound.push(toPcm(samples));
+          total += samples.length;
+          // The first pieces come at once, from before the voice was noticed.
+          clock = Math.min(clock, Date.now() - (total / RATE) * 1000);
           flush();
         },
         async finish() {
@@ -297,6 +334,7 @@ export function elevenTranscriber({
           stop();
           return text();
         },
+        when: () => times,
         cancel: stop,
       };
     },

@@ -2,6 +2,8 @@
 // and beside them. A plot isn't used up by sending it, since people go on
 // exploring: it stays on the pad, marked as sent, and goes again once it has changed.
 import { preferences } from "@/lib/account";
+import { note } from "@/lib/timeline/log";
+import { plotChanges } from "@/lib/timeline/plot";
 import { createPads, takeDrawing, type LivePad, type PadDraft, type PadState, type Sendable } from "@/lib/draw/pads";
 import type { Pad } from "./pad";
 import { isEmpty, readPlot, type Plot } from "./state";
@@ -53,9 +55,11 @@ export const plots = {
   changed(key: string, plot: Plot) {
     const { sent, draft, marked } = pads.state(key);
     const before = ahead.get(key);
+    const byTeacher = teaching?.key === key && performance.now() < teaching.until;
+    if (!byTeacher) plotChanges(before?.plot ?? draft?.plot, plot).forEach((change) => note(key, change));
     const now = before ?? { key, plot };
     now.plot = plot;
-    now.quiet = teaching?.key === key && performance.now() < teaching.until && (before ? before.quiet : sent || !(draft || marked));
+    now.quiet = byTeacher && (before ? before.quiet : sent || !(draft || marked));
     ahead.set(key, now);
     if (now.quiet) return;
     pads.setMarked(key, !isEmpty(plot));

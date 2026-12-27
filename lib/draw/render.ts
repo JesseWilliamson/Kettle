@@ -8,6 +8,7 @@ import { pack, unpack } from "./pack";
 import { colors, isCustom, LIGHT_SURFACE } from "./palette";
 import type { Frame } from "./board";
 import type { Mark, PadDraft } from "./pads";
+import type { Box } from "./place";
 
 // Handwriting stays legible at the size it was drawn. Claude pays by area:
 // about 1,200 tokens at 1120 × 840, so large drawings are scaled down.
@@ -43,6 +44,36 @@ async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise
   if (src.length > MAX_IMAGE_CHARS && shrink > 0.25) return draw(scene, accent, shrink / 2);
   const [x, y] = getCommonBounds(scene as unknown as Elements);
   return { picture: { src, w: canvas.width, h: canvas.height }, frame: [Math.round(x - PADDING), Math.round(y - PADDING), zoom] };
+}
+
+/** Lines are drawn around their points, so they need some room. */
+const EDGE = 10;
+/** A part of the board on its own, dark on white, as a PNG in base64: small, for a model that reads what is written there. */
+export async function cutOut(scene: readonly Mark[], part: Box): Promise<string> {
+  const scale = Math.min(2, 768 / Math.max(part.w, part.h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(part.w * scale));
+  canvas.height = Math.max(1, Math.round(part.h * scale));
+  const paper = canvas.getContext("2d")!;
+  paper.fillStyle = LIGHT_SURFACE;
+  paper.fillRect(0, 0, canvas.width, canvas.height);
+  if (scene.length) {
+    const all = await exportToCanvas(
+      scene as unknown as Elements,
+      { exportScale: 1 },
+      { exportBackground: false, viewBackgroundColor: LIGHT_SURFACE, exportPadding: EDGE, colors: colors({ dark: false, accent: currentAppearance().accent }) },
+      (w, h) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(w * scale);
+        canvas.height = Math.ceil(h * scale);
+        return { canvas, scale };
+      },
+    );
+    const [x, y] = getCommonBounds(scene as unknown as Elements);
+    paper.drawImage(all, Math.round((x - EDGE - part.x) * scale), Math.round((y - EDGE - part.y) * scale));
+  }
+  const src = canvas.toDataURL("image/png");
+  return src.slice(src.indexOf(",") + 1);
 }
 
 const words = (m: Mark) => m.originalText ?? m.text ?? "";

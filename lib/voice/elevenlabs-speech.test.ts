@@ -296,3 +296,28 @@ test("a list it refuses costs nothing but the list, and not even a connection th
     clean(state);
   }
 });
+
+test("words come with the clock of when they were said, also those of a second connection", async () => {
+  for (const timesOnly of [false, true]) {
+    const { t, state, start } = setUp(["this side here", "is longer"], { turns: true });
+    state.timesOnly = timesOnly;
+    const begun = Date.now();
+    const utterance = start();
+    await speak(utterance, 1000, 0);
+    await speak(utterance, 600);
+    await speak(utterance, 2100, 0);
+    expect(t.turns, "said twice, it is still one end").toBe(1);
+    state.cutAfter = 1;
+    // It breaks off, and what isn't text yet goes again.
+    await speak(utterance, 400);
+    await speak(utterance, 2500, 0);
+    const text = await utterance.finish();
+    const said = utterance.when!();
+    expect(said.slice(0, 3).map((w) => w.text)).toEqual(["this", "side", "here"]);
+    said.slice(0, 3).forEach((w, i) => expect(Math.abs(w.at - begun - 1000 - i * 200), w.text).toBeLessThan(120));
+    expect(text).toBe("this side here is longer");
+    expect(said).toHaveLength(5);
+    expect(Math.abs(said[3].at - begun - 3700)).toBeLessThan(200);
+    clean(state);
+  }
+});

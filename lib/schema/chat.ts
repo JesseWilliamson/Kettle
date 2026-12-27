@@ -2,6 +2,7 @@
 // streamed reply, and the requests. The server's private fields (a question's
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
+import type { Timeline } from "./timeline";
 import { CalculatorEvent, CalculatorRef, type CalculatorTurn } from "@/lib/plot/hand";
 import { BoardEvent, BoardRef, type BoardTurn } from "@/lib/draw/hand";
 import { DiagramEvent, DiagramRef } from "./diagram";
@@ -207,6 +208,8 @@ export type ChatTurn = {
   calculator?: CalculatorTurn;
   /** What is on the whiteboard, beside its picture or without it. */
   board?: BoardTurn;
+  /** What was changed on the two since the last message, and what was said meanwhile. */
+  timeline?: Timeline;
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];
 } & Partial<Mind> & (
