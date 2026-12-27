@@ -56,6 +56,22 @@ async function awake(lang = "vi") {
   await waking;
 }
 
+test("once the files have been fetched, the browser is asked one time to keep them, and may say no", async () => {
+  const persist = vi.fn(() => Promise.reject(new Error("no")));
+  vi.stubGlobal("navigator", { onLine: true, storage: { persist } });
+  await awake("vi");
+  expect(persist, "they were here already").not.toHaveBeenCalled();
+  for (const lang of ["de", "fr"]) {
+    const waking = ear.wake(lang);
+    await settle();
+    it().say({ loaded: 5, bytes: 10 });
+    expect(persist).toHaveBeenCalledTimes(lang === "de" ? 0 : 1);
+    it().say({ done: null });
+    await waking;
+  }
+  expect(persist).toHaveBeenCalledTimes(1);
+});
+
 test("nothing is loaded before it is asked for, and then the state follows", async () => {
   expect(ear.useEar("vi")).toEqual({ at: "asleep" });
   expect(files).not.toHaveBeenCalled();

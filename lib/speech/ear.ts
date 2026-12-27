@@ -104,6 +104,14 @@ async function addresses(lang: string) {
     throw new EarTrouble(e instanceof ApiError && !e.status ? "offline" : "other");
   }
 }
+let askedToKeep = false;
+/** So that the browser clears the files (keep.ts) last. It may say no. Only a page
+    can ask, not the worker that fetches them. */
+function askToKeep() {
+  if (askedToKeep) return;
+  askedToKeep = true;
+  void navigator.storage?.persist?.().catch(() => {});
+}
 async function load(lang: string) {
   if (awake?.lang === lang) return;
   awake = undefined;
@@ -114,7 +122,9 @@ async function load(lang: string) {
   try {
     if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") throw new EarTrouble("browser");
     const files = await addresses(lang);
-    await ask({ load: { lang, files } }, { on: (loaded, bytes) => show(lang, { at: "loading", share: bytes ? loaded / bytes : 0, bytes }) });
+    let fetched = false;
+    await ask({ load: { lang, files } }, { on: (loaded, bytes) => (loaded && (fetched = true), show(lang, { at: "loading", share: bytes ? loaded / bytes : 0, bytes })) });
+    if (fetched) askToKeep();
     awake = { lang, judge: files.judge };
     show(lang, { at: "ready" });
   } catch (e) {
