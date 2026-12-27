@@ -32,7 +32,7 @@ export async function whenReady(origin: string, server: ChildProcess, ms = 20_00
     await new Promise((r) => setTimeout(r, 50));
   }
 }
-/** Knows one signed-in session. */
+/** Knows one signed-in session, and that one with the token "over" has run out. */
 function neonAuth() {
   const at = new Date().toISOString();
   const session = {
@@ -40,7 +40,7 @@ function neonAuth() {
     session: { id: "s", userId: user.id, token: "t", createdAt: at, updatedAt: at, expiresAt: "2099-01-01T00:00:00.000Z" },
   };
   return http.createServer((req, res) => {
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(req.url!.includes("get-session") ? session : {}));
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(!req.url!.includes("get-session") ? {} : /session_token=over/.test(req.headers.cookie ?? "") ? null : session));
   });
 }
 

@@ -6,7 +6,7 @@ Sign in with the same Neon account to open synced notes. Browser storage is sepa
 
 ## Private access
 
-Fillament accepts existing approved accounts only. Each member must have a verified email and a matching Neon user ID. Both the custom domain and the original API use the same policy. An email typed on the login page only filters requests. The server checks the actual identity returned by Neon after Google, GitHub or code verification and on every protected request. Anonymous visits load the sign-in page without a Neon lookup.
+Fillament accepts existing approved accounts only. Each member must have a verified email and a matching Neon user ID. Both the custom domain and the original API use the same policy. An email typed on the login page only filters requests. The server checks the actual identity returned by Neon after Google, GitHub or code verification and on every protected request. Anonymous visits load the home page at `/` (`next.config.ts`) and the sign-in page everywhere else, without a Neon lookup.
 
 Neon Auth has email registration disabled. Its blocking `user.before_create` webhook points at the original API plus `/auth/registration`. The endpoint always denies new registrations, including first-time social logins. It ignores request data and has no side effects. Keep this hook active even when changing the app. Do not route OTP delivery through it.
 

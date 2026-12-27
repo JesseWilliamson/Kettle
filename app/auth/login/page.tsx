@@ -1,11 +1,10 @@
-import type { Metadata } from "next";
-import { SignIn } from "@/components/auth/sign-in";
+import { headers } from "next/headers";
+import { frontViewport } from "@/components/auth/front";
+import { SignIn, signInMetadata } from "@/components/auth/sign-in";
 
-export const metadata: Metadata = {
-  title: "Fillament · Sign in",
-  description: "Write Markdown notes, explore links between ideas and study with flashcards in Fillament.",
-};
+export const generateMetadata = signInMetadata;
+export const viewport = frontViewport;
 
 export default async function Page({ searchParams }: PageProps<"/auth/login">) {
-  return <SignIn failed={"error" in (await searchParams)} />;
+  return <SignIn failed={"error" in (await searchParams)} nonce={(await headers()).get("x-nonce") ?? undefined} />;
 }

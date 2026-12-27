@@ -1,8 +1,9 @@
 // The signed-in app. One page answers every address the app has (lib/route.ts):
-// it checks the sign-in, and the browser takes it from there.
+// it checks the sign-in, and the browser takes it from there. The pages for
+// those who aren't signed in are elsewhere, so that the app doesn't load them:
+// app/auth/login, and app/home, which is also at / for them (next.config.ts).
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { SignIn } from "@/components/auth/sign-in";
 import { ClientApp } from "@/components/shell/client-app";
 import { scopeOf } from "@/lib/account";
 import { href, parse } from "@/lib/route-path";
@@ -19,7 +20,7 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
   const who = await authenticate(request);
   if ("refused" in who) {
     if (who.refused === 503) throw Error("Sign-in is unavailable.");
-    return <SignIn />;
+    redirect("/auth/login");
   }
   return (
     <>

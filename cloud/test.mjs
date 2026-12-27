@@ -21,6 +21,8 @@ process.chdir(import.meta.dirname + "/bundle");
 // tests/server/lambda.ts runs these tests on the Next app, whose pages the
 // browser tests cover instead.
 const next = !!process.env.NEXT_SERVER;
+// What the sign-in page of each says.
+const says = next ? { closed: /invite-only/, code: /Email me a code/ } : { closed: /workspace is private/, code: /Send code/ };
 const { handler, vault, accountKey, useClients } = await import("./bundle/index.cjs");
 const { fakeS3, fakeVectors, fakeSign } = await import("./fakes.mjs");
 const origin = process.env.APP_ORIGIN;
@@ -93,7 +95,7 @@ test("Fillament and the original API use separate, fixed origins", async () => {
 test("Unlisted emails and anonymous requests never contact Neon", async () => {
   const before = calls.length;
   const loginPage = html(await call("/", undefined, {}, []));
-  assert.match(loginPage, /workspace is private/);
+  assert.match(loginPage, says.closed);
   assert.doesNotMatch(loginPage, /create an account|a@b[.]test|ALLOWED_ACCOUNTS/i);
   for (const email of ["unknown@b.test", "a+extra@b.test", "a@b.test.example"]) {
     for (const path of ["/auth/code", "/auth/verify", "/auth/social"]) {
@@ -131,7 +133,7 @@ test("Revoked or mismatched identities cannot reuse a session, verify a code or 
       };
       const headers = {"x-slate-account":sum("kettle:"+user.id)};
       const loginPage = await call("/");
-      assert.match(html(loginPage), /workspace is private/);
+      assert.match(html(loginPage), says.closed);
       assert.equal(loginPage.headers["x-kettle-account"], undefined);
       for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents", "/v2/chats", "/v2/graph", "/v2/graph/import"]) {
         const result = await call(path, path === "/v1/session" ? undefined : {}, headers);
@@ -146,7 +148,7 @@ test("Revoked or mismatched identities cannot reuse a session, verify a code or 
   } finally { who = previous; }
 });
 test("Login and identity boundary", async () => {
-  assert.match(html(await call("/")), /Send code/);
+  assert.match(html(await call("/")), says.code);
   assert.equal((await call("/v1/session")).statusCode, 401);
   assert.equal((await call("/v1/notes-key", {})).statusCode, 401);
   assert.equal((await call("/v1/notes-key", {}, {origin:"https://bad.invalid"})).statusCode, 403);

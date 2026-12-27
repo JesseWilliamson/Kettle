@@ -16,6 +16,7 @@ import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known, learning } from "../support/knowledge";
 import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
+import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
 import { say } from "../support/speech";
 
@@ -524,19 +525,33 @@ state("account and usage", async ({ open, shot, phone }) => {
   }
 });
 
-for (const { look, phone, theme } of looks)
-  base("sign-in, " + look, async ({ browser, site }) => {
-    const page = await browser.newPage({
-      viewport: phone ? { width: 390, height: 844 } : { width: 1360, height: 860 },
-      colorScheme: theme,
-      reducedMotion: "reduce",
-    });
-    await page.goto(site.origin + "/auth/login");
-    await page.getByLabel("Email address").waitFor();
+// Outside the app: the system's theme, and nobody signed in.
+for (const { look, phone, theme } of looks) {
+  const outside = { ...(phone ? { phone } : {}), theme };
+  visitor("sign-in, " + look, async ({ visit }) => {
+    const { page } = await visit("/auth/login", outside);
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot(`sign-in-${look}.png`);
-    await page.close();
   });
+  visitor("home, " + look, async ({ visit }) => {
+    const { page } = await visit("/", outside);
+    await readThrough(page);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await expect(page).toHaveScreenshot(`home-${look}.png`);
+    for (const [name, title] of [
+      ["sketches", "Some things are quicker to draw"],
+      ["map", "A big subject becomes a map"],
+    ]) {
+      const part = page.locator("section", { has: page.getByRole("heading", { name: title }) });
+      const { height } = (await part.boundingBox())!;
+      // Of what is taller than the window, the picture would be taken as if there was no touch screen.
+      await page.setViewportSize({ ...page.viewportSize()!, height: Math.ceil(height) });
+      await part.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      await expect(page).toHaveScreenshot(`home-${name}-${look}.png`);
+    }
+  });
+}
 
 state("interactive page", async ({ open, shot }) => {
   // The page runs on its own time, which the test's clock would stop.

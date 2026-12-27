@@ -1,0 +1,50 @@
+/* A link from the reply at the top goes down the page in one movement. */
+html:has(#roll) {
+  scroll-behavior: smooth;
+}
+
+/* What is fetched later lies over a box of the height it will have, so that
+   nothing below it moves. tests/browser/home.spec.ts checks that it is right. */
+.home-room {
+  container-type: inline-size;
+  display: grid;
+}
+.home-room > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+/* The diagram's head, a drawing as tall as DiagramCard lets it be, and its controls. */
+.home-room > i.diagram {
+  --head: 46px;
+  --panel: 136px;
+  height: calc(14px + var(--head) + min(420px, max(240px, 95cqw - 2px), 62vh) + var(--panel));
+}
+@media (pointer: coarse) {
+  .home-room > i.diagram {
+    --head: 57px;
+    --panel: 148px;
+  }
+}
+@container (max-width: 450px) {
+  .home-room > i.diagram {
+    --panel: 182px;
+  }
+}
+@container (max-width: 380px) {
+  .home-room > i.diagram {
+    --panel: 207px;
+  }
+}
+@container (max-width: 300px) {
+  .home-room > i.diagram {
+    --panel: 247px;
+  }
+}
+/* The map at its own size, or as wide as there is room. */
+.home-room > i.map,
+.home-room [aria-busy="true"] {
+  max-height: min(565px, 127.25cqw - 7.6px);
+}
+.home-room > i.map {
+  height: 565px;
+}
