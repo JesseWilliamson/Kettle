@@ -286,12 +286,14 @@ for (const width of [760, 560, 420])
   });
 
 test("if Mermaid can't be loaded, the list stands in for the map", async ({ open }) => {
-  const { page, ui } = await open({ ...trigonometry(), at: "/", allowErrors: [/Failed to load resource/] });
+  // The whiteboard beside the chat can't be loaded either. It says so, and React logs the error it caught.
+  const { page, ui } = await open({ ...trigonometry(), at: "/", allowErrors: [/Failed to load resource/, /^ChunkLoadError: Failed to load chunk/] });
   const chat = ui.section("Chats").getByRole("link", { name: /Teach me trigonometry/ });
   await chat.waitFor();
   await page.waitForLoadState("networkidle");
   await page.route("**/_next/static/**", (route) => route.abort());
   await chat.click();
+  await page.getByText("Drawing didn’t load.").waitFor();
   const list = page.getByRole("log").getByRole("list", { name: "Pieces of Trigonometry" });
   await list.getByRole("button", { name: /^The unit circle Not started · builds on/ }).click();
   await modal(page).getByRole("region", { name: "The unit circle" }).waitFor();
