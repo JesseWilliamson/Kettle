@@ -2,6 +2,7 @@
 // the person knows it, and whether what their notes say checks out
 // (cloud/GRAPH.md). All of it is worked out from stored facts when it is read.
 import { z } from "zod";
+import type { FormId } from "@/lib/practice/forms";
 import type { Provenance } from "./graph";
 
 // Provenance -----------------------------------------------------------------
@@ -45,6 +46,11 @@ export type Recall = {
   /** How the latest answer went. */
   last?: Grade;
   answers: number;
+  /**
+   * What it rests on, when that is practice: the form that proves most of
+   * those answered rightly since the last miss (cloud/PRACTICE.md).
+   */
+  basis?: FormId;
 };
 
 // Fact checks ----------------------------------------------------------------

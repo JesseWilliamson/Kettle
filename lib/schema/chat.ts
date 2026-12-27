@@ -8,6 +8,7 @@ import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./intera
 import { LookupEvent, Source } from "./lookup";
 import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
+import { PracticeEvent } from "./practice";
 import { Phrase, Reading } from "./speech";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
@@ -162,6 +163,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   InteractiveEvent,
   DiagramEvent,
   SketchEvent,
+  PracticeEvent,
   z.object({ type: z.literal("added"), added: Added }),
   LookupEvent,
   z.object({ type: z.literal("error"), message: z.string() }),

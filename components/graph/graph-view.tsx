@@ -40,6 +40,7 @@ import {
   type GraphSettings as Options,
 } from "@/lib/graph-data";
 import { graphEngine, narrowQuery, type GraphEngine, type Spot } from "@/lib/graph-engine";
+import { practise } from "@/lib/practice/home";
 import { href, navigate } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { linkToNote } from "@/lib/library";
@@ -349,6 +350,7 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
     return node
       ? [
           ["Ask about this", () => startChat([node])],
+          ["Practise this", () => void practise({ length: 5, node: node.id })],
           ["Delete", () => setDeleting(node.id)],
         ]
       : [

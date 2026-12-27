@@ -5,6 +5,7 @@
 // wrong answer counts for the right ones.
 import type { Knowledge, Proposition } from "@/lib/schema/graph";
 import { fromAnswers, originOf, type Dispute, type Recall } from "../schema/knowledge";
+import { restsOn } from "@/lib/practice/words";
 import type { ChatFeature } from "./ai";
 import type { StoredChat } from "./chats";
 import type { Checks } from "./checks";
@@ -20,13 +21,14 @@ const RECENT = 5;
 /** A proposition's facts for Claude and for agents. */
 export function facts(node: Pick<Proposition, "id" | "provenance">, { recall, disputes }: Pick<Knowledge, "recall" | "disputes">) {
   const known: Recall | undefined = recall[node.id];
+  const rests = known && restsOn(known);
   const disputed: Dispute | undefined = disputes[node.id]?.[0];
   return {
     provenance: {
       notes: "their notes",
       answers: "their answers",
       both: "their notes and their answers",
-      chat: "a chat where it came up; they haven't shown that they understand it",
+      chat: "a chat where it came up" + (known?.answers && !known.unshown ? "" : "; they haven't shown that they understand it"),
     }[originOf(node.provenance)],
     recall:
       known?.unshown === "gap"
@@ -34,7 +36,7 @@ export function facts(node: Pick<Proposition, "id" | "provenance">, { recall, di
         : known?.unshown === "told"
           ? "low: it was explained to them and they followed, but they haven't been tested on it"
           : known
-            ? Math.round(known.now * 100) + " %"
+            ? Math.round(known.now * 100) + " %" + (rests ? ", " + rests : "")
             : "not tested yet",
     ...(known?.testedAt ? { lastTested: known.testedAt.slice(0, 10) + (known.last === 1 ? ", and got it wrong" : ", and got it right") } : {}),
     ...(disputed ? { disputed: disputed.reason + (disputed.correction ? " Suggested wording: " + disputed.correction : "") } : {}),

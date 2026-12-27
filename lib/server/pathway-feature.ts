@@ -3,7 +3,8 @@
 // deleting the chat deletes it.
 import type { ChatEvent } from "@/lib/schema/chat";
 import type { Provenance } from "@/lib/schema/graph";
-import { fromAnswers } from "../schema/knowledge";
+import { isShort } from "@/lib/practice/evidence";
+import { fromAnswers, type Recall } from "../schema/knowledge";
 import { MAPPED_OUT, type Mark, type Pathway } from "@/lib/schema/pathway";
 import type { ChatFeature, ToolContext } from "./ai";
 import type { createChats, StoredChat, StoredMessage } from "./chats";
@@ -35,8 +36,8 @@ export function createPathways({
 }: {
   chats: Pick<ReturnType<typeof createChats>, "update">;
   graph: { read(account: string): Promise<{ nodes: Record<string, { provenance: Provenance[] }> }> };
-  /** How the last answer on each proposition went. */
-  recall?: (account: string) => Promise<Record<string, { last?: number }>>;
+  /** How the last answer on each proposition went, and what that rests on. */
+  recall?: (account: string) => Promise<Record<string, Partial<Recall>>>;
 }) {
   async function save(account: string, chatId: string, change: (pathway: StoredPathway | undefined, answers: Evidence[]) => StoredPathway | undefined) {
     const chat = await chats.update(account, chatId, (chat) => ({ ...chat, pathway: change(chat.pathway, evidence(chat.messages)) }));
@@ -49,8 +50,10 @@ export function createPathways({
     const [{ nodes }, tested] = await Promise.all([graph.read(account), recall(account)]);
     const known = Object.keys(nodes);
     // Wherever it began, it counts once an answer showed it, until one gets it
-    // wrong. One that only came up in a chat, as a gap or explained, doesn't.
-    const shown = known.filter((id) => nodes[id].provenance.some(fromAnswers) && tested[id]?.last !== 1);
+    // wrong. One that only came up in a chat, as a gap or explained, doesn't,
+    // nor does one known from short questions in practice only.
+    const practised = ({ basis }: Partial<Recall> = {}) => !!basis && !isShort(basis);
+    const shown = known.filter((id) => (nodes[id].provenance.some(fromAnswers) || practised(tested[id])) && tested[id]?.last !== 1);
     return { known: new Set(known), shown: new Set(shown) };
   }
   // Tells the app, and leaves a line in the reply where the map changed shape.

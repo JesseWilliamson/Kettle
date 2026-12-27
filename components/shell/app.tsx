@@ -24,6 +24,7 @@ import { SessionLock } from "./session-lock";
 const GraphView = dynamic(() => import("@/components/graph/graph-view"));
 const LibraryView = dynamic(() => import("@/components/library/library-view"));
 const NoteView = dynamic(() => import("@/components/notes/note-view"));
+const PracticeView = dynamic(() => import("@/components/practice/practice-view"));
 const SettingsView = dynamic(() => import("@/components/settings/settings-view"));
 const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
@@ -61,7 +62,7 @@ export default function App() {
         Skip to content
       </a>
       <Shortcuts />
-      <AppSidebar />
+      <SideColumn />
       <main
         id="main"
         tabIndex={-1}
@@ -82,6 +83,12 @@ export default function App() {
 /** Loaded when there is something to ask. */
 const PdfQuestions = () => usePdf((s) => !!s.ask) && <PdfDialogs />;
 
+/** Beside every view but a practice session, which has the page to itself. */
+function SideColumn() {
+  const route = useRoute();
+  return route.view === "practice" && route.sessionId ? null : <AppSidebar />;
+}
+
 function CurrentView() {
   const route = useRoute();
   usePageTitle(route);
@@ -91,6 +98,8 @@ function CurrentView() {
       return <ChatView key={sessionFor(route.chatId).uid} chatId={route.chatId} messageId={route.messageId} />;
     case "graph":
       return <GraphView nodeId={route.nodeId} />;
+    case "practice":
+      return <PracticeView sessionId={route.sessionId} />;
     case "library":
       return <LibraryView tab={route.tab} />;
     case "note":
@@ -110,7 +119,7 @@ function CurrentNote({ noteId }: { noteId?: string }) {
   return <NoteView key={id} id={id} />;
 }
 
-const titles = { graph: "Graph", library: "Library", settings: "Settings" };
+const titles = { graph: "Graph", practice: "Practice", library: "Library", settings: "Settings" };
 function usePageTitle(route: Route) {
   const chatId = route.view === "chat" ? route.chatId : undefined;
   const chat = useApp((s) => s.chats?.find((c) => c.id === chatId)?.title);

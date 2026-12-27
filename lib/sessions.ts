@@ -401,7 +401,7 @@ export class Session {
 }
 
 /** A plot goes beside the drawing, or in its place when there is none. */
-function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
+export function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
   const plot = plotted && { ...drawingTurn(plotted), kind: "plot" as const };
   return drawn ? { drawing: { ...drawingTurn(drawn), ...(plot ? { plot } : {}) } } : plot ? { drawing: plot } : {};
 }

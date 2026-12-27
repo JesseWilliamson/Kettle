@@ -4,7 +4,11 @@
 // chance that they would recall it now, falls with time, so it is never stored.
 // Until an answer has shown that they understand a proposition there is nothing
 // to recall: it is a gap, at 0, or was explained to them, which counts for little.
+// Answers in practice say in what form they were asked for, and count for as
+// much as that form proves (cloud/PRACTICE.md).
 import { DefaultScheduler } from "ts-fsrs";
+import { afterRight, afterWrong, ceiling, shownIn, stronger, testOf, type Part } from "@/lib/practice/evidence";
+import type { Demand, FormId, Place } from "@/lib/practice/forms";
 import type { Proposition } from "@/lib/schema/graph";
 import { fromAnswers, type Grade, type Recall } from "../schema/knowledge";
 import type { createChats, StoredChat } from "./chats";
@@ -22,15 +26,24 @@ export type Review = {
   confidence?: number;
   /** They showed their reasoning. */
   reasoned?: true;
+  /** Practice only, all of the rest. What was asked for. Answers in chats have none and count in full. */
+  form?: FormId;
+  demand?: Demand;
+  /** How this proposition came out of it, when that isn't what the grade says. */
+  as?: Part;
+  /** What it was answered on. */
+  on?: Place;
 };
 /** FSRS's own numbers after the latest answer. */
 type State = { stability: number; stabilityFast: number; difficulty: number };
 type Entry = { reviews: Review[]; state: State };
-type MemoryDoc = {
+export type MemoryDoc = {
   version: 1;
   nodes: Record<string, Entry>;
   /** When the answers of chats from before this existed were added. */
   backfilled?: string;
+  /** Answers about propositions that were deleted since: they were given all the same. */
+  gone?: Pick<Review, "chat" | "message" | "at">[];
 };
 export type Tested = { node: string; review: Review };
 
@@ -117,34 +130,86 @@ export function testedIn(
 // The version is fixed: another one would read the same answers differently.
 let fsrs: ReturnType<typeof load> | undefined;
 const load = () => DefaultScheduler({ version: "FSRS-7", enableFuzz: false });
-const scheduler = () => (fsrs ??= load());
-type Scheduler = Awaited<ReturnType<typeof load>>;
+export const scheduler = () => (fsrs ??= load());
+export type Scheduler = Awaited<ReturnType<typeof load>>;
 
-function stateAfter(reviews: Review[], fsrs: Scheduler): State {
-  let card = fsrs.newCard({ now: new Date(reviews[0].at) });
-  for (const { at, grade } of reviews) ({ card } = fsrs.review({ card, grade, now: new Date(at) }));
-  const { stability, stabilityFast, difficulty } = card;
-  return { stability, stabilityFast, difficulty };
-}
 const DAY = 24 * 60 * 60 * 1000;
-const daysTo = (now: number, { at }: Review) => Math.max(0, now - Date.parse(at)) / DAY;
-/**
- * FSRS takes a wrong answer for the start of learning it again, with the right
- * one just seen, so its curve is back at the top. But they have only shown that
- * they couldn't do it: each wrong answer since the last right one halves what
- * the chance was just before them. A right answer ends that.
- */
-function afterWrong(reviews: Review[], fsrs: Scheduler) {
-  const right = reviews.findLastIndex((r) => r.grade !== AGAIN);
-  const wrong = reviews.length - 1 - right;
-  if (!wrong) return 1;
-  const before = right < 0 ? 1 : fsrs.model.forgettingCurve(stateAfter(reviews.slice(0, right + 1), fsrs), daysTo(Date.parse(reviews[right + 1].at), reviews[right]));
-  return before * 0.5 ** wrong;
+const daysTo = (now: number, { at }: Pick<Review, "at">) => Math.max(0, now - Date.parse(at)) / DAY;
+
+/** Between two states, `weight` of the way to the second. FSRS multiplies stability, so its mean is geometric. */
+function between(a: State, b: State, weight: number): State {
+  const mean = (x: number, y: number) => Math.exp((1 - weight) * Math.log(x) + weight * Math.log(y));
+  return {
+    stability: mean(a.stability, b.stability),
+    stabilityFast: mean(a.stabilityFast, b.stabilityFast),
+    difficulty: (1 - weight) * a.difficulty + weight * b.difficulty,
+  };
 }
-function recallOf({ reviews, state }: Entry, now: number, fsrs: Scheduler): Recall {
+/** Where someone stood right after their latest answer. */
+export type Standing = {
+  /** How fast they forget it from there. */
+  state: State;
+  /** The chance that they had it then. */
+  chance: number;
+  /** What that rests on; "chat" for answers without a form. */
+  basis?: FormId | "chat";
+};
+/**
+ * Reads the log from its start. FSRS takes a wrong answer for the start of
+ * learning it again, with the right one just seen, so its curve is back at the
+ * top. But they have only shown that they couldn't do it: each wrong answer in
+ * a chat halves what the chance was just before the first of them, and a right
+ * one ends that. An answer in practice moves the chance by what its form
+ * proves, and FSRS's state as far as the answer is believed.
+ */
+export function standingAfter(reviews: Review[], fsrs: Scheduler): Standing {
+  let at: Standing | undefined;
+  reviews.forEach((review, i) => {
+    const before = reviews[i - 1];
+    const days = before ? daysTo(Date.parse(review.at), before) : 0;
+    const step = (rating: Grade): State => fsrs.model.step({ memoryState: at?.state ?? null, elapsedDays: days, rating });
+    const now = at ? at.chance * fsrs.model.forgettingCurve(at.state, days) : undefined;
+    const wrong = review.grade === AGAIN;
+    if (!review.form) {
+      const was = now === undefined ? 1 : before.grade === AGAIN ? at!.chance : now;
+      at = { state: step(review.grade), chance: wrong ? was / 2 : 1, ...(wrong ? {} : { basis: "chat" }) };
+      return;
+    }
+    const { form, as } = review;
+    const test = testOf(form, as);
+    const right = (): Standing => {
+      // Whoever missed it was told the answer since.
+      const q = afterRight(Math.max(now ?? 0, TOLD), test);
+      return { state: between(at?.state ?? step(AGAIN), step(wrong ? HARD : review.grade), q), chance: Math.max(now ?? 0, Math.min(ceiling(test), q)) };
+    };
+    const missed = (): Standing => {
+      const q = afterWrong(now ?? TOLD, test);
+      return { state: at ? between(at.state, step(AGAIN), 1 - q) : step(AGAIN), chance: q };
+    };
+    if (as === "half") {
+      const [a, b] = [missed(), right()];
+      at = { state: between(a.state, b.state, 0.5), chance: (a.chance + b.chance) / 2, basis: at?.basis };
+    } else if (wrong) at = { ...missed(), ...(as === "reason" || form !== "solve" ? {} : { basis: at?.basis }) };
+    else at = { ...right(), basis: at?.basis === "chat" ? "chat" : stronger(at?.basis, shownIn(form, as)) };
+  });
+  return at!;
+}
+/** What a log says about someone at a point in time. */
+export function recallOf({ reviews }: Pick<Entry, "reviews">, now: number, fsrs: Scheduler): Recall {
   const last = reviews.at(-1)!;
-  const chance = fsrs.model.forgettingCurve(state, daysTo(now, last)) * afterWrong(reviews, fsrs);
-  return { now: Math.min(0.99, Math.max(0.01, chance)), testedAt: last.at, last: last.grade, answers: reviews.length };
+  const { state, chance, basis } = standingAfter(reviews, fsrs);
+  const would = fsrs.model.forgettingCurve(state, daysTo(now, last)) * chance;
+  return { now: Math.min(0.99, Math.max(0.01, would)), testedAt: last.at, last: last.grade, answers: reviews.length, ...(basis && basis !== "chat" ? { basis } : {}) };
+}
+/** When someone's memory will have faded to 90 %, in ms: the time to ask again. */
+export const fadesAt = (reviews: Review[], fsrs: Scheduler) =>
+  Date.parse(reviews.at(-1)!.at) + fsrs.model.nextInterval(standingAfter(reviews, fsrs).state, 0.9) * DAY;
+
+/** When each answer that tested something was given, once each, wherever that was. What was only said in a chat isn't an answer. */
+export function answersIn({ nodes, gone = [] }: Pick<MemoryDoc, "nodes" | "gone">) {
+  const at = new Map<string, string>();
+  for (const r of [...gone, ...Object.values(nodes).flatMap((n) => n.reviews)]) if (!r.message.startsWith("said:")) at.set(r.chat + " " + r.message, r.at);
+  return [...at.values()].sort();
 }
 
 /** What following an explanation is worth: a guess, so it doesn't fall with time. */
@@ -187,7 +252,7 @@ export function createMemory({ s3, bucket, now = () => new Date() }: { s3: Stora
       if (!touched.size && !backfilled) return doc;
       for (const id of touched) {
         const reviews = nodes[id].reviews.toSorted((a, b) => a.at.localeCompare(b.at));
-        nodes[id] = { reviews, state: stateAfter(reviews, fsrs) };
+        nodes[id] = { reviews, state: standingAfter(reviews, fsrs).state };
       }
       return { ...doc, nodes, ...(backfilled ? { backfilled } : {}) };
     });
@@ -212,8 +277,8 @@ export function createMemory({ s3, bucket, now = () => new Date() }: { s3: Stora
   const forget = (account: string, node: string) =>
     document.update(account, (doc) => {
       if (!Object.hasOwn(doc.nodes, node)) return doc;
-      const { [node]: _, ...nodes } = doc.nodes;
-      return { ...doc, nodes };
+      const { [node]: entry, ...nodes } = doc.nodes;
+      return { ...doc, nodes, gone: [...(doc.gone ?? []), ...entry.reviews.map(({ chat, message, at }) => ({ chat, message, at }))] };
     });
   /**
    * Adds the answers in every stored chat, without asking Claude. Not

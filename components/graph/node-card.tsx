@@ -3,6 +3,7 @@ import { Statement } from "@/components/statement";
 import type { Proposition, Recall } from "@/lib/api";
 import { bandOf, bands } from "@/lib/graph-data";
 import type { Spot } from "@/lib/graph-engine";
+import { restsOn } from "@/lib/practice/words";
 import { fromAnswers } from "@/lib/schema/knowledge";
 
 /** How well it is known, in a few words. */
@@ -10,7 +11,8 @@ export function known({ provenance }: Proposition, recall?: Recall) {
   if (!recall) return provenance.some(fromAnswers) ? "No estimate yet" : "Not tested yet";
   const percent = Math.round(recall.now * 100) + " %";
   if (recall.unshown) return percent + (recall.unshown === "gap" ? ", still to learn" : ", explained but not tested yet");
-  return percent + " likely to recall";
+  const basis = restsOn(recall);
+  return percent + " likely to recall" + (basis ? ", " + basis : "");
 }
 
 /** Puts the card to the right of its dot and the dot's name. Without room there

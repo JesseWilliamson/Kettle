@@ -2,6 +2,7 @@
 // on an endpoint of its own that takes a short-lived token.
 import { api } from "./api";
 import { ChatEvent, type ChatGrant, type ChatTurn } from "./schema/chat";
+import type { PracticeTurn } from "./schema/practice";
 
 let grant: ChatGrant | undefined;
 async function currentGrant() {
@@ -16,7 +17,7 @@ function parse(line: string) {
   } catch {}
 }
 
-export async function askChat(turn: ChatTurn, onEvent: (event: ChatEvent) => void, signal: AbortSignal) {
+export async function askChat(turn: ChatTurn | PracticeTurn, onEvent: (event: ChatEvent) => void, signal: AbortSignal) {
   let response: Response | undefined;
   // A rejected token never reaches the model, so one retry with a fresh grant is safe.
   for (let attempt = 0; attempt < 2; attempt++) {

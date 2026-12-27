@@ -37,6 +37,7 @@ import { createStore as createInteractiveStore } from "./interactive/store";
 import { DAY, RUN_MS } from "./jobs";
 import { createPageReader } from "./page-reader";
 import { createPathways } from "./pathway-feature";
+import { createPractice } from "./practice";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
 import { keyTerms } from "./key-terms";
@@ -193,6 +194,7 @@ function build(clients: Clients) {
       usage: { recordModel: usage.recordModel, cost, outputRate: (m) => ratesFor(m).output },
     }),
   });
+  const practice = createPractice({ client: withOtherModels(client), model: chatModel, s3, bucket, graph, memory, checks, chats, notes, drawings, usage });
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
@@ -210,6 +212,7 @@ function build(clients: Clients) {
     drawings,
     notes,
     pathways,
+    practice,
     interactives,
     memory,
     checks,

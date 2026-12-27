@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { pageAt } from "../../lib/pdf/pages";
 import { noteName } from "../../lib/schema/notes";
+import { practice, practiceRoutes, practiceTurn } from "./practice";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
 // one source, every route in cloud/GRAPH.md and the chat stream.
@@ -169,6 +170,8 @@ export function seed({ empty = false } = {}) {
     recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
     checks: {},
     checkSettings: { facts: true, web: true, lookups: true },
+    /** What there is to practise, and sessions (practice.ts). */
+    practice: practice(server.now()),
     /** `VoiceSettings` in lib/schema/voice.ts. */
     voices: {
       voice: "v_adam",
@@ -515,6 +518,7 @@ const routes = {
     return [200, { ok: true }];
   },
   "/v2/notes/settings": (db, change) => [200, Object.assign(db.checkSettings, change)],
+  ...practiceRoutes,
   "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": () => [200, silence],
@@ -581,6 +585,10 @@ async function chatStream(route, db, { closed, reply: custom }) {
   // The model and its thinking are on every turn, and kept apart.
   const { model, effort, ...input } = req.postDataJSON();
   db.minds.push({ model, effort });
+  if (input.practice) {
+    const { status, events, drop } = practiceTurn(db, input, drawn(db, input.drawing));
+    return drop ? route.abort().catch(() => {}) : send(status, events);
+  }
   db.turns.push(input);
   if (input.answer) return answerStream(send, db, input);
   // Never answers: the reply is on its way until it's stopped or the page closes.

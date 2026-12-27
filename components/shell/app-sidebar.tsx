@@ -10,6 +10,7 @@ import {
   Pencil,
   RotateCw,
   SquarePen,
+  TargetIcon,
   Trash2,
   Waypoints,
   X,
@@ -156,6 +157,14 @@ function Lists() {
                   {graph.nodes.length.toLocaleString()}
                 </SidebarMenuBadge>
               )}
+            </ViewLink>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild>
+            <ViewLink to={{ view: "practice" }} aria-current={current(route.view === "practice")} onClick={closeDrawer}>
+              <TargetIcon />
+              <span>Practice</span>
             </ViewLink>
           </SidebarMenuButton>
         </SidebarMenuItem>

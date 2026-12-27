@@ -7,6 +7,8 @@ import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from 
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
 import type { Mark, Pathway } from "./schema/pathway";
+import type { PracticeHome, PracticeSession, PracticeStart } from "./schema/practice";
+import type { Place } from "./practice/forms";
 import type { Agent } from "./schema/agents";
 import type { Note, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
@@ -204,6 +206,18 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).catch(() => {}),
+  /** `/v2/practice` — the days, what is weakest, and a session that isn't over. */
+  practice: (place: Place) => call<PracticeHome>("/v2/practice", { place }, 30000),
+  /** `/v2/practice/start` — ends the session before it, if there is one. */
+  startPractice: (start: PracticeStart) => call<PracticeSession>("/v2/practice/start", start, 30000),
+  /** `/v2/practice/get` — null when it no longer exists. */
+  practiceSession: (id: string) =>
+    call<PracticeSession>("/v2/practice/get", { id }).catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+  /** `/v2/practice/finish` */
+  finishPractice: (id: string) => call<PracticeSession>("/v2/practice/finish", { id }, 30000),
   /** `/v2/usage` */
   usage: () => call<Usage>("/v2/usage"),
   /** Opens one connection to the speech service: to hear someone (in a chat), or to read a reply. */

@@ -23,6 +23,7 @@ import { mermaids, sketches } from "@/lib/sketch/examples";
 import { demo } from "./interactive/demo";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
+import { practiceDemo } from "./practice-demo";
 import { useClients } from "./services";
 import { localSounds } from "./sounds-local";
 import { worker } from "./worker";
@@ -126,6 +127,8 @@ function standIn(): Clients["ai"] {
   const say = (text: string) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
   function respond(params: { messages: any[] }) {
     const { messages } = params;
+    const practice = practiceDemo(params);
+    if (practice) return { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), name: "practice", input: practice }] };
     const page = demo(params);
     if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const looked = lookup(params);
@@ -148,15 +151,28 @@ function standIn(): Clients["ai"] {
   }
   const stream = (params: { messages: any[] }) => {
     const listeners: ((text: string) => void)[] = [];
+    const watching: ((event: object) => void)[] = [];
     const message: any = respond(params);
     return {
-      on(event: string, listener: (text: string) => void) {
+      on(event: string, listener: (what: any) => void) {
         if (event === "text") listeners.push(listener);
+        if (event === "streamEvent") watching.push(listener);
         return this;
       },
       async finalMessage() {
         // Long enough to see that it is being looked up.
         if (message.content.some((b: any) => b.name === "submit_brief")) await new Promise((r) => setTimeout(r, 4000));
+        // What is read while it is being written comes in pieces, as from Claude.
+        if (watching.length)
+          for (const block of message.content.filter((b: any) => b.type === "tool_use")) {
+            const tell = (event: object) => watching.forEach((l) => l(event));
+            await new Promise((r) => setTimeout(r, 900));
+            tell({ type: "content_block_start", content_block: { ...block, input: {} } });
+            for (const partial_json of JSON.stringify(block.input).match(/[\s\S]{1,24}/g)!) {
+              tell({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json } });
+              await new Promise((r) => setTimeout(r, 25));
+            }
+          }
         for (const b of message.content) if (b.type === "text") listeners.forEach((l) => l(b.text));
         return message;
       },
