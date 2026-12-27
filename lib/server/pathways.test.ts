@@ -387,7 +387,7 @@ test("tool schemas are strict and the question tools gain only optional fields",
   };
   const { feature } = createPathways({ chats: {} as any, graph: {} as any });
   for (const tool of feature.tools!) {
-    assert.equal(tool.strict, true);
+    assert.equal(!!tool.strict, tool.name !== "update_pathway", "its many optional fields are over a limit of strict tools");
     strict(tool.inputSchema, tool.name);
     assert.ok(PATHWAY_PROMPT.includes(tool.name));
   }

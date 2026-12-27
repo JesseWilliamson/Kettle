@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { ChevronDown, CircleDot, CirclePlus, FileText, Globe, History, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { ChartSpline, ChevronDown, CircleDot, CirclePlus, FileText, Globe, History, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { Step } from "@/lib/schema/chat";
 
 // How a tool shows in a reply. A tool that isn't listed gets a wrench.
@@ -16,6 +16,7 @@ const icons: Record<string, LucideIcon> = {
   update_pathway: Waypoints,
   add_proposition: CirclePlus,
   look_up: Globe,
+  use_calculator: ChartSpline,
 };
 const stepIcon = (tool: string) => icons[tool] ?? Wrench;
 
@@ -35,6 +36,7 @@ export function summarise(steps: Step[]) {
   const read = new Set(steps.filter((s) => s.tool === "read_source").map((s) => s.detail || s.label)).size;
   if (read) phrases.push("read " + (read === 1 ? "a source" : read + " sources"));
   if (count("look_up")) phrases.push((steps.some((s) => s.tool === "look_up" && !s.label.startsWith("Couldn")) ? "searched" : "couldn’t search") + " the web");
+  if (count("use_calculator")) phrases.push((steps.some((s) => s.tool === "use_calculator" && s.label.startsWith("Used")) ? "used" : "tried") + " the calculator");
   if (count("start_pathway")) phrases.push("mapped out the topic");
   else if (count("update_pathway")) phrases.push("updated the map");
   if (count("add_proposition"))

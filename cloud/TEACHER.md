@@ -367,6 +367,28 @@ stored, shown and limited like one. What is different:
   it holds. The same plot always gives the same text, and it stays when the picture has become a note. Everything
   typed is quoted and never an instruction. The prompt says that the app draws the
   curves, so a right one shows only that its formula was typed.
+- **Seen without being sent**: the turn's `calculator` holds the plot as it is
+  now (up to 60,000 characters; `large` stands for more). Its text goes into the
+  context of the person's message, unless the last one said the same or the plot
+  is attached (`lib/server/calculator.ts`). It is sent only with a message. A plot
+  that the person left out isn't sent at all: `out` only says that there is one.
+  A practice session has neither this nor the tool.
+- **The teacher uses it** with one tool, `use_calculator`: steps that `add`,
+  `change`, `remove`, `mark` or `view`, naming rows by number. All are done on the
+  plot as it was sent, in `perform`, and read by the calculator's own engine; if
+  one can't be, none is done and the teacher gets the reason in words. The tool
+  isn't strict, because the strict tools have used up most of the 24 optional
+  fields that some models allow.
+- **A `calculator` event** carries the `ref` (the plot as it was left, what it
+  `shows`, and what of the person's rows was `changed`), which is also stored on
+  the reply, and a `patch` with the rows that change and what they were. The
+  browser (`lib/plot/teach.ts`) joins it with what is there now: where the person
+  has changed the same row, or looked elsewhere, theirs stays, and the next turn
+  says so in `missed`. One call is one step to undo. A change by the teacher
+  alone isn't sent back as a plot.
+- **Whose a row is** shows in its id: the teacher's begin with `teacher`
+  (`lib/plot/hand.ts`). It can't delete the person's. Marks are rows too: a
+  labelled point, or a stretch of a graph.
 - **Opened again** from the chat, it is in the calculator as it was sent, marked
   as sent. What it replaced comes back with Undo (`lib/draw/reopen.ts`).
 

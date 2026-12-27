@@ -167,7 +167,7 @@ describe("a session", () => {
     // The same request, whoever asks: that is what the cache keeps.
     expect(calls[0].system).toHaveLength(1);
     expect(calls[0].system[0].cache_control).toEqual({ type: "ephemeral" });
-    expect(calls[0].tools).toHaveLength(1);
+    expect(calls[0].tools.map((t: any) => t.name), "not the calculator, for one").toEqual(["practice"]);
   });
 
   test("judges an answer and writes the next question in one request, and tells it as it comes", async () => {

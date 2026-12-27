@@ -12,6 +12,7 @@ import { plain } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
 import type { LocalMessage, Session } from "@/lib/sessions";
 import { lookup, requestNodes, useApp } from "@/lib/store";
+import { Taught } from "@/components/plot/taught";
 import { SentDrawing } from "@/components/draw/picture";
 import { continueDrawing, continuePlot } from "@/lib/draw/reopen";
 import { partsOf } from "@/lib/schema/chat";
@@ -142,7 +143,7 @@ export function Message({
       </article>
     );
   const pages = message.pages ?? entriesOf(message.interactives);
-  const thinking = streaming && !message.text && !pages.length && !message.diagrams?.length && !message.sketches?.length && !message.steps?.length && !message.question && !message.looking;
+  const thinking = streaming && !message.text && !pages.length && !message.diagrams?.length && !message.sketches?.length && !message.steps?.length && !message.calculator && !message.question && !message.looking;
   return (
     <article
       className={cn(frame, "flex min-w-0 flex-col gap-2")}
@@ -157,6 +158,7 @@ export function Message({
           <span className={shimmer}>{message.sketching ? `Drawing a ${message.sketching}…` : "Thinking…"}</span>
         </p>
       )}
+      {message.calculator && <Taught calculator={message.calculator} chatId={session.view.chatId} />}
       {(!!message.text || !!pages.length || !!message.diagrams?.length || !!message.sketches?.length) && (
         <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} />} />
       )}

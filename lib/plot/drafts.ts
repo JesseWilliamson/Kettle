@@ -21,7 +21,7 @@ const pads = createPads<PlotDraft, LivePlot>({
  * What the person has plotted that has no draft yet, since its picture takes a
  * moment: the newest there is of a pad, whether the calculator is still open or not.
  */
-export type Ahead = { key: string; plot: Plot; /** Until its draft is there. */ making?: Promise<void> };
+export type Ahead = { key: string; plot: Plot; /** Until its draft is there. */ making?: Promise<void>; /** Only the teacher changed it, so it needn't go with the next message. */ quiet?: boolean };
 const ahead = new Map<string, Ahead>();
 /** The same for a page that is being left, which has no time for a picture. */
 const LEFT = "plot:left:";
@@ -38,6 +38,10 @@ function settle(key: string) {
   left(key);
 }
 
+/** What is changed until then on one pad is the teacher's doing. */
+let teaching: { key: string; until: number } | undefined;
+const opened = new Set<(key: string) => void>();
+
 /**
  * For the calculator: setMarked(key, true) with every change the person makes,
  * and set(key, draft) once it has been drawn, without a draft when it is empty.
@@ -45,11 +49,15 @@ function settle(key: string) {
  */
 export const plots = {
   ...pads,
-  /** The person changed it. */
+  /** The person changed it, or the teacher did (see quietly). */
   changed(key: string, plot: Plot) {
-    const now = ahead.get(key) ?? { key, plot };
+    const { sent, draft, marked } = pads.state(key);
+    const before = ahead.get(key);
+    const now = before ?? { key, plot };
     now.plot = plot;
+    now.quiet = teaching?.key === key && performance.now() < teaching.until && (before ? before.quiet : sent || !(draft || marked));
     ahead.set(key, now);
+    if (now.quiet) return;
     pads.setMarked(key, !isEmpty(plot));
   },
   ahead: (key: string): Ahead | undefined => ahead.get(key),
@@ -57,9 +65,14 @@ export const plots = {
   made(from: Ahead, plot: Plot, draft?: PlotDraft) {
     if (ahead.get(from.key) !== from) return;
     pads.set(from.key, draft);
+    if (from.quiet) pads.markSent(from.key);
     if (from.plot === plot) settle(from.key);
-    else pads.setMarked(from.key, !isEmpty(from.plot));
+    else if (!from.quiet) pads.setMarked(from.key, !isEmpty(from.plot));
   },
+  /** For so long, changes of this pad are the teacher's. What the person has seen to be sent, or never made, isn't sent for them. */
+  quietly: (ms: number, key: string) => void (teaching = { key, until: performance.now() + ms }),
+  /** Tells when the calculator of a chat has opened. */
+  onOpen: (run: (key: string) => void) => void opened.add(run),
   /** What the calculator opens with, and whether that still needs a draft. */
   newest(key: string): { plot?: Plot; undrawn?: boolean } {
     const now = ahead.get(key);
@@ -77,9 +90,10 @@ export const plots = {
   setLive(pad?: LivePlot) {
     const before = pads.live()?.key;
     pads.setLive(pad);
+    if (pad) opened.forEach((run) => run(pad.key));
     // Closed before its draft was there: it still has to go with the next message.
     const undrawn = before === undefined ? undefined : ahead.get(before);
-    if (undrawn) pads.setMarked(undrawn.key, !isEmpty(undrawn.plot));
+    if (undrawn && !undrawn.quiet) pads.setMarked(undrawn.key, !isEmpty(undrawn.plot));
   },
   replace(key: string, draft?: PlotDraft) {
     settle(key);
@@ -90,6 +104,7 @@ export const plots = {
     return pads.latest(key);
   },
   async take(key: string) {
+    if (ahead.get(key)?.quiet) return;
     if (pads.live()?.key !== key) await ahead.get(key)?.making;
     return pads.take(key);
   },
@@ -101,6 +116,7 @@ export const plots = {
       now.key = to;
       ahead.set(to, now);
     }
+    if (teaching?.key === from) teaching.key = to;
     pads.move(from, to);
   },
   forget(chatId: string) {

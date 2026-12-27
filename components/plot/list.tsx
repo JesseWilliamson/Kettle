@@ -3,10 +3,11 @@
 // The rows of the plot: formulas, notes, tables, and folders for them.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { convertAsciiMathToLatex } from "mathlive";
-import { ChevronRight, Dices, X } from "lucide-react";
+import { ChevronRight, Dices, GraduationCap, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { folderOf, listed, type Place } from "@/lib/plot/folders";
+import { isTeachers } from "@/lib/plot/hand";
 import { minus, written } from "@/lib/plot/numbers";
 import { pastedFormulas, pastedTable } from "@/lib/plot/paste";
 import { isBlank, shownName } from "@/lib/plot/read";
@@ -196,6 +197,11 @@ const RowLine = memo(function RowLine({ row, number, inside, alone, by, held, on
         onPointerDown={(e) => onHold(e, row.id)}
       >
         <Count>{number}</Count>
+        {isTeachers(row) && (
+          <span className="absolute top-[3px] right-[3px] text-brand" role="img" aria-label="By the teacher" title="By the teacher">
+            <GraduationCap className="size-3" />
+          </span>
+        )}
         <div className="flex h-12 items-center">
           <Lead row={row} />
         </div>

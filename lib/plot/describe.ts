@@ -3,6 +3,7 @@
 // same plot always gives the same text, because the prompt cache depends on it.
 import { colors, isCustom, rgb } from "@/lib/draw/palette";
 import { asDrawn, endOf } from "./folders";
+import { isTeachers } from "./hand";
 import { shownName } from "./read";
 import type { Reading } from "./sheet";
 import { isEmptyRow, SLIDER, type Folder, type Look, type Maths, type Plot, type Span, type Table } from "./state";
@@ -92,7 +93,7 @@ function table({ columns }: Table, { wrong, columns: worked = [], labels }: Read
 function folder({ text, hidden, closed }: Folder, from: number, to: number) {
   if (to < from && !text.trim()) return;
   const holds = to < from ? "empty" : to === from ? `holds row ${from}` : `holds rows ${from} to ${to}`;
-  return `${from - 1}. Folder “${line(text, 200)}”: ${[holds, ...(hidden ? ["hidden with all in it"] : []), ...(closed ? ["closed"] : [])].join(", ")}`;
+  return `Folder “${line(text, 200)}”: ${[holds, ...(hidden ? ["hidden with all in it"] : []), ...(closed ? ["closed"] : [])].join(", ")}`;
 }
 
 /**
@@ -111,10 +112,11 @@ export function describe(plot: Plot, readings: Record<string, Reading>, accent?:
   for (const most of LINES) {
     all = asDrawn(plot.rows).flatMap((row, i, rows) => {
       // Numbered as in the list, where the person sees the empty ones too.
-      if (row.kind === "folder") return folder(row, i + 2, endOf(rows, i)) ?? [];
+      const start = `${i + 1}. ` + (isTeachers(row) ? "(by the teacher) " : "");
+      if (row.kind === "folder") return ((text) => (text ? start + text : []))(folder(row, i + 2, endOf(rows, i)));
       if (isEmptyRow(row)) return [];
       const reading = readings[row.id] ?? {};
-      return `${i + 1}. ` + (row.kind === "note" ? `Note: ${line(row.text, 600)}` : row.kind === "table" ? table(row, reading, most, accent) : maths(row, reading, accent));
+      return start + (row.kind === "note" ? `Note: ${line(row.text, 600)}` : row.kind === "table" ? table(row, reading, most, accent) : maths(row, reading, accent));
     });
     if ([head, ...all].join("\n").length <= MOST) return [head, ...all].join("\n");
   }

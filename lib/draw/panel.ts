@@ -47,6 +47,7 @@ function changed() {
   listeners.forEach((l) => l());
 }
 
+export const panelNow = () => panel;
 export const usePanel = () =>
   useSyncExternalStore(
     (l) => {
@@ -68,9 +69,9 @@ export function openedByHand() {
   byHand = false;
   return was;
 }
-/** Opens the pad with this tool in it, or swaps what is in it. */
-export function openPad(tool: Tool = "draw") {
-  byHand = true;
+/** Opens the pad with this tool in it, or swaps what is in it. By the teacher it isn't `hand`. */
+export function openPad(tool: Tool = "draw", hand = true) {
+  byHand = hand;
   if (tool !== panel.tool) preferences.setItem(TOOL, tool);
   if (panel.open) return changed();
   if (panel.side) preferences.setItem(OPEN, "on");

@@ -35,7 +35,7 @@ const areas = {
     tests: ["draw"],
     pictures: ["drawing"],
   },
-  plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/draw)/, tests: ["plot", "plot-send"], pictures: ["plot"] },
+  plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },
   pathway: { files: /^(components\/pathway|lib\/(pathway|schema\/pathway))/, tests: ["pathway"], pictures: ["pathway"] },
   interactive: {
     files: /^(components\/interactive|lib\/(interactive|server\/interactive|schema\/interactive))/,

@@ -2,13 +2,14 @@
 
 // The plot's menu, the axes in detail, and its shortcuts.
 import { useState, type ReactNode } from "react";
-import { PanelRightClose, Settings, SlidersHorizontal } from "lucide-react";
+import { GraduationCap, PanelRightClose, Settings, SlidersHorizontal } from "lucide-react";
 import { ExportImageIcon, HelpIcon, PngIcon, TrashIcon } from "@/components/draw/excalidraw-icons";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { closePad } from "@/lib/draw/panel";
+import { isTeachers, withoutTeachers } from "@/lib/plot/hand";
 import { minus, stepFrom, told, written } from "@/lib/plot/numbers";
 import { copyImage, saveImage } from "@/lib/plot/render";
 import type { Stage } from "@/lib/plot/stage";
@@ -29,6 +30,7 @@ export function Menu({ onAxes, onHelp, className }: { onAxes: () => void; onHelp
   const settings = usePadState((s) => s.plot.settings);
   const space = usePadState((s) => s.plot.space);
   const empty = usePadState((s) => isEmpty(s.plot));
+  const taught = usePadState((s) => s.plot.rows.some(isTeachers));
   const now = () => pad.store.getState().plot;
   const set = (next: Partial<Set>) => pad.change({ settings: { ...settings, ...next } });
   const grid = (kind: Grid) => (on: boolean) => set({ grid: on ? kind : "none" });
@@ -88,6 +90,11 @@ export function Menu({ onAxes, onHelp, className }: { onAxes: () => void; onHelp
         <Item icon={HelpIcon} shortcut="?" onSelect={onHelp}>
           Shortcuts
         </Item>
+        {taught && (
+          <Item icon={<GraduationCap />} onSelect={() => pad.change({ rows: withoutTeachers(now().rows) })}>
+            Remove the teacher’s rows
+          </Item>
+        )}
         <Item icon={TrashIcon} disabled={empty} onSelect={() => pad.clear()}>
           Clear
         </Item>

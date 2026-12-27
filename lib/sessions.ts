@@ -15,6 +15,7 @@ import { toast } from "@/components/toaster";
 import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
 import { plots, type Along, type PlotDraft } from "./plot/drafts";
+import { calculatorNow, moveLesson, teach } from "./plot/teach";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -178,7 +179,7 @@ export class Session {
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false) {
-    turn = { ...turn, ...currentMind() };
+    turn = { ...turn, ...currentMind(), ...calculatorNow(chatPad(this.view.chatId)) };
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
@@ -215,7 +216,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "lookup" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "lookup" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -254,6 +255,11 @@ export class Session {
           this.patchMessage(replyId, (m) => ({ sketching: ref ? undefined : "diagram", ...(ref ? { diagrams: [...(m.diagrams ?? []).filter((d) => d.id !== ref.id), ref] } : {}) }));
           break;
         }
+        case "calculator":
+          flush();
+          this.patchMessage(replyId, { calculator: event.ref });
+          teach(chatPad(this.view.chatId), event.patch);
+          break;
         case "lookup": {
           flush();
           const { question, sources } = event;
@@ -341,6 +347,7 @@ export class Session {
     if (wasNew) {
       moveDraft(chatPad(), chatPad(id));
       plots.move(chatPad(), chatPad(id));
+      moveLesson(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });

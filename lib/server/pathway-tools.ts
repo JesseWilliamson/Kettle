@@ -80,7 +80,8 @@ export const UPDATE_TOOL = {
   name: UPDATE,
   description:
     "Change this chat's pathway: move to a piece, mark pieces as shown when no question follows in this turn, split a piece that turns out to be big, add one they turn out to need, or fix titles, goals and prerequisites. Send only the fields you need. Call it before you write anything. When you ask a question, use its piece and shown fields instead of this tool.",
-  strict: true,
+  // Not strict: some models take at most 24 optional fields in all strict tools
+  // together, and this has ten. pathways.ts checks what comes.
   inputSchema: {
     type: "object",
     properties: {
