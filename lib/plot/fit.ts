@@ -6,7 +6,7 @@
 import { spend, type List, type Num, type Scope } from "./compile";
 import { Mistake } from "./read";
 
-export type Fit = { params: number[]; /** How much of the spread it explains: 1 is all of it. */ r2: number };
+export type Fit = { params: number[]; /** How much of the spread it explains: 1 is all of it. */ r2: number; /** Not found by one straight calculation. */ curved?: boolean };
 
 /** Solves a small system by elimination. Undefined when it has no one answer. */
 function solve(a: number[][], b: number[]): number[] | undefined {
@@ -59,9 +59,11 @@ function linear(columns: number[][], y: number[]): number[] | undefined {
   return out;
 }
 
-export function fit(seen: Num | List, model: Num | List, slots: number[]): Fit {
+/** With `logs` it goes by the logarithms of both sides. */
+export function fit(seen: Num | List, model: Num | List, slots: number[], logs = false): Fit {
   const s: Scope = new Array(Math.max(...slots) + 64).fill(0);
-  const at = (v: Num | List, i: number) => (v.k === "num" ? v.run(s) : v.at(s, i));
+  const plain = (v: Num | List, i: number) => (v.k === "num" ? v.run(s) : v.at(s, i));
+  const at = logs ? (v: Num | List, i: number) => Math.log(plain(v, i)) : plain;
   const put = (p: number[]) => p.forEach((v, k) => (s[slots[k]] = v));
   const count = Math.min(...[seen, model].flatMap((v) => (v.k === "list" ? [v.len(s)] : [])));
   const m = slots.length;
@@ -70,6 +72,7 @@ export function fit(seen: Num | List, model: Num | List, slots: number[]): Fit {
   put(new Array(m).fill(1));
   const rows = Array.from({ length: count }, (_, i) => i).filter((i) => seen.k === "num" || !seen.v || Number.isFinite(seen.v[i]));
   if (rows.length < 2) throw new Mistake("There aren’t enough numbers to go by yet.");
+  if (logs && rows.some((i) => !(plain(seen, i) > 0))) throw new Mistake("Only numbers above 0 have a logarithm to go by.");
   /** How far off each number is: what is seen less what the model says. */
   const off = (p: number[]) => {
     put(p);
@@ -121,7 +124,7 @@ export function fit(seen: Num | List, model: Num | List, slots: number[]): Fit {
     if (best.left < 1e-18) break;
   }
   if (!best) throw new Mistake("No values were found that fit this.");
-  return done(best.p);
+  return { ...done(best.p), curved: true };
 
   function walk(p: number[]) {
     let r = off(p);

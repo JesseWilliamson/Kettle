@@ -400,7 +400,37 @@ const inPlane = (f: Run, scope: Scope) => (x: number, y: number) => {
   scope[PLACE.y] = y;
   return f(scope);
 };
-export const level = (f: Run, view: View, scope: Scope): Path => follow(inPlane(f, scope), view, false);
+export function level(f: Run, view: View, scope: Scope): Path {
+  const g = inPlane(f, scope);
+  const found = follow(g, view, false);
+  return found.starts.length ? found : touched(g, view);
+}
+/**
+ * Where f comes down to 0 and goes up again, as x² − 2xy + y² does: it never
+ * changes sign, but its slope does. Followed along one direction, and kept
+ * where f is as good as 0.
+ */
+function touched(f: (x: number, y: number) => number, view: View): Path {
+  const pen = new Pen();
+  // Not along the axes, where many a curve lies.
+  const [dx, dy] = [0.0813 * view.px, 0.0583 * view.py];
+  const slope = follow((x, y) => f(x + dx, y + dy) - f(x - dx, y - dy), view, false);
+  spend(slope.at.length);
+  const near = (x: number, y: number) => {
+    const [middle, up, down] = [f(x, y), f(x + 10 * dx, y + 10 * dy), f(x - 10 * dx, y - 10 * dy)];
+    // A tenth of a pixel from it, f would be a hundredth of what it is a pixel away.
+    return Math.abs(middle) <= 0.01 * Math.min(Math.abs(up), Math.abs(down)) && up > 0 === down > 0;
+  };
+  for (let i = 0; i < slope.starts.length; i++) {
+    pen.up();
+    for (let p = start(slope, i); p < end(slope, i); p++) {
+      const [x, y] = [slope.at[2 * p], slope.at[2 * p + 1]];
+      if (near(x, y)) pen.to(x, y);
+      else pen.up();
+    }
+  }
+  return pen.path();
+}
 
 /** What an inequality shades, as closed outlines, and the lines at its edges. */
 export function region(all: (Flat & { as: "region" })["all"], view: View, scope: Scope): { inside: Path; edges: { path: Path; strict: boolean }[] } {
@@ -433,10 +463,10 @@ export function region(all: (Flat & { as: "region" })["all"], view: View, scope:
   return { inside, edges };
 }
 
-/** Points in order as a line. */
+/** Points in order as a line. With parts missing in between, each part of a closed one ends where it began. */
 export function line(at: readonly number[][], closed = false): Path {
   const pen = new Pen();
   for (const [x, y] of at) Number.isFinite(x + y) ? pen.to(x, y) : pen.up();
-  if (closed && at.length > 2) pen.to(at[0][0], at[0][1]);
+  if (closed && at.length > 2 && at.every(([x, y]) => Number.isFinite(x + y))) pen.to(at[0][0], at[0][1]);
   return pen.path();
 }

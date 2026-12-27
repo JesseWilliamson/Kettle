@@ -16,7 +16,7 @@ import { around, eyeOf, type Edges, type Written } from "./space-view";
 import type { Look, Plot, Settings } from "./state";
 
 /** One thing to show, with the look of the row or column it is from, and the box it was made for. */
-export type Shown = { row: string; look: Look; built: Built; box: Box };
+export type Shown = { row: string; look: Look; /** As in paint.ts. */ words?: string | string[]; built: Built; box: Box };
 export type Scene = {
   things: readonly Shown[];
   box: Plot["box"];
@@ -268,7 +268,7 @@ export async function spacePicture(scene: Scene, { w, h, scale }: { w: number; h
   const things = visible(scene);
   const stage = new Stage(document.createElement("canvas"));
   try {
-    if (settings.clear) {
+    if (settings.clear || things.some((t) => t.look.opacity)) {
       // Orange seen through blue is a brown, which would be taken for the brown of the list. So all of it
       // is drawn in black, which gives how much there is at each place, and then given one colour there.
       stage.draw(things, { ...view, paints: { ...paints, ink: BLACK, of: () => BLACK } }, scale);

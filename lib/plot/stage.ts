@@ -3,12 +3,13 @@
 // has changed.
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf, wheelZoom } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
-import { snapped, written } from "./numbers";
+import { snappedOn, written } from "./numbers";
+import { canMove } from "./sheet";
 import { layersOf, paintPlot, type Layer } from "./paint";
 import { nearLine, nearPoint, onGraph } from "./near";
 import type { Pad } from "./pad";
 import type { Span } from "./state";
-import { across, down, kept, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
+import { across, down, kept, logsOf, numberAt, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
 
 /** A place on the plot that is read off. */
 type Mark = { x: number; y: number; row: string; color: string; /** Followed along this line with the arrow keys. */ on?: Layer };
@@ -36,7 +37,13 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const plot = () => store.getState().plot;
   const now = (): Shown => shown(plot().view, size, covered);
   const look = (next: Shown) => pad.look({ view: kept(next, covered) });
-  const loose = () => new Set(Object.entries(store.getState().readings).flatMap(([id, r]) => (r.moves ? [id] : [])));
+  const logs = () => logsOf(plot().settings);
+  /** On a number that reads well. */
+  const snap = (u: number, axis: "x" | "y", pixel: number) => snappedOn(logs()[axis], u, pixel);
+  /** The numbers at a place, which is in powers on an axis of powers. */
+  const said = (x: number, y: number) => place(numberAt(logs().x, x), numberAt(logs().y, y));
+  /** Rows with a point that can be dragged, and columns of tables, as "row column". */
+  const loose = () => new Set(Object.entries(store.getState().readings).flatMap(([id, r]) => (r.moves ? [id] : Object.keys(r.lines ?? {}).map((column) => `${id} ${column}`))));
   const spots = () => work.worthKnowing();
   const colorOf = (row: string) => layers.find((l) => l.row === row)?.look.color ?? "$ink";
 
@@ -46,12 +53,12 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (!size.w || !size.h) return;
     const { lead } = store.getState();
     const { settings } = plot();
-    layers = layersOf(plot(), (id) => work.flat.get(id));
+    layers = layersOf(plot(), (id) => work.flat.get(id), store.getState().readings);
     if (mark && !layers.some((l) => l.row === mark!.row)) mark = undefined;
     const s = now();
     context.setTransform(scale, 0, 0, scale, 0, 0);
     paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), mark, loose: loose() });
-    on.read(mark && { X: across(s, mark.x), Y: down(s, mark.y), text: place(mark.x, mark.y) });
+    on.read(mark && { X: across(s, mark.x), Y: down(s, mark.y), text: said(mark.x, mark.y) });
   }
   const soon = () => void (frame ||= requestAnimationFrame(paint));
   function want() {
@@ -136,7 +143,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Doing =
     | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
-    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number }
+    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number] }
     | { do: "trace"; on: Layer }
     | { do: "hold" };
   let doing: Doing | undefined;
@@ -155,7 +162,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const up = shape.graph.across === "y";
       const near = spots().find((p) => Math.abs((up ? down(s, p.y) - Y : across(s, p.x) - X)) < 5 && Math.hypot(across(s, p.x) - X, down(s, p.y) - Y) < 60 && onLine(on_, p.x, p.y, s));
       if (near) return put({ ...near, row, color, on: on_ });
-      const u = up ? snapped(y, s.py / 2) : snapped(x, s.px / 2);
+      const u = up ? snap(y, "y", s.py / 2) : snap(x, "x", s.px / 2);
       const found = onGraph(on_, u);
       if (!found) return;
       const mine = ++version;
@@ -168,7 +175,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const near = nearLine([on_], s, X, Y, Infinity);
     const spot = spots().find((p) => Math.hypot(across(s, p.x) - X, down(s, p.y) - Y) < 8);
     if (spot) put({ ...spot, row, color, on: on_ });
-    else if (near) put({ x: snapped(near.x, s.px / 4), y: snapped(near.y, s.py / 4), row, color, on: on_ });
+    else if (near) put({ x: snap(near.x, "x", s.px / 4), y: snap(near.y, "y", s.py / 4), row, color, on: on_ });
   }
   const onLine = (layer: Layer, x: number, y: number, s: Shown) => !!nearLine([layer], s, across(s, x), down(s, y), 2);
 
@@ -176,7 +183,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const s = now();
     const k = touch ? 1 : 0;
     const free = loose();
-    const point = nearPoint(layers.filter((l) => free.has(l.row)), s, X, Y, NEAR.point[k]);
+    const point = nearPoint(layers.filter((l) => isLoose(free, l)), s, X, Y, NEAR.point[k]);
     if (point) return { point };
     const spot = spots().find((p) => Math.hypot(across(s, p.x) - X, down(s, p.y) - Y) < NEAR.spot[k]);
     if (spot) return { spot };
@@ -202,11 +209,13 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (e.shiftKey) return pan();
     const { point, spot, fixed, line } = under(p, e.pointerType !== "mouse");
     if (point) {
-      const { x, y, row } = point;
-      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y };
+      const { x, y, row, layer } = point;
+      const { column } = layer.shape;
+      const line = column === undefined ? undefined : store.getState().readings[row]?.lines?.[column]?.[point.point ?? 0];
+      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, ...(line === undefined ? {} : { cell: [column!, line] }) };
       pad.settle();
       pad.lead(row);
-      put({ x, y, row, color: colorOf(row) });
+      put({ x, y, row, color: layer.look.color });
     } else if (spot) {
       doing = { do: "hold" };
       const row = store.getState().lead!;
@@ -256,12 +265,15 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing.do === "trace") return follow(doing.on, p.X, p.Y);
     if (doing.do === "drag") {
       const s = now();
-      const moves = store.getState().readings[doing.row]?.moves;
-      if (!moves) return;
+      const { cell, row } = doing;
       const [x, y] = unitsAt(s, p.X + doing.dx, p.Y + doing.dy);
-      const to = { x: moves.by[0] === "no" ? doing.x : snapped(x, s.px), y: moves.by[1] === "no" ? doing.y : snapped(y, s.py) };
-      pad.drag(doing.row, to.x, to.y);
-      put({ ...to, row: doing.row, color: colorOf(doing.row) });
+      const free = cell ? pad.freeIn(row, cell[0]) : (store.getState().readings[row]?.moves?.by.map(canMove) ?? []);
+      if (!free.some(Boolean)) return;
+      const to = { x: free[0] ? snap(x, "x", s.px) : doing.x, y: free[1] ? snap(y, "y", s.py) : doing.y };
+      const [atX, atY] = [numberAt(logs().x, to.x), numberAt(logs().y, to.y)];
+      if (cell) pad.dragCell(row, ...cell, atX, atY);
+      else pad.drag(row, atX, atY);
+      put({ ...to, row, color: mark?.color ?? colorOf(row) });
     }
   }
   function finish(e: PointerEvent) {
@@ -298,6 +310,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       put({ x: found.x, y: found.y, row, color: near ? near.layer.look.color : colorOf(row) }, true);
     } else if (passing) put();
   }
+  const isLoose = (free: ReadonlySet<string>, { row, shape }: Layer) => free.has(row) || (shape.column !== undefined && free.has(`${row} ${shape.column}`));
   const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.moved ? (doing.stretch ? (doing.only === "x" ? "ew-resize" : "ns-resize") : "grabbing") : "") : doing.do === "drag" ? "grabbing" : "pointer");
   const leave = () => void (passing && put());
   function wheel(e: WheelEvent) {

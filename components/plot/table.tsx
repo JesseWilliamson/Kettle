@@ -29,6 +29,9 @@ const FITS: { name: string; as: string; model: (x: string, name: (letter: string
   { name: "Wave", as: "a sin(b x + c) + d", model: (x, n) => `${n("a")}\\sin\\left(${n("b")}${x}+${n("c")}\\right)+${n("d")}` },
 ];
 
+/** Of how the numbers of a column are spread. */
+const CHARTS = [["Histogram", "histogram"], ["Dots", "dotplot"], ["Box plot", "boxplot"]] as const;
+
 export function Table({ row, column }: { row: TableRow; /** Moves the focus out of it. */ column: (to: "up" | "down") => void }) {
   const { pad, touch, setKeypad } = usePlot();
   const worked = usePadState((s) => s.readings[row.id]?.columns);
@@ -184,6 +187,20 @@ export function Table({ row, column }: { row: TableRow; /** Moves the focus out 
               <Item key={f.name} onSelect={() => pad.addFit(row.id, f.model, Math.max(1, columns.findIndex((c, i) => i > 0 && !c.hidden)))}>
                 {f.name}
                 <span className="ml-auto pl-4 text-xs text-muted-foreground">{f.as}</span>
+              </Item>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-7 rounded-[8px] px-2.5 text-[12.5px] pointer-coarse:h-11 pointer-coarse:px-3.5 pointer-coarse:text-[14px]" disabled={long < 2}>
+              Chart
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent data-plot-part align="start" className="min-w-[180px]" collisionPadding={8}>
+            {CHARTS.map(([name, fn]) => (
+              <Item key={fn} onSelect={() => pad.addMaths(row.id, `\\operatorname{${fn}}\\left(${(columns.slice(1).find((c) => !c.hidden && c.cells.some((v) => v.trim())) ?? columns[0]).latex}\\right)`)}>
+                {name}
               </Item>
             ))}
           </DropdownMenuContent>

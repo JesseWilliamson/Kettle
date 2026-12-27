@@ -6,11 +6,12 @@ import { paint } from "@/lib/draw/palette";
 import { end, start, type Path, type View } from "./curves";
 import type { Drawn } from "./engine";
 import { asDrawn } from "./folders";
-import { niceStep, written } from "./numbers";
-import { WIDTHS, type Look, type Plot, type Row, type Settings } from "./state";
-import { across, down, viewOf, type Shown, type Sides } from "./view";
+import { axisStep, marks, type Marks } from "./numbers";
+import type { Reading } from "./sheet";
+import { SHADE, WIDTHS, type Look, type Plot, type Row, type Settings } from "./state";
+import { across, down, logsOf, viewOf, type Shown, type Sides } from "./view";
 
-export type Layer = { row: string; look: Look; shape: Drawn; /** What it was drawn for. */ view: View };
+export type Layer = { row: string; look: Look; /** What is written at it: one text, or one for each of its points. */ words?: string | string[]; shape: Drawn; /** What it was drawn for. */ view: View };
 export type Scene = {
   shown: Shown;
   /** What covers the canvas: numbers and names stay clear of it. */
@@ -23,24 +24,34 @@ export type Scene = {
   spots?: readonly { x: number; y: number }[];
   /** The one that is read off, in the colour of its row. */
   mark?: { x: number; y: number; color: string };
-  /** Rows whose point can be dragged. */
+  /** Rows whose point can be dragged, and columns of tables, as "row column". */
   loose?: ReadonlySet<string>;
 };
 
 export const FONT = '"Inter Variable", Inter, system-ui, sans-serif';
 const TURN = 2 * Math.PI;
-/** How much of its colour a shaded part has. */
-const SHADE = 0.15;
 
 /** The look of one thing drawn: that of its row, or of its column in a table. */
 export const lookOf = (row: Row, shape: { column?: number }): Look | undefined => (row.kind === "maths" ? row : row.kind === "table" ? row.columns[shape.column ?? 1] : undefined);
+/** What is written at it, with what stands in braces worked out. */
+export const wordsOf = (look: Look, shape: { column?: number }, reading?: Reading) => reading?.labels?.[shape.column ?? 0] ?? look.label;
 /** What to paint, those at the top of the list last. */
-export const layersOf = (plot: Pick<Plot, "rows">, made: (id: string) => { drawn: readonly Drawn[]; view: View } | undefined): Layer[] =>
+export const layersOf = (plot: Pick<Plot, "rows">, made: (id: string) => { drawn: readonly Drawn[]; view: View } | undefined, readings: Record<string, Reading> = {}): Layer[] =>
   asDrawn(plot.rows).flatMap((row) => {
     const { drawn, view } = made(row.id) ?? {};
     return (drawn ?? []).flatMap((shape) => {
       const look = lookOf(row, shape);
-      return look && !look.hidden ? [{ row: row.id, look, shape, view: view! }] : [];
+      return look && !look.hidden ? [{ row: row.id, look, words: wordsOf(look, shape, readings[row.id]), shape, view: view! }] : [];
+    });
+  });
+
+/** The same for the box in 3D. */
+export const thingsOf = <B extends { column?: number }, X>(plot: Pick<Plot, "rows">, made: (id: string) => { built: readonly B[]; box: X } | undefined, readings: Record<string, Reading>) =>
+  asDrawn(plot.rows).flatMap((row) => {
+    const { built, box } = made(row.id) ?? {};
+    return (built ?? []).flatMap((built) => {
+      const look = lookOf(row, built);
+      return look && !look.hidden ? [{ row: row.id, look, words: wordsOf(look, built, readings[row.id]), built, box: box! }] : [];
     });
   });
 
@@ -102,7 +113,7 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   for (const { shape, look, view } of layers) {
     if (look.hollow) continue;
     c.fillStyle = paint(look.color);
-    c.globalAlpha = SHADE;
+    c.globalAlpha = look.fill ?? SHADE;
     if (shape.as === "inside") c.fill(moved(trace(shape, view).line, view, s), "evenodd");
     else if (shape.as === "line" && shape.shade) c.fill(moved(trace(shape, view).area!, view, s));
     else if (shape.as === "lines" && shape.closed) c.fill(moved(trace(shape, view).line, view, s), "evenodd");
@@ -119,13 +130,14 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
       c.globalAlpha = 0.2;
       c.lineWidth = width + 7;
       c.stroke(line);
-      c.globalAlpha = 1;
     }
+    c.globalAlpha = look.opacity ?? 1;
     c.lineWidth = width;
     c.setLineDash(dashes(shape.as === "line" && shape.dashed ? "dashed" : look.line, width));
     c.stroke(line);
     c.setLineDash([]);
     if (shape.as === "lines" && shape.arrow) arrow(c, s, shape.path, width);
+    c.globalAlpha = 1;
     c.lineCap = "butt";
   };
   // Those further up in the list lie on top, and the one in hand on all.
@@ -133,7 +145,8 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   const last = lead === undefined ? order : [...order.filter((l) => l.row !== lead), ...order.filter((l) => l.row === lead)];
   last.forEach(stroke);
   c.lineCap = "round";
-  for (const { shape, look, row } of last) if (shape.as === "points") for (const [x, y] of shape.at) point(c, across(s, x), down(s, y), look, { lead: row === lead, loose: loose?.has(row) });
+  for (const { shape, look, row } of last) if (shape.as === "points") for (const [x, y] of shape.at) point(c, across(s, x), down(s, y), look, { lead: row === lead, loose: loose?.has(row) || loose?.has(`${row} ${shape.column}`) });
+  c.globalAlpha = 1;
   for (const { x, y } of spots) {
     c.beginPath();
     c.arc(across(s, x), down(s, y), 3.5, 0, TURN);
@@ -152,7 +165,15 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
     c.fillStyle = paint(mark.color);
     c.fill();
   }
-  for (const layer of layers) if (layer.look.label) label(c, scene, layer);
+  // Of a row with many curves the first has its name, unless each has one of its own.
+  const lines = new Map<string, number>();
+  for (const layer of layers) {
+    if (!layer.words?.length || layer.shape.as === "inside") continue;
+    const of = `${layer.row} ${layer.shape.column ?? ""}`;
+    const k = lines.get(of) ?? 0;
+    if (layer.shape.as !== "points") lines.set(of, k + 1);
+    label(c, scene, layer, k);
+  }
   names(c, scene);
 }
 
@@ -165,8 +186,8 @@ function point(c: CanvasRenderingContext2D, X: number, Y: number, look: Look, { 
     c.beginPath();
     c.arc(X, Y, r + 6, 0, TURN);
     c.fill();
-    c.globalAlpha = 1;
   }
+  c.globalAlpha = look.opacity ?? 1;
   c.strokeStyle = color;
   c.beginPath();
   if (look.dot === "cross") {
@@ -209,47 +230,51 @@ function words(c: CanvasRenderingContext2D, text: string, X: number, Y: number, 
   c.fillText(text, X, Y);
 }
 /** Beside its point, or at a place on its line that can be seen. */
-function label(c: CanvasRenderingContext2D, { shown: s, covered }: Scene, { shape, look }: Layer) {
+function label(c: CanvasRenderingContext2D, { shown: s, covered }: Scene, { shape, look, words: said }: Layer, k: number) {
   c.font = `550 13px ${FONT}`;
   c.textAlign = "left";
   c.textBaseline = "alphabetic";
   const color = paint(look.color);
   const inside = (X: number, Y: number) => X > covered.left + 8 && X < s.w - covered.right - 8 && Y > covered.top + 8 && Y < s.h - covered.bottom - 8;
   if (shape.as === "points") {
-    for (const [x, y] of shape.at.slice(0, 50)) if (inside(across(s, x), down(s, y))) words(c, look.label!, across(s, x) + radiusOf(look) + 5, down(s, y) - radiusOf(look) - 2, color);
+    let left = 50;
+    shape.at.forEach(([x, y], i) => {
+      const text = typeof said === "string" ? said : said?.[i];
+      if (text && inside(across(s, x), down(s, y)) && left-- > 0) words(c, text, across(s, x) + radiusOf(look) + 5, down(s, y) - radiusOf(look) - 2, color);
+    });
     return;
   }
-  if (shape.as === "inside") return;
+  const text = typeof said === "string" ? !k && said : said?.[k];
+  if (shape.as === "inside" || !text) return;
   const { at } = shape.path;
   const seen: number[] = [];
   for (let i = 0; i < at.length; i += 2) if (inside(across(s, at[i]), down(s, at[i + 1]))) seen.push(i);
   if (!seen.length) return;
   const i = seen[Math.floor(seen.length * 0.72)];
   const [X, Y] = [across(s, at[i]), down(s, at[i + 1])];
-  const wide = c.measureText(look.label!).width;
-  words(c, look.label!, Math.max(covered.left + 8, Math.min(X + 8, s.w - covered.right - wide - 8)), Math.max(covered.top + 18, Y - 9), color);
+  const wide = c.measureText(text).width;
+  words(c, text, Math.max(covered.left + 8, Math.min(X + 8, s.w - covered.right - wide - 8)), Math.max(covered.top + 18, Y - 9), color);
 }
 
 // The paper ---------------------------------------------------------------------
 /** Between lines with a number, in pixels. */
 const APART = 74;
-const steps = (s: Shown) => {
-  const x = niceStep(s.px * APART);
-  // The same squares on both, unless one is stretched.
-  return { x, y: Math.abs(s.py / s.px - 1) < 1e-9 ? x : niceStep(s.py * APART) };
-};
+/** The lines and numbers along both axes. The same squares on both, unless one is stretched. */
+function paper(s: Shown, { axis }: Settings): { x: Marks; y: Marks } {
+  const view = viewOf(s);
+  return { x: marks(view.x, s.px * APART, axis?.x), y: marks(view.y, (Math.abs(s.py / s.px - 1) < 1e-9 ? s.px : s.py) * APART, axis?.y) };
+}
 /** Between two pixels a line is blurred. */
 const crisp = (v: number, scale: number) => (Math.round(v * scale) + 0.5) / scale;
 
 function grid(c: CanvasRenderingContext2D, { shown: s, settings }: Scene) {
   const scale = c.getTransform().a || 1;
-  const step = steps(s);
-  const view = viewOf(s);
-  const lines = (kind: "x" | "y", by: number, color: string, skip?: number) => {
+  const all = paper(s, settings);
+  const logs = logsOf(settings);
+  const lines = (kind: "x" | "y", places: readonly number[], color: string) => {
     c.beginPath();
-    for (let k = Math.ceil(view[kind][0] / by); k * by <= view[kind][1]; k++) {
-      if (skip && k % skip === 0) continue;
-      const at = crisp(kind === "x" ? across(s, k * by) : down(s, k * by), scale);
+    for (const place of places) {
+      const at = crisp(kind === "x" ? across(s, place) : down(s, place), scale);
       if (kind === "x") c.moveTo(at, 0), c.lineTo(at, s.h);
       else c.moveTo(0, at), c.lineTo(s.w, at);
     }
@@ -257,20 +282,25 @@ function grid(c: CanvasRenderingContext2D, { shown: s, settings }: Scene) {
     c.stroke();
   };
   c.lineWidth = 1 / scale;
-  if (settings.grid === "square") {
-    for (const kind of ["x", "y"] as const) lines(kind, step[kind].step / step[kind].minor, "$grid", step[kind].minor);
-    for (const kind of ["x", "y"] as const) lines(kind, step[kind].step, "$grid-bold");
-  }
-  if (settings.grid === "polar") rounds(c, s, step.x);
+  // Circles have no middle on axes of powers.
+  const square = settings.grid === "square" || (settings.grid === "polar" && (logs.x || logs.y));
+  if (square) {
+    for (const kind of ["x", "y"] as const) lines(kind, all[kind].fine, "$grid");
+    for (const kind of ["x", "y"] as const) lines(kind, all[kind].bold, "$grid-bold");
+  } else if (settings.grid === "polar") rounds(c, s, axisStep(s.px * APART, settings.axis?.x));
   if (!settings.axes) return;
   c.lineWidth = Math.max(1, Math.round(1.25 * scale)) / scale;
   c.strokeStyle = paint("$ink-half");
   c.beginPath();
   const [X, Y] = [crisp(across(s, 0), scale), crisp(down(s, 0), scale)];
-  c.moveTo(X, 0);
-  c.lineTo(X, s.h);
-  c.moveTo(0, Y);
-  c.lineTo(s.w, Y);
+  if (!logs.x) {
+    c.moveTo(X, 0);
+    c.lineTo(X, s.h);
+  }
+  if (!logs.y) {
+    c.moveTo(0, Y);
+    c.lineTo(s.w, Y);
+  }
   c.stroke();
 }
 /** Circles about the middle, and rays every 15°. */
@@ -301,37 +331,40 @@ function rounds(c: CanvasRenderingContext2D, s: Shown, { step, minor }: { step: 
   }
 }
 
-/** Enough digits to tell a number from the next one. */
-const told = (v: number, step: number) => written(v, Math.min(12, Math.max(1, Math.floor(Math.log10(Math.abs(v) || step) + 1e-9) - Math.floor(Math.log10(step) + 1e-9) + 1)));
+/** Every number, or every second, fifth or tenth, so that they have room and stay evenly spaced. */
+function roomy(named: Marks["named"], room: number, at: (u: number) => number): Marks["named"] {
+  if (named.length < 2) return named;
+  const apart = Math.min(...named.slice(1).map((m, i) => (m.n === named[i].n ? Infinity : Math.abs(at(m.at) - at(named[i].at)) / (m.n - named[i].n))));
+  const every = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((n) => n * apart >= room) ?? 1000;
+  return named.filter((m) => !(m.n % every));
+}
 
 function numbers(c: CanvasRenderingContext2D, { shown: s, covered, settings }: Scene) {
-  const step = steps(s);
-  const view = viewOf(s);
+  const all = paper(s, settings);
+  const logs = logsOf(settings);
   c.font = `500 11.5px ${FONT}`;
   const color = paint("$ink-strong");
   const [low, high] = [covered.top + 6, s.h - covered.bottom - 6];
   const [left, right] = [covered.left + 6, s.w - covered.right - 6];
-  // Beside the axis, or at the edge it has gone past.
-  const X = across(s, 0);
-  const Y = down(s, 0);
+  // Beside the axis, or at the edge it has gone past. Those of powers are always at the edge.
+  const X = logs.x ? -Infinity : across(s, 0);
+  const Y = logs.y ? Infinity : down(s, 0);
   c.textBaseline = "top";
   c.textAlign = "center";
   const under = Math.min(high - 14, Math.max(low, Y + 6));
-  for (let k = Math.ceil(view.x[0] / step.x.step); k * step.x.step <= view.x[1]; k++) {
-    const at = across(s, k * step.x.step);
-    const text = told(k * step.x.step, step.x.step);
-    const wide = c.measureText(text).width / 2;
-    if (!k || at - wide < left || at + wide > right) continue;
+  const wide = (text: string) => c.measureText(text).width;
+  const widest = Math.max(0, ...all.x.named.map((m) => wide(m.text)));
+  for (const { at: place, text } of roomy(all.x.named, widest + 10, (u) => across(s, u))) {
+    const at = across(s, place);
+    if ((!place && !logs.x) || at - wide(text) / 2 < left || at + wide(text) / 2 > right) continue;
     words(c, text, at, under, color);
   }
   c.textBaseline = "middle";
-  for (let k = Math.ceil(view.y[0] / step.y.step); k * step.y.step <= view.y[1]; k++) {
-    const at = down(s, k * step.y.step);
-    if (!k || at < low + 6 || at > high - 6 || (settings.grid === "polar" && Math.abs(s.py / s.px - 1) < 1e-9 && k < 0)) continue;
-    const text = told(k * step.y.step, step.y.step);
-    const wide = c.measureText(text).width;
+  for (const { at: place, text } of roomy(all.y.named, 18, (v) => down(s, v))) {
+    const at = down(s, place);
+    if ((!place && !logs.y) || at < low + 6 || at > high - 6 || (settings.grid === "polar" && Math.abs(s.py / s.px - 1) < 1e-9 && place < 0)) continue;
     // At the left of the axis as long as it has room there.
-    const to = Math.min(right, Math.max(left + wide, X - 7));
+    const to = Math.min(right, Math.max(left + wide(text), X - 7));
     c.textAlign = "right";
     // The numbers along the other axis have been painted there.
     if (Math.abs(at - under - 6) > 12 || Math.abs(to - X) < 60) words(c, text, to, at, color);
@@ -354,11 +387,11 @@ function names(c: CanvasRenderingContext2D, { shown: s, covered, settings }: Sce
   if (x) {
     c.textAlign = "right";
     c.textBaseline = "alphabetic";
-    words(c, x, right, Math.min(s.h - covered.bottom - 26, Math.max(top + 14, down(s, 0) - 8)), color);
+    words(c, x, right, Math.min(s.h - covered.bottom - 26, Math.max(top + 14, (logsOf(settings).y ? Infinity : down(s, 0)) - 8)), color);
   }
   if (y) {
     c.textAlign = "left";
     c.textBaseline = "top";
-    words(c, y, Math.min(right - c.measureText(y).width, Math.max(covered.left + 10, across(s, 0) + 9)), top, color);
+    words(c, y, Math.min(right - c.measureText(y).width, Math.max(covered.left + 10, (logsOf(settings).x ? -Infinity : across(s, 0)) + (logsOf(settings).x ? 0 : 9))), top, color);
   }
 }

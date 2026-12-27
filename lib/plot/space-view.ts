@@ -3,7 +3,7 @@
 //
 // The box goes from −1 to 1 along each side, whatever it holds. Seen from the
 // front, x goes to the right, y away and z up.
-import { niceStep, written } from "./numbers";
+import { axisStep, told } from "./numbers";
 import type { Box } from "./solids";
 import type { Plot, Settings, Span } from "./state";
 
@@ -136,10 +136,10 @@ export const EDGES: Edge[] = [0, 1, 2].flatMap((axis) => {
   });
 });
 /** As in solids.ts, which would bring all of the maths along; space.test.ts keeps the two the same. */
-export const steps = (box: Box) => SIDES.map((k) => niceStep((box[k][1] - box[k][0]) / 7).step);
+export const steps = (box: Box, axis?: Settings["axis"]) => SIDES.map((k) => axisStep((box[k][1] - box[k][0]) / 7, axis?.[k]).step);
 /** The round numbers along each side. */
-export function stops(box: Box): { value: number; at: number; index: number }[][] {
-  const by = steps(box);
+export function stops(box: Box, axis?: Settings["axis"]): { value: number; at: number; index: number }[][] {
+  const by = steps(box, axis);
   return SIDES.map((k, i) => {
     const [step, to, size] = [by[i], middle(box[k]), half(box[k])];
     const [first, last] = [Math.ceil(box[k][0] / step - 1e-9), Math.floor(box[k][1] / step + 1e-9)];
@@ -169,9 +169,9 @@ const overlap = (a: Written, b: Written) => Math.abs(a.x - b.x) < (a.w + b.w) / 
  * nothing in the box can be behind them: x and y along the lowest edges and z
  * up the left. As many numbers as fit; a side that is seen from its end has none.
  */
-export function around(eye: Eye, box: Box, settings: Pick<Settings, "names" | "numbers">, width: (text: string, name: boolean) => number): Around {
-  const all = stops(box);
-  const by = steps(box);
+export function around(eye: Eye, box: Box, settings: Pick<Settings, "names" | "numbers" | "axis">, width: (text: string, name: boolean) => number): Around {
+  const all = stops(box, settings.axis);
+  const by = steps(box, settings.axis);
   const heart = seen(eye, [0, 0, 0]);
   const names: Written[] = [];
   const numbers: Written[] = [];
@@ -201,13 +201,11 @@ export function around(eye: Eye, box: Box, settings: Pick<Settings, "names" | "n
     };
     const own: (Written & { index: number; tick: Tick })[] = [];
     if (settings.numbers) {
-      const ends = Math.max(...all[axis].map((s) => Math.abs(s.value)), 0);
-      const digits = Math.min(12, Math.max(1, Math.floor(Math.log10(ends || 1)) - Math.floor(Math.log10(by[axis])) + 1));
       const made = all[axis].map((s) => {
         const p: V3 = [...edge.e.from];
         p[axis] = s.at;
         const { x, y } = seen(eye, p);
-        return { ...beside(x, y, written(s.value, digits), false, GAP), index: s.index, tick: { x, y, toX: x + nx * TICK, toY: y + ny * TICK } };
+        return { ...beside(x, y, told(s.value, by[axis], settings.axis?.[SIDES[axis]]), false, GAP), index: s.index, tick: { x, y, toX: x + nx * TICK, toY: y + ny * TICK } };
       });
       // Every one, or every second, fifth or tenth, so that they stay evenly spaced.
       const every = [1, 2, 5, 10, 20].find((n) => made.filter((s) => !(s.index % n)).every((s, i, kept) => !i || !overlap(kept[i - 1], s)));

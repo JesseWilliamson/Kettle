@@ -2,7 +2,8 @@
 // numbers, one place for each name that changes while something is drawn (x, a
 // sum's n). What can't change is worked out once. Every loop pays from a
 // budget, so that nothing typed can keep the page busy.
-import { derive, names } from "./derive";
+import { law, LAWS, random, type Law } from "./chance";
+import { derive, names, parts } from "./derive";
 import { Mistake, shownName, type Node, type Rel } from "./read";
 
 export type Scope = number[];
@@ -12,7 +13,7 @@ export type Num = { k: "num"; run: Run; v?: number };
 export type List = { k: "list"; len: Run; at: (s: Scope, i: number) => number; v?: number[] };
 /** One point, or as many as its longest list. */
 export type Point = { k: "point"; c: (Num | List)[] };
-export type Figure = { k: "figure"; figure: "polygon" | "segment" | "vector" | "circle" | "sphere"; of: Value[] };
+export type Figure = { k: "figure"; figure: "polygon" | "segment" | "vector" | "circle" | "sphere" | "histogram" | "dotplot" | "boxplot" | keyof typeof LAWS; of: Value[] };
 export type Value = Num | List | Point | Figure;
 
 export type Names = {
@@ -217,7 +218,7 @@ const NUMERIC = [numeric(false), numeric(true)];
 const total = (v: number[]) => v.reduce((sum, x) => sum + x, 0);
 const mean = (v: number[]) => total(v) / v.length;
 const spread = (v: number[], less: number) => total(v.map((x) => (x - mean(v)) ** 2)) / (v.length - less);
-const quantile = (v: number[], share: number) => {
+export const quantile = (v: number[], share: number) => {
   const sorted = [...v].sort((a, b) => a - b);
   const at = (sorted.length - 1) * Math.min(1, Math.max(0, share));
   const [low, high] = [sorted[Math.floor(at)], sorted[Math.ceil(at)]];
@@ -227,6 +228,7 @@ const quantile = (v: number[], share: number) => {
 const ofList: Record<string, (v: number[]) => number> = {
   total, mean,
   median: (v) => quantile(v, 0.5),
+  mad: (v) => mean(v.map((x) => Math.abs(x - mean(v)))),
   stdev: (v) => Math.sqrt(spread(v, 1)),
   stdevp: (v) => Math.sqrt(spread(v, 0)),
   var: (v) => spread(v, 1),
@@ -239,6 +241,36 @@ const ofList: Record<string, (v: number[]) => number> = {
 const listToList: Record<string, (v: number[]) => number[]> = {
   sort: (v) => [...v].sort((a, b) => a - b),
   unique: (v) => [...new Set(v)],
+  stats: (v) => [0, 0.25, 0.5, 0.75, 1].map((share) => quantile(v, share)),
+};
+
+/** How far two lists go together: their covariance, before it is divided. */
+function together(a: number[], b: number[]) {
+  const n = Math.min(a.length, b.length);
+  const [ma, mb] = [mean(a.slice(0, n)), mean(b.slice(0, n))];
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += (a[i] - ma) * (b[i] - mb);
+  return sum;
+}
+const alike = (a: number[], b: number[]) => {
+  const n = Math.min(a.length, b.length);
+  [a, b] = [a.slice(0, n), b.slice(0, n)];
+  return together(a, b) / Math.sqrt(together(a, a) * together(b, b));
+};
+/** The place of each in order, shared by those that are equal. */
+const ranks = (v: number[]) => {
+  const sorted = [...v].sort((a, b) => a - b);
+  return v.map((x) => (sorted.indexOf(x) + sorted.lastIndexOf(x)) / 2);
+};
+/** Functions of two lists. */
+const ofTwo: Record<string, (a: number[], b: number[]) => number> = {
+  corr: alike,
+  spearman: (a, b) => {
+    const n = Math.min(a.length, b.length);
+    return alike(ranks(a.slice(0, n)), ranks(b.slice(0, n)));
+  },
+  cov: (a, b) => together(a, b) / (Math.min(a.length, b.length) - 1),
+  covp: (a, b) => together(a, b) / Math.min(a.length, b.length),
 };
 
 // Integrals -----------------------------------------------------------------------
@@ -317,6 +349,12 @@ export class Compiler {
   private built = 0;
   private readonly made = new Map<string, { slots: number[]; body: Value }>();
   private readonly fns: Record<string, (...n: number[]) => number>;
+  /** What random numbers go by: the row they are in, and which others are asked for. */
+  salt = "";
+  /** How many random things this row has had so far. */
+  private chances = 0;
+  /** The places of the things that run in the lists around: each has random numbers of its own. */
+  private turns: number[] = [];
   constructor(private readonly names: Names) {
     this.fns = NUMERIC[+names.degrees];
   }
@@ -328,6 +366,7 @@ export class Compiler {
   /** What a row's tree is worth, with these names changing while it is drawn. */
   make(node: Node, local: ReadonlyMap<string, Value> = new Map()): Value {
     this.built = 0;
+    this.chances = 0;
     return this.priced(this.value(node, local), this.built);
   }
   /** Long ones cost more steps each time they are worked out. */
@@ -420,25 +459,56 @@ export class Compiler {
       case "each": {
         const lists = node.over.map((o) => this.asList(v(o.list), "After “for”, there"));
         const slots = lists.map(() => this.place());
+        const turn = this.place();
         const inner = new Map(local);
         node.over.forEach((o, i) => inner.set(o.name, running(slots[i])));
         const put = (s: Scope, i: number) => {
+          s[turn] = i;
           lists.forEach((list, k) => {
             const n = list.len(s);
             s[slots[k]] = list.at(s, i % n);
             i = Math.floor(i / n);
           });
         };
-        return this.map(this.value(node.body, inner), (body) => {
+        this.turns.push(turn);
+        const body = this.value(node.body, inner);
+        const when = node.when && this.condition(node.when, inner);
+        this.turns.pop();
+        if (when?.k === "list") throw new Mistake("What must hold after “for” is about one thing at a time.");
+        return this.map(body, (body) => {
           if (body.k === "list") throw new Mistake("A list can’t have lists in it.");
-          return listOf(
-            (s) => lists.reduce((n, list) => n * list.len(s), 1),
-            (s, i) => (put(s, i), body.run(s)),
-            ...lists,
-          );
+          const count = (s: Scope) => lists.reduce((n, list) => n * list.len(s), 1);
+          if (when) {
+            return listFrom((s) => {
+              const n = count(s);
+              if (n > LONGEST_LIST) throw tooLong();
+              spend(n);
+              const out: number[] = [];
+              for (let i = 0; i < n; i++) if ((put(s, i), when.run(s))) out.push(body.run(s));
+              return out;
+            }, ...lists, ...this.outside(node, local));
+          }
+          return listOf(count, (s, i) => (put(s, i), body.run(s)), ...lists, ...this.outside(node, local));
         });
       }
     }
+  }
+
+  /** What a list takes from around it that changes while drawing: with x in it, it isn't still. */
+  private outside(node: Node & { t: "each" }, local: ReadonlyMap<string, Value>): Value[] {
+    const own = node.over.map((o) => o.name);
+    const all = [...names(node.body, own), ...(node.when ? names(node.when, own) : [])].map((name) => this.value({ t: "name", name }, local));
+    return [...all.filter((v) => !isStill(v)), ...(this.chancy(node.body) ? this.turns.map(running) : [])];
+  }
+  /** Whether there are random numbers in a tree, or in the functions it uses. */
+  private chancy(node: Node, seen = new Set<string>()): boolean {
+    if (node.t === "fn" && (node.fn === "random" || node.fn === "shuffle")) return true;
+    if (node.t === "call" && !seen.has(node.name)) {
+      seen.add(node.name);
+      const body = this.names.functions.get(node.name)?.body;
+      if (body && this.chancy(body, seen)) return true;
+    }
+    return parts(node).some((p) => this.chancy(p, seen));
   }
 
   /** Each part of a point, or the number itself. */
@@ -491,6 +561,14 @@ export class Compiler {
 
   private apply(fn: string, args: Value[]): Value {
     if (fn === "polygon" || fn === "segment" || fn === "vector" || fn === "circle" || fn === "sphere") return this.figure(fn, args);
+    if (Object.hasOwn(LAWS, fn)) return { k: "figure", figure: fn, of: LAWS[fn].map((v, i) => (args[i] ? this.one(args[i], fn) : constant(v))) };
+    if (fn === "histogram" || fn === "dotplot" || fn === "boxplot") {
+      this.asList(this.plain(args[0], fn), `What ${fn} shows`);
+      if (args[1]) this.one(args[1], fn);
+      return { k: "figure", figure: fn, of: args };
+    }
+    if (fn === "random" || fn === "shuffle") return this.random(fn, args);
+    if (fn === "pdf" || fn === "cdf" || fn === "inversecdf") return this.chance(fn, args);
     if (fn === "distance") {
       const [a, b] = this.points(args, 2, "distance");
       if (a.c.length !== b.c.length) throw new Mistake("One of the points is in 3D and the other isn’t.");
@@ -514,21 +592,15 @@ export class Compiler {
       const list = this.asList(plain[0], `What ${fn} works on`);
       return listFrom((s) => listToList[fn](whole(list, s)), list);
     }
-    if (fn === "corr") {
-      const [a, b] = plain.map((p) => this.asList(p, "What corr works on"));
-      return number((s) => {
-        const [x, y] = [whole(a, s), whole(b, s)];
-        const n = Math.min(x.length, y.length);
-        const [mx, my] = [mean(x.slice(0, n)), mean(y.slice(0, n))];
-        let [xy, xx, yy] = [0, 0, 0];
-        for (let i = 0; i < n; i++) [xy, xx, yy] = [xy + (x[i] - mx) * (y[i] - my), xx + (x[i] - mx) ** 2, yy + (y[i] - my) ** 2];
-        return xy / Math.sqrt(xx * yy);
-      }, a, b);
+    if (Object.hasOwn(ofTwo, fn)) {
+      const [a, b] = plain.map((p) => this.asList(p, `What ${fn} works on`));
+      return number((s) => ofTwo[fn](whole(a, s), whole(b, s)), a, b);
     }
-    if (fn === "quantile") {
-      const list = this.asList(plain[0], "What quantile works on");
-      const share = this.one(plain[1], "quantile");
-      return number((s) => quantile(whole(list, s), share.run(s)), list, share);
+    if (fn === "quantile" || fn === "quartile") {
+      const list = this.asList(plain[0], `What ${fn} works on`);
+      const share = this.one(plain[1], fn);
+      const by = fn === "quartile" ? 4 : 1;
+      return number((s) => quantile(whole(list, s), share.run(s) / by), list, share);
     }
     // min(2, x) is a number, and so is min of one list; min([1, 5], 3) is a list.
     if (Object.hasOwn(ofList, fn) && (plain.length === 1 || !Object.hasOwn(this.fns, fn))) {
@@ -537,6 +609,71 @@ export class Compiler {
     }
     const f = this.fns[fn];
     return each(plain.length > 2 && (fn === "gcd" || fn === "lcm") ? (...n) => n.reduce((a, b) => f(a, b)) : f, plain);
+  }
+
+  // Chance ---------------------------------------------------------------------------
+  /** What a distribution is while drawing: made once when nothing in it changes. */
+  law(of: Figure): (s: Scope) => Law {
+    const name = of.figure as string;
+    const params = of.of as Num[];
+    if (!isStill(of)) return (s) => law(name, params.map((p) => p.run(s)));
+    const made = law(name, params.map((p) => p.v!));
+    return () => made;
+  }
+  private isLaw = (v?: Value): v is Figure => v?.k === "figure" && Object.hasOwn(LAWS, v.figure);
+  private chance(fn: "pdf" | "cdf" | "inversecdf", [of, ...rest]: Value[]): Value {
+    if (!this.isLaw(of)) throw new Mistake(`${fn} needs a distribution first: normaldist(0, 1).${fn}(${fn === "inversecdf" ? "0.5" : "1"}).`);
+    const at = this.law(of);
+    const args = rest.map((a) => this.plain(a, fn));
+    const f = (s: Scope, [a, b]: number[]) => {
+      spend(fn === "inversecdf" ? 100 : 2);
+      const own = at(s);
+      return fn === "pdf" ? own.density(a) : fn === "inversecdf" ? own.at(a) : b === undefined ? own.under(a) : Math.max(0, own.under(b) - (own.whole ? own.under(Math.ceil(a) - 1) : own.under(a)));
+    };
+    if (args.every((a) => a.k === "num")) return number((s) => f(s, args.map((a) => (a as Num).run(s))), of, ...args);
+    return listOf((s) => Math.min(...args.flatMap((a) => (a.k === "list" ? [a.len(s)] : []))), (s, i) => f(s, args.map((a) => (a.k === "num" ? a.run(s) : a.at(s, i)))), of, ...args);
+  }
+  /** random(), random(5), random(L, 5) and random(normaldist(0, 1), 5), each with a seed if wanted, and shuffle(L). */
+  private random(fn: "random" | "shuffle", args: Value[]): Value {
+    const [first, ...rest] = args;
+    const from = this.isLaw(first) || first?.k === "list" ? first : undefined;
+    const numbers = (from ? rest : args).map((a) => this.one(a, fn));
+    const [count, seed] = fn === "shuffle" ? [undefined, numbers[0]] : numbers;
+    const own = `${this.salt} ${this.chances++}`;
+    const turns = [...this.turns];
+    const of = [...args, ...turns.map(running)];
+    let last: [string, (i: number) => number] | undefined;
+    const draw = (s: Scope) => {
+      const key = (seed ? "seed " + seed.run(s) : own) + turns.map((t) => " " + s[t]).join("");
+      return (last?.[0] === key ? last : (last = [key, random(key)]))[1];
+    };
+    if (fn === "shuffle") {
+      const list = this.asList(from ?? this.plain(first, fn), "What shuffle works on");
+      return listFrom((s) => {
+        const [out, chance] = [[...whole(list, s)], draw(s)];
+        for (let i = out.length - 1; i > 0; i--) {
+          const k = Math.floor(chance(i) * (i + 1));
+          [out[i], out[k]] = [out[k], out[i]];
+        }
+        return out;
+      }, ...of);
+    }
+    if (first && !from && first.k !== "num") throw new Mistake("random picks from a list or a distribution: random([1...6], 10).");
+    const at = from?.k === "figure" ? this.law(from) : undefined;
+    const one = (s: Scope, i: number) => {
+      const chance = draw(s);
+      const share = chance(i);
+      if (!from) return share;
+      if (at) {
+        const own = at(s);
+        if (own.drawn) return own.drawn(share, chance(-2 - i));
+        spend(60);
+        return own.at(share || 1e-12);
+      }
+      const list = from as List;
+      return list.at(s, Math.floor(share * list.len(s)));
+    };
+    return count ? listOf((s) => Math.round(count.run(s)), one, ...of) : number((s) => one(s, 0), ...of);
   }
 
   private points(args: Value[], n: number, what: string): Point[] {
@@ -610,7 +747,9 @@ export class Compiler {
     const to = this.one(this.value(node.to, local), what);
     if (from.v === -Infinity || to.v === Infinity) throw new Mistake(`${what} needs an end: write a number above it.`);
     const slot = this.place();
+    this.turns.push(slot);
     const inner = this.value(node.body, new Map(local).set(node.name, running(slot)));
+    this.turns.pop();
     const of = this.steady(node, local) ? [from, to] : [from, to, inner];
     const add = node.t === "sum";
     const over = (s: Scope, run: Run) => {
@@ -633,7 +772,7 @@ export class Compiler {
   }
   /** Whether nothing in what is repeated changes while drawing, except the name it is repeated for. */
   private steady(node: Node & { body: Node; name: string }, local: ReadonlyMap<string, Value>): boolean {
-    return [...names(node.body, [node.name])].every((name) => isStill(this.value({ t: "name", name }, local)));
+    return !(this.turns.length && this.chancy(node.body)) && [...names(node.body, [node.name])].every((name) => isStill(this.value({ t: "name", name }, local)));
   }
 
   private integral(node: Repeated, local: ReadonlyMap<string, Value>): Value {
@@ -689,7 +828,9 @@ export class Compiler {
       return this.value(body, new Map(params.map((p, i) => [p, args[i]])));
     }
     // Once for all calls: nothing calls itself, so the places are free again.
-    const key = node.name + "′" + node.d.join("′");
+    // But random numbers are others each time.
+    const chancy = this.chancy(body);
+    const key = node.name + "′" + node.d.join("′") + (chancy ? ` ${this.salt} ${this.chances++} ${this.turns}` : "");
     let ready = this.made.get(key);
     if (!ready) {
       const slots = params.map(() => this.place());
@@ -711,7 +852,7 @@ export class Compiler {
             slots.forEach((slot, i) => (s[slot] = values[i]));
           };
     return this.map(ready.body, (part) => {
-      const fold = isStill(part) ? [] : args;
+      const fold = isStill(part) ? [] : chancy ? [...args, ...this.turns.map(running)] : args;
       return part.k === "num"
         ? number((s) => (put(s), part.run(s)), ...fold)
         : listOf((s) => (put(s), part.len(s)), (s, i) => (put(s), part.at(s, i)), ...fold);

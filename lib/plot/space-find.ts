@@ -95,9 +95,8 @@ export function labels(eye: Eye, box: Box, things: readonly Shown[], width: (tex
   let looks = clear || !surfaces.length ? 0 : 24;
   const made: (Written & { color: string })[] = [];
   for (const thing of things) {
-    const { look, built } = thing;
-    const text = look.label?.trim();
-    if (!text) continue;
+    const { look, words, built } = thing;
+    if (!words?.length) continue;
     const place = into(thing, box);
     const at: V3[] = [];
     if (built.as === "points") for (let i = 0; i < Math.min(200, built.at.length / 3); i++) at.push(place(built.at, i));
@@ -107,8 +106,11 @@ export function labels(eye: Eye, box: Box, things: readonly Shown[], width: (tex
       // Always the same place of it, however it is turned.
       if (there.length) at.push(built.as === "trail" ? there[there.length >> 1] : there.reduce((a, b) => (b[2] > a[2] + 1e-6 ? b : a)));
     }
-    const [w, h] = [width(text), 15];
-    for (const p of at.filter(inside)) {
+    const h = 15;
+    for (const [i, p] of at.entries()) {
+      const text = (typeof words === "string" ? words : (words[i] ?? "")).trim();
+      if (!text || !inside(p)) continue;
+      const w = width(text);
       const { x, y } = seen(eye, p);
       if (built.as === "points" && looks-- > 0 && !find(eye, box, [thing, ...surfaces], x, y, false)?.point) continue;
       const beside = [[0, -1], [1, 0], [-1, 0], [0, 1]].map(([a, b]) => ({ text, w, h, name: true, color: look.color, x: x + a * (w / 2 + 10), y: y + b * (h / 2 + 8) }));

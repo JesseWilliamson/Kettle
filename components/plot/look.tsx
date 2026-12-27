@@ -1,8 +1,8 @@
 "use client";
 
 // How a row is drawn, and what else can be done with it.
-import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, FolderMinus, Trash2 } from "lucide-react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, FolderMinus, Lock, Move, MoveHorizontal, MoveVertical, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { StrokeStyleDashedIcon, StrokeStyleDottedIcon, StrokeStyleSolidIcon, StrokeWidthBaseIcon, StrokeWidthBoldIcon, StrokeWidthExtraBoldIcon, DotsHorizontalIcon, DuplicateIcon } from "@/components/draw/excalidraw-icons";
@@ -10,7 +10,7 @@ import { paint, STROKES } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
 import { endOf, step } from "@/lib/plot/folders";
 import { shownName } from "@/lib/plot/read";
-import type { Column, Look, Row } from "@/lib/plot/state";
+import { SHADE, type Column, type Look, type Maths, type Row } from "@/lib/plot/state";
 import { Act, Choices, Entry, Pop, Section, Tap, usePadState, usePlot, type Choice } from "./parts";
 
 const NAMES: Record<string, string> = {
@@ -46,6 +46,41 @@ const SHADING: Choice<boolean | undefined>[] = [
   { value: undefined, name: "Shaded", icon: <Square filled /> },
   { value: true, name: "Outline only", icon: <Square /> },
 ];
+
+type Drag = Maths["drag"] | Column["drag"];
+const WAYS: Choice<Drag>[] = [
+  { value: "x", name: "Only sideways", icon: <MoveHorizontal /> },
+  { value: "y", name: "Only up and down", icon: <MoveVertical /> },
+];
+/** A point goes where its formula lets it, unless told otherwise; those of a table stay, unless told otherwise. */
+const DRAGS = {
+  maths: [{ value: undefined, name: "Any way", icon: <Move /> }, ...WAYS, { value: "none", name: "Not at all", icon: <Lock /> }] as Choice<Drag>[],
+  table: [{ value: undefined, name: "Not at all", icon: <Lock /> }, { value: "xy", name: "Any way", icon: <Move /> }, ...WAYS] as Choice<Drag>[],
+};
+
+/** How much there is of something, from `least` to all of it. */
+function Share({ label, value, least, onChange }: { label: string; value: number; least: number; onChange: (v: number) => void }) {
+  const { pad } = usePlot();
+  return (
+    <label className="flex items-center gap-2.5 text-xs text-muted-foreground">
+      <span className="w-14">{label}</span>
+      <input
+        type="range"
+        className="plot-slider min-w-0 flex-1 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+        style={{ "--share": (value - least) / (1 - least), "--line": "var(--brand)" } as CSSProperties}
+        aria-valuetext={`${Math.round(value * 100)}%`}
+        min={least}
+        max={1}
+        step={0.05}
+        value={value}
+        onPointerDown={() => pad.settle()}
+        onPointerUp={() => pad.settle()}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span className="w-9 text-right tabular-nums">{Math.round(value * 100)}%</span>
+    </label>
+  );
+}
 
 function Colors({ value, onChoose }: { value: string; onChoose: (color: string) => void }) {
   // The accent may change while it is open.
@@ -112,10 +147,14 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
   const at = table ? Math.min(column, table.columns.length - 1) : undefined;
   const look: Look | Column | undefined = row.kind === "maths" ? row : table && at ? table.columns[at] : undefined;
   const kinds = kindsOf(pad, row.id, at);
-  const set = (next: Partial<Column>) => {
-    if (table && at) pad.column(row.id, at, next);
-    else pad.patch(row.id, next);
+  const reading = usePadState((s) => s.readings[row.id]);
+  const space = usePadState((s) => s.plot.space);
+  const set = (next: Partial<Look> & Partial<Pick<Column, "joined">> & { drag?: Drag }, merge?: string) => {
+    if (table && at) pad.column(row.id, at, next as Partial<Column>, merge && `${merge} ${row.id} ${at}`);
+    else pad.patch<Maths>(row.id, next as Partial<Maths>, merge && `${merge} ${row.id}`);
   };
+  const drag = (look as { drag?: Drag } | undefined)?.drag;
+  const drags = space ? undefined : table ? (kinds.dots && !reading?.columns?.[at ?? 1] ? DRAGS.table : undefined) : reading?.moves || drag ? DRAGS.maths : undefined;
   return (
     <>
       {table && table.columns.length > 2 && (
@@ -147,8 +186,13 @@ function Panel({ row, close }: { row: Row; close: () => void }) {
               />
             )}
           </div>
+          {drags && <Choices label="Drag its points" options={drags} value={drag} onChoose={(drag) => set({ drag })} />}
+          <div className="flex flex-col gap-2 pointer-coarse:gap-4">
+            <Share label="Opacity" least={0.1} value={look.opacity ?? 1} onChange={(v) => set({ opacity: v < 1 ? v : undefined }, "opacity")} />
+            {kinds.shade && !look.hollow && <Share label="Shading" least={0} value={look.fill ?? SHADE} onChange={(fill) => set({ fill: Math.abs(fill - SHADE) < 1e-6 ? undefined : fill }, "fill")} />}
+          </div>
           <Section label="Label on the plot">
-            <Entry label="Label on the plot" className="w-full" maxLength={200} placeholder="None" value={look.label ?? ""} onChange={(label) => set({ label: label.trim() || undefined })} />
+            <Entry label="Label on the plot" className="w-full" maxLength={200} placeholder="Text, or a = {a} for what a is" value={look.label ?? ""} onChange={(label) => set({ label: label.trim() || undefined })} />
           </Section>
         </>
       )}

@@ -1,10 +1,12 @@
 // Reads the rows of a plot together: what each one is, which names it takes
 // from the others, what it is worth and what there is to draw for it.
 import { Compiler, constant, fixed, isConstant, isStill, running, TooMuch, whole, within, type List, type Num, type Point, type Run, type Scope, type Value } from "./compile";
+import { boxplot, dotplot, histogram, likely, type Chart } from "./charts";
+import { LAWS } from "./chance";
 import { calls, names, parts, put } from "./derive";
 import { fit, type Fit } from "./fit";
 import { written } from "./numbers";
-import { functionOf, isBlank, Mistake, read, shownName, type Node, type Rel } from "./read";
+import { functionOf, isBlank, Mistake, plain, read, shownName, type Node, type Rel } from "./read";
 import type { Maths, Plot, Range, Row, Table } from "./state";
 
 /** Where the names that change while drawing are in the scope. */
@@ -21,6 +23,7 @@ export type Flat =
   /** Where all of them are above 0. */
   | { as: "region"; all: { f: Run; strict: boolean }[] }
   | { as: "points"; at: number[][] }
+  /** Broken where a number is missing; then `closed` parts end where they began. */
   | { as: "lines"; at: number[][]; closed?: boolean; arrow?: boolean }
   /** Between f and the axis. */
   | { as: "area"; f: Run; at: number; from: number; to: number };
@@ -34,8 +37,9 @@ export type Solid =
   | { as: "points"; at: number[][] }
   | { as: "lines"; at: number[][]; closed?: boolean; arrow?: boolean };
 
-/** How a point is dragged: each of its numbers is written in its row, is a slider, or can't be moved. */
-export type Moves = { name?: string; by: ("number" | { slider: string } | "no")[] };
+/** How a point is dragged: each of its numbers is written in its row, is a slider, is written there but stays, or can't be moved. */
+export type Moves = { name?: string; by: ("number" | { slider: string } | { stays: number | string } | "no")[] };
+export const canMove = (by: Moves["by"][number] | undefined) => by === "number" || (typeof by === "object" && "slider" in by);
 /** What a row turned out to be, for its place in the list. */
 export type Reading = {
   /** What is wrong with it, in words for the person. */
@@ -54,9 +58,18 @@ export type Reading = {
   value?: string;
   ranges?: { name: string; range: Range }[];
   moves?: Moves;
-  fit?: { params: { name: string; value: number }[]; r2: number };
+  /** `over` is the list on the right, `curved` when its names aren't just multiplied and added up. */
+  fit?: { params: { name: string; value: number }[]; r2: number; over?: string; curved?: boolean };
+  /** Its label with what stands in braces worked out, one for each point if they differ. Of a table by the column's place. */
+  labels?: Record<number, string | string[]>;
+  /** What a chart shows, in words for the teacher. */
+  says?: string;
+  /** There are random numbers in it, which can be drawn anew. */
+  random?: boolean;
   /** Of a table: the values of the columns that are worked out. */
   columns?: (string[] | undefined)[];
+  /** Of a table's columns whose points can be dragged: the line of the table that each point is from. */
+  lines?: Record<number, number[]>;
 };
 export type Entry = {
   row: Row;
@@ -85,11 +98,9 @@ const name = (n: string): Node => ({ t: "name", name: n });
 const isName = (node: Node, n?: string): node is Node & { t: "name" } => node.t === "name" && (n === undefined || node.name === n);
 const isLiteral = (node: Node): boolean => node.t === "num" || (node.t === "neg" && node.a.t === "num");
 const literal = (node: Node): number => (node.t === "num" ? node.v : node.t === "neg" ? -literal(node.a) : NaN);
+/** Whether random numbers are asked for in it. */
+const isChancy = (node: Node): boolean => (node.t === "fn" && (node.fn === "random" || node.fn === "shuffle")) || parts(node).some(isChancy);
 const flipped: Partial<Record<Rel, Rel>> = { "<": ">", ">": "<", "<=": ">=", ">=": "<=" };
-
-/** A cell of a table as LaTeX: words such as pi and sqrt are typed plainly there. */
-export const plain = (text: string) =>
-  text.replace(/sqrt\s*\(([^()]*)\)/g, "\\sqrt{$1}").replace(/(?<![\\a-zA-Z])(pi|theta|alpha|beta|sin|cos|tan|ln|log|exp)(?![a-zA-Z])/g, "\\$1 ").replace(/^\s*−/, "-");
 
 export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space" | "settings">): Sheet {
   const entries: Entry[] = rows.map((row) => ({ row, reading: {}, flat: [], solid: [], uses: new Set() }));
@@ -106,11 +117,23 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
   const nodes = new Map<Entry, Node>();
   const made = new Map<string, Made>();
   const columns = new Map<string, Column>();
+  /** Box plots lie one above the other. */
+  let boxes = 0;
   /** The names a best fit is to find, by the first row that has them. */
   const fits = new Map<string, Entry>();
+  /** Random numbers are of the row they are written in. */
+  const inRow = <T,>({ row }: Pick<Entry, "row">, run: () => T): T => {
+    const before = compiler.salt;
+    compiler.salt = `${settings.seed ?? 0} ${row.id}`;
+    try {
+      return run();
+    } finally {
+      compiler.salt = before;
+    }
+  };
   const attempt = (entry: Entry, run: () => void) => {
     try {
-      within(BUDGET, run);
+      within(BUDGET, () => inRow(entry, run));
       return true;
     } catch (e) {
       entry.reading.wrong = mistakeOf(e);
@@ -164,8 +187,11 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     attempt(entry, () => {
       if (node.t === "rel" && node.ops[0] === "~") return fitted(entry, node);
       needAll(node, entry, paramsOf(node));
-      if (!entry.reading.needs) draw(entry as Entry & { row: Maths }, node);
+      if (entry.reading.needs) return;
+      if (isChancy(node)) entry.reading.random = true;
+      draw(entry as Entry & { row: Maths }, node);
     });
+    if (entry.row.kind === "maths" && entry.row.label) writeLabel(entry, 0, entry.row.label);
   }
   while (scope.length < compiler.size) scope.push(0);
   return { entries, scope };
@@ -205,28 +231,31 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     if (own.state === "wrong") throw new Mistake(`${shownName(n)} can’t be worked out: look at its own row.`);
     own.state = "busy";
     try {
-      const { entry, node } = own;
-      if (own.kind === "fit") fitted(entry, node as Node & { t: "rel" });
-      else {
-        const [left, right] = (node as Node & { t: "rel" }).args;
-        const params = paramsOf(node);
-        if (new Set(params).size < params.length) throw new Mistake("Each thing in the brackets needs a name of its own.");
-        const free = [...names(right, params)].filter((x) => !known(x));
-        if (free.some((x) => !Object.hasOwn(PLACE, x))) throw new Mistake(`${shownName(n)} can’t be worked out: look at its own row.`);
-        needAll(right, { ...entry, reading: {} }, params);
-        if (left.t === "call") {
-          if (free.length) throw new Mistake(`${shownName(free[0])} isn’t in the brackets of ${shownName(n)}(${params.map(shownName).join(", ")}).`);
-          bodies.set(n, { params, body: right });
-        } else {
-          if (free.length) throw new Mistake(notAName(n, free));
-          const value = compiler.make(right);
-          values.set(n, value);
-        }
-      }
+      inRow(own.entry, () => work(own, n));
       own.state = "done";
     } catch (e) {
       own.state = "wrong";
       throw e;
+    }
+  }
+  function work(own: Made, n: string) {
+    const { entry, node } = own;
+    if (own.kind === "fit") fitted(entry, node as Node & { t: "rel" });
+    else {
+      const [left, right] = (node as Node & { t: "rel" }).args;
+      const params = paramsOf(node);
+      if (new Set(params).size < params.length) throw new Mistake("Each thing in the brackets needs a name of its own.");
+      const free = [...names(right, params)].filter((x) => !known(x));
+      if (free.some((x) => !Object.hasOwn(PLACE, x))) throw new Mistake(`${shownName(n)} can’t be worked out: look at its own row.`);
+      needAll(right, { ...entry, reading: {} }, params);
+      if (left.t === "call") {
+        if (free.length) throw new Mistake(`${shownName(free[0])} isn’t in the brackets of ${shownName(n)}(${params.map(shownName).join(", ")}).`);
+        bodies.set(n, { params, body: right });
+      } else {
+        if (free.length) throw new Mistake(notAName(n, free));
+        const value = compiler.make(right);
+        values.set(n, value);
+      }
     }
   }
   function notAName(n: string, free: string[]) {
@@ -289,8 +318,11 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
         entry.reading.columns![at] = made.map((v) => written(v));
       }
       if (!at) return (across = made), undefined;
-      const points = across.flatMap((x, i) => (Number.isFinite(x) && Number.isFinite(made[i]) ? [[x, made[i]]] : []));
+      const lines = across.flatMap((x, i) => (Number.isFinite(x) && Number.isFinite(made[i]) ? [i] : []));
+      const points = lines.map((i) => [across[i], made[i]]);
       if (!points.length) return;
+      if (column.drag && !space) (entry.reading.lines ??= {})[at] = lines;
+      if (column.label) writeLabel(entry, at, column.label, points);
       if (column.joined) {
         entry.flat.push({ as: "lines", at: points });
         entry.solid.push({ as: "lines", at: points.map((p) => [...p, 0]) });
@@ -321,8 +353,8 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     const model = compiler.make(right, local);
     if (seen.k !== "list" && model.k !== "list") throw new Mistake("A best fit needs a list on one side, such as y₁ ~ m x₁ + b.");
     if (seen.k === "point" || model.k === "point" || seen.k === "figure" || model.k === "figure") throw new Mistake("A best fit works on numbers.");
-    const found: Fit = fit(seen, model, slots);
-    entry.reading.fit = { params: free.map((n, i) => ({ name: n, value: found.params[i] })), r2: found.r2 };
+    const found: Fit = fit(seen, model, slots, entry.row.kind === "maths" && entry.row.logs);
+    entry.reading.fit = { params: free.map((n, i) => ({ name: n, value: found.params[i] })), r2: found.r2, ...(found.curved ? { curved: true } : {}) };
     free.forEach((n, i) => {
       if (made.get(n)?.entry !== entry) return;
       values.set(n, constant(found.params[i]));
@@ -331,9 +363,35 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     // The curve it stands for: with x in the place of the one list there is on the right.
     const lists = [...names(right)].filter((n) => values.get(n)?.k === "list");
     if (lists.length !== 1 || !(isName(left) || seen.k === "list")) return;
+    entry.reading.fit.over = lists[0];
     const own = new Map<string, Value>([...free.map((n, i): [string, Value] => [n, constant(found.params[i])]), ["x", running(PLACE.x)]]);
     const curve = compiler.make(put(right, lists[0], name("x")), own);
     if (curve.k === "num") drawFlat(entry, { as: "graph", f: curve.run, across: "x" });
+  }
+
+  /** Puts what a label's {braces} are worth in it. With x and y, that is where each point is. What can't be worked out stays as it is typed. */
+  function writeLabel(entry: Entry, column: number, label: string, at?: readonly number[][]) {
+    if (!label.includes("{")) return;
+    const points = at ?? entry.flat.flatMap((f) => (f.as === "points" ? f.at : [])).concat(entry.flat.length ? [] : entry.solid.flatMap((f) => (f.as === "points" ? f.at : [])));
+    const place = new Map<string, Value>(points.length ? ["x", "y", "z"].slice(0, points[0].length).map((n, k) => [n, fixed(points.map((p) => p[k]))]) : []);
+    const parts = label.split(/\{([^{}]*)\}/).map((text, i): string | string[] => {
+      if (!(i % 2)) return text;
+      try {
+        return within(BUDGET / 10, () => {
+          const node = read(plain(text), functions);
+          needAll(node, { ...entry, reading: {} });
+          const value = compiler.make(node, place);
+          if (value.k === "list" && value.v) return value.v.map((v) => written(v, 5));
+          return value.k !== "figure" && isStill(value) ? textOf(value, 5) : `{${text}}`;
+        });
+      } catch (e) {
+        mistakeOf(e);
+        return `{${text}}`;
+      }
+    });
+    const long = Math.max(0, ...parts.map((p) => (typeof p === "string" ? 0 : p.length)));
+    const one = (i: number) => parts.map((p) => (typeof p === "string" ? p : (p[i] ?? ""))).join("");
+    (entry.reading.labels ??= {})[column] = long > 1 || points.length > 1 ? Array.from({ length: Math.max(long, points.length) }, (_, i) => one(long > 1 ? i : 0)) : one(0);
   }
 
   // What is drawn ---------------------------------------------------------------------------
@@ -371,7 +429,16 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
       }
     }
     if (ops[0] === "=") {
-      return branches(compiler.make(minusNode(left, right), local)).forEach((f) => (space ? entry.solid : entry.flat).push({ as: "level", f: round(f, free) }));
+      const whole = minusNode(left, right);
+      const touched = touching(isLiteral(right) && !literal(right) ? left : isLiteral(left) && !literal(left) ? right : whole);
+      if (touched) {
+        const all = branches(compiler.make(whole, local));
+        const [there] = all;
+        // Where the equation itself has no value, its parts don't count either.
+        if (all.length === 1)
+          return touched.forEach((part) => branches(compiler.make(part, local)).forEach((f) => (space ? entry.solid : entry.flat).push({ as: "level", f: round((s) => (Number.isNaN(there(s)) ? NaN : f(s)), free) })));
+      }
+      return branches(compiler.make(whole, local)).forEach((f) => (space ? entry.solid : entry.flat).push({ as: "level", f: round(f, free) }));
     }
     if (space) throw new Mistake("In 3D only equations can be drawn, not inequalities.");
     // a < b is b − a > 0.
@@ -446,7 +513,7 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     worth(entry, right, value, own);
   }
   function show(entry: Entry, value: Value) {
-    if (value.k !== "figure" && isStill(value)) entry.reading.value = text(value);
+    if (value.k !== "figure" && isStill(value)) entry.reading.value = textOf(value);
   }
 
   /** A row that is no equation: a number, a point, a curve in t, a shape. */
@@ -478,11 +545,23 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
       const at = points(value);
       if (at[0]?.length === 3 && !space) return onlyInSpace(entry);
       drawFlat(entry, { as: "points", at: at.filter((p) => p.every(Number.isFinite)) });
-      const moves = node.t === "point" ? node.items.map((item) => (isLiteral(item) ? "number" : isName(item) && slides(item.name) ? { slider: item.name } : "no")) : [];
+      const { drag } = entry.row;
+      const free = (axis: number) => !drag || drag === "xy"[axis];
+      const moves = node.t === "point" ? node.items.map((item, axis) => (isLiteral(item) ? (free(axis) ? "number" : { stays: literal(item) }) : isName(item) && slides(item.name) ? (free(axis) ? { slider: item.name } : { stays: item.name }) : "no")) : [];
       // A number is rewritten with the rest of its row, which must be as plain.
       const by = moves.some((m) => m === "no") ? moves.map((m) => (m === "number" ? "no" : m)) : moves;
-      if (by.some((m) => m !== "no") && !space) entry.reading.moves = { ...(own ? { name: own } : {}), by: by as Moves["by"] };
+      if (by.some((m) => canMove(m as Moves["by"][number])) && !space) entry.reading.moves = { ...(own ? { name: own } : {}), by: by as Moves["by"] };
       return;
+    }
+    if (node.t === "fn" && node.fn === "cdf" && node.args.length === 3 && !space) {
+      // How likely it is to be between two numbers is the area there.
+      const of = compiler.make(node.args[0]);
+      const [from, to] = node.args.slice(1).map((n) => (compiler.make(n) as Num).v ?? NaN);
+      if (of.k !== "figure" || !(from < to)) return;
+      const own = compiler.law(of)(scope);
+      if (own.whole) return void entry.flat.push({ as: "lines", at: likely(own, from, to), closed: true });
+      const [low, high] = [own.at(1e-9), own.at(1 - 1e-9)].map((v, i) => (Number.isFinite(v) ? v : i ? to : from));
+      return void entry.flat.push({ as: "area", f: (s) => own.density(s[PLACE.t]), at: PLACE.t, from: Math.max(from, Math.min(low, to)), to: Math.min(to, Math.max(high, from)) });
     }
     if (node.t === "int" && !space) {
       const free = locals([]);
@@ -515,6 +594,21 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
         u: [0, 2 * Math.PI],
         v: [0, Math.PI],
       });
+    }
+    if (Object.hasOwn(LAWS, kind)) {
+      const own = compiler.law({ k: "figure", figure: kind, of })(scope);
+      if (own.whole) return drawFlat(entry, { as: "lines", at: likely(own), closed: true });
+      return drawFlat(entry, { as: "graph", f: (s) => own.density(s[PLACE.x]), across: "x" });
+    }
+    if (kind === "histogram" || kind === "dotplot" || kind === "boxplot") {
+      const [list, by] = [whole(of[0] as List, scope), (of[1] as Num | undefined)?.run(scope)];
+      const chart: Chart = kind === "histogram" ? histogram(list, by) : kind === "dotplot" ? dotplot(list, by) : boxplot(list, by ?? ++boxes);
+      entry.reading.says = chart.says;
+      if (space) throw new Mistake("This is flat: switch to 2D to see it.");
+      if (chart.bars) entry.flat.push({ as: "lines", at: chart.bars, closed: true });
+      if (chart.lines) entry.flat.push({ as: "lines", at: chart.lines });
+      if (chart.points) entry.flat.push({ as: "points", at: chart.points });
+      return;
     }
     const at = (of as Point[]).map(points);
     if (at[0]?.[0]?.length === 3 && !space) return onlyInSpace(entry);
@@ -616,8 +710,25 @@ export function mistakeOf(e: unknown): string {
   throw e;
 }
 
+/**
+ * (x − y)² = 0 never goes below 0, so nothing is found by looking for where it
+ * changes sign. The things that are 0 there do: x − y. Undefined when there is
+ * no even power in the way.
+ */
+function touching(node: Node): Node[] | undefined {
+  if (node.t === "neg") return touching(node.a);
+  if (node.t === "fn" && node.fn === "abs") return touching(node.args[0]) ?? [node.args[0]];
+  if (node.t !== "op") return;
+  if (node.op === "^") return node.b.t === "num" && node.b.v > 0 && !(node.b.v % 2) ? (touching(node.a) ?? [node.a]) : undefined;
+  if (node.op === "/") return touching(node.a);
+  if (node.op !== "*") return;
+  const [a, b] = [touching(node.a), touching(node.b)];
+  const changes = (n: Node) => names(n).size > 0;
+  return a || b ? [...(a ?? [node.a]), ...(b ?? [node.b])].filter(changes) : undefined;
+}
+
 /** What something is worth, for the row and for the teacher. */
-function text(value: Value, digits = 10): string {
+function textOf(value: Value, digits = 10): string {
   if (value.k === "num") return written(value.v ?? NaN, digits);
   if (value.k === "figure") return "";
   const some = <T>(all: T[], show: (one: T) => string) => `[${all.slice(0, 20).map(show).join(", ")}${all.length > 20 ? `, … (${all.length} in all)` : ""}]`;

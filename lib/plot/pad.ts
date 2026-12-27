@@ -6,8 +6,8 @@ import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./fo
 import { latexOf } from "./numbers";
 import { nameLatex } from "./read";
 import type { Reading } from "./sheet";
-import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START, START_BOX, type Column, type Folder, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
-import { between } from "./view";
+import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
+import { between, homeOf, logsOf, rescaled } from "./view";
 import { Work } from "./work";
 
 /** What Undo goes back to: not where somebody looked. */
@@ -65,7 +65,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   /** What the person does. Changes with the same `merge` that follow each other are one step. */
   function change(next: Partial<Step> | ((plot: Plot) => Partial<Step>), merge?: string) {
     const { plot } = get();
-    const made = { ...plot, ...(typeof next === "function" ? next(plot) : next) };
+    const made = seenAs(plot, { ...plot, ...(typeof next === "function" ? next(plot) : next) });
     const now = performance.now();
     if (!(merge && merging?.key === merge && now - merging.at < TOGETHER_MS)) {
       history.back.push(stepOf(plot));
@@ -88,7 +88,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     history[to].push(stepOf(get().plot));
     merging = undefined;
     const { lead } = get();
-    set({ plot: withRow({ ...get().plot, ...step }), lead: step.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
+    set({ plot: withRow(seenAs(get().plot, { ...get().plot, ...step })), lead: step.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
     on.changed();
   }
 
@@ -196,7 +196,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       look(next);
     },
     glide,
-    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(START)),
+    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings))),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
@@ -337,6 +337,38 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const row = find(id);
       if (row?.kind === "table") setRow(id, { ...row, columns: row.columns.map((c, i) => (i === at ? { ...c, ...next } : c)) }, merge);
     },
+    /** The numbers along an axis: their steps, in parts of π, or powers of ten. Only what is given changes. */
+    axis(name: AxisName, next: Partial<Axis>) {
+      const { settings } = get().plot;
+      const own = Object.fromEntries(Object.entries({ ...settings.axis?.[name], ...next }).filter(([, v]) => v)) as Axis;
+      const axis = Object.fromEntries(Object.entries({ ...settings.axis, [name]: own }).filter(([, a]) => Object.keys(a).length));
+      change({ settings: { ...settings, axis: Object.keys(axis).length ? axis : undefined } });
+    },
+    /** Other random numbers, in every row that has some. */
+    shake: () => change((plot) => ({ settings: { ...plot.settings, seed: (plot.settings.seed ?? 0) + 1 } }), "shake"),
+    /** How far each point is from a best fit, as points of their own: (x₁, y₁ − (m x₁ + b)). */
+    addResiduals(id: string) {
+      const row = find(id);
+      const over = get().readings[id]?.fit?.over;
+      if (row?.kind !== "maths" || !over) return;
+      const [left, right] = row.latex.split(/\\sim|~/).map((side) => side.trim());
+      put([maths(`\\left(${nameLatex(over)},${left}-\\left(${right}\\right)\\right)`, rows())], id);
+    },
+    /** Which of a table's columns, across and up, can be dragged: those that aren't worked out. */
+    freeIn(id: string, column: number): [boolean, boolean] {
+      const row = find(id);
+      const drag = row?.kind === "table" ? row.columns[column]?.drag : undefined;
+      const worked = get().readings[id]?.columns;
+      return [!!drag && drag !== "y" && !worked?.[0], !!drag && drag !== "x" && !worked?.[column]];
+    },
+    /** Moves a point of a table by writing its cells. */
+    dragCell(id: string, column: number, line: number, x: number, y: number) {
+      const row = find(id);
+      if (row?.kind !== "table") return;
+      const free = this.freeIn(id, column);
+      const write = (c: Column, v: number) => ({ ...c, cells: c.cells.map((cell, i) => (i === line ? latexOf(v) : cell)) });
+      setRow(id, { ...row, columns: row.columns.map((c, i) => (i === 0 && free[0] ? write(c, x) : i === column && free[1] ? write(c, y) : c)) }, "drag " + id);
+    },
     /** Moves a point by writing its numbers, or its sliders. */
     drag(id: string, x: number, y: number) {
       const moves = get().readings[id]?.moves;
@@ -346,10 +378,10 @@ export function createPad(initial: Plot, on: { /** The person changed something.
         rows: plot.rows.map((row) => {
           if (row.kind !== "maths") return row;
           if (row.id === id && moves.by.some((m) => m === "number")) {
-            const inside = moves.by.map((m, i) => (m === "number" ? latexOf(to[i]) : m === "no" ? "" : nameLatex(m.slider)));
+            const inside = moves.by.map((m, i) => (m === "number" ? latexOf(to[i]) : m === "no" ? "" : "stays" in m ? (typeof m.stays === "string" ? nameLatex(m.stays) : latexOf(m.stays)) : nameLatex(m.slider)));
             return { ...row, latex: `${moves.name ? nameLatex(moves.name) + "=" : ""}\\left(${inside.join(",")}\\right)` };
           }
-          const by = moves.by.findIndex((m) => typeof m === "object" && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
+          const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
           return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(to[by])}` };
         }),
@@ -363,6 +395,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   };
   return made;
 }
+/** The same part of the plane, when an axis has become one of powers of ten or a plain one again. */
+const seenAs = (before: Plot, now: Plot): Plot => (now.settings === before.settings ? now : { ...now, view: rescaled(now.view, logsOf(before.settings), logsOf(now.settings)) });
 const without = ({ in: _, ...row }: Row) => row as Row;
 export type Pad = ReturnType<typeof createPad>;
 

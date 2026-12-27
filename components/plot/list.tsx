@@ -3,7 +3,7 @@
 // The rows of the plot: formulas, notes, tables, and folders for them.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { convertAsciiMathToLatex } from "mathlive";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Dices, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { folderOf, listed, type Place } from "@/lib/plot/folders";
@@ -200,7 +200,7 @@ const RowLine = memo(function RowLine({ row, number, inside, alone, by, held, on
           <Lead row={row} />
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 py-0.5 pl-2.5">
+      <div className="flex min-w-0 flex-1 py-0.5 pl-2.5 pointer-coarse:pr-2">
         <Kind row={row} step={step} alone={alone} />
       </div>
       {!alone && (
@@ -255,13 +255,15 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
   }, [row.latex]);
   const blank = isBlank(row.latex);
   const { needs, value, slider, ranges, fit, name } = reading ?? {};
+  const shown = value !== undefined && slider === undefined && !same(value, row.latex);
   const message = wrong ?? (blank || (inside && !late) ? undefined : reading?.wrong);
   return (
-    <div className="min-w-0 flex-1">
-      <div className="flex min-h-10 min-w-0 items-center gap-2 py-0.5 pointer-coarse:min-h-12">
+    <div className="min-w-0 flex-1" onClickCapture={(e) => touch && e.target instanceof Element && e.target.closest("math-field") && setKeypad(true)}>
+      {/* A value goes below the formula if there is no room for both. */}
+      <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 py-0.5 pointer-coarse:min-h-12">
         <Field
           ref={field}
-          className="flex-1"
+          className="flex-[1_1_9.5rem]"
           label={blank ? "Empty formula" : "Formula"}
           placeholder={alone ? "Type a formula" : undefined}
           value={row.latex}
@@ -291,8 +293,19 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
             return true;
           }}
         />
-        {value !== undefined && slider === undefined && !same(value, row.latex) && (
-          <output className="flex-none rounded-[7px] border bg-background/40 px-2 py-0.5 text-[13.5px] tabular-nums select-text">= {value}</output>
+        {(shown || reading?.random) && (
+          <div className="my-0.5 ml-auto flex max-w-full min-w-0 items-center gap-1">
+            {shown && (
+              <output className="truncate rounded-[7px] border bg-background/40 px-2 py-0.5 text-[13.5px] tabular-nums select-text" title={/^\[/.test(value!) ? value : undefined}>
+                = {value}
+              </output>
+            )}
+            {reading?.random && (
+              <Tap className="size-7 flex-none text-muted-foreground" aria-label="Other random numbers" title="Other random numbers" onClick={pad.shake}>
+                <Dices />
+              </Tap>
+            )}
+          </div>
         )}
       </div>
       {slider !== undefined && <SliderLine row={row} value={slider} name={shownName(name!)} />}
@@ -307,6 +320,20 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
             r² = {written(fit.r2, 4)}
           </span>
         </p>
+      )}
+      {(row.logs || (fit && lead)) && (
+        <div className="flex flex-wrap gap-1.5 pb-2 pl-0.5">
+          {fit?.over && (
+            <Chip name="Show how far off each point is" onClick={() => pad.addResiduals(row.id)}>
+              Residuals
+            </Chip>
+          )}
+          {(row.logs || fit?.curved) && (
+            <Chip name="Go by the logarithms" pressed={!!row.logs} onClick={() => pad.patch<Maths>(row.id, { logs: !row.logs || undefined })}>
+              By logarithms
+            </Chip>
+          )}
+        </div>
       )}
       {ranges && (lead || row.ranges) && <Ranges row={row} ranges={ranges} />}
       {needs?.length && !blank ? (
@@ -338,8 +365,8 @@ function MathsRow({ row, step, alone }: { row: Maths; step: (to: "up" | "down") 
 /** A value that says no more than the formula does: (2, 3) for (2, 3). */
 const same = (value: string, latex: string) => value.replace(/\s/g, "").replaceAll("−", "-") === latex.replace(/\\(left|right|,|:|;|!| )|\s/g, "");
 
-const Chip = ({ onClick, name, children }: { onClick: () => void; name?: string; children: ReactNode }) => (
-  <Button aria-label={name} variant="outline" size="sm" className="h-7 min-w-8 rounded-[8px] px-2.5 text-[12.5px] pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-[14px]" onClick={onClick}>
+const Chip = ({ onClick, name, pressed, children }: { onClick: () => void; name?: string; pressed?: boolean; children: ReactNode }) => (
+  <Button aria-label={name} title={name} aria-pressed={pressed} variant="outline" size="sm" className="h-7 aria-pressed:border-transparent aria-pressed:bg-brand-soft! aria-pressed:text-brand-ink! min-w-8 rounded-[8px] px-2.5 text-[12.5px] pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-[14px]" onClick={onClick}>
     {children}
   </Button>
 );

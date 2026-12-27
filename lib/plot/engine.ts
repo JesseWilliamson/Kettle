@@ -2,10 +2,12 @@
 // in view. It runs in a worker (worker.ts), and has nothing of the page in it.
 import { TooMuch, within } from "./compile";
 import { graph, level, line, path, region, type Path, type View } from "./curves";
-import { PLACE, readSheet, type Entry, type Reading, type Sheet } from "./sheet";
+import { powered } from "./powers";
+import { PLACE, readSheet, type Entry, type Flat, type Reading, type Sheet } from "./sheet";
 import { level as solidLevel, placed, sheet, surface, trail, type Box, type Mesh, type Trail } from "./solids";
 import { spots, type Curve, type Spot } from "./spots";
 import type { Plot } from "./state";
+import { logsOf, type Logs } from "./view";
 
 /** What is painted on the flat plot. `column` is the table's column it belongs to. */
 export type Drawn = { column?: number } & (
@@ -26,9 +28,12 @@ export class Engine {
   /** The curves as they were drawn last, to find where they meet. */
   private curves = new Map<string, Curve[]>();
   private view?: View;
+  /** Axes of powers: everything on the flat plot is in powers of ten there. */
+  private logs: Logs = { x: false, y: false };
 
   read(plot: Pick<Plot, "rows" | "space" | "settings">): Record<string, Reading> {
     this.sheet = readSheet(plot);
+    this.logs = logsOf(plot.settings);
     this.rows = new Map(this.sheet.entries.map((e) => [e.row.id, e]));
     for (const id of this.curves.keys()) if (!this.rows.has(id)) this.curves.delete(id);
     return Object.fromEntries(this.sheet.entries.map((e) => [e.row.id, e.reading]));
@@ -36,13 +41,13 @@ export class Engine {
   /** For each row with something to draw: another number once that is something else, also through a row it uses. */
   versions({ space, settings }: Pick<Plot, "space" | "settings">): Record<string, number> {
     const own = ({ row, flat }: Entry) =>
-      JSON.stringify([flat.map((f) => f.as), row.kind === "maths" ? [row.latex, row.ranges] : row.kind === "table" ? row.columns.map((c) => [c.latex, c.cells, c.joined]) : 0]);
+      JSON.stringify([flat.map((f) => f.as), row.kind === "maths" ? [row.latex, row.ranges, row.logs] : row.kind === "table" ? row.columns.map((c) => [c.latex, c.cells, c.joined]) : 0]);
     return Object.fromEntries(
       this.drawable(space).map((id) => {
         const from = new Set([this.rows.get(id)!]);
         // Those it uses, and those they use: a set can grow while it is walked through.
         for (const one of from) one.uses.forEach((u) => from.add(u));
-        return [id, hash([space, settings.degrees, ...[...from].map(own)].join("\n"))];
+        return [id, hash([space, settings.degrees, settings.seed, !space && JSON.stringify(logsOf(settings)), ...[...from].map(own)].join("\n"))];
       }),
     );
   }
@@ -59,7 +64,8 @@ export class Engine {
     const { scope } = this.sheet;
     const curves: Curve[] = [];
     const drawn = within(BUDGET, () =>
-      entry.flat.flatMap((flat, i): Drawn[] => {
+      entry.flat.flatMap((plain, i): Drawn[] => {
+        const flat: Flat = powered(plain, this.logs);
         const column = entry.column && { column: entry.column[i] };
         switch (flat.as) {
           case "graph": {
@@ -85,7 +91,7 @@ export class Engine {
             return [{ as: "inside", path: inside }, ...edges.map((e): Drawn => ({ as: "line", path: e.path, dashed: e.strict }))];
           }
           case "area":
-            return [{ as: "line", path: graph(inPlace(flat.f, flat.at), "x", view, scope, [flat.from, flat.to]), shade: "axis" }];
+            return [{ as: "line", path: graph(inPlace(flat.f, flat.at), "x", view, scope, [flat.from, flat.to]), shade: this.logs.y ? "down" : "axis" }];
           case "points":
             return [{ as: "points", at: flat.at, ...column }];
           case "lines":
@@ -101,7 +107,7 @@ export class Engine {
     const { view } = this;
     if (!view) return [];
     const others = [...this.curves].flatMap(([row, curves]) => (row !== id && shown.has(row) ? curves : []));
-    return spots(this.curves.get(id) ?? [], others, view, this.sheet.scope);
+    return spots(this.curves.get(id) ?? [], others, view, this.sheet.scope, this.logs);
   }
   /** The exact height of a graph at one place, to read off while it is traced. */
   value(id: string, curve: number, at: number): number | undefined {
@@ -126,16 +132,17 @@ export class Engine {
     const entry = this.rows.get(id);
     if (!entry) return [];
     const { scope } = this.sheet;
+    const parts = entry.solid.filter((s) => s.as === "surface" || s.as === "sheet" || s.as === "level").length;
     return within(BUDGET, () =>
       entry.solid.map((solid, i): Built => {
         const column = entry.column && { column: entry.column[i] };
         switch (solid.as) {
           case "surface":
-            return { as: "mesh", mesh: surface(solid.f, box, scope, detail) };
+            return { as: "mesh", mesh: surface(solid.f, box, scope, detail, parts) };
           case "sheet":
-            return { as: "mesh", mesh: sheet(solid, box, scope, detail) };
+            return { as: "mesh", mesh: sheet(solid, box, scope, detail, parts) };
           case "level":
-            return { as: "mesh", mesh: solidLevel(solid.f, box, scope, detail) };
+            return { as: "mesh", mesh: solidLevel(solid.f, box, scope, detail, parts) };
           case "path":
             return { as: "trail", trail: trail(solid, box, scope) };
           case "points":

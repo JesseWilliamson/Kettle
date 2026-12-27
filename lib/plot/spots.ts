@@ -5,6 +5,7 @@ import { spend, within, type Run, type Scope } from "./compile";
 import { end, start, type Path, type View } from "./curves";
 import { Mistake } from "./read";
 import { PLACE } from "./sheet";
+import type { Logs } from "./view";
 
 export type Spot = { x: number; y: number; kind: "axis" | "turn" | "meet" };
 /** A curve as it is drawn, and a function that is 0 on it, if there is one. */
@@ -15,7 +16,7 @@ const BUDGET = 6e6;
 const BINS = 96;
 
 /** Of the curves of one row, among themselves and with `others`. */
-export function spots(own: readonly Curve[], others: readonly Curve[], view: View, scope: Scope): Spot[] {
+export function spots(own: readonly Curve[], others: readonly Curve[], view: View, scope: Scope, logs: Logs = { x: false, y: false }): Spot[] {
   const found: Spot[] = [];
   const add = (x: number, y: number, kind: Spot["kind"]) => {
     if (!(x >= view.x[0] && x <= view.x[1] && y >= view.y[0] && y <= view.y[1]) || found.length >= MOST) return;
@@ -119,8 +120,9 @@ export function spots(own: readonly Curve[], others: readonly Curve[], view: Vie
       const up: Curve = { path: straight(0, view.y[0], 0, view.y[1]), f: (s) => s[PLACE.x] };
       own.forEach((curve, i) => {
         if (curve.graph) turns(curve.graph, curve.path);
-        cross(curve, across, "axis");
-        cross(curve, up, "axis");
+        // There is no 0 on an axis of powers.
+        if (!logs.y) cross(curve, across, "axis");
+        if (!logs.x) cross(curve, up, "axis");
         for (const other of [...own.slice(i + 1), ...others]) cross(curve, other, "meet");
       });
     });

@@ -6,10 +6,8 @@ import { pack } from "@/lib/draw/pack";
 import { recolor } from "@/lib/draw/recolor";
 import { describe } from "./describe";
 import type { PlotDraft } from "./drafts";
-import { asDrawn } from "./folders";
-import { layersOf, lookOf, paintPlot } from "./paint";
+import { layersOf, paintPlot, thingsOf } from "./paint";
 import type { Reading } from "./sheet";
-import type { Shown as InSpace } from "./space";
 import { isEmpty, type Plot, type Span } from "./state";
 import { shown, type Size } from "./view";
 import { Work } from "./work";
@@ -69,13 +67,7 @@ const draw = (plot: Plot, all: Record<string, string>, scale: number) =>
     await work.done();
     const { readings } = work;
     if (space) {
-      const things = asDrawn(rows).flatMap((row): InSpace[] => {
-        const made = work.solid.get(row.id);
-        return (made?.built ?? []).flatMap((built) => {
-          const look = lookOf(row, built);
-          return look && !look.hidden ? [{ row: row.id, look, built, box: made!.box }] : [];
-        });
-      });
+      const things = thingsOf(plot, (id) => work.solid.get(id), readings);
       const { spacePicture } = await import("./space");
       const named = (name: string) => withColors(all, () => paint(name));
       return { canvas: await spacePicture({ things, box, settings, paint: named, covered: OPEN }, { ...size, scale }), readings };
@@ -85,7 +77,7 @@ const draw = (plot: Plot, all: Record<string, string>, scale: number) =>
     // It is read straight back, which the page would have to wait for if the graphics card had painted it.
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
     context.scale(scale, scale);
-    withColors(all, () => paintPlot(context, { shown: at, covered: OPEN, settings, layers: layersOf(plot, (id) => work.flat.get(id)) }));
+    withColors(all, () => paintPlot(context, { shown: at, covered: OPEN, settings, layers: layersOf(plot, (id) => work.flat.get(id), readings) }));
     return { canvas, readings };
   });
 

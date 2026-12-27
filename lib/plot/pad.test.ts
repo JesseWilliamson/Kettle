@@ -166,3 +166,46 @@ test("a slider stops at values that read well", () => {
   expect(stepped(3.3, { min: 1, max: 10, step: 2 })).toBe(3);
   expect(stepped(99, { min: 1, max: 10, step: 2 })).toBe(10);
 });
+test("an axis of powers shows the same numbers, and undo brings the plain one back", () => {
+  const { pad } = make("y=x");
+  const plot = () => pad.store.getState().plot;
+  pad.look({ view: { x: [1, 100], y: [0, 5], ratio: 1 } });
+  pad.axis("x", { log: true });
+  expect(plot().view.x).toEqual([0, 2]);
+  pad.axis("x", { step: 5 });
+  expect(plot().settings.axis).toEqual({ x: { log: true, step: 5 } });
+  pad.undo();
+  pad.undo();
+  expect(plot().view.x[1]).toBeCloseTo(100);
+  expect(plot().settings.axis).toBeUndefined();
+  pad.axis("y", { pi: true });
+  pad.axis("y", { pi: undefined });
+  expect(plot().settings.axis).toBeUndefined();
+});
+test("a point that may only go sideways, and the points of a table", async () => {
+  const { pad, latexes, id, read } = make("\\left(1,2\\right)");
+  pad.patch<Maths>(id(0), { drag: "x" });
+  await read();
+  pad.drag(id(0), 3, 9);
+  expect(latexes()).toEqual(["\\left(3,2\\right)"]);
+  pad.addTable([["1", "2"], ["3", "4"]]);
+  const table = id(1);
+  const cells = () => (pad.store.getState().plot.rows[1] as Extract<Row, { kind: "table" }>).columns.map((c) => c.cells);
+  await read();
+  expect(pad.freeIn(table, 1)).toEqual([false, false]);
+  pad.column(table, 1, { drag: "y" });
+  await read();
+  expect(pad.freeIn(table, 1)).toEqual([false, true]);
+  pad.dragCell(table, 1, 1, 7, 8);
+  expect(cells()).toEqual([["1", "3"], ["2", "8"]]);
+});
+test("what a best fit leaves over, as points", async () => {
+  const { pad, latexes, id, read } = make("");
+  pad.addTable([["1", "2"], ["3", "4"], ["4", "6"]]);
+  pad.addMaths(undefined, "y_1\\sim mx_1+b");
+  await read();
+  pad.addResiduals(id(1));
+  expect(latexes()[2]).toBe("\\left(x_{1},y_1-\\left(mx_1+b\\right)\\right)");
+  await read();
+  expect(pad.store.getState().readings[id(2)].value).toMatch(/^\[\(1, /);
+});

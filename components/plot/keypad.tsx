@@ -14,6 +14,8 @@ const type = (text: string, show: ReactNode = <V>{text}</V>, name?: string): Key
 const digit = (text: string): Key => ({ ...type(text, text), kind: "digit" });
 const put = (latex: string, show: ReactNode, name?: string): Key => ({ show, name, do: (to) => to.insert(latex) });
 const fn = (word: string, latex = `\\${word}`): Key => put(`${latex}\\left(#?\\right)`, word.length > 4 ? <span className="text-[0.76em]">{word}</span> : word, word);
+/** A function with a longer name. */
+const word = (name: string): Key => put(`\\operatorname{${name}}\\left(#?\\right)`, <span className="text-[0.82em]">{name}</span>, name);
 const run = (command: string, show: ReactNode, name: string, wide?: boolean): Key => ({ show, name, kind: "act", wide, do: (to) => to.run(command) });
 
 /** A sign a little above or below the letter before it, and a root. */
@@ -37,7 +39,7 @@ const square = put("#@^{2}", <span><V>a</V><Up>2</Up></span>, "Squared");
 const root = put("\\sqrt{#?}", <Under />, "Square root");
 const divide = put("\\frac{#@}{#?}", "÷", "Divided by");
 
-const PAGES: { name: string; label: string; rows: Key[][] }[] = [
+const PAGES: { name: string; label: string; /** In a line, if not eight. */ across?: number; rows: Key[][] }[] = [
   {
     name: "123",
     label: "Numbers",
@@ -59,6 +61,17 @@ const PAGES: { name: string; label: string; rows: Key[][] }[] = [
     ],
   },
   {
+    name: "data",
+    label: "Lists and chance",
+    across: 4,
+    rows: [
+      ["mean", "median", "stdev", "total"].map(word),
+      ["histogram", "dotplot", "boxplot", "sort"].map(word),
+      ["random", "normaldist", "binomialdist", "tdist"].map(word),
+      [word("cdf"), word("pdf"), put("\\operatorname{for}", "for"), put("\\operatorname{with}", "with")],
+    ],
+  },
+  {
     name: "abc",
     label: "Letters",
     rows: [
@@ -74,6 +87,8 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
   const { touch, pad } = usePlot();
   const target = useTarget();
   const [page, setPage] = useState(0);
+  /** The touch that brought the keys up ends as a click, on whichever key came to lie under the finger. */
+  const [since] = useState(() => performance.now());
   /** With nothing in hand, the row that was goes on. */
   const press = (key: Key) => {
     if (target) return key.do(target);
@@ -94,6 +109,7 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
       // The formula keeps the focus.
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
+      onClickCapture={(e) => touch && performance.now() - since < 350 && e.stopPropagation()}
     >
       <div className="flex items-center gap-0.5">
         <div role="tablist" className="flex flex-1 gap-0.5">
@@ -105,7 +121,7 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
               tabIndex={-1}
               aria-selected={page === i}
               aria-label={p.label}
-              className="h-7 min-w-14 rounded-[7px] px-3 text-[13px] text-muted-foreground transition-colors aria-selected:bg-brand-soft aria-selected:text-brand-ink pointer-coarse:h-9 pointer-coarse:flex-1"
+              className="h-7 min-w-12 rounded-[7px] px-3 text-[13px] text-muted-foreground transition-colors aria-selected:bg-brand-soft aria-selected:text-brand-ink pointer-coarse:h-9 pointer-coarse:flex-1"
               onClick={() => setPage(i)}
             >
               {p.name}
@@ -123,7 +139,7 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
           <X className="size-4" />
         </button>
       </div>
-      <div className="grid grid-cols-8 gap-1">
+      <div className={cn("grid gap-1", PAGES[page].across === 4 ? "grid-cols-4" : "grid-cols-8")}>
         {PAGES[page].rows.flat().map((key, i) => (
           <KeyButton key={page + "." + i} of={key} onPress={press} touch={touch} />
         ))}

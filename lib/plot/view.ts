@@ -2,7 +2,7 @@
 // part. A plot keeps what its free part shows; a canvas of another size keeps
 // the width of that and its middle, so that nothing has to be stored for it.
 import type { View } from "./curves";
-import { START, type Plot, type Span } from "./state";
+import { START, type Plot, type Settings, type Span } from "./state";
 
 export type Sides = { top: number; right: number; bottom: number; left: number };
 export type Size = { w: number; h: number };
@@ -60,4 +60,34 @@ export function between(a: Plot["view"], b: Plot["view"], share: number): Plot["
   };
   return share >= 1 ? b : { x: span(a.x, b.x), y: span(a.y, b.y), ratio: a.ratio * (b.ratio / a.ratio) ** share };
 }
-export const isHome = ({ x, y, ratio }: Plot["view"]) => Math.abs(ratio - 1) < 1e-9 && x[0] === START.x[0] && x[1] === START.x[1] && Math.abs(y[0] + y[1]) < 1e-9 * (y[1] - y[0]);
+
+// Axes that go up by times ten. All the canvas and the worker know of one are the powers.
+export type Logs = { x: boolean; y: boolean };
+export const logsOf = ({ axis }: Settings): Logs => ({ x: !!axis?.x?.log, y: !!axis?.y?.log });
+/** The number at a place on an axis. */
+export const numberAt = (log: boolean, u: number) => (log ? 10 ** u : u);
+export const powerOf = (log: boolean, v: number) => (log ? Math.log10(v) : v);
+
+/** The same view, once an axis has become one of powers, or a plain one again. */
+export function rescaled(view: Plot["view"], from: Logs, to: Logs): Plot["view"] {
+  const span = (k: "x" | "y"): Span => {
+    const [a, b] = view[k];
+    if (from[k] === to[k]) return view[k];
+    if (!to[k]) return [10 ** a, 10 ** b].every(Number.isFinite) && 10 ** b > 10 ** a ? [10 ** a, 10 ** b] : START[k];
+    const high = b > 0 ? b : 10;
+    return [Math.log10(a > 0 ? a : high / 1000), Math.log10(high)];
+  };
+  const [x, y] = [span("x"), span("y")];
+  const by = (now: Span, was: Span) => (now[1] - now[0]) / (was[1] - was[0]);
+  return x === view.x && y === view.y ? view : { x, y, ratio: (view.ratio * by(y, view.y)) / by(x, view.x) };
+}
+/** What a plot shows at first. */
+export function homeOf(settings: Settings): Plot["view"] {
+  const { x, y } = logsOf(settings);
+  const powers: Span = [-1, 3];
+  return x || y ? { x: x ? powers : START.x, y: y ? powers : START.y, ratio: x === y ? 1 : x ? 5 : 0.2 } : START;
+}
+export function isHome({ x, y, ratio }: Plot["view"], settings: Settings) {
+  const home = homeOf(settings);
+  return Math.abs(ratio / home.ratio - 1) < 1e-9 && x[0] === home.x[0] && x[1] === home.x[1] && Math.abs(y[0] + y[1] - home.y[0] - home.y[1]) < 1e-9 * (y[1] - y[0]);
+}

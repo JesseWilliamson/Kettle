@@ -123,7 +123,7 @@ export function parts(node: Node): Node[] {
     case "part":
       return [node.of];
     case "each":
-      return [node.body, ...node.over.map((o) => o.list)];
+      return [node.body, ...node.over.map((o) => o.list), ...(node.when ? [node.when] : [])];
   }
 }
 
@@ -137,7 +137,7 @@ export function names(node: Node, bound: readonly string[] = [], into = new Set<
     names(node.body, [...bound, node.name], into);
   } else if (node.t === "each") {
     for (const o of node.over) names(o.list, bound, into);
-    names(node.body, [...bound, ...node.over.map((o) => o.name)], into);
+    for (const inner of [node.body, ...(node.when ? [node.when] : [])]) names(inner, [...bound, ...node.over.map((o) => o.name)], into);
   } else {
     // d/dx x² depends on x.
     if ((node.t === "diff" || node.t === "slope") && !bound.includes(node.name)) into.add(node.name);
@@ -269,6 +269,10 @@ export function put(node: Node, name: string, value: Node): Node {
     case "part":
       return { ...node, of: p(node.of) };
     case "each":
-      return { ...node, over: node.over.map((o) => ({ ...o, list: p(o.list) })), body: node.over.some((o) => o.name === name) ? node.body : p(node.body) };
+      return {
+        ...node,
+        over: node.over.map((o) => ({ ...o, list: p(o.list) })),
+        ...(node.over.some((o) => o.name === name) ? {} : { body: p(node.body), ...(node.when ? { when: p(node.when) } : {}) }),
+      };
   }
 }

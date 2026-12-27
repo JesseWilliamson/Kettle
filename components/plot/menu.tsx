@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { closePad } from "@/lib/draw/panel";
-import { minus, written } from "@/lib/plot/numbers";
+import { minus, stepFrom, told, written } from "@/lib/plot/numbers";
 import { copyImage, saveImage } from "@/lib/plot/render";
 import type { Stage } from "@/lib/plot/stage";
-import { isEmpty, type Grid, type Plot, type Settings as Set, type Span } from "@/lib/plot/state";
+import { isEmpty, type Axis, type AxisName, type Grid, type Plot, type Settings as Set, type Span } from "@/lib/plot/state";
+import { logsOf, numberAt } from "@/lib/plot/view";
 import { Check, Entry, Item, keysOf, mac, numberOf, REDO, Tap, usePadState, usePlot } from "./parts";
 
 const refused = (e: unknown) => {
@@ -118,19 +119,33 @@ const Window = ({ title, about, onClose, className, children }: { title: string;
   );
 };
 
-/** What the axes run over, and what they are called. */
+const KINDS = [
+  { name: "Plain numbers", shown: "1", of: {} },
+  { name: "In parts of π", shown: "π", of: { pi: true } },
+  { name: "Powers of ten", shown: "10ⁿ", of: { log: true } },
+] as const;
+/** A number that may be in parts of π. */
+const ending = (text: string) => {
+  const part = stepFrom(text.trim().replace(/^[-−–]/, ""));
+  return numberOf(text) ?? (part?.step && (/^[-−–]/.test(text.trim()) ? -part.step : part.step));
+};
+/** What the axes run over, the numbers along them, and what they are called. */
 export function Axes({ stage, onClose }: { stage?: Stage; onClose: () => void }) {
   const { pad } = usePlot();
   const { space, box, view, settings } = usePadState((s) => s.plot);
   void view;
+  const logs = space ? { x: false, y: false } : logsOf(settings);
+  const isLog = (axis: AxisName) => axis !== "z" && logs[axis];
   const seen = space || !stage ? box : { ...box, ...stage.seen() };
-  const [sizes, setSizes] = useState<Partial<Record<"x" | "y" | "z", [string, string]>>>({});
+  const [sizes, setSizes] = useState<Partial<Record<AxisName, [string, string]>>>({});
   const axes = space ? (["x", "y", "z"] as const) : (["x", "y"] as const);
-  const shown = ([a, b]: Span): [string, string] => [a, b].map((v) => minus(written(v, 5))) as [string, string];
-  const spanOf = (axis: "x" | "y" | "z"): Span | undefined => {
+  const shown = (axis: AxisName) => seen[axis].map((v) => minus(written(numberAt(isLog(axis), v), isLog(axis) ? 3 : 5))) as [string, string];
+  const spanOf = (axis: AxisName): Span | undefined => {
     if (!sizes[axis]) return seen[axis];
-    const [a, b] = sizes[axis].map(numberOf);
-    return a !== undefined && b !== undefined && b > a && b - a > Math.max(Math.abs(a), Math.abs(b)) * 1e-9 && Math.abs(a) < 1e12 && Math.abs(b) < 1e12 ? [a, b] : undefined;
+    const [a, b] = sizes[axis].map(ending);
+    if (a === undefined || b === undefined || !(b > a)) return;
+    if (isLog(axis)) return a > 0 ? [Math.log10(a), Math.log10(b)] : undefined;
+    return b - a > Math.max(Math.abs(a), Math.abs(b)) * 1e-9 && Math.abs(a) < 1e12 && Math.abs(b) < 1e12 ? [a, b] : undefined;
   };
   const right = axes.every(spanOf);
   const done = () => {
@@ -145,40 +160,67 @@ export function Axes({ stage, onClose }: { stage?: Stage; onClose: () => void })
   return (
     <Window title="Axes" onClose={onClose} className="sm:max-w-[420px]">
       <form
-        className="flex flex-col gap-2.5 px-5 pt-3 pb-5"
+        className="flex flex-col gap-2.5 overflow-y-auto px-5 pt-3 pb-5"
         onSubmit={(e) => {
           e.preventDefault();
           done();
         }}
       >
-        <div className="grid grid-cols-[auto_1fr_1fr_1.500fr] items-center gap-x-2 gap-y-2 text-[13px]">
+        <div className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-2 text-[13px]">
           <span />
-          <span className="text-xs text-muted-foreground">From</span>
-          <span className="text-xs text-muted-foreground">To</span>
-          <span className="text-xs text-muted-foreground">Name</span>
-          {axes.map((axis, i) => (
-            <AxisLine
-              key={axis}
-              axis={axis}
-              wrong={!spanOf(axis)}
-              size={sizes[axis] ?? shown(seen[axis])}
-              onSize={(size) => setSizes({ ...sizes, [axis]: size })}
-              name={settings.names[i]}
-              onName={(name) => {
-                const names = [...settings.names] as Set["names"];
-                names[i] = name.trim();
-                pad.change({ settings: { ...settings, names } });
-              }}
-            />
+          {["From", "To", "Step"].map((head) => (
+            <span key={head} className="text-xs text-muted-foreground">
+              {head}
+            </span>
           ))}
+          {axes.map((axis, i) => {
+            const own = settings.axis?.[axis] ?? {};
+            const kind = KINDS.findLast((k) => (Object.keys(k.of) as (keyof Axis)[]).every((key) => own[key] && (key !== "log" || !space)))!;
+            return (
+              <AxisLines
+                key={axis}
+                axis={axis}
+                wrong={!spanOf(axis)}
+                size={sizes[axis] ?? shown(axis)}
+                onSize={(size) => setSizes({ ...sizes, [axis]: size })}
+                step={isLog(axis) ? undefined : own.step ? told(own.step, own.step, own) : ""}
+                onStep={(text) => pad.axis(axis, text.trim() ? { ...stepFrom(text)!, ...(own.pi ? { pi: true } : {}) } : { step: undefined })}
+                name={settings.names[i]}
+                onName={(name) => {
+                  const names = [...settings.names] as Set["names"];
+                  names[i] = name.trim();
+                  pad.change({ settings: { ...settings, names } });
+                }}
+              >
+                <div role="group" aria-label={`Numbers along ${axis}`} className="flex justify-end gap-0.5">
+                  {KINDS.filter((k) => !space || !("log" in k.of)).map((k) => (
+                    <Tap
+                      key={k.name}
+                      className="w-auto min-w-8 px-1.5 text-[13px] pointer-coarse:w-auto pointer-coarse:min-w-9"
+                      aria-label={k.name}
+                      title={k.name}
+                      aria-pressed={kind === k}
+                      onClick={() => {
+                        const { [axis]: _, ...others } = sizes;
+                        setSizes(others);
+                        pad.axis(axis, { pi: undefined, log: undefined, step: undefined, ...k.of });
+                      }}
+                    >
+                      {k.shown}
+                    </Tap>
+                  ))}
+                </div>
+              </AxisLines>
+            );
+          })}
         </div>
         {!right && (
           <p className="text-[13px] text-warn" role="alert">
-            “From” has to be a number below “To”.
+            {axes.some((a) => !spanOf(a) && isLog(a)) ? "“From” has to be above 0, and below “To”." : "“From” has to be a number below “To”."}
           </p>
         )}
         <div className="mt-2 flex items-center justify-between gap-2">
-          {space ? (
+          {space || logs.x !== logs.y ? (
             <span />
           ) : (
             <Button
@@ -205,13 +247,26 @@ export function Axes({ stage, onClose }: { stage?: Stage; onClose: () => void })
 }
 const field =
   "h-9 w-full min-w-0 rounded-[8px] border border-input bg-transparent px-2.5 text-[13.5px] tabular-nums outline-none focus-visible:border-brand aria-invalid:border-warn pointer-coarse:h-11 pointer-coarse:text-base";
-function AxisLine({ axis, size, onSize, name, onName, wrong }: { axis: string; size: [string, string]; onSize: (size: [string, string]) => void; name: string; onName: (name: string) => void; wrong: boolean }) {
+type AxisLine = { axis: string; size: [string, string]; onSize: (size: [string, string]) => void; /** None on an axis of powers. */ step?: string; onStep: (step: string) => void; name: string; onName: (name: string) => void; wrong: boolean; children: ReactNode };
+function AxisLines({ axis, size, onSize, step, onStep, name, onName, wrong, children }: AxisLine) {
   return (
     <>
       <i className="w-4 font-serif text-[17px]">{axis}</i>
       <input className={field} aria-label={`${axis} from`} aria-invalid={wrong || undefined} autoComplete="off" value={size[0]} onChange={(e) => onSize([e.target.value, size[1]])} />
       <input className={field} aria-label={`${axis} to`} aria-invalid={wrong || undefined} autoComplete="off" value={size[1]} onChange={(e) => onSize([size[0], e.target.value])} />
-      <Entry label={`Name of the ${axis} axis`} className="h-9 w-full text-[13.5px]" maxLength={60} placeholder={axis} value={name} onChange={onName} />
+      <Entry
+        label={`Step of ${axis}`}
+        className="h-9 w-full text-[13.5px] tabular-nums disabled:opacity-50"
+        maxLength={30}
+        disabled={step === undefined}
+        placeholder={step === undefined ? "× 10" : "Any"}
+        value={step ?? ""}
+        valid={(text) => !text.trim() || !!stepFrom(text)}
+        onChange={onStep}
+      />
+      <span />
+      <Entry label={`Name of the ${axis} axis`} className="col-span-2 h-9 w-full text-[13.5px]" maxLength={60} placeholder="Name" value={name} onChange={onName} />
+      <div className="mb-2">{children}</div>
     </>
   );
 }
@@ -231,6 +286,8 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Only where", "{ }"],
     ["Note", "\" in an empty row"],
     ["Best fit", "~"],
+    ["With a value of its own", "with a = 3"],
+    ["One for each", "[n^2 for n = [1...5]]"],
     ["Leave the formula", "Esc"],
   ]],
   ["On the plot", [

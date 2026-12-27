@@ -43,9 +43,11 @@ const LAYER = /* glsl */ `
 uniform vec3 uInk;
 uniform float uFlat;
 uniform float uLayer;
+uniform float uShare;
 uniform highp sampler2D uBefore;
 out vec4 painted;
 void lay(vec3 color, float alpha) {
+  alpha *= uShare;
   if (alpha <= 0.002) discard;
   if (uFlat > 0.5) {
     painted = vec4(uInk, 1.0);

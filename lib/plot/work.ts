@@ -9,7 +9,9 @@ import { asDrawn } from "./folders";
 import type { Reading } from "./sheet";
 import type { Box } from "./solids";
 import type { Spot } from "./spots";
-import type { Plot, Row } from "./state";
+import { axisStep } from "./numbers";
+import type { Plot, Row, Settings } from "./state";
+import { logsOf } from "./view";
 
 export type Wanted = Pick<Plot, "rows" | "space" | "settings"> & {
   /** What is seen of the flat plot. Not until it has been measured. */
@@ -35,13 +37,17 @@ const MOST_FAILURES = 3;
 const QUICK = 0.35;
 
 const start = (): Helper => new Worker(new URL("./worker.ts", import.meta.url), { name: "Plot" }) as unknown as Helper;
-const same = (a: Box, b: Box) => (["x", "y", "z"] as const).every((k) => a[k][0] === b[k][0] && a[k][1] === b[k][1]);
+const same = (a: Box, b: Box) => (["x", "y", "z"] as const).every((k) => a[k][0] === b[k][0] && a[k][1] === b[k][1]) && String(a.steps) === String(b.steps);
 const wider = ({ x, y, px, py }: View, by: number): View => ({ x: [x[0] - by * (x[1] - x[0]), x[1] + by * (x[1] - x[0])], y: [y[0] - by * (y[1] - y[0]), y[1] + by * (y[1] - y[0])], px, py });
 const holds = (a: View, b: View) => a.x[0] <= b.x[0] && a.x[1] >= b.x[1] && a.y[0] <= b.y[0] && a.y[1] >= b.y[1];
 const close = (a: number, b: number) => Math.abs(a / b - 1) < 1e-9;
 /** All that the maths depends on: not the colours. */
 const said = ({ rows, space, settings }: Wanted) =>
-  JSON.stringify([space, settings.degrees, rows.map((r) => (r.kind === "maths" ? [r.id, r.latex, r.ranges] : r.kind === "table" ? [r.id, r.columns.map((c) => [c.latex, c.cells, c.joined])] : 0))]);
+  JSON.stringify([space, settings.degrees, settings.seed, logsOf(settings), rows.map((r) => (r.kind === "maths" ? [r.id, r.latex, r.ranges, r.logs, r.drag, worded(r.label)] : r.kind === "table" ? [r.id, r.columns.map((c) => [c.latex, c.cells, c.joined, c.drag, worded(c.label)])] : 0))]);
+/** A label, if there is something to work out in it. */
+const worded = (label?: string) => (label?.includes("{") ? label : 0);
+/** With the steps of its numbers, where the person has set them: the lines on a surface go by them. */
+const stepped = ({ x, y, z }: Box, { axis }: Settings): Box => ({ x, y, z, ...(axis ? { steps: ([x, y, z] as const).map((s, i) => axisStep((s[1] - s[0]) / 7, axis[(["x", "y", "z"] as const)[i]]).step) } : {}) });
 const isHidden = (r: Row) => (r.kind === "maths" ? !!r.hidden : r.kind === "table" && r.columns.slice(1).every((c) => c.hidden));
 
 export class Work {
@@ -87,7 +93,7 @@ export class Work {
   want(next: Wanted) {
     const last = this.wanted;
     this.wanted = next;
-    if (!last || last.rows !== next.rows || last.space !== next.space || last.settings.degrees !== next.settings.degrees) {
+    if (!last || last.rows !== next.rows || last.space !== next.space || last.settings !== next.settings) {
       const text = said(next);
       if (text !== this.text) {
         this.moved = performance.now();
@@ -164,7 +170,8 @@ export class Work {
   private next(): Ask | number | undefined {
     const { wanted, text, read } = this;
     if (!wanted || this.stuck) return;
-    const { rows, space, settings, view, box } = wanted;
+    const { rows, space, settings, view } = wanted;
+    const box = stepped(wanted.box, settings);
     const rested = this.once ? Infinity : performance.now() - this.moved;
     const slow = (id: string) => rested < REST_MS && (this.took.get(id) ?? 0) > SLOW_MS;
     const hidden = new Set(asDrawn(rows).filter(isHidden).map((r) => r.id));
@@ -194,7 +201,7 @@ export class Work {
           return !made || made.version !== this.versions[id] || !same(made.box, box) || made.detail < detail;
         }),
       );
-      if (id !== undefined) return { do: "solid", id, box: { x: box.x, y: box.y, z: box.z }, detail };
+      if (id !== undefined) return { do: "solid", id, box, detail };
       return waits || (detail < 1 && ids.length) ? later() : undefined;
     }
     if (!view) return;

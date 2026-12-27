@@ -218,12 +218,12 @@ export class Stage {
     return mesh;
   }
   private stroke(geometry?: BufferGeometry) {
-    const mesh = this.mesh(STROKE, { uInk: { value: [0, 0, 0] }, uScale: { value: [1, 1, 1] }, uShift: { value: [0, 0, 0] }, uLift: { value: 0 }, uHalf: { value: 0.5 }, uFade: { value: 0 }, uBeside: { value: 0 }, uKind: { value: KIND.line } }, geometry);
+    const mesh = this.mesh(STROKE, { uInk: { value: [0, 0, 0] }, uShare: { value: 1 }, uScale: { value: [1, 1, 1] }, uShift: { value: [0, 0, 0] }, uLift: { value: 0 }, uHalf: { value: 0.5 }, uFade: { value: 0 }, uBeside: { value: 0 }, uKind: { value: KIND.line } }, geometry);
     mesh.layers.set(MARKS);
     return mesh;
   }
   private surface(geometry?: BufferGeometry) {
-    return this.mesh(SURFACE, { uInk: { value: [0, 0, 0] }, uScale: { value: [1, 1, 1] }, uShift: { value: [0, 0, 0] }, uLift: { value: 0 }, uSolid: { value: 0 } }, geometry);
+    return this.mesh(SURFACE, { uInk: { value: [0, 0, 0] }, uShare: { value: 1 }, uScale: { value: [1, 1, 1] }, uShift: { value: [0, 0, 0] }, uLift: { value: 0 }, uSolid: { value: 0 } }, geometry);
   }
   private set(mesh: Mesh<BufferGeometry, RawShaderMaterial>, values: Record<string, unknown>) {
     for (const [name, value] of Object.entries(values)) mesh.material.uniforms[name].value = value;
@@ -236,7 +236,7 @@ export class Stage {
       all: [mesh],
       place: (_, { eye, box, settings, paints }) => {
         const lines = new Strokes();
-        const all = stops(box);
+        const all = stops(box, settings.axis);
         // A wall comes and goes softly while the box is turned past it.
         const wall = (axis: number, end: number) => Math.min(1, Math.max(0, away(eye, axis, end) / 1.2));
         for (const axis of settings.grid === "none" ? [] : [0, 1, 2])
@@ -286,7 +286,7 @@ export class Stage {
       const { at, normal, lines, index } = built.mesh;
       const near = at.every((v) => Math.abs(v) <= FARTHEST) ? at : at.map((v) => Math.min(FARTHEST, Math.max(-FARTHEST, v)));
       const mesh = this.surface(solid(near, normal, lines, folded(normal, index)));
-      return { all: [mesh], place: ({ look, box }, view, order) => this.set(mesh, { uInk: color(view.paints.of(look.color)), uLift: -order * LIFT.row, ...inUniforms(box, view.box) }) };
+      return { all: [mesh], place: ({ look, box }, view, order) => this.set(mesh, { uInk: color(view.paints.of(look.color)), uShare: look.opacity ?? 1, uLift: -order * LIFT.row, ...inUniforms(box, view.box) }) };
     }
     if (built.as === "points") {
       const dots = new Strokes();
@@ -297,9 +297,10 @@ export class Stage {
         all: [halo, dot],
         place: ({ look, box }, view) => {
           const uHalf = DOTS[look.width ?? 1];
+          const uShare = look.opacity ?? 1;
           const uKind = look.dot === "open" ? KIND.open : look.dot === "cross" ? KIND.cross : KIND.line;
-          this.set(halo, { ...inUniforms(box, view.box), uInk: color(view.paints.paper), uHalf: uHalf + HALO, uLift: LIFT.dotHalo });
-          this.set(dot, { ...inUniforms(box, view.box), uInk: color(view.paints.of(look.color)), uHalf: uHalf + (uKind === KIND.cross ? 1 : 0), uLift: LIFT.dot, uKind });
+          this.set(halo, { ...inUniforms(box, view.box), uShare, uInk: color(view.paints.paper), uHalf: uHalf + HALO, uLift: LIFT.dotHalo });
+          this.set(dot, { ...inUniforms(box, view.box), uShare, uInk: color(view.paints.of(look.color)), uHalf: uHalf + (uKind === KIND.cross ? 1 : 0), uLift: LIFT.dot, uKind });
           halo.visible = uKind !== KIND.cross && !view.settings.clear;
         },
       };
@@ -312,6 +313,7 @@ export class Stage {
       place: ({ look, box }, view) => {
         const width = WIDTHS[look.width ?? 1];
         const uInk = color(view.paints.of(look.color));
+        const uShare = look.opacity ?? 1;
         let at = inUniforms(box, view.box);
         if (arrow) {
           // The heads keep their size when the box is zoomed, so they are made for every box.
@@ -320,11 +322,11 @@ export class Stage {
           halo.geometry = line.geometry = lines;
           arrow.geometry = heads;
           at = { uScale: [1, 1, 1], uShift: [0, 0, 0] };
-          this.set(arrow, { uInk, uLift: LIFT.line, uSolid: 1 });
+          this.set(arrow, { uInk, uShare, uLift: LIFT.line, uSolid: 1 });
         }
         const uKind = look.line === "dashed" ? KIND.dashed : look.line === "dotted" ? KIND.dotted : KIND.line;
-        this.set(halo, { ...at, uInk: color(view.paints.paper), uHalf: width / 2 + HALO, uLift: LIFT.halo, uBeside: 1, uKind });
-        this.set(line, { ...at, uInk, uHalf: width / 2, uLift: LIFT.line, uKind, uFade: 1 });
+        this.set(halo, { ...at, uShare, uInk: color(view.paints.paper), uHalf: width / 2 + HALO, uLift: LIFT.halo, uBeside: 1, uKind });
+        this.set(line, { ...at, uInk, uShare, uHalf: width / 2, uLift: LIFT.line, uKind, uFade: 1 });
         halo.visible = !view.settings.clear;
       },
     };

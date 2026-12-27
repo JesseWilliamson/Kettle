@@ -105,6 +105,20 @@ test("points in a table, pasted ones too, and the line that fits them best", asy
   expect((await plot.rows())[0]).toBe("1|3|2|5|3|7|4|9|5|11||");
 });
 
+test("a fit of growth: what it leaves over, and by the logarithms", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await page.evaluate(() => navigator.clipboard.writeText("0\t1\n1\t2.2\n2\t3.9\n3\t9\n4\t15"));
+  await page.keyboard.press("Control+v");
+  await plot.button("Best fit").click();
+  await page.getByRole("menuitem", { name: "Growth or decay" }).click();
+  const fit = plot.row(1);
+  await expect(fit).toContainText("r² = 0.992");
+  await plot.button("Go by the logarithms").click();
+  await expect(fit).not.toContainText("r² = 0.992");
+  await plot.button("Show how far off each point is").click();
+  await expect.poll(async () => (await plot.rows())[2]).toContain("y_{1}-");
+});
+
 test("the list with the keyboard: rows, notes and what is left empty", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("a=1", "\"Start here", "y=x");
@@ -400,6 +414,48 @@ test("zoom, move, the axes in detail and the way back", async ({ open }) => {
   await plot.menu("Polar grid");
 });
 
+test("axes in parts of π and in powers of ten, with the same numbers in view", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2");
+  await plot.menu("Axes in detail…");
+  const axes = page.getByRole("dialog", { name: "Axes" });
+  const kind = (axis: string, name: string) => axes.getByRole("group", { name: `Numbers along ${axis}` }).getByRole("button", { name }).click();
+  await kind("x", "In parts of π");
+  const step = axes.getByRole("textbox", { name: "Step of x" });
+  await step.fill("pi/2");
+  await step.press("Tab");
+  await expect(step).toHaveValue("π/2");
+  await kind("x", "Powers of ten");
+  await expect(step).toBeDisabled();
+  await axes.getByRole("textbox", { name: "x from" }).fill("0");
+  await expect(axes.getByRole("alert")).toContainText("above 0");
+  await axes.getByRole("textbox", { name: "x from" }).fill("1");
+  await axes.getByRole("textbox", { name: "x to" }).fill("1000");
+  await axes.getByRole("button", { name: "Done" }).click();
+  await plot.menu("Axes in detail…");
+  await expect(axes.getByRole("textbox", { name: "x to" })).toHaveValue("1000");
+  await kind("x", "Plain numbers");
+  await expect(axes.getByRole("textbox", { name: "x to" })).toHaveValue("1000");
+});
+
+test("chance, charts, and how a row looks and moves", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("D=random(normaldist(0,2),50)", "histogram(D)", "normaldist(0,1).cdf(-1,1)", "(2,5)");
+  await expect(plot.row(2).locator("output")).toContainText("0.68268");
+  const numbers = () => plot.row(0).locator("output").textContent();
+  const before = await numbers();
+  await plot.button("Other random numbers").click();
+  await expect.poll(numbers).not.toBe(before);
+  await plot.row(3).hover();
+  await plot.row(3).getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Only sideways" }).click();
+  await page.getByRole("slider", { name: "Opacity" }).fill("0.5");
+  await page.getByRole("textbox", { name: "Label on the plot" }).fill("P = ({x}, {y})");
+  await page.keyboard.press("Escape");
+  await plot.drag([2, 5], [4, 8]);
+  await expect.poll(async () => (await plot.rows())[3]).toBe("\\left(4,5\\right)");
+});
+
 test("the whiteboard and the plot take turns, and each keeps what is on it", async ({ open }) => {
   const { page } = await open(primes);
   const scripts: string[] = [];
@@ -465,6 +521,12 @@ test("on a phone: typed with its own keys, over the chat, and done", async ({ op
   await noOverflow(page);
   await key("Hide the keys");
   await expect(plot.keypad).toHaveCount(0);
+  // The keys come up under the finger, and take nothing of that touch.
+  await plot.row(1).locator("math-field").tap();
+  await expect(plot.keypad).toBeVisible();
+  await page.waitForTimeout(400);
+  expect((await plot.rows())[1]).toBe("\\sin\\left(x\\right)");
+  await key("Hide the keys");
   // Every button can be hit with a thumb.
   const small = await plot.surface.locator("[data-graph] ~ div, [aria-label=List]").getByRole("button").evaluateAll((all) =>
     all.flatMap((b) => {

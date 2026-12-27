@@ -4,9 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Spinner } from "@/components/spinner";
 import { onPaint, paint } from "@/lib/draw/palette";
-import { asDrawn } from "@/lib/plot/folders";
-import { lookOf } from "@/lib/plot/paint";
-import type { Shown as InSpace, Space } from "@/lib/plot/space";
+import { thingsOf } from "@/lib/plot/paint";
+import type { Space } from "@/lib/plot/space";
 import { openStage, type Readout, type Stage } from "@/lib/plot/stage";
 import type { Plot } from "@/lib/plot/state";
 import type { Sides } from "@/lib/plot/view";
@@ -98,14 +97,8 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
       cancelAnimationFrame(frame);
       frame = 0;
       if (!space) return;
-      const { plot } = pad.store.getState();
-      const things = asDrawn(plot.rows).flatMap((row): InSpace[] => {
-        const made = pad.work.solid.get(row.id);
-        return (made?.built ?? []).flatMap((built) => {
-          const look = lookOf(row, built);
-          return look && !look.hidden ? [{ row: row.id, look, built, box: made!.box }] : [];
-        });
-      });
+      const { plot, readings } = pad.store.getState();
+      const things = thingsOf(plot, (id) => pad.work.solid.get(id), readings);
       space.show({ things, box: plot.box, settings: plot.settings, paint, covered: sides.current });
     };
     const soon = () => void (frame ||= requestAnimationFrame(show));

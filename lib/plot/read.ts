@@ -1,5 +1,6 @@
 // Reads a row of the plot. The maths fields write LaTeX; this makes a tree of
 // it, which compile.ts turns into functions. Nothing typed is ever run as code.
+import { put } from "./derive";
 
 export type Rel = "=" | "<" | ">" | "<=" | ">=" | "!=" | "~";
 export type Node =
@@ -23,7 +24,7 @@ export type Node =
   | { t: "slope"; name: string; body: Node }
   | { t: "at"; list: Node; index: Node }
   | { t: "part"; of: Node; part: number }
-  | { t: "each"; body: Node; over: { name: string; list: Node }[] };
+  | { t: "each"; body: Node; over: { name: string; list: Node }[]; /** Only those it holds for. */ when?: Node };
 
 /** Something in a row that can't be read or worked out, in words for the person. */
 export class Mistake extends Error {
@@ -49,12 +50,16 @@ export const FUNCTIONS: Record<string, [number, number]> = {
   total: [1, 1], mean: [1, 99], median: [1, 99], stdev: [1, 99], stdevp: [1, 99], var: [1, 99], varp: [1, 99],
   length: [1, 1], sort: [1, 1], unique: [1, 1], join: [1, 99], corr: [2, 2], quantile: [2, 2],
   distance: [2, 2], midpoint: [2, 2],
+  quartile: [2, 2], mad: [1, 99], stats: [1, 1], cov: [2, 2], covp: [2, 2], spearman: [2, 2],
+  random: [0, 3], shuffle: [1, 2],
+  normaldist: [0, 2], tdist: [0, 1], uniformdist: [0, 2], poissondist: [0, 1], binomialdist: [0, 2], pdf: [2, 2], cdf: [2, 3], inversecdf: [2, 2],
+  histogram: [1, 2], dotplot: [1, 2], boxplot: [1, 2],
   polygon: [1, 99], segment: [2, 2], vector: [1, 2], circle: [2, 2], sphere: [2, 2],
 };
 const ALIASES: Record<string, string> = {
   asin: "arcsin", acos: "arccos", atan: "arctan", arctg: "arctan", tg: "tan", arcsinh: "arsinh", arccosh: "arcosh", arctanh: "artanh",
   asinh: "arsinh", acosh: "arcosh", atanh: "artanh", lg: "log", lb: "log", sgn: "sign", signum: "sign", ceiling: "ceil", count: "length",
-  average: "mean", std: "stdev", variance: "var", cosec: "csc", triangle: "polygon", sum: "total",
+  average: "mean", std: "stdev", variance: "var", cosec: "csc", triangle: "polygon", sum: "total", hist: "histogram",
 };
 const GREEK = new Set(
   "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega".split(" "),
@@ -162,6 +167,9 @@ const END: Token = { k: "s", v: "" };
 const num = (v: number): Node => ({ t: "num", v });
 const op = (o: "+" | "-" | "*" | "/" | "^", a: Node, b: Node): Node => ({ t: "op", op: o, a, b });
 
+/** 1 where a condition holds. */
+const asNumber = (when: Node): Node => (when.t === "rel" ? { t: "cases", cases: [{ when, then: num(1) }, { then: num(0) }] } : when);
+
 class Reader {
   private at = 0;
   private depth = 0;
@@ -198,11 +206,24 @@ class Reader {
   }
 
   row(): Node {
-    const node = this.relation();
+    const node = this.with(this.relation());
     if (this.next === END) return node;
     if (this.is(")") || this.is("]") || this.is("}") || this.is(":}")) throw new Mistake(`There is a ${this.said()} too many.`);
     if (this.is(",")) throw new Mistake("Put a point in brackets, like (1, 2), and a list in square ones, like [1, 2, 3].");
     throw new Mistake(`${this.said()} is in a place where it can’t be read.`);
+  }
+
+  /** a² with a = 3: the same with 3 in the place of a. */
+  private with(node: Node): Node {
+    while (this.take("with")) {
+      do {
+        const name = this.name();
+        if (!name || !this.take("=")) throw unfinished("After “with”, write a name and what it is: with a = 3.");
+        if (this.next === END) throw unfinished("Write something after “=”.");
+        node = put(node, name, this.sum());
+      } while (this.take(","));
+    }
+    return node;
   }
 
   relation(): Node {
@@ -281,6 +302,13 @@ class Reader {
         node = { t: "at", list: node, index: index.t === "list" && index.items.length === 1 ? index.items[0] : index };
       } else if (this.is(".")) {
         const part = this.all[this.at + 1];
+        if (part?.k === "fn") {
+          // L.mean and D.cdf(1) are mean(L) and cdf(D, 1).
+          this.at += 2;
+          const more = this.take("(") && !this.take(")") ? this.args(")") : [];
+          node = this.counted(part.v, [node, ...more]);
+          continue;
+        }
         const which = part?.k === "name" ? "xyz".indexOf(part.v) : -1;
         if (which < 0) throw unfinished("After a point, write x or y.");
         this.at += 2;
@@ -461,7 +489,14 @@ class Reader {
   private brackets(): Node {
     const bars = this.openBars;
     this.openBars = 0;
-    const items = this.args(")");
+    let items: Node[];
+    if (this.is(")")) items = this.args(")");
+    else {
+      items = [this.sum()];
+      if (this.is("with")) items = [this.with(items[0])];
+      else while (this.take(",")) items.push(this.sum());
+      this.close(")");
+    }
     this.openBars = bars;
     if (items.length > 3) throw new Mistake("A point has two numbers, or three in 3D. A list goes in square brackets.");
     return items.length > 1 ? { t: "point", items } : items[0];
@@ -470,16 +505,24 @@ class Reader {
   /** [1, 2, 3], [1...10], [0, 0.5...5] and [n² for n = [1...5]]. */
   private listed(end: string): Node {
     if (this.take(end)) return { t: "list", items: [] };
-    const items = [this.relation()];
+    const items = [this.with(this.relation())];
     if (this.take("for")) {
+      let when: Node | undefined;
       const over: { name: string; list: Node }[] = [];
       do {
+        const at = this.at;
         const name = this.name();
-        if (!name || !this.take("=")) throw unfinished("After “for”, write a name and a list: for n = [1...5].");
-        over.push({ name, list: this.sum() });
+        if (name && this.take("=")) over.push({ name, list: this.sum() });
+        else {
+          // After the lists, what has to hold: for n = [1...9], n > 3.
+          this.at = at;
+          const holds = over.length && this.next !== END ? this.relation() : undefined;
+          if (holds?.t !== "rel") throw unfinished(over.length ? "After the list, write what must hold: for n = [1...9], n > 3." : "After “for”, write a name and a list: for n = [1...5].");
+          when = when ? op("*", asNumber(when), asNumber(holds)) : holds;
+        }
       } while (this.take(","));
       this.close(end);
-      return { t: "each", body: items[0], over };
+      return { t: "each", body: items[0], over, ...(when ? { when: when.t === "rel" ? when : { t: "rel", ops: [">"], args: [when, num(0)] } } : {}) };
     }
     for (;;) {
       const comma = this.take(",");
@@ -614,14 +657,18 @@ class Reader {
     const inverseHyperbolic = power?.t === "neg" && power.a.t === "num" && power.a.v === 1 && Object.hasOwn(FUNCTIONS, "ar" + fn);
     if (inverse || inverseHyperbolic) fn = (inverse ? "arc" : "ar") + fn;
     let args: Node[];
-    if (this.take("(")) args = this.args(")");
-    else args = [this.bare(fn)];
+    const none = !FUNCTIONS[fn][0];
+    if (this.take("(")) args = none && this.take(")") ? [] : this.args(")");
+    else args = none ? [] : [this.bare(fn)];
     if (base) args = [args[0], base];
+    const node = this.counted(fn, args);
+    return power && !inverse && !inverseHyperbolic ? op("^", node, power) : node;
+  }
+  private counted(fn: string, args: Node[]): Node {
     const [least, most] = FUNCTIONS[fn];
     if (args.length < least || args.length > most)
       throw unfinished(least === most ? `${fn} works on ${least === 1 ? "one thing" : least + " things"}: ${fn}(${["a", "b", "c"].slice(0, least).join(", ")}).` : `${fn} can’t work on ${args.length} things.`);
-    const node: Node = { t: "fn", fn, args };
-    return power && !inverse && !inverseHyperbolic ? op("^", node, power) : node;
+    return { t: "fn", fn, args };
   }
   /** What a function without brackets takes: sin 2x cos x is sin(2x)·cos(x). */
   private bare(fn: string): Node {
@@ -654,6 +701,12 @@ export function nameLatex(name: string) {
   const below = rest.join("_");
   return (Object.hasOwn(SHOWN, first) ? "\\" + first : first.length > 1 ? `\\operatorname{${first}}` : first) + (below ? `_{${below}}` : "");
 }
+
+/** What is typed without a maths field, in a cell of a table or a label: words such as pi and sqrt are plain there. */
+export const plain = (text: string) =>
+  text
+    .replace(/(?<![\\a-zA-Z{])[a-zA-Z]{2,}(?![a-zA-Z])/g, (word) => (functionName(word) ? `\\operatorname{${word}}` : word === "pi" || GREEK.has(word) ? `\\${word} ` : word))
+    .replaceAll("−", "-");
 
 /** Whether nothing is written. */
 export const isBlank = (latex: string) => !latex.replace(/\\[,;:! ]|\\placeholder(\[[^\]]*\])?\{\}|\s/g, "");

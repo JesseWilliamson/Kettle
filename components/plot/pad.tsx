@@ -294,7 +294,7 @@ function Header({ onFold, wide }: { onFold: () => void; wide: boolean }) {
   );
 }
 
-const useAway = () => usePadState((s) => (s.plot.space ? s.plot.box !== START_BOX && JSON.stringify(s.plot.box) !== JSON.stringify(START_BOX) : !isHome(s.plot.view)));
+const useAway = () => usePadState((s) => (s.plot.space ? s.plot.box !== START_BOX && JSON.stringify(s.plot.box) !== JSON.stringify(START_BOX) : !isHome(s.plot.view, s.plot.settings)));
 /** What is about the plot and not about the list, at its right edge. On a phone two fingers zoom, and the way back is there once there is one. */
 function Beside({ onAxes, onHelp, small }: { onAxes: () => void; onHelp: () => void; small: boolean }) {
   const { pad } = usePlot();

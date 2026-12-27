@@ -6,7 +6,8 @@ import { refine, type Fineness } from "./refine";
 import { PLACE, type Solid } from "./sheet";
 import type { Span } from "./state";
 
-export type Box = { x: Span; y: Span; z: Span };
+/** `steps` are those of the numbers along its sides, if they aren't what suits their length. */
+export type Box = { x: Span; y: Span; z: Span; steps?: number[] };
 export type Mesh = {
   at: Float32Array;
   normal: Float32Array;
@@ -30,7 +31,7 @@ const fitting = (box: Box) => {
   };
 };
 /** The step of the numbers along each side, which is also that of the lines on a surface. */
-export const boxSteps = (box: Box) => [box.x, box.y, box.z].map(([a, b]) => niceStep((b - a) / 7).step);
+export const boxSteps = (box: Box) => box.steps ?? [box.x, box.y, box.z].map(([a, b]) => niceStep((b - a) / 7).step);
 
 class Net {
   readonly at: number[] = [];
@@ -58,7 +59,12 @@ const FINENESS: { [k in "rough" | "quick" | "fine"]: Fineness } = {
   quick: { cells: 32, finest: 8, off: 0.004, most: 14_000 },
   fine: { cells: 64, finest: 16, off: 0.0012, most: 60_000 },
 };
-const finenessOf = (detail: number) => FINENESS[detail > 0.4 ? "fine" : detail > 0 ? "quick" : "rough"];
+/** `parts` is how many surfaces the row has, which share what it may take. */
+function finenessOf(detail: number, parts: number): Fineness {
+  const own = FINENESS[detail > 0.4 ? "fine" : detail > 0 ? "quick" : "rough"];
+  const share = Math.sqrt(Math.max(1, parts / 2));
+  return parts < 3 ? own : { ...own, cells: Math.max(8, Math.round(own.cells / share / 2) * 2), most: own.most / share ** 2 };
+}
 const minus = (a: readonly number[], b: readonly number[]) => a.map((c, k) => c - b[k]);
 const cross = (a: readonly number[], b: readonly number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const finite = (p: readonly number[]) => p.every(Number.isFinite);
@@ -75,7 +81,7 @@ function lattice(zero: number, cells: number) {
 }
 
 /** z = f(x, y) over the floor of the box. */
-export function surface(f: Run, box: Box, scope: Scope, detail: number): Mesh {
+export function surface(f: Run, box: Box, scope: Scope, detail: number, parts = 1): Mesh {
   const { into, out, sides } = fitting(box);
   const steps = boxSteps(box);
   const z = (u: number, v: number) => {
@@ -94,7 +100,7 @@ export function surface(f: Run, box: Box, scope: Scope, detail: number): Mesh {
     };
     return [slope(h, 0), slope(0, h)];
   };
-  const fineness = finenessOf(detail);
+  const fineness = finenessOf(detail, parts);
   const [across, up] = [0, 1].map((k) => lattice(into(0, k), fineness.cells));
   const { corners, index } = refine(
     {
@@ -119,7 +125,7 @@ export function surface(f: Run, box: Box, scope: Scope, detail: number): Mesh {
 }
 
 /** (x, y, z) of u and v. */
-export function sheet({ at, u, v }: Solid & { as: "sheet" }, box: Box, scope: Scope, detail: number): Mesh {
+export function sheet({ at, u, v }: Solid & { as: "sheet" }, box: Box, scope: Scope, detail: number, parts = 1): Mesh {
   const { into } = fitting(box);
   const point = (a: number, b: number) => {
     spend(3);
@@ -138,7 +144,7 @@ export function sheet({ at, u, v }: Solid & { as: "sheet" }, box: Box, scope: Sc
     };
     return [along(h, 0), along(0, h)] as const;
   };
-  const { corners, index } = refine({ at: point, slopes, inside: () => true }, finenessOf(detail));
+  const { corners, index } = refine({ at: point, slopes, inside: () => true }, finenessOf(detail, parts));
   const net = new Net();
   for (const { a, b, p } of corners) {
     let normal: number[] | undefined;
@@ -153,6 +159,9 @@ export function sheet({ at, u, v }: Solid & { as: "sheet" }, box: Box, scope: Sc
 }
 
 /** Cells along each side of the box to look for a surface in, what each may be cut into, and about how many of those it may take. */
+/** Of a surface that is nearly everywhere, no more cells than this are drawn, larger ones then: turning it must not stutter. */
+const MOST_CELLS = 24_000;
+const FEWEST = 10;
 const CELLS = { rough: { n: 20, finest: 1, most: 0 }, quick: { n: 28, finest: 16, most: 7000 }, fine: { n: 48, finest: 16, most: 25_000 } };
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => [c & 1, (c >> 1) & 1, c >> 2]);
 const EDGES = CORNERS.flatMap((_, a) => [1, 2, 4].flatMap((by) => (a & by ? [] : [[a, a | by]])));
@@ -164,7 +173,7 @@ const EDGES = CORNERS.flatMap((_, a) => [1, 2, 4].flatMap((by) => (a & by ? [] :
  * Only those it passes through are cut into small ones, all alike, and from
  * each it is followed into the next. So the less of the box it takes, the finer it is.
  */
-export function level(f: Run, box: Box, scope: Scope, detail: number): Mesh {
+export function level(f: Run, box: Box, scope: Scope, detail: number, parts = 1, coarser = 1, whole = false): Mesh {
   const { into, out, sides } = fitting(box);
   const steps = boxSteps(box);
   const net = new Net();
@@ -175,7 +184,9 @@ export function level(f: Run, box: Box, scope: Scope, detail: number): Mesh {
     scope[Z] = out(p[2], 2);
     return f(scope);
   };
-  const { n, finest, most } = CELLS[detail > 0.4 ? "fine" : detail > 0 ? "quick" : "rough"];
+  const own = CELLS[detail > 0.4 ? "fine" : detail > 0 ? "quick" : "rough"];
+  const n = Math.max(FEWEST, Math.round(own.n * coarser));
+  const [finest, most, room] = [whole ? 1 : own.finest, own.most / parts, Math.max(1500, (detail > 0.4 ? MOST_CELLS : MOST_CELLS / 3) / parts)];
   // One cell more on each side, so that the faces of the box cut it off cleanly.
   const side = n + 3;
   const lines = [0, 1, 2].map((k) => lattice(into(0, k), n));
@@ -206,6 +217,8 @@ export function level(f: Run, box: Box, scope: Scope, detail: number): Mesh {
         for (let c = 0; c < 8; c++) if (values[at(i, j, k) + near[c]] > 0) up++;
         if (up && up < 8) visit(i, j, k);
       }
+  const cells = queue.length / 3;
+  if (cells > room && n > FEWEST) return level(f, box, scope, detail, parts, coarser * Math.min(0.85, Math.cbrt(room / cells)));
   // And small things between all the corners: from where f comes nearest to 0, downhill to see whether it gets there.
   const dips: [number, number[]][] = [];
   for (let k = 1; k < side - 1; k++)
@@ -265,6 +278,8 @@ export function level(f: Run, box: Box, scope: Scope, detail: number): Mesh {
   /** Beyond the box, but for what its faces need to cut it off. */
   const outside = (i: number) => i < fine - 1 || i > wide - fine;
   for (let next = 0; next < queue.length; next += 3) {
+    // The large cells were far too large to see it all: it goes on and on into others.
+    if (fine > 1 && next > 9 * cells + 600) return level(f, box, scope, detail, parts, coarser, true);
     const [bi, bj, bk] = [queue[next] * fine, queue[next + 1] * fine, queue[next + 2] * fine];
     for (let c = 0; c < local; c++) for (let b = 0; b < local; b++) for (let a = 0; a < local; a++) mine[(c * local + b) * local + a] = fine === 1 ? values[at(bi + a, bj + b, bk + c)] : value([spot(bi + a, 0), spot(bj + b, 1), spot(bk + c, 2)]);
     for (let c = 0; c < fine; c++)

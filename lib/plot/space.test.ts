@@ -187,7 +187,7 @@ const things = (rows: [string, Partial<Look & { ranges: Record<string, [string, 
   const engine = new Engine();
   const all = rows.map(([latex, more], i): Row => ({ id: "r" + i, kind: "maths", latex, color: "$red", ...more }));
   engine.read({ rows: all, space: true, settings: SETTINGS });
-  return all.flatMap((row) => engine.solid(row.id, box, 0.5).map((built): Shown => ({ row: row.id, look: row as Look, built, box })));
+  return all.flatMap((row) => engine.solid(row.id, box, 0.5).map((built): Shown => ({ row: row.id, look: row as Look, words: (row as Look).label, built, box })));
 };
 describe("what is under the pointer", () => {
   const eye = at();

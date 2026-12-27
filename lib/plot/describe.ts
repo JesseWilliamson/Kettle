@@ -6,6 +6,7 @@ import { asDrawn, endOf } from "./folders";
 import { shownName } from "./read";
 import type { Reading } from "./sheet";
 import { isEmptyRow, SLIDER, type Folder, type Look, type Maths, type Plot, type Span, type Table } from "./state";
+import { logsOf } from "./view";
 
 /** The server takes 4,000 characters, as of a drawing. */
 const MOST = 3900;
@@ -20,7 +21,8 @@ const formula = (latex: string) => `$${line(latex, MOST_FORMULA)}$`;
 const number = (v: number, digits = 5) => String(Number(v.toPrecision(digits)));
 
 /** To a hundredth of what is in view: where exactly it was moved to says nothing. */
-function range([from, to]: Span) {
+function range([from, to]: Span, log = false) {
+  if (log) return `from ${number(10 ** from, 3)} to ${number(10 ** to, 3)} (logarithmic)`;
   const places = Math.min(100, Math.max(0, 2 - Math.floor(Math.log10(to - from))));
   const [a, b] = [from, to].map((v) => (Math.abs(v) >= 1e9 ? number(v) : String(Number(v.toFixed(places)))));
   return `from ${a} to ${b}`;
@@ -46,16 +48,18 @@ function colour(name: string, accent?: string): string {
 }
 
 /** How something looks, as far as it helps to find it in the picture. */
-const look = ({ color, line: style, dot, label, hidden }: Look, accent?: string) => [
+const look = ({ color, line: style, dot, label, hidden, opacity, fill }: Look, accent?: string, words?: string | string[]) => [
   colour(color, accent),
   ...(style && style !== "solid" ? [style] : []),
   ...(dot === "open" ? ["open dots"] : dot === "cross" ? ["crosses"] : []),
-  ...(label ? [`label “${line(label, 80)}”`] : []),
+  ...(opacity ? [`${Math.round(opacity * 100)}% opaque`] : []),
+  ...(fill === undefined ? [] : [`shaded ${Math.round(fill * 100)}%`]),
+  ...(label ? [`label “${line(typeof words === "string" ? words : label, 80)}”`] : []),
   ...(hidden ? ["hidden"] : []),
 ];
 
 function maths(row: Maths, reading: Reading, accent?: string) {
-  const { wrong, needs, slider, value, ranges, fit } = reading;
+  const { wrong, needs, slider, value, ranges, fit, says, labels } = reading;
   const about: string[] = [];
   if (wrong) about.push("not drawn: " + line(wrong, 200));
   else if (needs?.length) about.push(`not drawn: ${needs.map(shownName).join(", ")} without a value`);
@@ -64,17 +68,18 @@ function maths(row: Maths, reading: Reading, accent?: string) {
     about.push(`slider from ${number(min)} to ${number(max)}` + (step ? `, step ${number(step)}` : ""));
   } else {
     if (value !== undefined) about.push("value " + line(value, 200));
-    if (fit) about.push(`best fit ${fit.params.map((p) => `${shownName(p.name)} = ${number(p.value)}`).join(", ")}, R² = ${number(fit.r2, 4)}`);
+    if (fit) about.push(`best fit ${fit.params.map((p) => `${shownName(p.name)} = ${number(p.value)}`).join(", ")}, R² = ${number(fit.r2, 4)}${row.logs ? " (by logarithms)" : ""}`);
+    if (says) about.push(line(says, 600));
     for (const { name, range } of ranges ?? []) about.push(`${shownName(name)} from ${formula(range[0])} to ${formula(range[1])}`);
-    about.push(...look(row, accent));
+    about.push(...look(row, accent, labels?.[0]));
   }
   return `${formula(row.latex)}: ${about.join(", ")}`;
 }
 
-function table({ columns }: Table, { wrong, columns: worked = [] }: Reading, most: number, accent?: string) {
+function table({ columns }: Table, { wrong, columns: worked = [], labels }: Reading, most: number, accent?: string) {
   const heads = columns.map((c, i) => {
     const name = c.latex.trim() ? formula(c.latex) : i ? "(no name)" : "x";
-    return i ? `${name} (${[...look(c, accent), ...(c.joined ? ["joined"] : []), ...(worked[i] ? ["worked out"] : [])].join(", ")})` : name;
+    return i ? `${name} (${[...look(c, accent, labels?.[i]), ...(c.joined ? ["joined"] : []), ...(worked[i] ? ["worked out"] : [])].join(", ")})` : name;
   });
   const cells = columns.map((c, i) => worked[i] ?? c.cells);
   const count = Math.max(0, ...cells.map((all) => all.findLastIndex((cell) => cell.trim()) + 1));
@@ -96,9 +101,10 @@ function folder({ text, hidden, closed }: Folder, from: number, to: number) {
  */
 export function describe(plot: Plot, readings: Record<string, Reading>, accent?: string): string {
   const { space, view, box, settings } = plot;
+  const logs = logsOf(settings);
   const axes = (["x", "y", "z"] as const).slice(0, space ? 3 : 2).map((axis, i) => {
     const name = line(settings.names[i], 60);
-    return `${axis}${name ? ` (“${name}”)` : ""} ${range(space ? box[axis] : view[axis as "x" | "y"])}`;
+    return `${axis}${name ? ` (“${name}”)` : ""} ${range(space ? box[axis] : view[axis as "x" | "y"], !space && logs[axis as "x" | "y"])}`;
   });
   const head = [space ? "3D" : "2D", ...axes, `angles in ${settings.degrees ? "degrees" : "radians"}`].join(", ");
   let all: string[] = [];
