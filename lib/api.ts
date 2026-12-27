@@ -13,9 +13,7 @@ import type { Agent } from "./schema/agents";
 import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
-import type { Learning, Phrase } from "./schema/speech";
-import type { LearningChange, LibraryVoice, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
-import type { SpeechFiles, Target } from "./speech/judged";
+import type { VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -277,20 +275,10 @@ export const api = {
   voiceUsed: async (used: VoiceUsed[], leaving?: boolean) => void (leaving ? api.leaving("/v2/voice/used", { used }) : await call("/v2/voice/used", { used })),
   /** `/v2/voice/settings` — the voices to choose from, after choosing one when it is given. */
   voiceSettings: (voice?: string) => call<VoiceSettings>("/v2/voice/settings", { voice }),
-  /** `/v2/voice/sample` — a few seconds of a voice (MP3). `from`: the language and accent whose library voices it is one of. */
-  async voiceSample(voice: string, from?: Pick<Learning, "lang" | "accent">) {
-    const r = await accountFetch("/v2/voice/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice, ...from }), signal: AbortSignal.timeout(15_000) });
+  /** `/v2/voice/sample` — a few seconds of a voice (MP3). */
+  async voiceSample(voice: string) {
+    const r = await accountFetch("/v2/voice/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice }), signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new ApiError(fallback(r.status), r.status);
-    return r.arrayBuffer();
-  },
-  /** `/v2/voice/learning` — the languages being learnt, after a change when one is given. */
-  learning: (change?: LearningChange) => call<{ learning: Learning[] }>("/v2/voice/learning", { change }),
-  /** `/v2/voice/library` — ElevenLabs' voices for a language, those with the accent when it is given. */
-  libraryVoices: (lang: string, accent?: string) => call<{ voices: LibraryVoice[]; more: boolean }>("/v2/voice/library", { lang, accent }),
-  /** `/v2/voice/say` — a phrase in its language's voice (MP3). */
-  async say({ lang, text }: Phrase) {
-    const r = await accountFetch("/v2/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang, text }), signal: AbortSignal.timeout(30_000) });
-    if (!r.ok) throw new ApiError((await r.json().catch(() => ({}))).error || fallback(r.status), r.status);
     return r.arrayBuffer();
   },
   /** `/v2/voice/maths` — a sentence with maths as it is said, or null. */
@@ -299,10 +287,6 @@ export const api = {
   readHandwriting: (part: { before?: string; after: string; changes: string; last?: string }) => call<{ text: string | null; off?: true }>("/v2/handwriting", part, 10_000),
   /** `/v2/handwriting/settings` — whether that is done, after changing it when `on` is given. */
   handwritingSettings: (on?: boolean) => call<{ on: boolean }>("/v2/handwriting/settings", { on }),
-  /** `/v2/speech/sounds` — the sounds a phrase should have. */
-  phraseSounds: ({ lang, text }: Phrase, accent?: string) => call<{ target: Target }>("/v2/speech/sounds", { lang, text, accent }).then((r) => r.target),
-  /** `/v2/speech/files` — where to get what judges a language. */
-  speechFiles: (lang: string) => call<SpeechFiles>("/v2/speech/files", { lang }),
   /** `/v2/agents` */
   agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
   /** `/v2/agents` — the token is only ever sent here. */

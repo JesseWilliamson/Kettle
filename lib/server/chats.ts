@@ -5,7 +5,7 @@
 import { randomInt } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import type { Chat, ChatMessage, ChatSummary } from "@/lib/schema/chat";
-import { unmarked } from "@/lib/speech/marks";
+import { withoutPhrases, withPhrasesKept } from "./old-phrases";
 import type { Choice } from "@/lib/review/choose";
 import type { Storage } from "./clients";
 import { Invalid } from "./errors";
@@ -45,7 +45,7 @@ function oneLine(text: unknown) {
   return cut.replace(/[\ud800-\udbff]$/, "").replace(/[\s,.;:!?-]+$/, "") + "…";
 }
 // A new chat's title, from its first message without leading Markdown marks.
-export const titleFrom = (text: unknown) => oneLine(unmarked(String(text ?? "")).replace(/^[\s#>*+-]+/, "")) || "New chat";
+export const titleFrom = (text: unknown) => oneLine(String(text ?? "").replace(/^[\s#>*+-]+/, "")) || "New chat";
 
 const missing = (e: any) => e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -59,7 +59,7 @@ const summaryOf = (chat: ChatDoc): IndexEntry => ({
   rev: chat.rev,
 });
 // rev orders concurrent index updates; it is internal, like the tombstones.
-const publicChat = ({ rev: _rev, ...chat }: ChatDoc): StoredChat => chat;
+const publicChat = ({ rev: _rev, ...chat }: ChatDoc): StoredChat => ({ ...chat, messages: withoutPhrases(chat.messages) });
 const publicSummary = ({ rev: _rev, ...summary }: IndexEntry): ChatSummary => summary;
 const newestFirst = (a: ChatSummary, b: ChatSummary) =>
   b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
@@ -180,7 +180,8 @@ export function createChats({ s3, bucket, now = () => new Date() }: { s3: Storag
     if (!isChatId(id)) return null;
     const saved = await cas<ChatDoc, ChatDoc | null>(chatKey(account, id), (doc) => {
       if (!doc) return [undefined, null];
-      const next = { ...change(publicChat(structuredClone(doc))), id: doc.id, createdAt: doc.createdAt, rev: (doc.rev || 0) + 1 };
+      const changed = change(publicChat(structuredClone(doc)));
+      const next = { ...changed, messages: withPhrasesKept(changed.messages, doc.messages), id: doc.id, createdAt: doc.createdAt, rev: (doc.rev || 0) + 1 };
       if (next.messages.length > MAX_MESSAGES) throw new Invalid("This chat is full. Start a new chat to continue.");
       if (JSON.stringify(next).length > MAX_BYTES) throw new Invalid("This chat is too long to save. Start a new chat to continue.");
       return [next, next];

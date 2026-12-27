@@ -1,14 +1,12 @@
 // Markdown for chat messages: marked, KaTeX for $math$, DOMPurify on the
 // output. [[n_…]] citations become
 // buttons with data-node, which the message view turns into graph links, and
-// [[w_…]] links to the web pages a reply rests on. Phrases of a language being
-// learnt become words with data-say, which it says.
+// [[w_…]] links to the web pages a reply rests on.
 import { Marked, type Tokens } from "marked";
 import DOMPurify from "dompurify";
 import katex from "katex";
 import type { Proposition } from "@/lib/schema/graph";
 import type { Source } from "@/lib/schema/lookup";
-import { markAt, settled, unmarked } from "@/lib/speech/marks";
 
 export const citation = /\[\[(n_[A-Za-z0-9]{4,40})(?:\|[^\]\n]{0,200})?\]\]/g;
 export type Resolve = (id: string) => Proposition | null | undefined;
@@ -91,21 +89,6 @@ const parser = new Marked({
         );
       },
     },
-    {
-      name: "phrase",
-      level: "inline",
-      start: (src: string) => src.indexOf("["),
-      tokenizer(src: string) {
-        const found = markAt(src);
-        if (found) return { type: "phrase", ...found };
-      },
-      // Not a button element: those can't break across lines.
-      renderer: ({ phrase: { lang, text, meaning } }: Tokens.Generic) =>
-        `<span class="fa-say" data-say="" role="button" tabindex="0" aria-haspopup="dialog" lang="${esc(lang)}"` +
-        (/^(ar|he)$/.test(lang) ? ' dir="rtl"' : "") +
-        (meaning ? ` title="${esc(meaning)}"` : "") +
-        `>${esc(text)}</span>`,
-    },
   ],
   renderer: {
     // Raw HTML in a reply is shown as text, never rendered.
@@ -158,33 +141,23 @@ const clean = (html: string) =>
     ADD_ATTR: ["target"],
   });
 
-/** The words of a phrase whose mark is still arriving, without its brackets. Only
-    where a phrase can begin: a[1], [0, 1] and code keep theirs. */
-export function arriving(text: string) {
-  const half = /(^|[\s(“"'*_—–-])\[((?:\p{L}[^\[\]\n]*)?)\]?$/u.exec(text);
-  if (!half) return settled(text);
-  const line = text.slice(text.lastIndexOf("\n") + 1);
-  const code = (text.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0) % 2 || (line.match(/`/g)?.length ?? 0) % 2;
-  return code ? text : text.slice(0, half.index) + half[1] + half[2];
-}
-
-/** Renders a message. `streaming` hides a citation, and the marks of a phrase, that are still arriving. */
+/** Renders a message. `streaming` hides a citation that is still arriving. */
 export function render(text: string, lookup: Resolve, streaming = false, pages: Cited = {}) {
   resolve = lookup;
   sources = pages;
   cited = [];
   // The number of a page stands right at the claim.
   text = text.replace(web, (whole) => whole.trimStart());
-  const source = streaming ? arriving(text.replace(/\[\[(?:[nw](?:_[A-Za-z0-9]*(?:\|[^\]\n]*)?\]?)?)?$/, "")) : text;
+  const source = streaming ? text.replace(/\[\[(?:[nw](?:_[A-Za-z0-9]*(?:\|[^\]\n]*)?\]?)?)?$/, "") : text;
   const html = String(parser.parse(source))
     .replaceAll("<table>", '<div class="fa-table"><table>')
     .replaceAll("</table>", "</table></div>");
   return { html: clean(html), cited: [...new Set(cited)] };
 }
 
-/** Plain text for copying: citations become proposition names, of a marked phrase the words are left, and web pages are listed below. */
+/** Plain text for copying: citations become proposition names, and web pages are listed below. */
 export function plain(text: string, lookup: Resolve, pages: Cited = {}) {
-  const said = unmarked(text)
+  const said = text
     .replace(citation, (_, id: string) => lookup(id)?.name ?? "")
     .replace(web, (_, id: string) => {
       const found = mark(id, pages);

@@ -28,7 +28,6 @@ import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
 import { useClients } from "./services";
 import { hold, onlyHere } from "./own-computer";
-import { localSounds } from "./sounds-local";
 import { worker } from "./worker";
 
 type Bucket = ReturnType<typeof fakeS3>;
@@ -235,8 +234,6 @@ export async function startDev() {
 
   await interactivePages(origin);
 
-  // A model of one's own for judging speech (cloud/SPEECH.md).
-  process.env.SPEECH_FILES ||= join(folder, "speech");
   const file = join(folder, "state.bin");
   const bucket = fakeS3();
   const vectors = fakeVectors();
@@ -278,7 +275,7 @@ export async function startDev() {
       .then(() => worker({ account, job, ...extra }))
       .catch((e) => console.error("worker", e));
   };
-  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue, verify: verifyPage, sounds: localSounds });
+  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue, verify: verifyPage });
   await connect();
   if (!isConnected())
     console.log(

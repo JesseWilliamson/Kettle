@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { usePhrases } from "@/components/speech/phrase";
 import { toast } from "@/components/toaster";
 import { render } from "@/lib/markdown";
 import { morph } from "@/lib/morph";
@@ -12,7 +11,7 @@ import "katex/dist/katex.min.css";
 import "./markdown.css";
 
 type Props = { text: string; streaming: boolean; /** The web pages it can cite, as in lib/markdown.ts. */ listed?: Source[]; earlier?: Source[] };
-/** Markdown with live citation chips, and phrases to hear and practise. Clicks on chips open the graph. */
+/** Markdown with live citation chips. Clicks on chips open the graph. */
 export const Markdown = memo(function Markdown({ text, streaming, listed, earlier }: Props) {
   // Re-render when cited propositions arrive.
   const version = useApp((s) => s.cacheVersion);
@@ -28,16 +27,12 @@ export const Markdown = memo(function Markdown({ text, streaming, listed, earlie
     next.innerHTML = html;
     morph(root.current!, next.content);
   }, [html]);
-  const phrases = usePhrases(root, html);
   return (
-    <>
     <div
       ref={root}
       className="fa-md"
       data-streaming={streaming || undefined}
-      onKeyDown={phrases.onKeyDown}
       onClick={(e) => {
-        if (phrases.onClick(e)) return;
         const target = e.target as HTMLElement;
         const chip = target.closest<HTMLElement>("[data-node]");
         if (chip?.dataset.node) {
@@ -58,7 +53,5 @@ export const Markdown = memo(function Markdown({ text, streaming, listed, earlie
         }
       }}
     />
-    {phrases.shown}
-    </>
   );
 });

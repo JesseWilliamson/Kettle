@@ -40,12 +40,6 @@ variable "elevenlabs_secret_arn" {
   }
 }
 
-variable "speech_sounds" {
-  description = "Speaking practice: a function of its own that works out how a phrase sounds. Run npm run package:sounds first."
-  type        = bool
-  default     = false
-}
-
 variable "allowed_accounts" {
   description = "Approved email to existing Neon user ID. Keep in the ignored terraform.tfvars file."
   type        = map(string)

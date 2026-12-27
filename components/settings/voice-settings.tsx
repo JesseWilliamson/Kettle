@@ -6,22 +6,19 @@ import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { voiceHost } from "@/lib/account";
 import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
-import { onLearning } from "@/lib/speech/learning";
 import { HandwritingSetting } from "./handwriting-setting";
-import { LanguageVoices } from "./language-voices";
 import { Panel, Problem } from "./panel";
 import { SampleButton } from "./sample-button";
 
-/** Which voice reads in a conversation, and which say the phrases of a language. */
+/** Which voice reads in a conversation. */
 export function VoiceSettings() {
   return (
     <>
       {voiceHost ? <Voices /> : <Panel>In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
       <HandwritingSetting />
-      <LanguageVoices />
       {voiceHost && (
         <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">
-          ElevenLabs gets the sound while you talk, the replies and phrases it reads aloud, and the technical terms of the chat, to hear them right. When you practise saying a phrase, your recording stays on this device.
+          ElevenLabs gets the sound while you talk, the replies it reads aloud, and the technical terms of the chat, to hear them right.
         </p>
       )}
     </>
@@ -36,11 +33,7 @@ function Voices() {
       (s) => (setSettings(s), setError("")),
       (e) => setError(failure(e, "Couldn’t load the voices.")),
     );
-  useEffect(() => {
-    void load();
-    // Voices of a language being learnt are chosen below, not here.
-    return onLearning(() => void load());
-  }, []);
+  useEffect(() => void load(), []);
   async function choose(voice: string) {
     const before = settings;
     setSettings({ ...settings!, voice });

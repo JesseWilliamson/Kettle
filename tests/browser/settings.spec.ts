@@ -133,53 +133,5 @@ test("settings say what the speech service gets", async ({ open }) => {
 test("without the speech service, settings say whose voice reads", async ({ open }) => {
   const { page, db } = await open({ at: "/settings/voice" });
   await page.getByText("your browser’s own voice reads the replies").waitFor();
-  await page.getByLabel("Add a language").selectOption("Vietnamese");
-  await expect(page.getByLabel("Accent of Vietnamese")).toHaveValue("Hanoi");
-  await expect(page.getByRole("button", { name: /voice for Vietnamese/ }), "there is none to choose").toHaveCount(0);
   expect(db.log).not.toContain("/v2/voice/settings");
-  expect(db.log).not.toContain("/v2/voice/library");
-});
-
-test("a language gets an accent and a native voice, which only a click adds", async ({ open }) => {
-  const { page, db } = await open({ at: "/settings/voice", service: elevenService(), allowErrors: [/400/] });
-  const vietnamese = page.getByRole("group", { name: "Vietnamese" });
-  await page.getByLabel("Add a language").selectOption("Vietnamese");
-  await expect(vietnamese.getByLabel("Accent of Vietnamese")).toHaveValue("Hanoi");
-  await vietnamese.getByText("The voice above says its phrases until you choose a native one.").waitFor();
-  const voices = vietnamese.getByRole("list", { name: "Voices for Vietnamese" });
-  await expect(voices.getByRole("listitem")).toHaveText([/^Giang.*In your ElevenLabs account/, /^Hien.*Northern accent/]);
-  await vietnamese.getByText("“Use” adds the voice to your ElevenLabs account").waitFor();
-  await voices.getByRole("button", { name: "Play a sample of Hien" }).click();
-  await voices.getByRole("button", { name: "Stop the sample of Hien" }).waitFor();
-  await voices.getByRole("button", { name: "Play a sample of Hien" }).waitFor();
-  expect(db.learning, "listening chooses nothing").toEqual([{ lang: "vi", accent: "Hanoi" }]);
-
-  db.fail["/v2/voice/learning"] = { status: 400, error: "Fillament’s key at ElevenLabs may not add voices." };
-  await voices.getByRole("button", { name: "Use Hien" }).click();
-  await page.getByText(/may not add voices/).waitFor();
-  delete db.fail["/v2/voice/learning"];
-  await voices.getByRole("button", { name: "Use Hien" }).click();
-  await vietnamese.getByText("Hien says its phrases.").waitFor();
-  await expect(voices).toHaveCount(0);
-  await expect(vietnamese.getByRole("button", { name: "Change the voice for Vietnamese" })).toBeFocused();
-  expect(db.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: "v_hien" }]);
-  expect(db.library.find((v: any) => v.id === "v_hien").added).toBe(true);
-  await page.reload();
-  await vietnamese.getByText("Hien says its phrases.").waitFor();
-
-  // One added at ElevenLabs meanwhile is there when the list is opened again.
-  db.library.unshift({ lang: "vi", id: "v_nhu", owner: "", name: "Nhu", accent: "standard", about: "Standard accent", sample: false, added: true });
-  await vietnamese.getByRole("button", { name: "Change the voice for Vietnamese" }).click();
-  await voices.getByRole("button", { name: "Use Nhu" }).click();
-  await vietnamese.getByText("Nhu says its phrases.").waitFor();
-  expect(db.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: "v_nhu" }]);
-
-  // A voice has one accent.
-  await vietnamese.getByLabel("Accent of Vietnamese").selectOption("Saigon");
-  await expect(voices.getByRole("listitem")).toHaveText([/^Nhu/, /^Giang/, /^Minh/]);
-  expect(db.learning).toEqual([{ lang: "vi", accent: "Saigon" }]);
-  await vietnamese.getByRole("button", { name: "Remove Vietnamese" }).click();
-  await expect(vietnamese).toHaveCount(0);
-  await page.getByLabel("Add a language").selectOption("French");
-  await expect(page.getByRole("group", { name: "French" }).getByRole("combobox"), "it has one accent").toHaveCount(0);
 });

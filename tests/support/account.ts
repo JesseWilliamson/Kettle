@@ -199,15 +199,6 @@ export function seed({ empty = false } = {}) {
         { id: "v_talia", name: "Talia", about: "Warm soft guide · American accent", sample: false },
       ],
     },
-    /** `Learning[]` in lib/schema/speech.ts, and ElevenLabs' voices for a language as `LibraryVoice`. */
-    learning: [],
-    library: [
-      { id: "v_giang", owner: "", name: "Giang", lang: "vi", accent: "standard", about: "Standard accent · Female, young", sample: true, added: true },
-      { id: "v_hien", owner: "o_hien", name: "Hien", lang: "vi", accent: "northern", about: "Warm and deep broadcaster · Northern accent · Female, middle-aged", sample: true, added: false },
-      { id: "v_minh", owner: "o_minh", name: "Minh", lang: "vi", accent: "southern", about: "Calm storyteller · Southern accent · Male, young", sample: true, added: false },
-    ],
-    /** The phrases that were said, as `lang: text`. */
-    said: [],
     /** How a sentence with maths is said, by how it is written. */
     spokenMaths: {},
     usd: 1.23,
@@ -675,24 +666,6 @@ const routes = {
   "/v2/voice/settings": (db, { voice }) => [200, Object.assign(db.voices, voice && { voice })],
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": () => [200, silence],
-  "/v2/voice/learning": (db, { change: { set, drop } = {} }) => {
-    if (drop) db.learning = db.learning.filter((l) => l.lang !== drop);
-    if (set) {
-      const { owner, ...given } = set;
-      const next = { ...given, accent: given.accent ?? (given.lang === "vi" ? "Hanoi" : undefined) };
-      const voice = db.library.find((v) => v.id === given.voice);
-      if (owner && voice?.owner === owner) voice.added = true;
-      db.learning = db.learning.some((l) => l.lang === next.lang) ? db.learning.map((l) => (l.lang === next.lang ? next : l)) : [...db.learning, next];
-    }
-    return [200, { learning: db.learning }];
-  },
-  "/v2/voice/library": (db, { lang, accent }) => {
-    const other = { Hanoi: "southern", Saigon: "northern" }[accent];
-    return [200, { voices: db.library.filter((v) => v.lang === lang && v.accent !== other).map(({ lang: _lang, ...v }) => v), more: true }];
-  },
-  "/v2/voice/say": (db, { lang, text }) => (db.said.push(lang + ": " + text), [200, silence]),
-  "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text) => ({ text })) } }],
-  "/v2/speech/files": (_db, { lang }) => [200, { model: "/model", language: "/" + lang, judge: "pronunciada 1.6.0 · " + lang }],
   "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
   "/v2/usage": (db) => [200, usage(db)],
   "/v2/ai": (_db, _input, { origin }) => [
