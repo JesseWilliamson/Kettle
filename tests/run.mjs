@@ -62,7 +62,7 @@ const areas = {
     tests: ["library", "pdf", "sidebar"],
     pictures: ["library", "PDF", "sidebar"],
   },
-  notes: { files: /^(components\/notes|lib\/(notes|schema\/notes))/, tests: ["notes", "pdf", "sidebar", "knowledge"], pictures: ["notes", "PDF", "knowledge"] },
+  notes: { files: /^(components\/notes|lib\/(notes|editor|schema\/notes))/, tests: ["notes", "note-editor", "pdf", "sidebar", "knowledge"], pictures: ["notes", "PDF", "knowledge"] },
   "at-work": { files: /^(components\/shell\/at-work|lib\/at-work)/, tests: ["at-work"], pictures: ["agents at work"] },
   settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components|app)\/(auth|home)\//, tests: ["addresses", "sign-in", "home"], pictures: ["sign-in", "home"] },

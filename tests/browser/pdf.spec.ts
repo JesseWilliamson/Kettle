@@ -73,17 +73,16 @@ test("a PDF is read page by page, and what it says leads to its page", async ({ 
   // The graph builder goes on from there.
   await expect(async () => {
     await page.clock.runFor(3000);
-    await expect(ui.row("Rivers.pdf").getByText("3 propositions")).toBeVisible({ timeout: 100 });
+    await expect(ui.row("Rivers").getByText("3 propositions")).toBeVisible({ timeout: 100 });
   }).toPass();
-  await ui.row("Rivers.pdf").getByRole("link").first().click();
-  const last = page.getByRole("region", { name: "Page 4" });
-  await expect(last.getByText("Page 4 · written down from its picture")).toBeAttached();
-  await expect(page.getByRole("region", { name: "Page 1" }).getByRole("heading", { name: "Rivers" })).toBeVisible();
+  await ui.row("Rivers").getByRole("link").first().click();
+  await expect(page.getByRole("separator", { name: "Page 4" })).toBeAttached();
+  await expect(ui.noteText.getByRole("heading", { name: "Rivers" })).toBeVisible();
   await expect(page.getByText("<!--")).toHaveCount(0);
-  await expect(last.locator(".katex").first()).toBeAttached();
+  await page.getByRole("button", { name: "Details" }).click();
   const link = page.getByRole("region", { name: "In your graph" }).getByRole("link", { name: "Page 2" });
   await expect(link).toHaveText("p. 2");
-  const top = () => page.getByRole("region", { name: "Page 2" }).evaluate((el) => el.getBoundingClientRect().top);
+  const top = () => page.getByRole("separator", { name: "Page 2" }).evaluate((el) => el.getBoundingClientRect().top);
   expect(await top()).toBeGreaterThan(400);
   await link.click();
   await expect.poll(top).toBeLessThan(120);

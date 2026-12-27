@@ -12,9 +12,12 @@ class Shown extends Error {
   }
 }
 
-/** Someone else changed it first. */
+/** Someone else changed it first. `data` goes to the page beside the message. */
 export class Conflict extends Shown {
   static readonly [mark] = "conflict";
+  constructor(message: string, readonly data?: { edited: true }) {
+    super(message);
+  }
 }
 /** The request can't be done as asked. */
 export class Invalid extends Shown {

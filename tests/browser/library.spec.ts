@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { seed, sourceId, written } from "../support/account";
+import { noteOf, seed, sourceId, written } from "../support/account";
 import { at, expect, noOverflow, test } from "../support/app";
 
 test("two files are imported one at a time and followed into the graph", async ({ open }) => {
   const { page, ui, db } = await open({ at: "/library", clock: "flow" });
   await page.getByRole("heading", { level: 1, name: "Library" }).waitFor();
-  await ui.row("Primes.md").getByText("5 propositions").waitFor();
+  await ui.row(/^Primes$/).getByText("5 propositions").waitFor();
   await page.getByLabel("Choose files to import").setInputFiles([
     {
       name: "Alpha.md",
@@ -43,28 +43,25 @@ test("two files are imported one at a time and followed into the graph", async (
   await queue.getByText("Skipped 2 files").click();
   await queue.getByText("Empty", { exact: true }).waitFor();
   await queue.getByText("Not a PDF, Markdown or text file").waitFor();
-  const alpha = ui.row("Alpha.md");
+  const alpha = ui.row("Alpha");
   await alpha.getByText(/Waiting|Reading/).waitFor();
   // The page asks again every few seconds while something is being read.
   await expect(async () => {
     await page.clock.runFor(3000);
     await expect(alpha.getByText("2 propositions")).toBeVisible({ timeout: 100 });
   }).toPass();
-  await ui.row("Beta.txt").getByText("1 proposition").waitFor();
+  await ui.row("Beta").getByText("1 proposition").waitFor();
   // It asked with a small request, and loaded the graph again when something had been read.
   expect(db.jobCalls).toBeGreaterThanOrEqual(1);
   expect(db.graphCalls).toBeLessThanOrEqual(3);
   await page.getByRole("button", { name: "Done" }).click();
-  // Deleting explains what goes with it.
-  await alpha.getByRole("button", { name: "Options for Alpha.md" }).click();
+  // It goes like any other note, after a chance to undo.
+  await alpha.getByRole("button", { name: "Options for Alpha" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Delete “Alpha.md”?" });
-  await dialog.getByText("2 propositions came only from this file and will be deleted").waitFor();
-  await dialog.getByRole("button", { name: "Delete note" }).click();
-  await page.getByText("Note deleted.").waitFor();
-  await expect(ui.row("Alpha.md")).toHaveCount(0);
-  expect(db.deletes.at(-1)).toEqual({ sourceId: sourceId("Alpha.md") });
-  expect(db.nodes.some((n) => n.provenance.some((p) => p.source === "src:" + sourceId("Alpha.md")))).toBeFalsy();
+  await expect(ui.row("Alpha")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).waitFor();
+  await page.clock.runFor(6500);
+  await expect.poll(() => db.nodes.some((n) => n.provenance.some((p) => p.source === "src:" + sourceId("Alpha.md")))).toBeFalsy();
 });
 
 const file = (name: string, text: string | Uint8Array) => ({ name, mimeType: "", buffer: Buffer.from(text as string) });
@@ -138,32 +135,29 @@ test("the table shows chats and notes, by tab, in any order, filtered", async ({
   db.notes.push(written());
   db.sources.push({ ...db.sources[0], id: sourceId("Physics/Atoms.md"), name: "Atoms.md", path: "Physics/Atoms.md" } as any);
   const { page, ui } = await open({ db, at: "/library" });
-  await expect.poll(() => names(page)).toEqual(["Prime numbers", "Why I like primes", "Graph theory basics", "Primes.md", "Atoms.md"]);
-  await ui.row("Prime numbers").getByText("Chat", { exact: true }).waitFor();
+  await expect.poll(() => names(page)).toEqual(["Prime numbers", "Why I like primes", "Graph theory basics", "Primes", "Atoms"]);
   await ui.row("Prime numbers").getByText("3 propositions").waitFor();
-  await ui.row("Why I like primes").getByText("Written here").waitFor();
-  await ui.row("Primes.md").getByText("Maths/Primes.md").waitFor();
   const header = page.getByRole("columnheader", { name: "Name" });
   await header.getByRole("button").click();
   await expect(header).toHaveAttribute("aria-sort", "ascending");
-  await expect.poll(() => names(page)).toEqual(["Atoms.md", "Graph theory basics", "Prime numbers", "Primes.md", "Why I like primes"]);
+  await expect.poll(() => names(page)).toEqual(["Atoms", "Graph theory basics", "Prime numbers", "Primes", "Why I like primes"]);
   await header.getByRole("button").click();
   await expect(header).toHaveAttribute("aria-sort", "descending");
   await page.getByRole("button", { name: "Sort by: Name" }).click();
   await page.getByRole("menuitemradio", { name: "In your graph" }).click();
-  await expect.poll(async () => (await names(page))[0]).toBe("Primes.md");
+  await expect.poll(async () => (await names(page))[0]).toBe("Primes");
   // The tabs have addresses, and work from the keyboard.
   await page.getByRole("tab", { name: "All" }).focus();
   await page.keyboard.press("ArrowRight");
   await at(page, "/library/notes");
-  await expect.poll(async () => (await names(page)).sort()).toEqual(["Atoms.md", "Primes.md", "Why I like primes"]);
+  await expect.poll(async () => (await names(page)).sort()).toEqual(["Atoms", "Primes", "Why I like primes"]);
   await page.keyboard.press("ArrowRight");
   await at(page, "/library/chats");
   await expect.poll(async () => (await names(page)).sort()).toEqual(["Graph theory basics", "Prime numbers"]);
   await page.getByRole("tab", { name: "All" }).click();
   const filter = page.getByRole("searchbox", { name: "Filter library" });
   await filter.fill("physics/");
-  await expect.poll(() => names(page)).toEqual(["Atoms.md"]);
+  await expect.poll(() => names(page)).toEqual(["Atoms"]);
   await filter.fill("zebra");
   await page.getByText("Nothing matches “zebra”.").waitFor();
   await filter.fill("");
@@ -175,9 +169,9 @@ test("a file that failed is read again from its stored text", async ({ open }) =
   const db = seed();
   Object.assign(db.sources[0], { status: "failed", error: "Reading stopped.", text: "The words." });
   const { page, ui } = await open({ db, at: "/library/notes" });
-  const row = ui.row("Primes.md");
+  const row = ui.row(/^Primes$/);
   await row.getByText("Reading stopped.").waitFor();
-  await row.getByRole("button", { name: "Try reading Primes.md again" }).click();
+  await row.getByRole("button", { name: "Try reading Primes again" }).click();
   await expect.poll(() => db.imports).toEqual([{ path: "Maths/Primes.md", text: "The words." }]);
   await expect(row.getByText("Reading stopped.")).toHaveCount(0);
   await at(page, "/library/notes");
@@ -212,7 +206,7 @@ test("the addresses of the Sources page lead to the Library and its notes", asyn
   expect((await request.get(site.origin + "/library/nothing")).status()).toBe(404);
   const { page } = await open({ at: "/sources/" + primes });
   await at(page, "/note/" + primes);
-  await page.getByRole("heading", { level: 1, name: "Primes.md" }).waitFor();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Primes");
 });
 
 test("an empty library says how to fill it", async ({ open }) => {
@@ -238,4 +232,60 @@ test("on a phone the Library is a list", async ({ open }) => {
   await page.getByRole("button", { name: "Undo" }).tap();
   await expect(list.getByRole("listitem")).toHaveCount(4);
   expect(db.notes).toHaveLength(1);
+});
+
+test("tags filter the notes, and are renamed and deleted for all of them at once", async ({ open }) => {
+  const db = seed();
+  db.notes.push(written({ id: "note_Tags00000001", title: "Sets", text: "---\ntags: [maths, maths/logic]\n---\nWords about #maths." }), written({ id: "note_Tags00000002", title: "Tides", text: "The #moon pulls." }));
+  const { page, ui } = await open({ db, at: "/library" });
+  await expect.poll(() => names(page)).toHaveLength(5);
+  const filter = page.getByRole("button", { name: /^Filter by tag/ });
+  const choose = async (tag: string) => {
+    await filter.click();
+    await page.getByRole("button", { name: new RegExp("^" + tag + " ?\\d") }).click();
+  };
+  await choose("moon");
+  await expect.poll(() => names(page)).toEqual(["Tides"]);
+  await choose("maths");
+  await expect.poll(() => names(page)).toEqual(["Sets"]);
+  await filter.click();
+  await page.getByRole("button", { name: "Options for tag maths", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("mathematics");
+  await page.getByRole("dialog").getByRole("button", { name: "Rename" }).click();
+  await expect.poll(() => db.notes[0].text).toBe("---\ntags: [mathematics, mathematics/logic]\n---\nWords about #mathematics.");
+  await expect(filter).toHaveAccessibleName("Filter by tag: mathematics");
+  await expect.poll(() => names(page)).toEqual(["Sets"]);
+  await filter.click();
+  await page.getByRole("button", { name: "Options for tag moon" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete “moon” from 1 note?" }).getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => db.notes[1].text).not.toContain("#moon");
+  // A tag in a note leads here.
+  await page.getByRole("button", { name: "Show all tags" }).click();
+  await ui.row("Sets").click();
+  await page.getByRole("group", { name: "Tags" }).getByRole("button", { name: "mathematics", exact: true }).click();
+  await at(page, "/library/notes");
+  await expect.poll(() => names(page)).toEqual(["Sets"]);
+});
+
+test("a file imported again asks before it replaces what was edited here", async ({ open }) => {
+  const { page, ui, db } = await open({ at: "/library", allowErrors: [/409/] });
+  const files = page.getByLabel("Choose files to import");
+  await files.setInputFiles([file("Alpha.md", "First words.")]);
+  await page.getByRole("heading", { name: "1 file imported" }).waitFor();
+  await page.getByRole("button", { name: "Done" }).click();
+  await ui.row("Alpha").click();
+  await expect(ui.noteText).toHaveText("First words.");
+  await ui.noteText.fill("Mine now.");
+  const now = () => noteOf(db, sourceId("Alpha.md")).text;
+  await expect.poll(now).toBe("Mine now.");
+  for (const [button, text] of [["Keep mine: Alpha.md", "Mine now."], ["Replace Alpha.md", "Newer words."]]) {
+    await ui.nav.getByRole("link", { name: /^Library/ }).click();
+    await files.setInputFiles([file("Alpha.md", "Newer words.")]);
+    await page.getByRole("button", { name: button }).click();
+    await expect(page.getByRole("button", { name: button })).toHaveCount(0);
+    await expect.poll(now).toBe(text);
+    await page.getByRole("button", { name: "Done" }).click();
+  }
 });

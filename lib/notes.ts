@@ -1,4 +1,4 @@
-// The notes the person writes. Words live here, outside React, so saving goes
+// The notes, written here or imported. Words live here, outside React, so saving goes
 // on while another view is open. Each change is
 //   1. kept in this browser (a draft) until the server has it, and
 //   2. saved shortly after, naming the version it was made from.
@@ -9,7 +9,9 @@ import { dismiss, toast } from "@/components/toaster";
 import { preferences } from "./account";
 import { api, ApiError, failure, type Note, type NoteSummary } from "./api";
 import { getRoute, navigate } from "./route";
-import { noteName, titleLimit } from "./schema/notes";
+import { aliasesOf, propertyOf, splitFront } from "./editor/front";
+import { scan } from "./editor/scan";
+import { noteName, titleLimit, type NoteFile, type NoteVersion } from "./schema/notes";
 import { getApp, loadGraph, startedJob } from "./store";
 
 type Words = { title: string; text: string };
@@ -17,7 +19,12 @@ export type Doc = Words & {
   id: string;
   /** The version these words were changed from; 0 before the first save. */
   rev: number;
+  createdAt?: string;
   updatedAt?: string;
+  /** Where it was imported from. */
+  file?: NoteFile;
+  /** Earlier versions that are kept, newest first. */
+  versions?: NoteVersion[];
   load: "loading" | "ready" | "missing" | "failed";
   save: "saved" | "unsaved" | "saving" | "failed" | "conflict" | "gone";
   error?: string;
@@ -48,7 +55,19 @@ const drop = (id: string) =>
     return { docs };
   });
 const dirty = (doc?: Doc) => !!doc && doc.save !== "saved";
-export const isWritten = (id: string) => id.startsWith("note_");
+
+/** Open editors. They write a note's text out a moment after a change; this
+    asks for what is still missing. */
+const pens = new Map<string, () => void>();
+export function holdPen(id: string, flush: () => void) {
+  pens.set(id, flush);
+  return () => void (pens.get(id) === flush && pens.delete(id));
+}
+/** The note with everything that was typed. */
+export function noteNow(id: string): Doc | undefined {
+  pens.get(id)?.();
+  return get().docs[id];
+}
 
 // The list -------------------------------------------------------------------
 const newest = (a: NoteSummary, b: NoteSummary) => b.updatedAt.localeCompare(a.updatedAt);
@@ -65,10 +84,16 @@ export async function loadNotes() {
     set({ listError: failure(e, "Couldn’t load your notes.") });
   }
 }
-function listed(doc: Doc, updatedAt: string) {
+/** What the list says of a note besides its name, as `entryOf` in lib/server/notes.ts does. */
+function factsOf(text: string) {
+  const { front } = splitFront(text);
+  const { tags, links } = scan(text);
+  return { icon: propertyOf(front, "icon") || undefined, tags, links, also: aliasesOf(front) };
+}
+function listed(doc: Doc, updatedAt: string, facts = false) {
   set((s) => {
     const old = s.list?.find((n) => n.id === doc.id);
-    const row = { id: doc.id, name: noteName(doc), createdAt: old?.createdAt ?? updatedAt, updatedAt, chars: doc.text.length };
+    const row: NoteSummary = { ...old, id: doc.id, name: noteName(doc), createdAt: old?.createdAt ?? updatedAt, updatedAt, chars: doc.text.length, ...(facts ? factsOf(doc.text) : {}) };
     return { list: [row, ...(s.list ?? []).filter((n) => n.id !== doc.id)].sort(newest) };
   });
 }
@@ -135,6 +160,8 @@ type Job = {
   timer: number;
   /** When the oldest unsaved change was made. */
   since: number;
+  /** The next save keeps the version it replaces. */
+  keep?: boolean;
   keeping: number;
   tries: number;
   sending?: Promise<void>;
@@ -199,18 +226,18 @@ function schedule(id: string, ms: number) {
 }
 export function saveNow(id: string): Promise<void> {
   const j = job(id);
-  const doc = get().docs[id];
+  const doc = noteNow(id);
   if (j.sending) return j.sending;
   window.clearTimeout(j.timer);
-  if (!dirty(doc) || doc.save === "conflict" || doc.save === "gone" || j.deleted) return Promise.resolve();
+  if (!doc || !dirty(doc) || doc.save === "conflict" || doc.save === "gone" || j.deleted) return Promise.resolve();
   j.since = 0;
   const words = { title: doc.title, text: doc.text };
   j.sent = [...j.sent.filter((h) => h !== hash(words)), hash(words)].slice(-30);
   patch(id, { save: "saving" });
   writeDraft(id);
-  j.sending = api.saveNote({ id, ...words, rev: doc.rev }).then(
+  j.sending = api.saveNote({ id, ...words, rev: doc.rev, ...(j.keep ? { keep: true } : {}) }).then(
     (note) => {
-      j.sending = undefined;
+      j.sending = j.keep = undefined;
       accepted(id, note, words);
     },
     (e) => {
@@ -226,11 +253,11 @@ function accepted(id: string, note: Note, words: Words) {
   const j = job(id);
   const done = same(doc, words);
   j.tries = 0;
-  patch(id, { rev: note.rev, updatedAt: note.updatedAt, save: done ? "saved" : "unsaved", error: undefined });
+  patch(id, { rev: note.rev, createdAt: note.createdAt, updatedAt: note.updatedAt, file: note.file, versions: note.versions, save: done ? "saved" : "unsaved", error: undefined });
   if (done) {
     window.clearTimeout(j.keeping);
     clearDraft(id, words);
-    listed(doc, note.updatedAt);
+    listed(doc, note.updatedAt, true);
     j.unread = true;
     window.clearTimeout(j.reading);
     j.reading = window.setTimeout(() => void settle(id), SETTLED);
@@ -245,7 +272,7 @@ function accepted(id: string, note: Note, words: Words) {
 export async function settle(id: string) {
   const j = job(id);
   await j.sending;
-  if (!j.unread || j.deleted || dirty(get().docs[id])) return;
+  if (!j.unread || j.deleted || dirty(noteNow(id))) return;
   j.unread = false;
   window.clearTimeout(j.reading);
   try {
@@ -267,6 +294,12 @@ function refused(id: string, e: unknown) {
     return void saveNow(id);
   }
   if (status === 404) return patch(id, { save: "gone", error: undefined });
+  // For a few minutes during an update of the site nothing can be stored: it goes on by itself.
+  if (status === 503 && j.tries < 10) {
+    patch(id, { save: "unsaved", error: undefined });
+    writeDraft(id);
+    return schedule(id, Math.min(30000, 2000 * 2 ** j.tries++));
+  }
   patch(id, { save: "failed", error: failure(e) });
   if (status === 0 || status === 429 || status >= 500) schedule(id, Math.min(30000, 2000 * 2 ** j.tries++));
 }
@@ -275,9 +308,11 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("beforeunload", (e) => {
   // Only when this browser can't keep the words either.
+  for (const flush of pens.values()) flush();
   for (const doc of Object.values(get().docs)) if (dirty(doc) && !job(doc.id).deleted && !writeDraft(doc.id)) e.preventDefault();
 });
 window.addEventListener("pagehide", () => {
+  for (const flush of pens.values()) flush();
   for (const [id, timer] of pendingDeletes) {
     window.clearTimeout(timer);
     clearDraft(id);
@@ -296,9 +331,18 @@ window.addEventListener("pagehide", () => {
   }
 });
 
+/** Goes back to how a note was. What it is now is kept as a version. */
+export function goBack(id: string, was: { title: string; text: string }) {
+  void noteNow(id);
+  job(id).keep = true;
+  edit(id, was);
+  void saveNow(id);
+}
+
 // Opening --------------------------------------------------------------------
 /** Shows what this browser has at once, then the server's newer version. */
 export function openNote(id: string) {
+  pens.get(id)?.();
   const { docs, fresh } = get();
   if (id === fresh) {
     if (!docs[id]) set({ docs: { ...docs, [id]: blank(id) } });
@@ -316,10 +360,10 @@ export function openNote(id: string) {
   }
   if (docs[id]?.load !== "ready") set({ docs: { ...docs, [id]: { ...blank(id), load: "loading" } } });
   api.note(id).then(
-    ({ title, text, rev, updatedAt }) => {
-      const doc = get().docs[id];
+    ({ title, text, rev, createdAt, updatedAt, file, versions }) => {
+      const doc = noteNow(id);
       // Not over words typed, or typed and saved, since we asked.
-      if (doc && !dirty(doc) && rev >= doc.rev) patch(id, { title, text, rev, updatedAt, load: "ready", error: undefined });
+      if (doc && !dirty(doc) && rev >= doc.rev) patch(id, { title, text, rev, createdAt, updatedAt, file, versions, load: "ready", error: undefined });
     },
     (e) => {
       const doc = get().docs[id];
@@ -340,13 +384,19 @@ export function newNote() {
 /** The next new note is another one. */
 export const renewFresh = () => set({ fresh: newId() });
 
+/** A copy as a note of its own, which opens. */
+export function duplicateNote(id: string) {
+  const doc = noteNow(id);
+  if (doc) navigate({ view: "note", noteId: copyOf(doc, noteName(doc) + " (copy)") });
+}
+
 /** Keeps both versions: ours becomes a note of its own. */
 export function keepBoth(id: string) {
-  const doc = get().docs[id];
+  const doc = noteNow(id);
   if (!doc?.theirs) return;
   const copy = copyOf(doc, noteName(doc) + " (my version)");
-  const { title, text, rev, updatedAt } = doc.theirs;
-  patch(id, { title, text, rev, updatedAt, save: "saved", theirs: undefined });
+  const { title, text, rev, updatedAt, versions } = doc.theirs;
+  patch(id, { title, text, rev, updatedAt, versions, save: "saved", theirs: undefined });
   settled(id);
   listed(get().docs[id], updatedAt);
   toast("Your version is now its own note.", {
@@ -355,14 +405,14 @@ export function keepBoth(id: string) {
 }
 /** Puts our version in place of the other one. */
 export function keepMine(id: string) {
-  const doc = get().docs[id];
+  const doc = noteNow(id);
   if (!doc?.theirs) return;
   patch(id, { rev: doc.theirs.rev, save: "unsaved", theirs: undefined });
   void saveNow(id);
 }
 /** After the note was deleted elsewhere: the words go on as a new note. */
 export function saveAsNew(id: string) {
-  const doc = get().docs[id];
+  const doc = noteNow(id);
   if (!doc) return;
   const copy = copyOf(doc, doc.title);
   navigate({ view: "note", noteId: copy }, { replace: true });
@@ -391,6 +441,7 @@ function settled(id: string) {
 const pendingDeletes = new Map<string, number>();
 export function deleteNote(id: string, onDeleted?: () => void) {
   if (pendingDeletes.has(id)) return;
+  noteNow(id);
   const j = job(id);
   j.deleted = true;
   window.clearTimeout(j.timer);

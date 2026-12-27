@@ -19,7 +19,7 @@ export const message = (status: number, error: string) => json(status, { error }
 
 /** The answer to an error the person can do something about. */
 export function explained(e: unknown) {
-  if (e instanceof Conflict) return message(409, e.message);
+  if (e instanceof Conflict) return json(409, { error: e.message, ...e.data });
   if (e instanceof Invalid) return message(400, e.message);
   if (e instanceof Unavailable) return message(503, e.message);
   if (e instanceof LimitReached) return json(429, { error: e.message, ...(e.limit && { limit: e.limit }) });

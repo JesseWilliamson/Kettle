@@ -360,30 +360,6 @@ export async function deleteNode(id: string) {
     });
   remember(id, null);
 }
-/** Propositions whose every mention comes from this source. */
-export function onlyFrom(sourceId: string): Proposition[] {
-  const origin = "src:" + sourceId;
-  return (getApp().graph?.nodes || []).filter(
-    (n) => n.provenance.length > 0 && n.provenance.every((p) => p.source === origin),
-  );
-}
-export async function deleteSource(id: string) {
-  await api.deleteSource(id);
-  const g = getApp().graph;
-  if (!g) return;
-  // Mirror the server: drop this source's provenance, then anything left without any.
-  const origin = "src:" + id;
-  const strip = <T extends { provenance: { source: string }[] }>(item: T) => ({
-    ...item,
-    provenance: item.provenance.filter((p) => p.source !== origin),
-  });
-  const nodes = g.nodes.map(strip).filter((n) => n.provenance.length);
-  const kept = new Set(nodes.map((n) => n.id));
-  const chains = g.chains
-    .map(strip)
-    .filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
-  setGraph({ ...g, nodes, chains, sources: g.sources.filter((s) => s.id !== id) });
-}
 
 // Usage ---------------------------------------------------------------------
 let usageLoadedAt = 0;

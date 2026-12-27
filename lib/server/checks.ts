@@ -8,9 +8,10 @@ import { createDocument } from "./document";
 import { Invalid } from "./errors";
 import { RUN_MS, STOPPED } from "./jobs";
 
-type Passage = { at: string; claims: Claim[] };
-export type NoteEntry = Omit<NoteChecks, "claims"> & { passages: Record<string, Passage> };
-type ChecksDoc = { version: 1; settings: CheckSettings; notes: Record<string, NoteEntry> };
+/** `left`: it was never checked, and nobody is asked about it until the person wants that. */
+type Passage = { at: string; claims: Claim[]; left?: boolean };
+export type NoteEntry = Omit<NoteChecks, "claims" | "left"> & { passages: Record<string, Passage> };
+export type ChecksDoc = { version: 1; settings: CheckSettings; notes: Record<string, NoteEntry> };
 
 /** Claims are the same when their words are, whatever the spacing. */
 export const claimId = (quote: string) =>
@@ -56,6 +57,29 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
     });
     return found;
   }
+  /** Passages of these notes have other fingerprints, although they say the same. `words` are those of their claims now. */
+  const renameParts = (account: string, renamed: Map<string, { parts: Map<string, string>; rev: { from: number; to: number } }>, words: (quote: string) => string) =>
+    document.update(account, (doc) => {
+      const claim = (c: Claim): Claim => {
+        const quote = words(c.quote);
+        return quote === c.quote ? c : { ...c, id: claimId(quote), quote, ...(c.correction ? { correction: words(c.correction) } : {}) };
+      };
+      const notes = { ...doc.notes };
+      for (const [id, { parts, rev }] of renamed) {
+        const entry = notes[id];
+        if (!entry) continue;
+        const passages = Object.fromEntries(Object.entries(entry.passages).map(([fp, p]) => [parts.get(fp) ?? fp, parts.has(fp) ? { ...p, claims: p.claims.map(claim) } : p]));
+        notes[id] = { ...entry, ...(entry.read?.rev === rev.from ? { read: { ...entry.read, rev: rev.to } } : {}), passages };
+      }
+      return { ...doc, notes };
+    });
+  /** The person asks for all of it: what was left is open again. */
+  const open = (account: string, id: string) =>
+    document.update(account, (doc) => {
+      const entry = doc.notes[id];
+      if (!entry || !Object.values(entry.passages).some((p) => p.left)) return doc;
+      return { ...doc, notes: { ...doc.notes, [id]: { ...entry, passages: Object.fromEntries(Object.entries(entry.passages).filter(([, p]) => !p.left)) } } };
+    });
   const forget = (account: string, id: string) =>
     document.update(account, (doc) => {
       if (!Object.hasOwn(doc.notes, id)) return doc;
@@ -82,7 +106,7 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
   }
   const detail = async (account: string, id: string): Promise<NoteChecks> => {
     const entry = (await document.read(account)).notes[id] ?? { passages: {} };
-    return { ...steps(entry), claims: claimsOf(entry) };
+    return { ...steps(entry), ...(Object.values(entry.passages).some((p) => p.left) ? { left: true } : {}), claims: claimsOf(entry) };
   };
   /** For the whole graph: a summary of each note, and what is disputed about each proposition. */
   async function overview(account: string) {
@@ -107,6 +131,6 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
     }
     return { checks, disputes };
   }
-  return { read: document.read, progress, store, dismiss, forget, settings, detail, overview };
+  return { read: document.read, update: document.update, progress, store, dismiss, renameParts, open, forget, settings, detail, overview };
 }
 export type Checks = ReturnType<typeof createChecks>;

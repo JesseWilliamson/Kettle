@@ -31,7 +31,7 @@ export function controls(page: Page) {
     /** The panel of one proposition. */
     details: (name?: string) => page.getByRole("tooltip", name ? { name } : {}),
     /** A row in the Library, by its whole name. */
-    row: (name: string) =>
+    row: (name: string | RegExp) =>
       page
         .getByRole("table", { name: "Library" })
         .getByRole("row")

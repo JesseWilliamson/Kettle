@@ -80,11 +80,13 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   // A note goes through the real routes and storage too.
   await ui.nav.getByRole("button", { name: "New note" }).click();
   await ui.noteTitle.fill("Kept");
+  // The page says nothing while all is well.
+  const kept = page.waitForResponse(async (r) => r.url().endsWith("/v2/notes/save") && (r.request().postDataJSON().text ?? "") === "Words to keep" && r.ok(), { timeout: 60_000 });
   await ui.noteText.fill("Words to keep");
-  await page.getByRole("status").filter({ hasText: /^\s*Saved$/ }).waitFor({ timeout: 60_000 });
+  await kept;
   const note = page.url();
   await page.reload();
-  await expect(ui.noteText).toHaveValue("Words to keep", { timeout: 30_000 });
+  await expect(ui.noteText).toHaveText("Words to keep", { timeout: 30_000 });
   expect(page.url()).toBe(note);
   await page.close();
   await stop();

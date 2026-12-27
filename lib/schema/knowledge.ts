@@ -77,9 +77,11 @@ export type Claim = {
 /** `budget`: the month's budget ran out before it was done. */
 export type Progress = { state: "running" | "done" | "failed" | "budget"; at: string; error?: string };
 export type NoteChecks = {
-  /** Reading a written note for its propositions; `rev` is the version read. */
+  /** Reading a note for its propositions; `rev` is the version read. */
   read?: Progress & { rev: number };
   check?: Progress;
+  /** Parts of it were never read or checked, and are left until somebody asks for it. */
+  left?: boolean;
   /** Oldest passage first. */
   claims: Claim[];
 };

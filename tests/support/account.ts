@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { pageAt } from "../../lib/pdf/pages";
-import { noteName } from "../../lib/schema/notes";
+import { aliasesOf, propertyOf, splitFront } from "../../lib/editor/front";
+import { retag, scan } from "../../lib/editor/scan";
+import { isImported, noteName } from "../../lib/schema/notes";
 import { practice, practiceRoutes, practiceTurn } from "./practice";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
@@ -169,8 +171,13 @@ export function seed({ empty = false } = {}) {
             ],
           },
         ],
-    /** Notes written in the app, as `Note` in lib/schema/notes.ts. */
+    /** Notes, as `Note` in lib/schema/notes.ts. An imported one is made from its
+        source until something changes it (`noteOf`). */
     notes: [],
+    /** The text of earlier versions: { [id]: { [rev]: { title, text } } }. */
+    versions: {},
+    /** Pictures and drawings in notes, as they were sent, by id. */
+    pictures: {},
     /** What is known: `Recall` by proposition, `NoteChecks` by note, the switches in Settings (lib/schema/knowledge.ts). */
     recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
     checks: {},
@@ -342,9 +349,55 @@ function kept(db, drawing, kind = drawing.kind) {
   return { id, ...(kind ? { kind } : {}), images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene, ...(drawing.accent ? { accent: drawing.accent } : {}) };
 }
 
+const hashOf = (text) => createHash("sha256").update(text).digest("hex");
+const baseName = (path) => path.split("/").pop().replace(/\.[^.]+$/, "");
+/** A note, also an imported one that nothing has changed. */
+export function noteOf(db, id) {
+  const note = db.notes.find((n) => n.id === id);
+  if (note) return note;
+  const source = db.sources.find((s) => s.id === id);
+  if (!source) return;
+  const text = db.imports.findLast((i) => sourceId(i.path) === id)?.text ?? source.text ?? primesText;
+  const { path, importedAt, pdf } = source;
+  return { id, title: baseName(path), text, createdAt: importedAt, updatedAt: importedAt, rev: 1, file: { path, importedAt, hash: hashOf(text), ...(pdf && { pdf }) }, versions: [] };
+}
+/** Puts in a note as it is after a change, and keeps how it was. */
+function changeNote(db, note, change, keep = false) {
+  const at = iso();
+  const edited = !note.file || hashOf(note.text) !== note.file.hash;
+  const versions = note.versions ?? [];
+  if (keep || !versions.length || !edited) {
+    (db.versions[note.id] ??= {})[note.rev] = { title: note.title, text: note.text };
+    versions.unshift({ rev: note.rev, at: note.updatedAt, until: at, chars: note.text.length });
+  }
+  if (!db.notes.includes(note)) db.notes.push(note);
+  const source = db.sources.find((s) => s.id === note.id);
+  Object.assign(note, change, { updatedAt: at, rev: note.rev + 1, versions });
+  if (source) Object.assign(source, { chars: note.text.length });
+  return note;
+}
+const some = (key, list) => (list.length ? { [key]: list } : {});
+/** As `entryOf` in lib/server/notes.ts. */
+function noteSummary(n) {
+  const { front } = splitFront(n.text);
+  const { tags, links } = scan(n.text);
+  const icon = propertyOf(front, "icon");
+  return {
+    id: n.id,
+    name: noteName(n),
+    createdAt: n.createdAt,
+    updatedAt: n.updatedAt,
+    chars: n.text.length,
+    ...(icon && { icon }),
+    ...some("tags", tags),
+    ...some("links", links),
+    ...some("also", aliasesOf(front)),
+    ...(n.file && { path: n.file.path }),
+  };
+}
 const noteList = (db) =>
-  db.notes
-    .map((n) => ({ id: n.id, name: noteName(n), createdAt: n.createdAt, updatedAt: n.updatedAt, chars: n.text.length }))
+  [...new Set([...db.notes.map((n) => n.id), ...db.sources.map((s) => s.id)])]
+    .map((id) => noteSummary(noteOf(db, id)))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 /** Counts and disputes, as `overview` in lib/server/checks.ts works them out. */
 function knownOf(db) {
@@ -399,7 +452,7 @@ const routes = {
         chains: db.chains,
         sources: db.sources,
         jobs: db.jobs,
-        notes: noteList(db),
+        notes: noteList(db).filter((n) => !isImported(n.id)),
         groups: db.groups,
         recall: db.recall,
         ...knownOf(db),
@@ -437,13 +490,17 @@ const routes = {
     const nodes = db.nodes.filter((n) => [n.name, n.statement, ...n.aliases].some((t) => t.toLowerCase().includes(q)));
     return [200, { nodes: nodes.slice(0, limit) }];
   },
-  "/v2/graph/import": async (db, { path, text, pdf }) => {
+  "/v2/graph/import": async (db, { path, text, pdf, replace }) => {
     db.inflight++;
     db.maxInflight = Math.max(db.maxInflight, db.inflight);
     await sleep(40);
     db.inflight--;
-    db.imports.push({ path, text, ...(pdf && { pdf }) });
     const id = sourceId(path);
+    const note = db.notes.find((n) => n.id === id);
+    if (note && !replace && note.text !== text && hashOf(note.text) !== note.file?.hash)
+      return [409, { error: "This note was edited here since it was imported.", edited: true }];
+    db.imports.push({ path, text, ...(pdf && { pdf }) });
+    if (note) changeNote(db, note, { text, file: { path, importedAt: iso(), hash: hashOf(text), ...(pdf && { pdf }) } }, true);
     db.sources = db.sources.filter((s) => s.id !== id);
     const source = {
       id,
@@ -495,13 +552,12 @@ const routes = {
     }
     if (!db.sources.some((s) => s.id === body.sourceId)) return [404, { error: "No such source." }];
     removeSource(db, body.sourceId);
+    db.notes = db.notes.filter((n) => n.id !== body.sourceId);
     return [200, { ok: true }];
   },
   "/v2/graph/source": (db, { id }) => {
-    const source = db.sources.find((s) => s.id === id);
-    if (!source) return [404, { error: "No such source." }];
-    const text = db.imports.findLast((i) => sourceId(i.path) === id)?.text ?? source.text ?? primesText;
-    return [200, { text }];
+    const note = isImported(id) && noteOf(db, id);
+    return note ? [200, { text: note.text }] : [404, { error: "No such source." }];
   },
   "/v2/notes": (db) => [
     200,
@@ -510,37 +566,57 @@ const routes = {
     },
   ],
   "/v2/notes/get": (db, { id }) => {
-    const note = db.notes.find((n) => n.id === id);
+    const note = noteOf(db, id);
     return note ? [200, note] : [404, { error: "No such note." }];
   },
-  "/v2/notes/save": (db, { id, title, text, rev }) => {
-    const note = db.notes.find((n) => n.id === id);
+  "/v2/notes/version": (db, { id, rev }) => {
+    const version = db.versions[id]?.[rev];
+    return version ? [200, version] : [404, { error: "This version isn’t kept any more." }];
+  },
+  "/v2/notes/tag": (db, { from, to }) => {
+    const changed = noteList(db).flatMap(({ id }) => {
+      const note = noteOf(db, id);
+      const text = retag(note.text, from, to);
+      return text === note.text ? [] : [noteSummary(changeNote(db, note, { text }))];
+    });
+    return [200, { notes: changed }];
+  },
+  "/v2/notes/picture": (db, { id, data, drawing, scene }) => {
+    if (data) return (db.pictures[id] ??= { data, drawing }), [200, { ok: true }];
+    const kept = db.pictures[id];
+    if (!kept || (scene && !kept.drawing)) return [404, { error: "No such picture." }];
+    return [200, scene ? kept.drawing : Buffer.from(kept.data, "base64")];
+  },
+  "/v2/notes/save": (db, { id, title, text, rev, keep }) => {
+    const note = noteOf(db, id);
     if (!note) {
       if (rev) return [404, { error: "This note was deleted." }];
-      db.notes.push({ id, title, text, createdAt: iso(), updatedAt: iso(), rev: 1 });
+      db.notes.push({ id, title, text, createdAt: iso(), updatedAt: iso(), rev: 1, versions: [] });
       return [200, db.notes.at(-1)];
     }
     if (note.title === title && note.text === text) return [200, note];
     if (note.rev !== rev) return [409, { error: "This note was changed somewhere else.", note }];
-    Object.assign(note, { title, text, updatedAt: iso(), rev: rev + 1 });
-    return [200, note];
+    return [200, changeNote(db, note, { title, text }, keep)];
   },
   "/v2/notes/delete": (db, { id }) => {
-    if (!db.notes.some((n) => n.id === id)) return [404, { error: "No such note." }];
+    if (!noteOf(db, id)) return [404, { error: "No such note." }];
     db.notes = db.notes.filter((n) => n.id !== id);
+    if (isImported(id)) removeSource(db, id);
     return [200, { ok: true }];
   },
-  "/v2/notes/read": (db, { id }) => {
-    const note = db.notes.find((n) => n.id === id);
-    if (!note && !db.sources.some((s) => s.id === id)) return [404, { error: "No such note." }];
+  "/v2/notes/read": (db, { id, all }) => {
+    const note = noteOf(db, id);
+    if (!note) return [404, { error: "No such note." }];
     const at = iso();
+    const { left, ...known } = db.checks[id] ?? {};
     db.checks[id] = {
       claims: [],
-      ...db.checks[id],
-      ...(note ? { read: { state: "done", at, rev: note.rev } } : {}),
+      ...known,
+      ...(left && !all && { left }),
+      read: { state: "done", at, rev: note.rev },
       check: { state: "done", at },
     };
-    db.jobs.unshift({ id: "job_" + ++db.seq, kind: note ? "note" : "check", target: id, state: "done", createdAt: at, updatedAt: at });
+    db.jobs.unshift({ id: "job_" + ++db.seq, kind: isImported(id) ? "source" : "note", target: id, state: "done", createdAt: at, updatedAt: at });
     return [200, { job: db.jobs[0] }];
   },
   "/v2/notes/checks": (db, { id }) => [200, db.checks[id] ?? { claims: [] }],

@@ -64,8 +64,8 @@ export type JobState = z.infer<typeof JobState>;
 export const JobKind = z.enum(["source", "chat", "note", "check", "memory", "groups"]);
 export const Job = z.object({
   id: z.string(),
-  /** source: read an imported note. chat: read answers. note: read a written
-      note. check: check a note's facts. memory: grade the answers of old chats.
+  /** source: read an imported note. note: read one written here. chat: read
+      answers. check: check a note's facts. memory: grade the answers of old chats.
       groups: "find" topics, or "sort" propositions into those there are. */
   kind: JobKind,
   target: z.string(),

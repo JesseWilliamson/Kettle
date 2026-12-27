@@ -4,6 +4,7 @@
 // signedIn() in routes and by the page itself.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { EMBED_HTML, EMBED_PATH, embedHeaders, embedUrl } from "@/lib/server/interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "@/lib/server/interactive/loader";
 import { chatOrigin, interactiveUrl, originFor, securityHeaders, siteOrigin, speechHosts, voiceHost } from "@/lib/server/site";
 
@@ -53,7 +54,7 @@ function pagePolicy(nonce: string) {
     "font-src 'self' data:",
     ["connect-src 'self'", chat, voiceHost()].filter(Boolean).join(" "),
     "worker-src 'self' blob:",
-    ...(interactiveUrl() ? ["frame-src " + interactiveUrl()] : []),
+    ...(interactiveUrl() ? [`frame-src ${interactiveUrl()} ${embedUrl(interactiveUrl())}`] : []),
     "manifest-src 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
@@ -65,12 +66,14 @@ function pagePolicy(nonce: string) {
 export function proxy(request: NextRequest) {
   const { pathname: path, search } = request.nextUrl;
   const { method, headers } = request;
-  // The interactive pages' own domain answers with the one page they open in,
-  // and that page is served nowhere else.
+  // The interactive pages' own domain answers with the page they open in and the
+  // one that shows other sites in notes, and these are served nowhere else.
   const pages = !process.env.CHAT_ONLY && interactiveUrl() && new URL(interactiveUrl()).host === headers.get("host");
   if (pages && path === LOADER_PATH && (method === "GET" || method === "HEAD"))
     return new NextResponse(LOADER_HTML, { headers: { ...loaderHeaders(siteOrigin()), "strict-transport-security": securityHeaders["strict-transport-security"], "cache-control": "public, max-age=300" } });
-  if (pages || path === LOADER_PATH) return refuse(404);
+  if (pages && path === EMBED_PATH && (method === "GET" || method === "HEAD"))
+    return new NextResponse(EMBED_HTML, { headers: { ...embedHeaders(siteOrigin()), "strict-transport-security": securityHeaders["strict-transport-security"], "cache-control": "public, max-age=300" } });
+  if (pages || path === LOADER_PATH || path === EMBED_PATH) return refuse(404);
   if (path === "/health") return NextResponse.next();
   // The chat function runs this same app behind its own URL and serves
   // nothing else; the site's own function never serves /chat.

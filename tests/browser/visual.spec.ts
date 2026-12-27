@@ -479,7 +479,7 @@ function fullLibrary() {
 state("sidebar", async ({ open, shot, phone }) => {
   const { page, ui } = await open({ db: fullLibrary() });
   if (phone) await ui.openMenu.click();
-  await ui.section("Notes").getByRole("link", { name: "Rings.md" }).waitFor();
+  await ui.section("Notes").getByRole("link", { name: "Rings" }).waitFor();
   await shot(page, "sidebar");
   await ui.section("Recents").getByRole("button", { name: "Recents" }).click();
   await ui.section("Chats").getByRole("button", { name: "Chats", exact: true }).click();
@@ -526,10 +526,12 @@ state("library", async ({ open, shot }) => {
   ]);
   await page.getByRole("heading", { name: "1 file imported" }).waitFor();
   await shot(page, "library-imported");
-  await main.getByRole("button", { name: "Options for Primes.md" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page.getByRole("alertdialog").waitFor();
-  await shot(page, "library-delete");
+  const db = fullLibrary();
+  db.notes[0].text = "---\ntags: [maths, maths/numbers]\nicon: 🔢\n---\n" + db.notes[0].text;
+  const tagged = await open({ db, at: "/library" });
+  await tagged.page.getByRole("button", { name: "Filter by tag" }).click();
+  await tagged.page.getByRole("button", { name: /^maths ?\d/ }).waitFor();
+  await shot(tagged.page, "library-tags");
   const none = await open({ db: seed({ empty: true }), at: "/library" });
   await none.page.getByRole("heading", { name: "Your library is empty" }).waitFor();
   await shot(none.page, "library-empty");
@@ -568,21 +570,65 @@ state("PDF", async ({ open, shot, phone }) => {
   write();
   if (phone) await page.keyboard.press("Escape");
   await seen(page.getByRole("heading", { name: "1 file imported" }));
-  await page.getByRole("main").getByRole("link", { name: /Flow/ }).first().click();
-  await seen(page.locator(".fa-md .katex"));
+  const flow = page.getByRole("main").getByRole("link", { name: /Flow/ }).first();
+  await seen(flow);
+  await flow.click();
+  await seen(page.locator(".ne .katex").first());
   await page.mouse.move(700, 1);
   await shot(page, "pdf-text");
 });
+const EVERY = `---
+tags: [maths, calculus]
+icon: 📐
+---
+
+It comes from the *product rule*, read **backwards**. See [[Primes]] and \`code\`, on [[2026-07-28]] with $e^{i\\pi}=-1$ and #analysis.
+
+$$
+\\begin{aligned}\\int u\\,dv &= uv - \\int v\\,du \\\\ &= x e^x - e^x\\end{aligned}
+$$
+
+## When to use it
+
+- A product of two *kinds* of function
+  - and nested
+- Another
+
+1. First
+2. Second
+
+- [ ] Try it on $x e^x$
+- [x] Done already
+
+> [!toggle]- What is folded
+
+> Quoted words.
+
+> [!tip] Remember
+> The order matters.
+
+\`\`\`python
+def f(x):
+    return x * 2  # twice
+\`\`\`
+
+| Name | Value |
+| --- | ---: |
+| $\\pi$ | 3.14 |
+
+> [!columns]
+> > [!column]
+> > On the left
+>
+> > [!column]
+> > On the right
+
+The end.`;
 state("notes", async ({ open, shot }) => {
   const db = fullLibrary();
   const { page, ui } = await open({ db, at: "/note/note_Seed00000001", allowErrors: [/409/] });
-  await expect(ui.noteText).toHaveValue(/atoms/);
+  await expect(ui.noteText).toContainText("atoms");
   await shot(page, "note");
-  await page.getByRole("button", { name: "Preview" }).click();
-  await page.mouse.move(700, 1);
-  await page.locator(".fa-md .katex").waitFor();
-  await shot(page, "note-preview");
-  await page.getByRole("button", { name: "Edit" }).click();
   Object.assign(db.notes[0], { text: "Changed", rev: 9 });
   await ui.noteText.fill("They are the atoms of arithmetic.");
   await page.clock.runFor(1000);
@@ -590,7 +636,21 @@ state("notes", async ({ open, shot }) => {
   await shot(page, "note-conflict");
   const file = await open({ db: fullLibrary(), at: "/note/" + sourceId("Maths/Primes.md") });
   await file.page.getByRole("heading", { name: "Euclid’s argument" }).waitFor();
+  await file.page.getByRole("button", { name: "Details" }).click();
+  await file.page.getByRole("region", { name: "In your graph" }).waitFor();
   await shot(file.page, "note-imported");
+  const blocks = fullLibrary();
+  Object.assign(blocks.notes[0], { title: "Integration by parts", text: EVERY });
+  const all = await open({ db: blocks, at: "/note/note_Seed00000001" });
+  await all.ui.noteText.locator(".katex-display").waitFor();
+  await all.page.mouse.move(700, 1);
+  await shot(all.page, "note-blocks");
+  await all.ui.noteText.getByText("The end.").scrollIntoViewIfNeeded();
+  await all.ui.noteText.getByText("The end.").click();
+  await all.page.keyboard.press("End");
+  await all.page.keyboard.type(" /");
+  await all.page.getByRole("listbox").waitFor();
+  await shot(all.page, "note-menu");
   const fresh = await open({ at: "/note" });
   await expect(fresh.ui.noteTitle).toBeFocused();
   await shot(fresh.page, "note-new");
@@ -624,9 +684,13 @@ state("knowledge", async ({ open, options, shot, phone }) => {
   await ui.details("Every number has a prime factor").getByText("82 % likely to recall").waitFor();
   await shot(page, "graph-tested");
   const note = await open({ db: data, at: "/note/" + noteId });
-  await note.page.getByRole("group", { name: "Disputed claim" }).waitFor();
-  await note.page.getByText(/looked up on the web/).scrollIntoViewIfNeeded();
-  await shot(note.page, "note-checked");
+  await note.ui.noteText.locator(".ne-claim").first().click();
+  await expect(async () => {
+    await note.page.clock.runFor(200);
+    expect(await note.page.getByRole("dialog", { name: "Disputed claim" }).isVisible()).toBe(true);
+  }).toPass();
+  await note.page.mouse.move(700, 1);
+  await shot(note.page, "note-claim");
   const chat = await ask(open, pendulum, { db: learning(), answer: { choice: 2, confidence: 80, thinking: "They cancel." } });
   await chat.page.getByRole("list", { name: "In your graph" }).scrollIntoViewIfNeeded();
   await shot(chat.page, "chat-still-to-learn");

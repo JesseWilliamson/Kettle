@@ -21,6 +21,7 @@ import type { Clients } from "./clients";
 import { examples } from "@/lib/diagram/examples";
 import { mermaids, sketches } from "@/lib/sketch/examples";
 import { demo } from "./interactive/demo";
+import { EMBED_HTML, EMBED_PATH, embedHeaders } from "./interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
 import { practiceDemo } from "./practice-demo";
@@ -185,6 +186,7 @@ function standIn(): Clients["ai"] {
 async function interactivePages(app: string) {
   const port = Number(process.env.INTERACTIVE_PORT || Number(process.env.PORT || 3000) + 1);
   const server = createServer((request, response) => {
+    if (request.url === EMBED_PATH) return response.writeHead(200, embedHeaders(app)).end(EMBED_HTML);
     if (request.url !== LOADER_PATH) return response.writeHead(404).end();
     response.writeHead(200, loaderHeaders(app)).end(LOADER_HTML);
   });

@@ -10,5 +10,5 @@ export const POST = signedIn(
     return saved.note;
   },
   // The longest note, with room for JSON escaping.
-  { limit: 3 * 1024 * 1024 },
+  { limit: 5 * 1024 * 1024 },
 );

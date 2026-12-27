@@ -2,10 +2,11 @@
 // the tools, built on the clients for this process. Route handlers reach
 // everything through `services()`.
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { addingFeature } from "./adding";
 import { createAgents } from "./agents";
 import { createChecks } from "./checks";
-import { createExtraction } from "./extract";
+import { createExtraction, fingerprint } from "./extract";
 import { createFactChecker } from "./fact-check";
 import { createGraph } from "./graph";
 import { createMcp, graphTools } from "./graph-tools";
@@ -13,7 +14,9 @@ import { createGroups } from "./groups";
 import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
 import { createNoteReader } from "./note-reader";
-import { createNotes } from "./notes";
+import { withOldFiles } from "./move-files";
+import { createTags } from "./note-tags";
+import { asImported, createNotes, publicSummary } from "./notes";
 import { withOtherModels } from "./openrouter";
 import { sayFeature } from "./say-feature";
 import { createSearch } from "./search";
@@ -23,7 +26,8 @@ import { createSounds } from "./sounds";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import { pagesOf } from "@/lib/pdf/pages";
-import { atWork, Source as SourceShape, type Job, type Proposition, type Source } from "@/lib/schema/graph";
+import { atWork, type Job, type Proposition, type Source } from "@/lib/schema/graph";
+import { isImported, noteName, titleLimit } from "@/lib/schema/notes";
 import { createAi, type ChatFeature } from "./ai";
 import { calculatorFeature } from "./calculator";
 import { createChats, isChatId } from "./chats";
@@ -31,24 +35,27 @@ import { productionClients, type Clients } from "./clients";
 import { createDiagrams } from "./diagrams";
 import { drawingFeature } from "./drawing-feature";
 import { createDrawings } from "./drawings";
-import { Invalid } from "./errors";
+import { Conflict, Invalid } from "./errors";
 import { createBuilder } from "./interactive/build";
 import { createInteractives } from "./interactive/feature";
 import { s3Files } from "./interactive/s3";
 import { createStore as createInteractiveStore } from "./interactive/store";
 import { DAY, RUN_MS } from "./jobs";
 import { createPageReader } from "./page-reader";
+import { createPictures } from "./pictures";
 import { createPathways } from "./pathway-feature";
 import { createPractice } from "./practice";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
+import { sourcesOf } from "./sources";
 import { keyTerms } from "./key-terms";
 import { createSpeaking } from "./speaking";
 import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
 
-const PdfFile = SourceShape.shape.pdf;
+const PageNumber = z.number().int().positive().max(999_999);
+const PdfFile = z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/), pages: PageNumber, lost: z.array(PageNumber).max(5000).optional() }).optional();
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 
 // A note not changed for this long is no longer being edited, whatever its page said.
@@ -86,7 +93,6 @@ function build(clients: Clients) {
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
   const drawings = createDrawings({ s3, bucket });
-  const notes = createNotes({ s3, bucket });
   const memory = createMemory({ s3, bucket });
   const checks = createChecks({ s3, bucket });
   const knowledge = createKnowledge({ graph, memory, checks });
@@ -102,6 +108,9 @@ function build(clients: Clients) {
     s3,
     bucket,
   });
+  const notes = withOldFiles({ notes: createNotes({ s3, bucket }), graph, checks, extraction });
+  const pictures = createPictures({ s3, bucket });
+  const tags = createTags({ notes, graph, checks, extraction });
   const reader = createNoteReader({ client, model, graph, notes, checks, extraction, usage });
   const checker = createFactChecker({ client, model, graph, notes, checks, usage });
   const groups = createGroups({ s3, bucket, client, usage, graph });
@@ -134,8 +143,14 @@ function build(clients: Clients) {
     const active = (await graph.jobs.list(account)).find((j) => j.kind === "groups" && atWork(j));
     return active ?? startJob(account, "groups", "sort");
   }
-  /** `pdf`: which file it is that the text was taken from, and how many pages it has. */
-  async function importSource(account: string, rawPath: unknown, text: unknown, pdf?: unknown): Promise<{ source: Source; job: Job }> {
+  /** Whether reading or checking a note is asked for by how it came here. */
+  const readJob = (id: string): Job["kind"] => (isImported(id) ? "source" : "note");
+  /**
+   * Makes a file a note, or replaces the note it was before. `pdf`: which file
+   * it is that the text was taken from, and how many pages it has. `replace`:
+   * also when the note was edited here since.
+   */
+  async function importSource(account: string, rawPath: unknown, text: unknown, { pdf, replace }: { pdf?: unknown; replace?: unknown } = {}): Promise<{ source: Source; job: Job }> {
     const path = sourcePath(rawPath);
     if (typeof text !== "string") throw new Invalid("text must be a string.");
     if (Buffer.byteLength(text, "utf8") > MAX_SOURCE_BYTES)
@@ -144,29 +159,62 @@ function build(clients: Clients) {
     const file = PdfFile.safeParse(pdf);
     if (!file.success) throw new Invalid("pdf must say the file’s hash and how many pages it has.");
     if (file.data && !pagesOf(text).length) throw new Invalid("The text of a PDF has to say where its pages begin.");
-    const existing = (await graph.read(account)).sources[id];
-    // A source that was deleted is read again in full when imported again;
-    // re-importing a source that still exists reads only its changed parts.
+    const existing = await notes.get(account, id);
+    if (existing && replace !== true && existing.text !== text && !asImported(existing)) throw new Conflict("This note was edited here since it was imported.", { edited: true });
+    // One that was deleted is read again in full when imported again. Of one
+    // that still exists only what changed is, and what couldn't be read before.
     if (!existing) await extraction.forget(account, { sourceId: id });
-    await graph.putSourceText(account, id, text);
-    const source: Source = await graph.upsertSource(account, {
+    const importedAt = new Date().toISOString();
+    const [note] = await notes.importAll(account, [{ id, title: fileName(path).slice(0, titleLimit), text, file: { path, importedAt, hash: fingerprint(text), ...(file.data ? { pdf: file.data } : {}) } }]);
+    if (await reader.open(account, id)) await checks.open(account, id);
+    const job = await startJob(account, "source", id);
+    const source: Source = {
       id,
-      name: fileName(path),
+      name: noteName(note),
       path,
       chars: text.length,
-      importedAt: new Date().toISOString(),
+      importedAt,
       status: "queued",
-      ...(existing?.stats ? { stats: existing.stats } : {}),
       ...(file.data ? { pdf: file.data } : {}),
-    });
-    const job = await startJob(account, "source", id);
-    if (job.state !== "failed") return { source, job };
-    return { source: await graph.upsertSource(account, { ...source, status: "failed", error: job.error }), job };
+    };
+    return { source: job.state === "failed" ? { ...source, status: "failed", error: job.error } : source, job };
   }
-  /** Takes a deleted note's claims and results away with it. */
-  async function forgetNote(account: string, id: string) {
+  /** Takes a deleted note's claims and results away with it, and the pictures no other note has. */
+  async function forgetNote(account: string, id: string, files: string[] = []) {
     await reader.forget(account, id);
     await checks.forget(account, id);
+    // The text it had before notes were of one kind.
+    if (isImported(id)) await graph.deleteSource(account, id);
+    if (files.length) await pictures.remove(account, files);
+  }
+  /** Deletes a note and all that came only from it. False when there is none. */
+  async function deleteNote(account: string, id: unknown) {
+    const files = await notes.remove(account, id);
+    if (files) await forgetNote(account, id as string, files);
+    return Boolean(files);
+  }
+  /** The graph with its notes: `sources` are the imported ones, `notes` those written here. */
+  async function overview(account: string) {
+    // An old instance may still import files the old way while a new one is deployed.
+    if (Object.keys((await graph.read(account)).sources).length) await notes.moveFiles(account).catch((e) => console.error("move files", e?.name, e?.message));
+    const index = await notes.index(account);
+    const { backfilled, ...known } = await knowledge.read(account);
+    await upkeep(account, { backfilled }).catch((e) => console.error("upkeep", e?.name, e?.message));
+    const snapshot = await graph.snapshot(account);
+    const topics = await groups.view(account, Object.fromEntries(snapshot.nodes.map((n) => [n.id, n])));
+    return {
+      ...snapshot,
+      sources: sourcesOf(index, { ...snapshot, waiting: snapshot.sources }, known.checks),
+      notes: index.filter((n) => !n.file).map(publicSummary),
+      groups: topics,
+      ...known,
+    };
+  }
+  /** Every imported note, with how far reading it is. */
+  async function sources(account: string) {
+    const [index, known] = await Promise.all([notes.index(account), checks.overview(account)]);
+    const snapshot = await graph.snapshot(account);
+    return sourcesOf(index, { ...snapshot, waiting: snapshot.sources }, known.checks);
   }
   /**
    * Starts what should have started by itself: reading notes whose page closed
@@ -178,12 +226,12 @@ function build(clients: Clients) {
     const month = new Date().toISOString().slice(0, 7);
     const waiting = written.filter((n) => {
       const read = entries[n.id]?.read;
-      if (Date.now() - Date.parse(n.updatedAt) < SETTLED_MS) return false;
+      if (n.waiting || Date.now() - Date.parse(n.updatedAt) < SETTLED_MS) return false;
       if (!read || read.rev < n.rev) return true;
       if (read.state === "running") return Date.now() - Date.parse(read.at) > RUN_MS;
       return read.state === "budget" && read.at.slice(0, 7) < month;
     });
-    for (const n of waiting.slice(0, UPKEEP_NOTES)) await startJob(account, "note", n.id, { reuse: true });
+    for (const n of waiting.slice(0, UPKEEP_NOTES)) await startJob(account, readJob(n.id), n.id, { reuse: true });
     // One that fails would otherwise start again each time the graph is loaded.
     const jobs = await graph.jobs.list(account);
     const may = (kind: Job["kind"]) => {
@@ -194,7 +242,7 @@ function build(clients: Clients) {
     if (!backfilled && may("memory") && (await chats.list(account)).length) await startJob(account, "memory", "answers", { reuse: true });
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools = graphTools({ graph, notes, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
+  const tools = graphTools({ graph, notes, sources, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
   const pathways = createPathways({ chats, graph, recall: async (account) => (await knowledge.recall(account)).recall });
   const chatModel = process.env.AI_MODEL || "claude-opus-5-6";
   const { verify } = clients;
@@ -226,6 +274,8 @@ function build(clients: Clients) {
     chats,
     drawings,
     notes,
+    pictures,
+    tags,
     pathways,
     practice,
     interactives,
@@ -249,8 +299,9 @@ function build(clients: Clients) {
     spokenMaths,
     readPage,
     sounds,
-    upkeep,
-    forgetNote,
+    overview,
+    deleteNote,
+    readJob,
     extraction,
     enqueue,
     startJob,

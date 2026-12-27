@@ -11,7 +11,7 @@ import type { Mark, Pathway } from "./schema/pathway";
 import type { PracticeHome, PracticeSession, PracticeStart } from "./schema/practice";
 import type { Place } from "./practice/forms";
 import type { Agent } from "./schema/agents";
-import type { Note, NoteSave, NoteSummary } from "./schema/notes";
+import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
 import type { Learning, Phrase } from "./schema/speech";
 import type { LearningChange, LibraryVoice, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
@@ -90,6 +90,17 @@ const list = <T>(value: unknown): T[] =>
   Array.isArray(value) ? value : value && typeof value === "object" ? (Object.values(value) as T[]) : [];
 
 type GroupChange = { save: TopicEdit } | { remove: string } | { take: { query: string; color: string }[] } | { find?: boolean; sort?: boolean };
+async function notePicture(id: string, scene?: boolean) {
+  const r = await accountFetch("/v2/notes/picture", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, ...(scene ? { scene } : {}) }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new ApiError(fallback(r.status), r.status);
+  return r;
+}
+
 /** One version of an interactive page. */
 type PageRef = { id: string; version: number };
 
@@ -171,9 +182,12 @@ export const api = {
   /** `/v2/graph/search` */
   search: (query: string, limit = 8) =>
     call<{ nodes: Proposition[] }>("/v2/graph/search", { query, limit }).then((r) => list<Proposition>(r.nodes)),
-  /** `/v2/graph/import` — extraction runs later in the worker. */
-  importSource: (path: string, text: string, signal?: AbortSignal, pdf?: Source["pdf"]) =>
-    call<{ source: Source; job: Job }>("/v2/graph/import", { path, text, ...(pdf ? { pdf } : {}) }, 120000, signal),
+  /** `/v2/graph/import` — makes the file a note, which is read later in the
+      worker. When that note was edited here since it was imported, this is a
+      409 with `data.edited`, until `replace` says that the file wins. The old
+      text is kept as a version. */
+  importSource: (path: string, text: string, signal?: AbortSignal, pdf?: Source["pdf"], replace?: boolean) =>
+    call<{ source: Source; job: Job }>("/v2/graph/import", { path, text, ...(pdf ? { pdf } : {}), ...(replace ? { replace } : {}) }, 120000, signal),
   /** `/v2/pdf/page` — a page of a PDF, written down from its picture (JPEG in
       base64). `letters` is what the file says about it. Until `done`, ask again
       with what is `written`. */
@@ -184,20 +198,34 @@ export const api = {
   /** `/v2/graph/delete` with a proposition id; chains that use it go too. */
   deleteNode: (nodeId: string) => call<{ ok: true }>("/v2/graph/delete", { nodeId }),
   /** `/v2/graph/delete` with a source id; what only it supports goes too. */
-  deleteSource: (sourceId: string) => call<{ ok: true }>("/v2/graph/delete", { sourceId }),
   /** `/v2/graph/source` — the text of an imported file. */
   sourceText: (id: string) => call<{ text: string }>("/v2/graph/source", { id }, 60000).then((r) => r.text),
-  /** `/v2/notes` — summaries of the notes the person wrote, newest first. */
+  /** `/v2/notes` — summaries of all notes, written and imported, newest first. */
   notes: () => call<{ notes: NoteSummary[] }>("/v2/notes").then((r) => list<NoteSummary>(r.notes)),
-  /** `/v2/notes/get` */
+  /** `/v2/notes/get` — with the versions that are kept, but not their text. */
   note: (id: string) => call<Note>("/v2/notes/get", { id }, 60000),
   /** `/v2/notes/save` — a 409's `data.note` is the note as it is now. */
   saveNote: (note: NoteSave) => call<Note>("/v2/notes/save", note, 60000),
   /** `/v2/notes/delete` */
   deleteNote: (id: string) => call<{ ok: true }>("/v2/notes/delete", { id }),
-  /** `/v2/notes/read` — editing is over: reads a written note's changes into the
-      graph and checks them. Checks an imported note. */
-  readNote: (id: string) => call<{ job: Job }>("/v2/notes/read", { id }),
+  /** `/v2/notes/version` — how a note was. To go back to it, save it with `keep`. */
+  noteVersion: (id: string, rev: number) => call<{ title: string; text: string }>("/v2/notes/version", { id, rev }, 60000),
+  /** `/v2/notes/tag` — calls a tag something else in all notes, or with null
+      takes it out of them. Resolves to the notes that changed. */
+  renameTag: (from: string, to: string | null) => call<{ notes: NoteSummary[] }>("/v2/notes/tag", { from, to }, 60000).then((r) => list<NoteSummary>(r.notes)),
+  /** `/v2/notes/picture` — keeps a picture (`pic_` and 12 letters or digits, then
+      .png, .jpg, .webp or .gif) or a drawing (`draw_…`, with its picture as PNG)
+      under an id made here. `data` is base64, at most 3.5 MB of file. What is
+      stored under an id never changes. */
+  savePicture: (id: string, data: string, drawing?: NoteDrawing) => call<{ ok: true }>("/v2/notes/picture", { id, data, ...(drawing ? { drawing } : {}) }, 60000),
+  /** `/v2/notes/picture` — a picture, or that of a drawing. */
+  picture: (id: string) => notePicture(id).then((r) => r.blob()),
+  /** `/v2/notes/picture` — what the whiteboard needs to go on with a drawing. */
+  noteDrawing: (id: string) => notePicture(id, true).then((r) => r.json() as Promise<NoteDrawing>),
+  /** `/v2/notes/read` — editing is over: reads the note's changes into the graph
+      and checks them. `all`: also what was left when it was imported
+      (`NoteChecks.left`), because the person asks for it. */
+  readNote: (id: string, all?: boolean) => call<{ job: Job }>("/v2/notes/read", { id, ...(all ? { all } : {}) }),
   /** `/v2/notes/checks` — what reading and checking a note found. */
   noteChecks: (id: string) => call<NoteChecks>("/v2/notes/checks", { id }),
   /** `/v2/notes/dismiss` — keeps the note's words for a disputed claim, or takes that back. */

@@ -225,12 +225,14 @@ const linksTo = (links) => ({
   usage: { input_tokens: 2000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
   content: [thinking, { type: "tool_use", id: "tu_l", name: "submit_links", input: { links } }],
 });
+/** The new server reads imported files by passages, as it does all notes; the old one by parts, with other counts. */
+const passages = !!process.env.NEXT_SERVER;
 const prop = (id, name, statement, messageId = null) => ({ id, name, statement, aliases: [], messageId });
 const PRIMES = "# Primes\n\nA prime number is a natural number greater than 1 whose only positive divisors are 1 and itself.";
 
 test("MCP agents search and read the graph and, with write access, import sources", async () => {
   const claude = fakeClaude([
-    findings([prop("p1", "Prime number", "A prime number is a natural number greater than 1 whose only positive divisors are 1 and itself.")]),
+    findings([prop("p1", "Prime number", "A prime number is a natural number greater than 1 whose only positive divisors are 1 and itself.", passages ? "s1" : null)]),
   ]);
   const { queued, graph } = setup(claude);
   const reader = body(await notesRequest("/v2/agents", account, { action: "create", name: "Reader", scope: "read" })).token;
@@ -264,7 +266,7 @@ test("MCP agents search and read the graph and, with write access, import source
   assert.equal((await tool(writer, "import_source", { path: "../etc/passwd", text: "x" })).isError, true);
   // The worker extracts it in the background.
   assert.equal(queued.length, 1);
-  assert.deepEqual(await worker(queued[0]), { ok: true, stats: { propositions: 1, chains: 0, linked: 0, parts: 1, processed: 1, failed: 0, next: null } });
+  assert.deepEqual(await worker(queued[0]), passages ? { ok: true } : { ok: true, stats: { propositions: 1, chains: 0, linked: 0, parts: 1, processed: 1, failed: 0, next: null } });
   assert.equal(claude.calls[0].params.model, "claude-sonnet-5-6");
 
   const sources = await tool(reader, "list_sources", {});
@@ -538,7 +540,7 @@ test("Chats are listed, read without server-only fields, renamed and deleted", a
 test("Imported sources are validated, queued, extracted by the worker in parts and can be deleted", async () => {
   const words = (word, n) => (word + " ").repeat(n).trim() + ".";
   const text = "# Greek\n\n" + words("alpha", 7000) + "\n\n" + words("beta", 7000) + "\n\n" + words("gamma", 7000);
-  const letter = (name, n) => findings([prop("p1", name, name + " is the " + n + " letter of the Greek alphabet.")]);
+  const letter = (name, n) => findings([prop("p1", name, name + " is the " + n + " letter of the Greek alphabet.", passages ? "s1" : null)]);
   const claude = fakeClaude([letter("Alpha", "first"), letter("Beta", "second"), linksTo([]), letter("Gamma", "third"), linksTo([])]);
   const { queued, graph } = setup(claude);
   const call = async (path, input) => {
@@ -557,12 +559,13 @@ test("Imported sources are validated, queued, extracted by the worker in parts a
   // The first invocation is nearly out of time after one part, so it hands
   // the rest to a fresh invocation.
   const short = { getRemainingTimeInMillis: () => 239000 };
-  assert.deepEqual(await worker(queued[0], short), { ok: true, next: 1 });
-  assert.deepEqual(queued[1], { ...queued[0], from: 1 });
+  assert.deepEqual(await worker(queued[0], short), passages ? { ok: true, next: 0 } : { ok: true, next: 1 });
+  assert.deepEqual(queued[1], passages ? queued[0] : { ...queued[0], from: 1 });
   let source = (await call("/v2/graph", {})).sources[0];
   assert.deepEqual([source.status, source.stats], ["extracting", { propositions: 1, chains: 0, linked: 0 }]);
   const finished = await worker(queued[1], { getRemainingTimeInMillis: () => 900000 });
-  assert.deepEqual([finished.ok, finished.stats.processed, finished.stats.next], [true, 2, null]);
+  assert.equal(finished.ok, true);
+  if (!passages) assert.deepEqual([finished.stats.processed, finished.stats.next], [2, null]);
   const snapshot = await call("/v2/graph", {});
   source = snapshot.sources[0];
   assert.deepEqual([source.status, source.stats, source.error], ["done", { propositions: 3, chains: 0, linked: 0 }, undefined]);
@@ -574,9 +577,10 @@ test("Imported sources are validated, queued, extracted by the worker in parts a
   const changed = text.replace(/gamma/g, "delta");
   claude.script.push(letter("Delta", "fourth"), linksTo([]));
   await call("/v2/graph/import", { path: "Notes/Greek.md", text: changed });
-  assert.equal((await worker(queued.findLast((q) => q.job.kind === "source"))).stats.processed, 1);
+  const again = await worker(queued.findLast((q) => q.job.kind === "source"));
+  if (!passages) assert.equal(again.stats.processed, 1);
   assert.equal(claude.calls.length, 7);
-  assert.equal((await call("/v2/graph", {})).sources[0].stats.propositions, 4);
+  assert.equal((await call("/v2/graph", {})).sources[0].stats.propositions, passages ? 3 : 4, "a note no longer says what is gone from it");
 
   // Deleting a source removes what only it supports.
   assert.deepEqual(await call("/v2/graph/delete", { sourceId: imported.source.id }), { status: 200, ok: true });

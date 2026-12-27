@@ -73,18 +73,16 @@ test("chats and notes have their menus", async ({ open }) => {
   await chats.getByRole("textbox", { name: "Chat name" }).fill("Euclid");
   await page.keyboard.press("Enter");
   await expect(ui.nav.getByRole("link", { name: "Euclid" })).toHaveCount(2);
-  // An imported file asks first: it takes propositions with it.
-  await ui.section("Notes").getByRole("button", { name: "Options for Primes.md" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Delete “Primes.md”?" });
-  await dialog.getByText(/came only from this file and will be deleted/).waitFor();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  // A written one can be brought back.
-  await ui.section("Notes").getByRole("button", { name: "Options for Why I like primes" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await expect(ui.nav.getByRole("link", { name: "Why I like primes" })).toHaveCount(0);
-  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(ui.nav.getByRole("link", { name: "Why I like primes" })).toHaveCount(2);
+  // A note can be brought back, whether it was written here or imported.
+  for (const name of ["Primes", "Why I like primes"]) {
+    const link = ui.nav.getByRole("link", { name, exact: true });
+    await expect(link).toHaveCount(2);
+    await ui.section("Notes").getByRole("button", { name: "Options for " + name, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(link).toHaveCount(0);
+    await page.getByRole("status").getByRole("button", { name: "Undo" }).last().click();
+    await expect(link).toHaveCount(2);
+  }
 });
 
 test("a list that didn't load can be tried again without losing the other", async ({ open }) => {
@@ -93,7 +91,7 @@ test("a list that didn't load can be tried again without losing the other", asyn
   const { ui } = await open({ db, allowErrors: [/500/] });
   const notes = ui.section("Notes");
   await notes.getByText("Notes are away.").waitFor();
-  await notes.getByRole("link", { name: "Primes.md" }).waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).waitFor();
   db.fail = {};
   db.notes.push(written());
   await notes.getByRole("button", { name: "Try again" }).click();

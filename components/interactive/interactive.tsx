@@ -62,7 +62,8 @@ function Making({ entry }: { entry: Entry }) {
   );
 }
 
-const Page = memo(function Page({ id, version, title, session }: { id: string; version: number; title: string; session: Session }) {
+/** `session` is the chat it is in; in a note there is none. */
+export const Page = memo(function Page({ id, version, title, session }: { id: string; version: number; title: string; session?: Session }) {
   const { accent: brand, ...appearance } = useAppearance();
   const theme = resolvedTheme({ accent: brand, ...appearance });
   const key = id + "@" + version;
@@ -122,7 +123,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
         // the person did now.
         heard++;
         if (before !== undefined && before !== text && !(heard === 2 && text === stored)) {
-          if (session.view.chatId) noteUse(session.view.chatId, { id, version }, next);
+          if (session?.view.chatId) noteUse(session.view.chatId, { id, version }, next);
           unsaved = next;
           clearTimeout(save);
           save = window.setTimeout(store, 1500);
@@ -130,7 +131,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
         before = text;
       },
       onError(message) {
-        if (session.view.chatId) noteUse(session.view.chatId, { id, version }, state, message);
+        if (session?.view.chatId) noteUse(session.view.chatId, { id, version }, state, message);
         setReady(false);
         setError({ message });
       },
@@ -199,7 +200,7 @@ const Page = memo(function Page({ id, version, title, session }: { id: string; v
                 Try again
               </Button>
             ) : (
-              <Fix title={title} session={session} />
+              session && <Fix title={title} session={session} />
             )}
           </div>
         ) : (

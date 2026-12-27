@@ -38,22 +38,25 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ViewLink } from "@/components/view-link";
 import { failure } from "@/lib/api";
+import { isImported } from "@/lib/schema/notes";
 import { plural, when } from "@/lib/format";
 import { readAgain } from "@/lib/imports";
-import { linkTo, mixed, useChatItems, useNoteItems, type Item } from "@/lib/library";
+import { hasTag, linkTo, mixed, useChatItems, useNoteItems, useTag, type Item } from "@/lib/library";
 import { deleteNote, loadNotes, newNote, useNotes } from "@/lib/notes";
 import { navigate, type Tab } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
 import { deleteChat, ensureGraph, loadChats, loadGraph, useApp, watchGraph } from "@/lib/store";
 import { Activity, ImportButton, Queue, useImporter } from "./imports";
-import { DeleteFile, ItemIcon } from "./item-parts";
+import { ItemIcon } from "./item-parts";
+import { TagFilter } from "./tag-filter";
 
 type Row = Item & { /** Propositions the graph has from it. */ inGraph: number };
-const from = (row: Item) => (row.kind === "chat" ? "Chat" : row.kind === "note" ? "Written here" : row.source.path);
+const tags = (row: Item) => (row.kind === "note" && row.note.tags) || [];
+const origin = (row: Item) => (row.kind === "chat" ? "chat:" : isImported(row.id) ? "src:" : "note:") + row.id;
 
 const columns = [
   { key: "name", label: "Name", className: "w-[42%]" },
-  { key: "from", label: "From", className: "w-[24%]" },
+  { key: "tags", label: "Tags", className: "w-[24%]" },
   { key: "graph", label: "In your graph", className: "w-[19%]" },
   { key: "at", label: "Last edited", className: "" },
 ] as const;
@@ -63,7 +66,8 @@ type Sort = { by: Column; down: boolean };
 const starts = (by: Column): Sort => ({ by, down: by === "graph" || by === "at" });
 const compare = {
   name: (a: Row, b: Row) => a.name.localeCompare(b.name, undefined, { numeric: true }),
-  from: (a: Row, b: Row) => a.kind.localeCompare(b.kind) || from(a).localeCompare(from(b), undefined, { numeric: true }),
+  // Those without come last.
+  tags: (a: Row, b: Row) => (tags(a)[0] ?? "\uffff").localeCompare(tags(b)[0] ?? "\uffff"),
   graph: (a: Row, b: Row) => a.inGraph - b.inGraph,
   at: (a: Row, b: Row) => a.at.localeCompare(b.at),
 };
@@ -81,6 +85,9 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
   const chatsError = useApp((s) => s.chatsError);
   const graphError = useApp((s) => s.graphError);
   const listError = useNotes((s) => s.listError);
+  // Chats have no tags, so choosing one shows notes.
+  const tag = useTag((s) => s.tag);
+  const tagged = tab === "chats" ? undefined : tag;
   useEffect(() => {
     void ensureGraph(5000);
     watchGraph(true);
@@ -92,25 +99,25 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
       for (const origin of new Set(node.provenance.map((p) => p.source))) counts.set(origin, (counts.get(origin) ?? 0) + 1);
     return counts;
   }, [graph]);
-  const waiting = (tab !== "notes" && !chats && !chatsError) || (tab !== "chats" && !notes && !(listError || graphError));
+  const waiting = (tab !== "notes" && !chats && !chatsError) || (tab !== "chats" && !notes && !listError);
   const items = useMemo(
     () =>
-      mixed(tab === "notes" ? [] : chats, tab === "chats" ? [] : notes).map((item): Row => ({
+      mixed(tab === "notes" || tagged ? [] : chats, tab === "chats" ? [] : tagged ? notes?.filter((n) => hasTag(n.note, tagged)) : notes).map((item): Row => ({
         ...item,
-        inGraph: counts.get({ chat: "chat:", note: "note:", file: "src:" }[item.kind] + item.id) ?? 0,
+        inGraph: counts.get(origin(item)) ?? 0,
       })),
-    [tab, chats, notes, counts],
+    [tab, chats, notes, counts, tagged],
   );
   const query = filter.trim().toLowerCase();
   const rows = useMemo(() => {
-    const found = items.filter((i) => !query || i.name.toLowerCase().includes(query) || from(i).toLowerCase().includes(query));
+    const found = items.filter((i) => !query || i.name.toLowerCase().includes(query) || tags(i).some((t) => t.toLowerCase().includes(query.replace(/^#/, ""))) || (i.kind === "note" && i.note.path?.toLowerCase().includes(query)));
     // Equal rows stay newest first either way.
     return found.sort((a, b) => (sort.down ? -1 : 1) * compare[sort.by](a, b));
   }, [items, query, sort]);
   const problems = [
     ...(tab !== "notes" && chatsError && !chats ? [{ error: chatsError, retry: loadChats }] : []),
     ...(tab !== "chats" && listError ? [{ error: listError, retry: loadNotes }] : []),
-    ...(tab !== "chats" && graphError && !graph ? [{ error: graphError, retry: loadGraph }] : []),
+    ...(graphError && !graph ? [{ error: graphError, retry: loadGraph }] : []),
   ];
   return (
     <section
@@ -175,6 +182,7 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
               ))}
             </TabsList>
             <div className="flex items-center gap-1 max-sm:w-full">
+              {tab !== "chats" && <TagFilter />}
               <label className="flex h-[34px] flex-1 items-center gap-2 rounded-md border border-transparent px-2.5 text-muted-foreground focus-within:border-input focus-within:bg-raised hover:bg-accent max-sm:h-10 max-sm:border-input">
                 <Search className="size-4" aria-hidden="true" />
                 <input
@@ -203,7 +211,7 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
                 <Rows key={(tab ?? "") + query} rows={rows} sort={sort} onSort={setSort} />
               ) : (
                 <p className="border-t py-12 text-center text-sm text-muted-foreground" role="status">
-                  Nothing matches “{filter.trim()}”.
+                  {filter.trim() ? <>Nothing matches “{filter.trim()}”.</> : "Nothing here."}
                 </p>
               )
             ) : waiting ? (
@@ -293,18 +301,13 @@ function Rows({ rows, sort, onSort }: { rows: Row[]; sort: Sort; onSort: (sort: 
         <ul className="divide-y border-y" aria-label="Library">
           {visible.map((row) => (
             <li key={row.id} className="relative flex min-h-[60px] items-center gap-3 py-2.5">
-              <ItemIcon kind={row.kind} className="size-[18px] text-muted-foreground" />
+              <ItemIcon item={row} className="size-[18px] text-muted-foreground" />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <NameLink row={row} />
                 <small className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
-                  <span className="flex-none">{when(row.at)}</span> ·{" "}
-                  <span className="truncate">{row.kind === "file" ? "Imported" : from(row)}</span>
-                  {graphState(row) && (
-                    <>
-                      {" "}
-                      · <GraphState row={row} />
-                    </>
-                  )}
+                  <span className="flex-none">{when(row.at)}</span>
+                  {tags(row).length > 0 && <span className="truncate">· {tags(row).join(", ")}</span>}
+                  <GraphState row={row} lead="· " />
                   {row.kind !== "chat" && <DisputedCount id={row.id} />}
                 </small>
                 <Problem row={row} />
@@ -347,17 +350,17 @@ function Rows({ rows, sort, onSort }: { rows: Row[]; sort: Sort; onSort: (sort: 
               <tr key={row.id} className="group/row relative border-b hover:bg-accent/55">
                 <td className="py-[7px] pr-4">
                   <div className="flex items-center gap-2.5">
-                    <ItemIcon kind={row.kind} className="size-[17px] text-muted-foreground" />
+                    <ItemIcon item={row} className="size-[17px] text-muted-foreground" />
                     <NameLink row={row} />
                     {row.kind !== "chat" && <DisputedCount id={row.id} />}
                   </div>
                   <Problem row={row} />
                 </td>
-                <td className="truncate pr-4 text-muted-foreground" title={row.kind === "file" ? from(row) : undefined}>
-                  {from(row)}
+                <td className="truncate pr-4 text-muted-foreground" title={tags(row).join(", ") || undefined}>
+                  {tags(row).join(", ")}
                 </td>
                 <td className="truncate pr-4 text-muted-foreground tabular-nums">
-                  {graphState(row) ? <GraphState row={row} /> : <span aria-hidden="true">–</span>}
+                  <GraphState row={row} />
                 </td>
                 <td className="truncate text-muted-foreground tabular-nums">{when(row.at)}</td>
                 <td className="text-right">
@@ -410,11 +413,12 @@ function DisputedCount({ id }: { id: string }) {
     </span>
   );
 }
-const graphState = (row: Row) => row.inGraph > 0 || row.kind === "file";
-function GraphState({ row }: { row: Row }) {
+const useSource = (id: string) => useApp((s) => s.index?.sources.get(id));
+function GraphState({ row, lead }: { row: Row; lead?: string }) {
   const reading = useApp((s) => row.kind === "note" && s.graph?.checks?.[row.id]?.read?.state === "running");
-  const state = row.kind === "file" ? states[row.source.status] : reading ? states.extracting : undefined;
-  if (!state) return <>{plural(row.inGraph, "proposition")}</>;
+  const source = useSource(row.id);
+  const state = reading ? states.extracting : source && states[source.status];
+  if (!state) return row.inGraph ? <>{lead}{plural(row.inGraph, "proposition")}</> : null;
   return (
     <span className="inline-flex items-center gap-1.5 align-bottom whitespace-nowrap">
       {state.icon} {state.label}
@@ -422,17 +426,18 @@ function GraphState({ row }: { row: Row }) {
   );
 }
 function Problem({ row }: { row: Row }) {
-  if (row.kind !== "file" || !["partial", "failed"].includes(row.source.status)) return null;
+  const source = useSource(row.id);
+  if (!source || !["partial", "failed"].includes(source.status)) return null;
   return (
     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-danger sm:pl-[27px]">
-      {row.source.error || "Some parts couldn’t be read."}{" "}
+      {source.error || "Some parts couldn’t be read."}{" "}
       <Button
         variant="link"
         size="text"
         className="relative z-1 text-[12.5px]"
         aria-label={"Try reading " + row.name + " again"}
         onClick={() =>
-          void readAgain(row.source).catch((e) => toast("Couldn’t read it again. " + failure(e), { tone: "error" }))
+          void readAgain(source).catch((e) => toast("Couldn’t read it again. " + failure(e), { tone: "error" }))
         }
       >
         <RotateCw /> Try again
@@ -442,9 +447,7 @@ function Problem({ row }: { row: Row }) {
 }
 
 function RowMenu({ row }: { row: Row }) {
-  const [confirming, setConfirming] = useState(false);
   return (
-    <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -461,17 +464,12 @@ function RowMenu({ row }: { row: Row }) {
             variant="destructive"
             onSelect={() => {
               if (row.kind === "chat") deleteChat(row.id);
-              else if (row.kind === "note") deleteNote(row.id);
-              else setConfirming(true);
+              else deleteNote(row.id);
             }}
           >
             <Trash2 /> Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {row.kind === "file" && (
-        <DeleteFile source={confirming ? row.source : undefined} onClose={() => setConfirming(false)} />
-      )}
-    </>
   );
 }

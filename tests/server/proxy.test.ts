@@ -88,6 +88,11 @@ test("the interactive pages' domain serves their one page and nothing else, and 
   expect(page.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
   expect(page.headers.get("origin-agent-cluster")).toBe("?1");
   expect(page.headers.has("x-frame-options")).toBe(false);
+  const embed = on("/embed.html");
+  expect(embed.status).toBe(200);
+  expect(embed.headers.get("content-security-policy")).toContain("frame-ancestors https://site.test");
+  expect(embed.headers.get("content-security-policy")).not.toContain("unsafe");
+  expect(ask("/embed.html").status).toBe(404);
   for (const path of ["/", "/health", "/graph", "/chat", "/mcp", "/v2/chats", "/auth/login", "/auth/registration", "/icon.svg", "/_next/static/chunks/a.js", loader + "/", "/interactive.html.js"]) {
     expect(on(path).status, path).toBe(404);
     expect(on(path).headers.has("set-cookie"), path).toBe(false);
@@ -95,7 +100,7 @@ test("the interactive pages' domain serves their one page and nothing else, and 
   expect(on(loader, "pages.test", "POST").status).toBe(404);
   for (const host of ["site.test", "www.site.test", "notes.test"]) expect(on(loader, host).status, host).toBe(404);
   vi.stubEnv("SITE_PASSWORD_HASH", "");
-  expect(on("/", "site.test").headers.get("content-security-policy")).toContain("frame-src https://pages.test" + loader + ";");
+  expect(on("/", "site.test").headers.get("content-security-policy")).toContain("frame-src https://pages.test" + loader + " https://pages.test/embed.html;");
   vi.stubEnv("CHAT_ONLY", "1");
   expect(on(loader).status).toBe(404);
   vi.unstubAllEnvs();

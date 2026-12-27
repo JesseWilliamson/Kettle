@@ -4,7 +4,8 @@
 import { unzipSync } from "fflate";
 import { create } from "zustand";
 import { accountId, preferences, scopeOf } from "./account";
-import { api, failure, importLimit, type Job, type Source } from "./api";
+import { api, ApiError, failure, importLimit, type Job, type Source } from "./api";
+import { loadNotes, openNote, useNotes } from "./notes";
 import { ASK_FROM, readingCost } from "./pdf/choose";
 import type { Plan } from "./pdf/import";
 import { ask, usePdf } from "./pdf/status";
@@ -150,10 +151,12 @@ export type Item = {
   /** A PDF, and once it was looked at what to read of it. */
   file?: Blob;
   plan?: Plan;
-  state: "waiting" | "reading" | "uploading" | "added" | "updated" | "same" | "failed" | "cancelled";
+  state: "waiting" | "reading" | "uploading" | "added" | "updated" | "edited" | "same" | "failed" | "cancelled";
   /** How far the reading is, in words and from 0 to 1. */
   progress?: string;
   part?: number;
+  /** `edited`: the note was changed here since, so the person says which one stays. */
+  pdf?: Source["pdf"];
   /** What didn't go as it should, although it was imported. */
   note?: string;
   error?: string;
@@ -167,7 +170,7 @@ const update = (key: number, patch: Partial<Item>) =>
 let keys = 0;
 let controller: AbortController | undefined;
 export function enqueue(files: Readable[], skipped: Skipped[]) {
-  const done = queue().running ? queue().items : queue().items.filter((i) => i.state === "waiting");
+  const done = queue().running ? queue().items : queue().items.filter((i) => i.state === "waiting" || i.state === "edited");
   set({
     items: [
       ...done,
@@ -177,7 +180,10 @@ export function enqueue(files: Readable[], skipped: Skipped[]) {
   });
   void run();
 }
+let listing: ReturnType<typeof setTimeout>;
 function received(source: Source, job?: Job | null) {
+  clearTimeout(listing);
+  listing = setTimeout(() => void loadNotes(), 150);
   const g = getApp().graph;
   if (g) setGraph({ ...g, sources: [source, ...g.sources.filter((s) => s.id !== source.id)] });
   if (job) startedJob(job);
@@ -188,6 +194,20 @@ export async function readAgain(source: Source) {
   const again = await api.importSource(source.path, text, undefined, source.pdf);
   received(again.source, again.job);
 }
+const wasEdited = (e: unknown) => e instanceof ApiError && e.status === 409 && !!e.data?.edited;
+/** The file takes the place of what was edited here, which stays as an earlier version. */
+export async function replaceEdited({ key, path, text, pdf }: Item) {
+  update(key, { state: "uploading" });
+  try {
+    const { source, job } = await api.importSource(path, text!, undefined, pdf, true);
+    update(key, { state: "updated", text: undefined, sourceId: source.id });
+    received(source, job);
+    if (useNotes.getState().docs[source.id]) openNote(source.id);
+  } catch (e) {
+    update(key, { state: "edited", error: failure(e) });
+  }
+}
+export const keepEdited = ({ key }: Item) => update(key, { state: "same", text: undefined });
 const waiting = (i: Item) => i.state === "waiting";
 async function run() {
   if (queue().running) return;
@@ -206,8 +226,8 @@ async function run() {
       continue;
     }
     update(next.key, { state: next.file ? "reading" : "uploading" });
+    let { path, text } = next;
     try {
-      let { path, text } = next;
       let taken: { pdf?: Source["pdf"]; note?: string } = {};
       const pdf = next.file && (await import("./pdf/import"));
       if (pdf) {
@@ -217,12 +237,14 @@ async function run() {
         update(next.key, { state: "uploading", progress: undefined });
       }
       const existed = [...(getApp().index?.sources.values() ?? [])].some((s) => s.path === path);
+      next.pdf = taken.pdf;
       const { source, job } = await api.importSource(path, text!, signal, taken.pdf);
       update(next.key, { state: existed ? "updated" : "added", text: undefined, file: undefined, plan: undefined, sourceId: source.id, note: taken.note });
       received(source, job);
       if (pdf) void pdf.settled(next.plan!);
     } catch (e) {
       if (signal.aborted) update(next.key, { state: "waiting", progress: undefined });
+      else if (wasEdited(e)) update(next.key, { state: "edited", progress: undefined, path, text, pdf: next.pdf, file: undefined, plan: undefined });
       else failed(next, e, "Couldn’t import this file.");
     }
   }

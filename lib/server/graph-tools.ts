@@ -4,9 +4,9 @@ import { Conflict, Invalid, LimitReached } from "./errors";
 import type { Job, Knowledge, Proposition, Provenance, Source } from "@/lib/schema/graph";
 import type { Claim } from "@/lib/schema/knowledge";
 import { facts } from "./knowledge";
-import { isNodeId, isSourceId, type createGraph } from "./graph";
-import { isNoteId, type createNotes } from "./notes";
-import { noteName } from "../schema/notes";
+import { isNodeId, type createGraph } from "./graph";
+import { isNoteId, type Notes } from "./notes";
+import { isImported, noteName } from "../schema/notes";
 import type { createUsage } from "./usage";
 
 type Scope = "read" | "write";
@@ -62,20 +62,23 @@ function partOf(text: string, offset: number) {
 
 // Each tool: MCP fields (name, description, inputSchema, annotations), the
 // scope that may call it, run(input, ctx) and a label for chat progress.
-// importSource(account, path, text) => { source, job } backs import_source.
+// importSource(account, path, text, { replace }) => { source, job } backs import_source.
 export function graphTools({
   graph,
   notes,
+  sources,
   knowledge = async () => ({ recall: {}, disputes: {} }),
   claims = async () => [],
   importSource,
 }: {
-  graph: Pick<ReturnType<typeof createGraph>, "find" | "read" | "sourceText">;
-  notes: Pick<ReturnType<typeof createNotes>, "list" | "get">;
+  graph: Pick<ReturnType<typeof createGraph>, "find" | "read">;
+  notes: Pick<Notes, "list" | "get">;
+  /** The imported ones, with how far reading them is. */
+  sources: (account: string) => Promise<Source[]>;
   knowledge?: (account: string) => Promise<Known>;
   /** What a fact check found in a note. */
   claims?: (account: string, id: string) => Promise<Claim[]>;
-  importSource: (account: string, path: unknown, text: unknown) => Promise<{ source: Source; job: Job }>;
+  importSource: (account: string, path: unknown, text: unknown, options?: { replace?: unknown }) => Promise<{ source: Source; job: Job }>;
 }): GraphTool[] {
   /** Part of a note, with what is disputed in it: a claim found false is not in the graph, so only this says so. */
   async function part(account: string, id: string, text: string, offset: number) {
@@ -129,19 +132,16 @@ export function graphTools({
       label: (input, output) => ({ label: "Read a proposition", detail: output?.name ?? input.id }),
       async run(input, { account }) {
         if (!isNodeId(input.id)) throw new Invalid("id must be a proposition id such as n_8fK2pQ1xZ0aB");
-        const [{ nodes, chains, sources }, known, written] = await Promise.all([graph.read(account), knowledge(account), notes.list(account)]);
+        const [{ nodes, chains }, known, written] = await Promise.all([graph.read(account), knowledge(account), notes.list(account)]);
         const node = nodes[input.id];
         if (!node) throw new Invalid("No proposition has the id " + input.id);
         const short = (id: string) => (nodes[id] ? { id, name: nodes[id].name, statement: nodes[id].statement } : { id });
         const all = Object.values(chains);
         const from = (p: Provenance) => {
-          if (p.source.startsWith("src:")) {
-            const source = sources[p.source.slice(4)];
-            return { source: p.source.slice(4), ...(source ? { name: source.name, path: source.path } : {}), ...(p.page ? { page: p.page } : {}) };
-          }
-          if (p.source.startsWith("note:")) {
-            const note = written.find((n) => n.id === p.source.slice(5));
-            return { note: p.source.slice(5), ...(note ? { name: note.name } : {}) };
+          const [, kind, id] = /^(\w+):(.*)$/.exec(p.source)!;
+          if (kind !== "chat") {
+            const note = written.find((n) => n.id === id);
+            return { [kind === "src" ? "source" : "note"]: id, ...(note ? { name: note.name, ...(note.path ? { path: note.path } : {}) } : {}), ...(p.page ? { page: p.page } : {}) };
           }
           return { chat: p.source.slice(5), ...(p.messageId ? { messageId: p.messageId } : {}) };
         };
@@ -183,16 +183,23 @@ export function graphTools({
     {
       name: "list_sources",
       description:
-        "List the user's notes: those they imported (sources), with ids, paths, sizes and extraction status, and those they wrote in Fillament (notes), newest first. The graph holds what both say.",
-      inputSchema: { type: "object", properties: {} },
+        "List the user's notes: those they imported (sources), with ids, paths, sizes and extraction status, and those they wrote in Fillament (notes), newest first, each with its tags. The graph holds what both say.",
+      inputSchema: { type: "object", properties: { tag: { type: "string", description: "Only notes with this tag, or with one below it, such as maths or maths/algebra" } } },
       annotations: { readOnlyHint: true },
       scope: "read",
-      label: () => ({ label: "Listed sources" }),
-      async run(_input, { account }) {
-        const [{ sources }, written] = await Promise.all([graph.read(account), notes.list(account)]);
+      label: (input) => ({ label: "Listed sources", ...(input.tag ? { detail: "#" + String(input.tag).replace(/^#/, "") } : {}) }),
+      async run(input, { account }) {
+        const tag = input.tag === undefined || input.tag === null ? "" : str(input.tag, "tag", 60).trim().replace(/^#/, "").toLowerCase();
+        const [imported, all] = await Promise.all([sources(account), notes.list(account)]);
+        const wanted = new Map(all.filter((n) => !tag || n.tags?.some((t) => (t.toLowerCase() + "/").startsWith(tag + "/"))).map((n) => [n.id, n]));
+        const tagged = (id: string) => (wanted.get(id)?.tags ? { tags: wanted.get(id)!.tags } : {});
         return {
-          notes: written.slice(0, 200).map(({ id, name, chars, updatedAt }) => ({ id, name, chars, updatedAt })),
-          sources: Object.values(sources)
+          notes: [...wanted.values()]
+            .filter((n) => !isImported(n.id))
+            .slice(0, 200)
+            .map(({ id, name, chars, updatedAt }) => ({ id, name, chars, updatedAt, ...tagged(id) })),
+          sources: imported
+            .filter((s) => wanted.has(s.id))
             .sort((a, b) => a.path.localeCompare(b.path))
             .slice(0, 500)
             .map((s) => ({
@@ -203,6 +210,7 @@ export function graphTools({
               status: s.status,
               importedAt: s.importedAt,
               ...(s.stats ? { stats: s.stats } : {}),
+              ...tagged(s.id),
             })),
         };
       },
@@ -224,34 +232,29 @@ export function graphTools({
       label: (input, output) => ({ label: "Read a source", detail: output?.name ?? input.id }),
       async run(input, { account }) {
         const offset = int(input.offset, "offset", 0, Number.MAX_SAFE_INTEGER, 0);
-        if (isNoteId(input.id)) {
-          const note = await notes.get(account, input.id);
-          if (!note) throw new Invalid("No note has the id " + input.id);
-          return { id: note.id, name: noteName(note), ...(await part(account, note.id, note.text, offset)) };
-        }
-        if (!isSourceId(input.id)) throw new Invalid("id must be a source id such as src_0123456789abcdef");
-        const [{ sources }, text] = await Promise.all([graph.read(account), graph.sourceText(account, input.id)]);
-        const source = sources[input.id];
-        if (!source || text === null) throw new Invalid("No source has the id " + input.id);
-        return { id: source.id, name: source.name, path: source.path, ...(await part(account, source.id, text, offset)) };
+        if (!isNoteId(input.id)) throw new Invalid("id must be a source id such as src_0123456789abcdef, or a note id");
+        const note = await notes.get(account, input.id);
+        if (!note) throw new Invalid("No note has the id " + input.id);
+        return { id: note.id, name: noteName(note), ...(note.file ? { path: note.file.path } : {}), ...(await part(account, note.id, note.text, offset)) };
       },
     },
     {
       name: "import_source",
       description:
-        "Import a text or Markdown document into the knowledge graph; its propositions are extracted in the background. path is the file's relative path, such as Maths/Primes.md. Importing the same path again replaces its text.",
+        "Import a text or Markdown document into the knowledge graph; its propositions are extracted in the background. path is the file's relative path, such as Maths/Primes.md. Importing the same path again replaces its text, unless the user has edited it in Fillament since: ask them, then import it with replace.",
       inputSchema: {
         type: "object",
         properties: {
           path: { type: "string", description: "Relative file path, such as Maths/Primes.md" },
           text: { type: "string", description: "The document's full text" },
+          replace: { type: "boolean", description: "The user agreed to replace what they edited in Fillament" },
         },
         required: ["path", "text"],
       },
       annotations: { destructiveHint: false, idempotentHint: true },
       scope: "write",
       label: (input) => ({ label: "Imported a source", detail: input.path }),
-      run: (input, { account }) => importSource(account, input.path, input.text),
+      run: (input, { account }) => importSource(account, input.path, input.text, { replace: input.replace }),
     },
   ];
 }

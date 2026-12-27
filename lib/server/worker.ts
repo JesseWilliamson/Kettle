@@ -3,19 +3,19 @@ import { JobKind, type Job } from "@/lib/schema/graph";
 import { services } from "./services";
 
 // Extraction jobs (cloud/GRAPH.md), invoked asynchronously with { account, job }
-// by the API, the chat function and itself: a long source continues in a
-// fresh invocation from the part where the last one stopped. Never throws,
+// by the API, the chat function and itself: a long note or chat continues in a
+// fresh invocation with what isn't read yet. Never throws,
 // so Lambda does not retry a job that already spent money.
 const RESERVE_MS = 4 * 60 * 1000;
-type WorkerEvent = { account?: string; job?: Job; from?: number };
+type WorkerEvent = { account?: string; job?: Job };
 type Context = { getRemainingTimeInMillis?: () => number };
 export async function worker(event?: WorkerEvent, context?: Context) {
-  const { account, job, from } = event || {};
+  const { account, job } = event || {};
   if (!account || !/^[a-f0-9]{64}$/.test(account) || typeof job?.id !== "string" || !JobKind.safeParse(job.kind).success) {
     console.error("worker: invalid event");
     return { ok: false };
   }
-  const { graph, chats, extraction, reader, checker, checks, memory, groups, enqueue, startJob, startSorting } = services();
+  const { graph, chats, notes, extraction, reader, checker, checks, memory, groups, enqueue, startJob, startSorting } = services();
   const checkFacts = async (account: string, id: string) => {
     if ((await checks.settings(account)).facts) await startJob(account, "check", id, { reuse: true });
   };
@@ -43,8 +43,9 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       }
       return { ok: !error };
     }
-    if (job.kind === "note" || job.kind === "check") {
-      const agent = job.kind === "note" ? reader.read : checker.check;
+    if (job.kind !== "chat") {
+      await notes.prepare(account, job.target);
+      const agent = job.kind === "check" ? checker.check : reader.read;
       const { more, error } = await agent(account, job.target, control.signal, { until });
       if (more) {
         await enqueue(account, job);
@@ -53,29 +54,12 @@ export async function worker(event?: WorkerEvent, context?: Context) {
       // Reading comes first, so that a check knows which propositions the claims
       // became. The check starts before this job ends: a page that follows the
       // jobs then always sees one at work.
-      if (job.kind === "note") {
+      if (job.kind !== "check") {
         await checkFacts(account, job.target);
         await sortNew();
       }
       await graph.jobs.update(account, job.id, { state: error ? "failed" : "done", error: error ?? null });
       return { ok: !error };
-    }
-    if (job.kind === "source") {
-      const stats = await extraction.extractSource(account, job.target, control.signal, {
-        from: Number.isSafeInteger(from) && from! > 0 ? from : 0,
-        until,
-      });
-      if (stats.next !== null && !stats.gone) {
-        await enqueue(account, job, { from: stats.next });
-        return { ok: true, next: stats.next };
-      }
-      const state = stats.failed && !stats.processed ? "failed" : "done";
-      if (!stats.gone && stats.processed) {
-        await checkFacts(account, job.target);
-        await sortNew();
-      }
-      await graph.jobs.update(account, job.id, { state, error: stats.gone ? "The source was removed or imported again." : (stats.error ?? null) });
-      return { ok: state === "done", stats };
     }
     const stats = await extraction.extractChat(account, job.target, control.signal, { until });
     // Unread answers continue in a fresh invocation, unless a part failed:
@@ -96,14 +80,6 @@ export async function worker(event?: WorkerEvent, context?: Context) {
     console.error("worker", job.kind, e?.name, e?.status, e?.message);
     const message = explainExtraction(e, control.signal);
     await graph.jobs.update(account, job.id, { state: "failed", error: message }).catch(() => {});
-    // A source is never left looking busy after its job ended.
-    if (job.kind === "source") {
-      const source = (await graph.read(account).catch(() => null))?.sources[job.target];
-      if (source && (source.status === "queued" || source.status === "extracting"))
-        await graph
-          .upsertSource(account, { ...source, status: source.stats?.propositions ? "partial" : "failed", error: message })
-          .catch(() => {});
-    }
     return { ok: false };
   } finally {
     clearTimeout(timer ?? undefined);

@@ -14,9 +14,9 @@ import {
   Trash2,
   Waypoints,
   X,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "cn";
-import { ItemIcon } from "@/components/library/item-parts";
 import { Logo } from "@/components/logo";
 import { NoteRow } from "@/components/notes/note-row";
 import { PathwayProgress } from "@/components/pathway/pathway-progress";
@@ -353,7 +353,7 @@ function ChatItem({ chat, active }: { chat: ChatSummary; active: boolean }) {
           title={name}
           onClick={closeDrawer}
         >
-          <ItemIcon kind="chat" />
+          <MessageSquare aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{name}</span>
           <PathwayProgress pathway={chat.pathway} />
         </ViewLink>

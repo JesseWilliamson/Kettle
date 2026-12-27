@@ -15,6 +15,7 @@ import {
 } from "@aws-sdk/client-s3vectors";
 import { cosine, embed } from "../../dense.mjs";
 import { JobKind, type Chain, type Job, type Proposition, type Provenance, type Source } from "../schema/graph";
+import { noteOrigin } from "../schema/notes";
 import type { Clients, Storage } from "./clients";
 import { Invalid } from "./errors";
 import { jobNow, sourceNow } from "./jobs";
@@ -654,10 +655,32 @@ export function createGraph({
     return { stats: out.stats, ids: out.ids };
   }
   const merge = async (account: string, input: Findings) => (await mergeAgainst(account, input))!.stats;
-  /** Takes back what a written note said: all of it, or the passages in `parts`. */
+  /** Changes the graph, which mustn't gain or lose propositions by it. `change` may run more than once. */
+  const update = (account: string, change: (doc: GraphDoc) => GraphDoc) => cas(graphKey(account), graphShape, (doc) => [change(doc), undefined]);
+  /** Changes where things came from. */
+  const replaced = (doc: GraphDoc, places: (p: Provenance) => Provenance[]): GraphDoc => {
+    const on = <T extends { provenance: Provenance[] }>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).map(([id, x]) => [id, { ...x, provenance: union([], x.provenance.flatMap(places)) }]));
+    return { ...doc, nodes: on(doc.nodes), chains: on(doc.chains) };
+  };
+  /** What these passages said in another note, this one says too. */
+  const alsoIn = (account: string, id: string, passages: Map<string, { from: string; page?: number }>) =>
+    update(account, (doc) =>
+      replaced(doc, (p) => {
+        const same = passages.get(p.part ?? "");
+        if (!same || p.source !== noteOrigin(same.from)) return [p];
+        return [p, place(noteOrigin(id), { part: p.part, page: same.page })];
+      }),
+    );
+  /** Passages of these notes have other fingerprints, although they say the same. */
+  const renameParts = (account: string, notes: Map<string, Map<string, string>>) => {
+    const by = new Map([...notes].map(([id, parts]) => [noteOrigin(id), parts]));
+    return update(account, (doc) => replaced(doc, (p) => [{ ...p, ...(p.part && by.get(p.source)?.has(p.part) ? { part: by.get(p.source)!.get(p.part) } : {}) }]));
+  };
+  /** Takes back what a note said: all of it, or the passages in `parts`. */
   async function withdrawNote(account: string, id: string, parts?: Set<string>) {
+    const origin = noteOrigin(id);
     const out = await cas(graphKey(account), graphShape, (doc) => {
-      const result = withdraw(doc, (p) => p.source === "note:" + id && (!parts || parts.has(p.part ?? "")));
+      const result = withdraw(doc, (p) => p.source === origin && (!parts || parts.has(p.part ?? "")));
       return [result.graph, result];
     });
     await unindex(account, out.dropped);
@@ -759,6 +782,9 @@ export function createGraph({
     find,
     merge,
     mergeAgainst,
+    update,
+    alsoIn,
+    renameParts,
     withdrawNote,
     upsertSource,
     sourceText,

@@ -12,8 +12,9 @@ and by chats, under different rules:
   followed (**told**, low). See "Not shown yet". Nothing Claude explains counts
   as understood because Claude explained it.
 
-**Notes the user writes** are stored apart from imported ones (`notes/`). They
-are read once editing has settled, never on each save: see "Written notes".
+Written and imported notes are of one kind (`NOTES.md`). They are read once
+editing has settled, never on each save, and only where they changed: see
+"Reading notes".
 Where a proposition came from and how well the user knows it are separate
 facts. One from a note that the user has since shown they know is worth exactly
 as much as one that began in a chat.
@@ -69,7 +70,7 @@ type Chain = {
   createdAt: string;
   provenance: Provenance[];
 };
-type Source = {
+type Source = {           // an imported note as the graph lists it; worked out, not stored (lib/server/sources.ts)
   id: string;            // "src_" + first 16 hex of sha256(path)
   name: string;          // file name without extension
   path: string;          // folder-relative path as imported, e.g. "Maths/Primes.md"
@@ -80,13 +81,15 @@ type Source = {
   stats?: { propositions: number; chains: number; linked: number };
   pdf?: { hash: string; pages: number; lost?: number[] };  // see "PDFs"
 };
-type Note = {             // written in Fillament; lib/schema/notes.ts
-  id: string;            // "note_" + 12 random base62 chars, chosen by the page
+type Note = {             // lib/schema/notes.ts
+  id: string;            // written here: "note_" + 12 random base62 chars, chosen by the page. Imported: "src_…"
   title: string;         // ≤ 200 characters, may be empty
-  text: string;          // Markdown, ≤ 500,000 characters
+  text: string;          // Markdown, ≤ 2 million characters; properties and tags are in it
   createdAt: string;
   updatedAt: string;
   rev: number;           // goes up with every change
+  file?: { path: string; importedAt: string; hash: string; pdf? };  // hash: sha256 of the imported text
+  versions?: { rev: number; at: string; until: string; chars: number }[];  // newest first
 };
 type Job = {
   id: string;            // "job_…"
@@ -117,15 +120,17 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 
 | Key | Content |
 | --- | --- |
-| `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source>, removed?: { id, name, statement, at }[] }`. `removed`: what the user deleted, newest first, at most 300 |
-| `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
+| `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source>, removed?: { id, name, statement, at }[] }`. `sources`: only files from before notes were of one kind (`NOTES.md`). `removed`: what the user deleted, newest first, at most 300 |
+| `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<noteId, Record<partFp, at>> }`. `at` is "" for a passage that is left until somebody asks. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
-| `graph/checks.json` | `{ version: 1, settings: { facts, web, lookups }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
+| `graph/checks.json` | `{ version: 1, settings: { facts, web, lookups }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims, left? }> }> }` |
 | `graph/groups.json` | `{ version: 1, groups: { id, name, color, found?, members, judged, near? }[], gone: string[] }`: see "Groups" |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
-| `sources/<sourceId>.md` | the imported text; a PDF's says where each page begins |
+| `sources/<sourceId>.md` | the text of a file from before notes were of one kind; kept until its note is deleted |
 | `notes/<noteId>.json` | `Note` |
-| `notes/index.json` | `{ notes: (NoteSummary & { rev })[], removed?: string[] }` newest `updatedAt` first |
+| `notes/<noteId>/<rev>.json` | `{ title, text }` of an earlier version |
+| `pictures/pic_….png`, `draw_….png`, `draw_….json` | pictures and drawings in notes (`NOTES.md`) |
+| `notes/index.json` | `{ notes: IndexEntry[], removed?: string[], moved?, renewed? }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
 | `drawings/<chatId>/<drawingId>/<n>.png`, `scene.json.gz` | the pictures of a drawing or plot sent in the chat and the drawing or plot itself; written before the message, removed with the chat |
 | `chats/index.json` | `{ chats: ChatSummary[] }` newest `updatedAt` first |
@@ -171,7 +176,7 @@ createGraph({ s3, bucket, vectors, vectorBucket, now }) => {
 
 ```js
 createExtraction({ client, model = "claude-sonnet-5-6", graph, chats, usage, now }) => {
-  extractSource(account, sourceId, signal) => stats
+  extractSource(account, sourceId, signal) => stats // only for the old server
   extractChat(account, chatId, signal) => stats     // only uncovered exchanges
   uncovered(account, chatId) => number              // exchanges still to be read
 }
@@ -266,7 +271,7 @@ remembered. Later findings of a gap are compared with what was removed and
 dropped if it is the same idea. It comes back when the user shows it, asks for
 it, or a note says it.
 
-### Written notes (`lib/server/note-reader.ts`)
+### Reading notes (`lib/server/note-reader.ts`)
 
 - The page calls `/v2/notes/read` 45 s after the last saved change, on leaving
   the note, and as it closes. If that never arrives, opening the graph starts
@@ -277,6 +282,11 @@ it, or a note says it.
 - Once all of them have been read, links to passages that are gone are removed
   (`graph.withdraw`). A proposition goes only when nothing else supports it, so
   one the user has demonstrated always stays.
+- An imported note is read at once, with the extractor's prompt for documents.
+- A passage that another note has word for word isn't sent again when it is long
+  or this note is mostly a copy of that one: what it says is linked to both.
+- What an import from before couldn't read is left until the user asks for it
+  (`all`), so an edit never reads the whole file.
 - Plans, opinions, personal statements and fiction yield nothing. A claim known
   to be false is left out of the graph and flagged on the note; a contested one
   goes in and is flagged.
@@ -419,7 +429,7 @@ reply never does, however long.
 
 Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_fading()` (for a
 review that names no topic: what they are least likely to recall, and what they
-have yet to show, out of the whole graph), `list_sources()`,
+have yet to show, out of the whole graph), `list_sources(tag?)`,
 `read_source(id, offset?)`, `add_proposition` (`TEACHER.md`; not over MCP). `list_sources` and `read_source` also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
 `read_source` also says which claims in that part are disputed: one known to be
 false is left out of the graph, so nothing else would tell the teacher.
@@ -433,8 +443,8 @@ NDJSON events, in order:
 
 ### Worker (`handler.mjs` export `worker`, its own Lambda, 900 s)
 
-Event `{ account, job }`. Runs `extractSource` or `extractChat`, updating the
-job and source status. Invoked asynchronously by the API and the chat function.
+Event `{ account, job }`. Reads or checks a note, or runs `extractChat`, and
+updates the job. Invoked asynchronously by the API and the chat function.
 A chat has one active job at a time; an answer assessed while it runs is picked
 up by a new job as soon as it ends.
 
@@ -471,14 +481,17 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/graph/groups` | one of `{ save: { id, name, color } }`, `{ remove: id }`, `{ find: true }`, `{ sort: true }`, `{ take: { query, color }[] }` | `{ groups: { id, name, color, members, sorted, near }[], job }`; the job, or null, sorts what is left to sort |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
-| `/v2/graph/import` | `{ path, text, pdf? }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
+| `/v2/graph/import` | `{ path, text, pdf?, replace? }` | `{ source, job }` (≤ 2 MB text; the worker reads it). 409 `{ error, edited: true }` when the note was edited here since, unless `replace` |
 | `/v2/pdf/page` | `{ picture, letters?, written? }`, the picture as JPEG or PNG in base64 | `{ text, done }`: a page written down from its picture |
-| `/v2/graph/source` | `{ id }` | `{ text }` of an imported file |
-| `/v2/notes` | `{}` | `{ notes: NoteSummary[] }` |
+| `/v2/graph/source` | `{ id }` | `{ text }` of an imported note |
+| `/v2/notes` | `{}` | `{ notes: NoteSummary[] }`, written and imported |
 | `/v2/notes/get` | `{ id }` | `Note` |
-| `/v2/notes/save` | `{ id, title, text, rev }` | `Note`. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
+| `/v2/notes/version` | `{ id, rev }` | `{ title, text }` |
+| `/v2/notes/tag` | `{ from, to }` | `{ notes: NoteSummary[] }` that changed. `to: null` takes the tag away |
+| `/v2/notes/picture` | `{ id, data, drawing? }` or `{ id, scene? }` | `{ ok: true }`, or the picture's bytes (`scene`: JSON) |
+| `/v2/notes/save` | `{ id, title, text, rev, keep? }` | `Note`. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
 | `/v2/notes/delete` | `{ id }` | `{ ok: true }` |
-| `/v2/notes/read` | `{ id }` | `{ job }`: reads and checks a written note's changes, or checks an imported note |
+| `/v2/notes/read` | `{ id, all? }` | `{ job }`: reads and checks what changed; `all`: also what was left at the import |
 | `/v2/notes/checks` | `{ id }` | `NoteChecks` |
 | `/v2/notes/dismiss` | `{ id, claim, dismissed }` | `{ ok: true }` |
 | `/v2/notes/settings` | `{ facts?, web?, lookups? }` | `{ facts, web, lookups }`; `lookups` is for chats (TEACHER.md) |
@@ -488,7 +501,7 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/ai` | `{}` | as today: `{ url, token, expires }` for the chat stream |
 
 The remote MCP endpoint (`/mcp`) exposes the chat tools plus
-`import_source(path, text)` for write-scoped agents.
+`import_source(path, text, replace?)` for write-scoped agents.
 
 ## Web app
 
@@ -534,13 +547,13 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   through none and never jumps. Clouds may overlap. A name stands above its cloud,
   or below where that is taken, and hides when it would cover another. A first guess
   is faint, and so are the clouds without the dot that is pointed at.
-- Library: a table of chats and notes. "Notes" are imported files and the notes
-  the user writes. Import files or folders here (PDF, Markdown, text, ZIP) and
-  follow their extraction.
-- Note: an imported file, read-only because its propositions were extracted from
-  that text, with what the graph has from it; or a written note, with autosave.
-  Both show what they added to the graph and their fact check. What came from a
-  PDF says "p. 12" and leads to `/note/<id>#page-12`.
+- Library: a table of chats and notes, filtered by name or tag. Import files or
+  folders here (PDF, Markdown, text, ZIP) and follow their extraction.
+- Note: title, tags and text, in an editor (`NOTES.md`), saved as it is written.
+  A disputed claim is marked in the text. What the note added to the graph, its
+  fact check, the notes that link to it and its earlier versions are in a panel
+  that is closed at first. What came from a PDF says "p. 12" and leads to
+  `/note/<id>#page-12`.
 - Settings: account, usage & limits, agent access (MCP tokens), notes (fact checks, web), appearance.
 
 ## The graph's layout

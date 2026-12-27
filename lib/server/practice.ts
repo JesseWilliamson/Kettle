@@ -10,6 +10,7 @@ import type { Dispute } from "@/lib/schema/knowledge";
 import { CLAUDE_MIND, effortFor, isClaude, isEffort, isModel, type Effort } from "@/lib/schema/models";
 import { choose, isReady, readyAt, upNext, type Candidate, type Choice } from "@/lib/practice/choose";
 import { places, type Place } from "@/lib/practice/forms";
+import { noteOrigin } from "@/lib/schema/notes";
 import { lengths, type Outcome, type PracticeAnswer, type PracticeHome, type PracticeItem, type PracticeSession, type Topic } from "@/lib/schema/practice";
 import { explain } from "./ai";
 import type { Checks } from "./checks";
@@ -173,11 +174,10 @@ export function createPractice({
     node ? around(pieces, node) : topic ? pieces.filter((p) => p.topics.includes(topic)) : pieces;
 
   async function topicsOf(account: string, pieces: Candidate[], place: Place): Promise<Topic[]> {
-    const [{ sources }, listed, written] = await Promise.all([graph.read(account), chats.list(account), notes.index(account)]);
+    const [listed, written] = await Promise.all([chats.list(account), notes.index(account)]);
     const names = new Map([
-      ...Object.values(sources).map((s) => ["src:" + s.id, s.name] as const),
       ...listed.map((c) => ["chat:" + c.id, c.title] as const),
-      ...written.map((n) => ["note:" + n.id, n.name] as const),
+      ...written.map((n) => [noteOrigin(n.id), n.name] as const),
     ]);
     const topics = new Map<string, Topic>();
     for (const piece of pieces)

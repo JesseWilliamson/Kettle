@@ -109,28 +109,37 @@ test("a disputed claim offers a correction to use or dismiss, and the note is ne
     claim({ id: "cl_4", quote: "words that were edited away", propositions: [] }),
   ]);
   const { page, ui } = await open({ db, at: "/note/" + id });
+  const details = () => page.getByRole("button", { name: "Details" }).click();
+  // One can be in several pieces, around words in bold.
+  const marked = () => ui.noteText.locator(".ne-claim").evaluateAll((all: HTMLElement[]) => new Set(all.map((e) => e.dataset.claim)).size);
+  await expect.poll(marked, "marked in the text").toBe(2);
+  await details();
   const check = page.getByRole("region", { name: "Fact check" });
   const disputed = check.getByRole("group", { name: "Disputed claim" });
   await expect(disputed, "a claim that is no longer in the note is left out").toHaveCount(2);
   await expect(disputed.first().getByRole("link")).toHaveAttribute("href", "https://example.org/fta");
   await check.getByText("1 claim holds up").waitFor();
-  await check.getByText("Claims may be looked up on the web.").waitFor();
-  const before = await ui.noteText.inputValue();
-  expect(before).toBe(db.notes[0].text);
+  const before = db.notes[0].text;
   // Keeping the words is remembered, and can be taken back.
-  await disputed.filter({ hasText: "figure of speech" }).getByRole("button", { name: "Keep mine" }).click();
+  await disputed.filter({ hasText: "figure of speech" }).getByRole("button", { name: "Dismiss" }).click();
   await expect(disputed).toHaveCount(1);
+  await expect.poll(marked).toBe(1);
   await expect.poll(() => db.checks[id].claims[1].dismissedAt).toBeTruthy();
   await page.reload();
+  await details();
   await expect(disputed).toHaveCount(1);
-  await check.getByText("1 disputed claim you kept").click();
+  await check.getByText("1 dismissed").click();
   await check.getByRole("button", { name: "Flag it again" }).click();
   await expect(disputed).toHaveCount(2);
   // The correction replaces those words only, and Undo brings them back.
-  await disputed.first().getByRole("button", { name: "Use this wording" }).click();
-  await expect(ui.noteText).toHaveValue(before.replace(claim().quote, claim().correction!));
+  // The words themselves lead to the same.
+  await ui.noteText.locator("[data-claim=cl_1]").first().click();
+  const card = page.getByRole("dialog", { name: "Disputed claim" });
+  await card.getByText("1 isn’t a product of primes").waitFor();
+  await card.getByRole("button", { name: "Use this wording" }).click();
+  await expect.poll(() => db.notes[0].text).toBe(before.replace(claim().quote, claim().correction!));
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(ui.noteText).toHaveValue(before);
+  await expect.poll(() => db.notes[0].text).toBe(before);
 });
 
 test("a note is read once editing is over, not while it goes on", async ({ open }) => {
@@ -164,17 +173,20 @@ test("running, failed and over budget each say so, and an import can be checked"
   Object.assign(db.checks[id], { read: { state: "budget", at: iso(), rev: 3 }, check: { state: "failed", at: iso() } });
   db.checks[file] = { check: { state: "running", at: iso() }, claims: [] };
   const { page } = await open({ db, at: "/note/" + id });
-  await page.getByText("This month’s budget is used up. The rest of this note will be read next month.").waitFor();
+  await page.getByRole("button", { name: "Details" }).click();
+  await page.getByText("This month’s budget is used up. The rest will be read next month.").waitFor();
   const check = page.getByRole("region", { name: "Fact check" });
   await check.getByText("Some claims couldn’t be checked.").waitFor();
   await check.getByRole("button", { name: "Try again" }).click();
-  await check.getByText("Nothing here to check.").waitFor();
+  await check.getByText("Nothing to dispute").waitFor();
   await go(page, "/note/" + file);
-  await check.getByText("Checking the facts in this note").waitFor();
+  await page.getByRole("button", { name: "Details" }).click();
+  await check.getByText("Checking", { exact: true }).waitFor();
   delete db.checks[file];
   await go(page, "/library");
   await page.getByRole("table", { name: "Library" }).waitFor();
   await go(page, "/note/" + file);
+  await page.getByRole("button", { name: "Details" }).click();
   await check.getByRole("button", { name: "Check facts" }).click();
   await expect.poll(() => db.checks[file]?.check.state).toBe("done");
 });
@@ -187,6 +199,7 @@ test("hostile text from a note or the web stays text", async ({ open }) => {
   db.notes[0].title = bad;
   db.nodes.find((n) => n.id === "n_Factoring001")!.statement = bad;
   const { page, ui } = await open({ db, at: "/note/" + id });
+  await page.getByRole("button", { name: "Details" }).click();
   const check = page.getByRole("region", { name: "Fact check" });
   await check.getByText(bad).first().waitFor();
   await expect(check.locator("img, a[href^=javascript]")).toHaveCount(0);
@@ -274,10 +287,11 @@ test("a gap that an answer has closed since is no longer called one", async ({ o
 
 test("on a phone, a note and a proposition say the same", async ({ open }) => {
   const { page, ui } = await open({ db: known(), at: "/note/" + id, phone: true });
+  await page.getByRole("button", { name: "Details" }).tap();
   const check = page.getByRole("region", { name: "Fact check" });
-  await check.getByRole("button", { name: "Keep mine" }).scrollIntoViewIfNeeded();
+  await check.getByRole("button", { name: "Dismiss" }).scrollIntoViewIfNeeded();
   await noOverflow(page);
-  const box = await check.getByRole("button", { name: "Keep mine" }).boundingBox();
+  const box = await check.getByRole("button", { name: "Dismiss" }).boundingBox();
   expect(box!.height, "big enough to tap").toBeGreaterThanOrEqual(40);
   await page.getByRole("region", { name: "In your graph" }).getByRole("link", { name: /Products of primes/ }).click();
   expect(await place(page)).toBe("/graph/n_Factoring001");

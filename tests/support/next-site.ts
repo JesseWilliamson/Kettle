@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { EMBED_HTML, EMBED_PATH, embedHeaders } from "../../lib/server/interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "../../lib/server/interactive/loader";
 import { account } from "./account";
 
@@ -57,6 +58,7 @@ export async function startNext() {
   // Interactive pages open on another site than the app's.
   const pages = http.createServer((req, res) => {
     if (req.url === LOADER_PATH) res.writeHead(200, loaderHeaders(origin)).end(LOADER_HTML);
+    else if (req.url === EMBED_PATH) res.writeHead(200, embedHeaders(origin)).end(EMBED_HTML);
     else res.writeHead(404).end();
   });
   const child = spawn(process.execPath, [server], {
@@ -73,6 +75,9 @@ export async function startNext() {
       ALLOWED_ACCOUNTS: sha256(user.email) + ":" + account,
       AWS_REGION: "ap-southeast-2",
       AWS_EC2_METADATA_DISABLED: "true",
+      // A request that comes as a page closes can miss the mock: it finds no keys here.
+      AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+      AWS_CONFIG_FILE: "/dev/null",
       ...noServices,
     },
   });

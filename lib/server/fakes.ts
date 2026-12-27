@@ -47,7 +47,7 @@ export function fakeS3() {
       }
       if (name === "ListObjectsV2Command") {
         const keys = [...objects.keys()].filter((key) => key.startsWith(i.Prefix)).sort();
-        return { Contents: keys.map((Key) => ({ Key })), IsTruncated: false };
+        return { Contents: keys.map((Key) => ({ Key, Size: objects.get(Key)!.body.length })), IsTruncated: false };
       }
       if (name === "DeleteObjectCommand") {
         objects.delete(i.Key);

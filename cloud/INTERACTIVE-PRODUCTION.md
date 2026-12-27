@@ -13,8 +13,9 @@ site and may run it in the app's process. Terraform refuses one.
 `interactive_domain` in the ignored `terraform.tfvars` turns it on. It makes a
 certificate and an API Gateway mapping to the existing API, and sets
 `INTERACTIVE_URL` on the web and chat functions. On that host `proxy.ts` answers
-`/interactive.html` with the loader and everything else, `/health` included, with
-404. On the app's hosts the loader is a 404. DNS stays at Namecheap.
+`/interactive.html` with the loader, `/embed.html` with the frame for videos and
+pages of other sites in notes (`NOTES.md`), and everything else, `/health`
+included, with 404. On the app's hosts both are a 404. DNS stays at Namecheap.
 
 In this order, from `cloud/terraform`, reviewing each plan before applying it:
 

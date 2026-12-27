@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
-import { DeleteFile, ItemIcon } from "@/components/library/item-parts";
+import { ItemIcon } from "@/components/library/item-parts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,13 +18,12 @@ import { navigate } from "@/lib/route";
 /** A note in the sidebar. */
 export function NoteRow({ item, active }: { item: NoteItem; active: boolean }) {
   const { closeDrawer } = useSidebar();
-  const [confirming, setConfirming] = useState(false);
   const leave = () => active && navigate({ view: "library" }, { replace: true });
   return (
     <SidebarMenuItem data-active={active || undefined}>
       <SidebarMenuButton asChild className="h-[34px] pr-[34px] font-normal">
         <ViewLink to={linkTo(item)} aria-current={active ? "page" : undefined} title={item.name} onClick={closeDrawer}>
-          <ItemIcon kind={item.kind} />
+          <ItemIcon item={item} />
           <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{item.name}</span>
         </ViewLink>
       </SidebarMenuButton>
@@ -43,15 +41,12 @@ export function NoteRow({ item, active }: { item: NoteItem; active: boolean }) {
         <DropdownMenuContent align="start" collisionPadding={8}>
           <DropdownMenuItem
             variant="destructive"
-            onSelect={() => (item.kind === "file" ? setConfirming(true) : deleteNote(item.id, leave))}
+            onSelect={() => deleteNote(item.id, leave)}
           >
             <Trash2 /> Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {item.kind === "file" && (
-        <DeleteFile source={confirming ? item.source : undefined} onClose={() => setConfirming(false)} onDeleted={leave} />
-      )}
     </SidebarMenuItem>
   );
 }

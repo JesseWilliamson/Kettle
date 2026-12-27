@@ -9,7 +9,8 @@ import { checkClaims } from "../../lib/server/fact-check";
 import { facts } from "../../lib/server/knowledge";
 import { gradeShown } from "../../lib/server/memory";
 import { locate } from "../../lib/server/quotes";
-import { notePassages, passagesText } from "../../lib/server/note-reader";
+import { passagesText } from "../../lib/server/note-reader";
+import { notePassages } from "../../lib/server/passages";
 import { services, useClients } from "../../lib/server/services";
 import { cost } from "../../lib/server/usage";
 import { worker } from "../../lib/server/worker";
@@ -565,7 +566,7 @@ test("a note whose page closed too soon is read when the graph is opened later",
 
 test("an imported note is checked after it is read", async () => {
   const { body } = await post("/v2/graph/import", { path: "Cells.md", text: MITOSIS });
-  script = [tool("submit_findings", { propositions: [{ id: "p1", name: "Mitosis", statement: MITOSIS, aliases: [], messageId: null }], chains: [] }), results({ quote: MITOSIS })];
+  script = [tool("submit_findings", { propositions: [{ id: "p1", name: "Mitosis", statement: MITOSIS, aliases: [], messageId: "s1" }], chains: [] }), results({ quote: MITOSIS })];
   await work();
   expect((await post("/v2/notes/checks", { id: body.source.id })).body).toMatchObject({ check: { state: "done" }, claims: [{ quote: MITOSIS }] });
   expect(prompt(-1)).toContain((await named("Mitosis")).id);

@@ -158,20 +158,20 @@ test("what is read from a PDF knows its page: in the graph, in the fact check an
   const { body } = await post("/v2/graph/import", { path: "Sound.pdf", text, pdf: { hash, pages: 20 } });
   const { id } = body.source;
   script = [
-    // Page 4 isn't in this part, so it is asked again.
+    // There is no third passage, so it is asked again.
     (params: any) => {
-      expect(params.messages[0].content[0].text).toContain("<!-- page 12, from the picture -->");
-      return tool("submit_findings", { propositions: [{ id: "p1", name: "Sound", statement: WAVES, aliases: [], messageId: "4" }], chains: [] });
+      expect(params.messages[0].content[0].text).toContain('<passage id="s2">');
+      return tool("submit_findings", { propositions: [{ id: "p1", name: "Sound", statement: WAVES, aliases: [], messageId: "s3" }], chains: [] });
     },
     tool("submit_findings", {
       propositions: [
-        { id: "p1", name: "Sound", statement: WAVES, aliases: [], messageId: "3" },
-        { id: "p2", name: "Speed of sound", statement: SPEED, aliases: [], messageId: "12" },
+        { id: "p1", name: "Sound", statement: WAVES, aliases: [], messageId: "s1" },
+        { id: "p2", name: "Speed of sound", statement: SPEED, aliases: [], messageId: "s2" },
       ],
-      chains: [{ premises: ["p1"], conclusion: "p2", messageId: "12" }],
+      chains: [{ premises: ["p1"], conclusion: "p2", messageId: "s2" }],
     }),
     tool("submit_checks", {
-      claims: [{ passage: "s1", quote: SPEED, result: "disputed", reason: "Sound travels at 343 m/s in air.", correction: "Sound travels at 343 m/s in air.", evidence: [], propositions: [] }],
+      claims: [{ passage: "s2", quote: SPEED, result: "disputed", reason: "Sound travels at 343 m/s in air.", correction: "Sound travels at 343 m/s in air.", evidence: [], propositions: [] }],
     }),
   ];
   await work();

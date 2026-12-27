@@ -7,6 +7,7 @@ import { cn } from "cn";
 import {
   AlertTriangle,
   Check,
+  CircleHelp,
   CircleX,
   Clock,
   Files,
@@ -38,7 +39,7 @@ import {
   fromInput,
   leftUnfinished,
   readFiles,
-  retryFailed,
+  keepEdited, replaceEdited, retryFailed,
   useQueue,
   type Item,
   type Picked,
@@ -133,6 +134,7 @@ const itemStates = {
   uploading: "Uploading…",
   added: "Added",
   updated: "Updated",
+  edited: "Edited in Fillament",
   cancelled: "Not imported",
 };
 function ItemIcon({ state }: { state: Item["state"] }) {
@@ -140,6 +142,8 @@ function ItemIcon({ state }: { state: Item["state"] }) {
     case "reading":
     case "uploading":
       return <Spinner className="size-[13px] text-brand" />;
+    case "edited":
+      return <CircleHelp className="size-[15px] text-warn" aria-hidden="true" />;
     case "waiting":
       return <Clock className="size-[15px] text-faint" aria-hidden="true" />;
     case "failed":
@@ -217,6 +221,17 @@ export function Queue() {
             <small className="min-w-12 text-right text-[12.5px] text-faint tabular-nums max-sm:hidden">
               {size(i.bytes)}
             </small>
+            {i.state === "edited" && (
+              <span className="col-start-2 -col-end-1 flex flex-wrap items-center gap-1.5 pb-1">
+                {i.error && <small className="w-full text-[12.5px] text-danger" role="alert">{i.error}</small>}
+                <Button variant="outline" size="sm" className="pointer-coarse:h-11" aria-label={"Replace " + i.path} onClick={() => void replaceEdited(i)}>
+                  Replace
+                </Button>
+                <Button variant="outline" size="sm" className="pointer-coarse:h-11" aria-label={"Keep mine: " + i.path} onClick={() => keepEdited(i)}>
+                  Keep mine
+                </Button>
+              </span>
+            )}
             {i.note && <small className="col-start-2 -col-end-1 -mt-1 text-[12.5px] text-pretty text-muted-foreground">{i.note}</small>}
           </li>
         ))}
