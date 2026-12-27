@@ -1,0 +1,322 @@
+import type { Page } from "@playwright/test";
+import { expect, noOverflow, test } from "../support/app";
+import { drawing } from "../support/draw";
+import { DARK, plotting } from "../support/plot";
+
+// The app being replaced has no plot.
+test.skip(process.env.TEST_APP === "old");
+test.describe.configure({ timeout: 90_000 });
+
+const primes = { at: "/c/c_PrimeSeed001", theme: "dark" } as const;
+const start = async (open: any, options = {}) => {
+  const { page, ui, db } = await open({ ...primes, ...options });
+  const plot = plotting(page);
+  await plot.open();
+  return { page: page as Page, ui, db, plot };
+};
+
+test("type formulas, see them drawn, hide one, undo, and find them again after a reload", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await expect(plot.opener.first()).toHaveAttribute("aria-expanded", "true");
+  // Opened to plot something, so the caret is there.
+  await plot.type("y=x^2/4", "x^2+y^2=25");
+  expect(await plot.rows()).toEqual(["y=\\frac{x^2}{4}", "x^2+y^2=25"]);
+  await plot.shows(DARK.accent);
+  await plot.shows(DARK.red);
+  await plot.row(1).getByRole("button", { name: "Hide" }).click();
+  await plot.shows(DARK.red, false);
+  await plot.button("Undo").click();
+  await plot.shows(DARK.red);
+  await plot.row(0).hover();
+  await plot.row(0).getByRole("button", { name: "Delete" }).click();
+  await plot.shows(DARK.accent, false);
+  expect(await plot.rows()).toEqual(["x^2+y^2=25"]);
+  await page.keyboard.press("Control+z");
+  expect(await plot.rows()).toHaveLength(2);
+  // Its picture has been made once it is stored.
+  await plot.wait(2500);
+  await page.reload();
+  await plot.ready();
+  expect(await plot.rows()).toEqual(["y=\\frac{x^2}{4}", "x^2+y^2=25"]);
+  await plot.shows(DARK.accent);
+});
+
+test("a letter without a value becomes a slider, which moves the curve and plays", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=ax+b");
+  await plot.row(0).getByRole("button", { name: "All" }).click();
+  expect(await plot.rows()).toEqual(["y=ax+b", "a=1", "b=1"]);
+  await plot.shows(DARK.accent);
+  const a = plot.surface.getByRole("slider", { name: "a" });
+  await a.focus();
+  await page.keyboard.press("ArrowRight");
+  expect((await plot.rows())[1]).toBe("a=1.1");
+  await plot.row(1).getByRole("button", { name: "To 10" }).click();
+  const ends = page.getByRole("dialog", { name: "Slider for a" });
+  await ends.getByRole("textbox", { name: "To" }).fill("2");
+  await ends.getByRole("textbox", { name: "From" }).fill("0");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(plot.row(1).getByRole("button", { name: "To 2" })).toBeVisible();
+  await plot.row(1).getByRole("button", { name: "Play" }).click();
+  await expect.poll(async () => (await plot.rows())[1]).not.toBe("a=1.1");
+  await plot.row(1).getByRole("button", { name: "Pause" }).click();
+  const stopped = (await plot.rows())[1];
+  await plot.wait(200);
+  expect((await plot.rows())[1]).toBe(stopped);
+});
+
+test("drag points, trace a curve and read off where curves meet", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(2,3)", "(a,-2)", "a=1", "y=x^2-4");
+  await plot.shows(DARK.red);
+  await plot.drag([2, 3], [-3, 5]);
+  await plot.drag([1, -2], [4, -3]);
+  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-3\\right)", "a=4"]);
+  // One drag is one step.
+  await page.keyboard.press("Control+z");
+  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-2\\right)", "a=1"]);
+  await plot.move(3, 5);
+  await page.mouse.down();
+  await expect(plot.readout).toHaveText("(3, 5)");
+  await page.mouse.up();
+  await expect(async () => {
+    await plot.move(5, -5);
+    await plot.move(2, 0);
+    await expect(plot.readout).toHaveText("(2, 0)", { timeout: 300 });
+  }).toPass();
+});
+
+test("points in a table, pasted ones too, and the line that fits them best", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.button("Table").click();
+  await page.keyboard.type("1\n2\n3\n");
+  await plot.surface.getByRole("textbox", { name: "y₁, row 1" }).click();
+  await page.keyboard.type("3\n5\n7\n");
+  expect(await plot.rows()).toEqual(["1|3|2|5|3|7||"]);
+  await plot.button("Best fit").click();
+  await page.getByRole("menuitem", { name: "Line" }).click();
+  await expect(plot.row(1)).toContainText("m = 2");
+  await expect(plot.row(1)).toContainText("b = 1");
+  await expect(plot.row(1)).toContainText("r² = 1");
+  await plot.surface.getByRole("textbox", { name: "x₁, row 4" }).click();
+  await page.evaluate(() => navigator.clipboard.writeText("4\t9\n5\t11\n"));
+  await page.keyboard.press("Control+v");
+  expect((await plot.rows())[0]).toBe("1|3|2|5|3|7|4|9|5|11||");
+});
+
+test("the list with the keyboard: rows, notes and what is left empty", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("a=1", "\"Start here", "y=x");
+  expect(await plot.rows()).toEqual(["a=1", "Start here", "y=x"]);
+  await page.keyboard.press("ArrowUp");
+  await expect(plot.surface.getByRole("textbox", { name: "Note" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.type("0");
+  expect((await plot.rows())[0]).toBe("a=10");
+  await page.keyboard.press("Alt+ArrowDown");
+  expect(await plot.rows()).toEqual(["Start here", "a=10", "y=x"]);
+  await page.keyboard.press("Enter");
+  expect(await plot.rows()).toHaveLength(4);
+  await page.keyboard.press("Backspace");
+  expect(await plot.rows()).toEqual(["Start here", "a=10", "y=x"]);
+  await page.keyboard.press("Control+/");
+  await expect(page.getByRole("dialog", { name: "Shortcuts for plotting" })).toBeVisible();
+});
+
+test("formulas are typed as they would be written", async ({ open }) => {
+  const { plot } = await start(open);
+  await plot.type("(cos t, 2 sin t)", "int_0^3 x^2 dx", "sum_1^10 n^2", "y=x^2 + 1/2 x", "x^2/9 + y^2/4=1", "f(x) = sqrt x + 1", "z=x^2/4 - y^2/4", "y=sinx {-1 < x < 2}", "a_1 = 3");
+  expect(await plot.rows()).toEqual([
+    "\\left(\\cos t,2\\sin t\\right)",
+    "\\int_0^3x^2dx",
+    "\\sum_{n=1}^{10}n^2",
+    "y=x^2+\\frac12x",
+    "\\frac{x^2}{9}+\\frac{y^2}{4}=1",
+    "f\\left(x\\right)=\\sqrt{x}+1",
+    "z=\\frac{x^2}{4}-\\frac{y^2}{4}",
+    "y=\\sin x\\left\\lbrace-1<x<2\\right\\rbrace",
+    "a_1=3",
+  ]);
+  await expect(plot.row(1)).toContainText("= 9");
+  await expect(plot.row(2)).toContainText("= 385");
+});
+
+test("says what is wrong in words, and nothing typed stops the page", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=2+");
+  await expect(plot.message(0)).toBeVisible();
+  await plot.type("x");
+  await expect(plot.message(0)).toHaveCount(0);
+  await plot.shows(DARK.accent);
+  for (const nasty of ["f(x)=f(x-1)+f(x-2)", "y=sum_1^1000000000 n^x", "a=b", "b=a", "y=x^x^x^x^x", "((((((", "1/0", "y=sin(1/x)tan(1/x)", "sin(xy)=cos(x^2y)"]) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(nasty);
+  }
+  const waited = await page.evaluate(async () => {
+    const from = performance.now();
+    await new Promise((r) => setTimeout(r, 0));
+    return performance.now() - from;
+  });
+  expect(waited).toBeLessThan(1000);
+  // What is right is still drawn, and more can be typed.
+  await plot.shows(DARK.accent);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("c=3");
+  await expect(plot.surface.getByRole("slider", { name: "c" })).toBeVisible({ timeout: 20_000 });
+});
+
+test("a formula with z offers 3D, which is loaded then, turns, and goes both ways", async ({ open }) => {
+  const { page, plot } = await start(open);
+  const scripts: string[] = [];
+  page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
+  await plot.type("z=x^2/4-y^2/4");
+  await expect(plot.row(0).getByRole("button", { name: "Show it in 3D" })).toBeVisible();
+  const before = scripts.length;
+  await plot.row(0).getByRole("button", { name: "Show it in 3D" }).click();
+  await expect(plot.canvas).toHaveAccessibleName("Plot in 3D");
+  await expect(plot.button("Plot in 3D")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(plot.blue, { timeout: 20_000 }).toBeGreaterThan(0.05);
+  expect(scripts.length, "its scripts come when it is first shown").toBeGreaterThan(before);
+  // By hand and with the keys.
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  await plot.canvas.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(plot.button("Back to the start view")).toBeEnabled();
+  await plot.button("Back to the start view").click();
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  // The browser may take its memory back.
+  await plot.surface.locator("canvas:not([data-graph])").evaluate((el) => {
+    (el as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext();
+  });
+  await expect.poll(plot.blue, { timeout: 20_000 }).toBeGreaterThan(0.05);
+  await page.keyboard.press("Alt+3");
+  await expect(plot.canvas).toHaveAccessibleName("Plot");
+  await plot.button("Undo").click();
+  await expect(plot.canvas).toHaveAccessibleName("Plot in 3D");
+});
+
+test("what is plotted goes with the message as a picture and in words, and opens again from the chat", async ({ open }) => {
+  const { page, plot, ui, db } = await start(open);
+  await plot.type("y=2sinx", "z=x+y");
+  const going = page.getByRole("group", { name: "Your plot" });
+  await expect(going.locator("img")).toBeVisible({ timeout: 15_000 });
+  await ui.message.fill("Where does it cross zero?");
+  await ui.send.click();
+  const sent = page.getByRole("button", { name: /^Open your plot/ });
+  await expect(sent.locator("img")).toBeVisible();
+  await expect(going).toHaveCount(0);
+  await expect.poll(() => db.turns.length).toBe(1);
+  const { drawing } = db.turns[0];
+  expect(drawing).toMatchObject({ kind: "plot", accent: expect.any(String) });
+  expect(drawing.text).toContain("$y=2\\sin x$");
+  // A PNG says its size at its start.
+  const png = Buffer.from(drawing.images[0].data, "base64");
+  const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+  expect(Math.max(w, h)).toBeLessThanOrEqual(1568);
+  expect(w * h, "about 1,300 tokens").toBeLessThan(1_100_000);
+  // It stays on the pad, and what was sent can be had back later.
+  expect(await plot.rows()).toHaveLength(2);
+  await plot.menu("Clear");
+  await expect.poll(async () => (await plot.rows()).filter(Boolean)).toEqual([]);
+  await sent.click();
+  await page.getByRole("button", { name: "Open in the calculator" }).click();
+  await expect.poll(plot.rows).toEqual(["y=2\\sin x", "z=x+y"]);
+  await plot.shows(DARK.accent);
+});
+
+test("zoom, move, the axes in detail and the way back", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x");
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  await plot.button("Zoom in").click();
+  await expect(plot.button("Back to the start view")).toBeEnabled();
+  await plot.move(5, 5);
+  await page.mouse.wheel(0, 300);
+  await plot.menu("Axes in detail…");
+  const axes = page.getByRole("dialog", { name: "Axes" });
+  await axes.getByRole("textbox", { name: "x from" }).fill("0");
+  await axes.getByRole("textbox", { name: "x to" }).fill("4");
+  await axes.getByRole("textbox", { name: "y from" }).fill("100");
+  await axes.getByRole("textbox", { name: "y to" }).fill("50");
+  await expect(axes.getByRole("button", { name: "Done" })).toBeDisabled();
+  await axes.getByRole("textbox", { name: "y from" }).fill("−50");
+  await axes.getByRole("button", { name: "Done" }).click();
+  await plot.menu("Axes in detail…");
+  await expect(axes.getByRole("textbox", { name: "x to" })).toHaveValue("4");
+  await expect(axes.getByRole("textbox", { name: "y from" })).toHaveValue("−50");
+  await page.keyboard.press("Escape");
+  await plot.button("Back to the start view").click();
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  await plot.menu("Angles in degrees");
+  await plot.menu("Polar grid");
+});
+
+test("the whiteboard and the plot take turns, and each keeps what is on it", async ({ open }) => {
+  const { page } = await open(primes);
+  const scripts: string[] = [];
+  page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
+  const [plot, draw] = [plotting(page), drawing(page)];
+  await draw.ready();
+  await draw.block();
+  const before = scripts.length;
+  await plot.open();
+  expect(scripts.length, "it is loaded when it is first opened").toBeGreaterThan(before);
+  await expect(draw.surface).toHaveCount(0);
+  await expect(draw.opener.first()).toHaveAttribute("aria-expanded", "false");
+  await plot.type("y=x");
+  await draw.opener.first().click();
+  await draw.canvas.waitFor();
+  await expect(draw.hint).toHaveCount(0);
+  await plot.open();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  // The same button hides it.
+  await plot.opener.first().click();
+  await expect(plot.surface).toHaveCount(0);
+  const elsewhere = scripts.filter((u) => new URL(u).origin !== new URL(page.url()).origin && !u.startsWith("blob:"));
+  expect(elsewhere).toEqual([]);
+});
+
+test("copy the plot as an image", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2");
+  await plot.shows(DARK.accent);
+  await plot.menu("Copy as image");
+  await expect(page.getByText("Copied as an image")).toBeVisible({ timeout: 15_000 });
+  const size = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const image = await createImageBitmap(await item.getType("image/png"));
+    return [image.width, image.height];
+  });
+  expect(Math.min(...size)).toBeGreaterThan(400);
+});
+
+test("on a phone: typed with its own keys, over the chat, and done", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  const key = (name: string) => plot.keypad.getByRole("button", { name, exact: true }).tap();
+  await expect(plot.keypad).toBeVisible();
+  for (const k of ["y", "=", "x", "Squared", "Minus", "4"]) await key(k);
+  expect(await plot.rows()).toEqual(["y=x^2-4"]);
+  await key("Next row");
+  await plot.keypad.getByRole("tab", { name: "Functions" }).tap();
+  for (const k of ["sin"]) await key(k);
+  await plot.keypad.getByRole("tab", { name: "Numbers" }).tap();
+  await key("x");
+  await key("Delete back");
+  await key("x");
+  expect(await plot.rows()).toEqual(["y=x^2-4", "\\sin\\left(x\\right)"]);
+  await noOverflow(page);
+  await key("Hide the keys");
+  await expect(plot.keypad).toHaveCount(0);
+  // Every button can be hit with a thumb.
+  const small = await plot.surface.locator("canvas ~ div").getByRole("button").evaluateAll((all) =>
+    all.flatMap((b) => {
+      const { width, height } = b.getBoundingClientRect();
+      return width && (height < 44 || width < 44) ? [`${b.getAttribute("aria-label") ?? b.textContent}: ${width}×${height}`] : [];
+    }),
+  );
+  expect(small).toEqual([]);
+  await plot.button("Done").tap();
+  await expect(plot.surface).toHaveCount(0);
+});

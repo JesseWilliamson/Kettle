@@ -3,6 +3,7 @@
 import { exportToCanvas, restore } from "@excalidraw/excalidraw";
 import { currentAppearance } from "@/lib/appearance";
 import { MAX_CUSTOM } from "@/lib/schema/chat";
+import { pack, unpack } from "./pack";
 import { colors, isCustom, LIGHT_SURFACE } from "./palette";
 import type { Mark, PadDraft } from "./pads";
 
@@ -12,7 +13,6 @@ const LONGEST = 1568;
 const SMALLEST = 640;
 const PADDING = 24;
 const MAX_IMAGE_CHARS = 800_000;
-const MAX_SCENE_CHARS = 400_000;
 
 type Elements = Parameters<typeof exportToCanvas>[0];
 
@@ -39,16 +39,6 @@ async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise
   const src = canvas.toDataURL("image/png");
   if (src.length > MAX_IMAGE_CHARS && shrink > 0.25) return draw(scene, accent, shrink / 2);
   return { src, w: canvas.width, h: canvas.height };
-}
-
-async function pack(scene: readonly Mark[]): Promise<string | undefined> {
-  if (typeof CompressionStream === "undefined") return;
-  const zipped = new Blob([JSON.stringify(scene)]).stream().pipeThrough(new CompressionStream("gzip"));
-  const bytes = new Uint8Array(await new Response(zipped).arrayBuffer());
-  let text = "";
-  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  const data = btoa(text);
-  return data.length <= MAX_SCENE_CHARS ? data : undefined;
 }
 
 const words = (m: Mark) => m.originalText ?? m.text ?? "";
@@ -84,8 +74,7 @@ export const restored = (scene: readonly Mark[]) =>
 
 /** A draft that starts from a drawing's packed scene. */
 export async function open(packed: Blob): Promise<PadDraft> {
-  const text = await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).text();
-  const draft = await render(restored(JSON.parse(text)) as unknown as Mark[]);
+  const draft = await render(restored((await unpack(packed)) as Mark[]) as unknown as Mark[]);
   if (!draft) throw Error("It is empty.");
   return draft;
 }

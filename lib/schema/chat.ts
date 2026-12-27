@@ -11,13 +11,14 @@ import { Pathway, type PathwaySummary } from "./pathway";
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
 export const ChatId = id("c");
 
-/** A drawing sent with a message. Its pictures are fetched one by one. */
-export const Drawing = z.object({
+const Sent = z.object({
   id: z.string(),
+  /** A plot from the graphing calculator, and not something drawn. */
+  kind: z.literal("plot").optional(),
   /** The drawing is the last one. Some older messages have pictures of earlier
    *  versions before it, which nothing shows or sends any more. */
   images: z.array(z.object({ w: z.number(), h: z.number() })),
-  /** What was typed on it. */
+  /** What was typed on it. Of a plot, all that is on it (lib/plot/describe.ts). */
   text: z.string().optional(),
   /** Whether it can be opened again to continue. */
   scene: z.boolean().optional(),
@@ -26,7 +27,14 @@ export const Drawing = z.object({
   /** Its colours that aren't of the app's list, as "$#rrggbb", for the same. */
   custom: z.array(z.string()).optional(),
 });
+/** A drawing or a plot sent with a message. Its pictures are fetched one by one. */
+export const Drawing = Sent.extend({
+  /** The plot sent beside a drawing. One sent without a drawing is in its place. */
+  plot: Sent.optional(),
+});
 export type Drawing = z.infer<typeof Drawing>;
+/** What was drawn and what was plotted, of what a message was sent with. */
+export const partsOf = (sent?: Drawing): { drawing?: Drawing; plot?: Drawing } => (sent?.kind === "plot" ? { plot: sent } : { drawing: sent, plot: sent?.plot });
 
 /** Whether a question invites the user to draw the answer. */
 const Sketch = z.boolean().optional();
@@ -94,7 +102,7 @@ export const ChatMessage = z.object({
   question: Question.optional(),
   /** User messages: the answer to the question before it. */
   answer: Answer.optional(),
-  /** User messages: a drawing, as or with the answer or text. */
+  /** User messages: a drawing or a plot, as or with the answer or text. */
   drawing: Drawing.optional(),
   /** User messages, older ones only: what a microphone left on had heard since the one before. */
   spoken: z.string().optional(),
@@ -151,12 +159,14 @@ export type ChatEvent = z.infer<typeof ChatEvent>;
 
 /** The most colours of its own that a drawing is sent with. */
 export const MAX_CUSTOM = 40;
-/** A drawing on its way to the server. */
-export type DrawingTurn = {
+/** A drawing or a plot on its way to the server, with the plot that goes beside a drawing. */
+export type DrawingTurn = SentTurn & { plot?: SentTurn };
+type SentTurn = {
+  kind?: "plot";
   /** Its picture, a PNG, base64-encoded. */
   images: [{ data: string }];
   text?: string;
-  /** The editable drawing, gzipped and base64-encoded. */
+  /** What can be opened again, a JSON array, gzipped and base64-encoded: the marks of a drawing, or one plot. */
   scene?: string;
   accent?: string;
   custom?: string[];

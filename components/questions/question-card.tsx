@@ -17,13 +17,14 @@ import {
 } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DrawButton } from "@/components/draw/panel";
-import { GoingOut } from "@/components/draw/picture";
+import { DrawButton, PlotButton } from "@/components/draw/panel";
+import { GoingOut, padRow } from "@/components/draw/picture";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
 import type { Answer, Question } from "@/lib/schema/chat";
-import { goesAlong, takeDrawing, usePad, type PadDraft } from "@/lib/draw/pads";
+import { goesAlong, usePad } from "@/lib/draw/pads";
+import { plots, takeAlong, type Along } from "@/lib/plot/drafts";
 import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
@@ -38,6 +39,8 @@ export type QuestionCardProps = {
   answered?: Answer;
   /** The drawing sent with the answer. */
   drawing?: ReactNode;
+  /** The plot sent with it. */
+  plot?: ReactNode;
   /** What was said aloud with the answer (older chats). */
   said?: string;
   /** Read-only, e.g. while a reply streams. */
@@ -45,7 +48,7 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
-  onSubmit(answer: Answer, drawn?: PadDraft): void;
+  onSubmit(answer: Answer, along: Along): void;
 };
 
 /** Longest answer or thinking the server accepts, in characters. */
@@ -60,6 +63,7 @@ export function QuestionCard({
   chatId,
   answered,
   drawing,
+  plot,
   said,
   disabled = false,
   skipped = false,
@@ -94,8 +98,9 @@ export function QuestionCard({
 
   const open = question.kind === "open";
   const drawn = goesAlong(usePad(padKey));
+  const plotted = plots.goesAlong(plots.use(padKey));
   const unknown = choice === "unknown";
-  const answeredIt = open ? !!text.trim() || drawn : choice !== null;
+  const answeredIt = open ? !!text.trim() || drawn || plotted : choice !== null;
   const unrated = question.confidence && !unknown && confidence === null;
   const valid = answeredIt && !unrated;
 
@@ -156,7 +161,7 @@ export function QuestionCard({
       return;
     }
     lastSent.current = Date.now();
-    const sketch = drawn ? await takeDrawing(padKey) : undefined;
+    const along = drawn || plotted ? await takeAlong(padKey) : {};
     const written = text.trim();
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
@@ -169,7 +174,7 @@ export function QuestionCard({
     }
     if (written && dictated) answer.dictated = true;
     refocus.current = true;
-    onSubmit(answer, sketch);
+    onSubmit(answer, along);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -184,7 +189,7 @@ export function QuestionCard({
   }
 
   if (answered || skipped)
-    return <QuestionSummary question={question} answer={answered} drawing={drawing} said={said} root={root} />;
+    return <QuestionSummary question={question} answer={answered} drawing={drawing} plot={plot} said={said} root={root} />;
 
   const questionId = id + "question";
   const textId = id + "text";
@@ -195,6 +200,7 @@ export function QuestionCard({
       ? "What do you know so far?"
       : "How did you get there?";
 
+  const goes = drawn && plotted ? "Both go with it." : drawn ? "Your drawing goes with it." : plotted ? "Your plot goes with it." : "";
   const label = "text-[13px] leading-[1.4] font-semibold";
   const quiet = disabled && "opacity-50";
   const textBox = (
@@ -210,7 +216,7 @@ export function QuestionCard({
       </div>
       <div
         className={cn(
-          "rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] pt-[9px] pr-2 pb-2 pl-3 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
+          "@container/pads rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] pt-[9px] pr-2 pb-2 pl-3 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
         )}
       >
         <textarea
@@ -229,7 +235,7 @@ export function QuestionCard({
             setNudge("");
           }}
         />
-        <div className="@container mt-1 -ml-1 flex min-h-10 items-center gap-1.5 pointer-coarse:min-h-[46px]">
+        <div className={cn("@container mt-1 -ml-1 flex min-h-10 items-center gap-1.5 pointer-coarse:min-h-[46px]", padRow)}>
           <DrawButton
             disabled={disabled}
             className={cn(
@@ -237,13 +243,14 @@ export function QuestionCard({
               question.sketch && "border-brand-line bg-brand-soft aria-expanded:bg-brand-soft [&_svg]:text-brand-ink",
             )}
           />
+          <PlotButton disabled={disabled} className="size-10 border-input hover:not-disabled:bg-accent aria-expanded:bg-accent pointer-coarse:size-[46px]" />
           <GoingOut padKey={padKey} />
           {dictating ? (
             <Recording id={dictation.id} />
           ) : (
             <>
               <span className="ml-1.5 min-w-0 flex-1 truncate text-[13px] text-faint">
-                <span className="@max-[300px]:hidden">{drawn ? "Your drawing goes with it." : text ? "" : "Half-formed thoughts are fine."}</span>
+                <span className="@max-[300px]:hidden">{goes || (text ? "" : "Half-formed thoughts are fine.")}</span>
               </span>
               <MicButton box={dictation} disabled={disabled} focus={() => box.current} />
             </>

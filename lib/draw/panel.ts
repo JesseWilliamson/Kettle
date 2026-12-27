@@ -1,16 +1,19 @@
-// Whether the pad is open, and how wide. Beside the chat it is open until the
-// person closes it, and both are remembered for the account. Where there is no
-// room for both it covers the chat instead, and starts closed.
+// Whether the pad is open, what is in it (the whiteboard or the plot) and how
+// wide it is. Beside the chat it is open until the person closes it, and all of
+// this is remembered for the account. Where there is no room for both it covers
+// the chat instead, and starts closed.
 import { useSyncExternalStore } from "react";
 import { preferences } from "@/lib/account";
 
 const OPEN = "draw:open";
 const WIDTH = "draw:width";
+const TOOL = "draw:tool";
 /** The narrowest chat worth reading and the narrowest pad worth drawing on. */
 export const CHAT_MIN = 480;
 export const PAD_MIN = 360;
 
-export type Panel = { open: boolean; side: boolean; width: number; most: number };
+export type Tool = "draw" | "plot";
+export type Panel = { open: boolean; tool: Tool; side: boolean; width: number; most: number };
 
 /** The pad's width beside a chat area this wide: as asked, or a little less than half. */
 export function widthIn(room: number, asked?: number) {
@@ -30,12 +33,13 @@ function now(): Panel {
   return {
     side,
     open: side ? preferences.getItem(OPEN) !== "off" : covering,
+    tool: preferences.getItem(TOOL) === "plot" ? "plot" : "draw",
     width: widthIn(room, dragged ?? asked()),
     most: Math.max(PAD_MIN, room - CHAT_MIN),
   };
 }
 // Until the page has been measured.
-let panel: Panel = { open: false, side: false, width: PAD_MIN, most: PAD_MIN };
+let panel: Panel = { open: false, tool: "draw", side: false, width: PAD_MIN, most: PAD_MIN };
 function changed() {
   const next = now();
   if ((Object.keys(next) as (keyof Panel)[]).every((k) => next[k] === panel[k])) return;
@@ -57,8 +61,18 @@ export function setRoom(width: number) {
   if (now().side) covering = false;
   changed();
 }
-export function openPad() {
-  if (panel.open) return;
+let byHand = false;
+/** Whether the pad was opened, or swapped, by somebody just now, rather than being there from before. */
+export function openedByHand() {
+  const was = byHand;
+  byHand = false;
+  return was;
+}
+/** Opens the pad with this tool in it, or swaps what is in it. */
+export function openPad(tool: Tool = "draw") {
+  byHand = true;
+  if (tool !== panel.tool) preferences.setItem(TOOL, tool);
+  if (panel.open) return changed();
   if (panel.side) preferences.setItem(OPEN, "on");
   else {
     covering = true;
@@ -84,7 +98,8 @@ export function leavePad() {
   covering = false;
   changed();
 }
-export const togglePad = () => (panel.open ? closePad() : openPad());
+/** For the tool's own button: closes the pad if it is this tool that shows. */
+export const togglePad = (tool: Tool = "draw") => (panel.open && panel.tool === tool ? closePad() : openPad(tool));
 
 /** Follows the edge while it's dragged; `done` keeps the width. */
 export function resizePad(width: number, done = true) {

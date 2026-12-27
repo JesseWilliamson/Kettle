@@ -1,0 +1,331 @@
+// The plot on the open pad: its rows and view, what the worker makes of them,
+// undo and redo, and the sliders that play. Everything a person changes goes
+// through `change` or `look`.
+import { createStore } from "zustand";
+import { latexOf } from "./numbers";
+import { nameLatex } from "./read";
+import type { Reading } from "./sheet";
+import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START, START_BOX, type Column, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
+import { between } from "./view";
+import { Work } from "./work";
+
+/** What Undo goes back to: not where somebody looked. */
+type Step = Pick<Plot, "rows" | "settings" | "space">;
+type History = { back: Step[]; on: Step[] };
+/** Where the caret is to go: in a formula, or a cell of a table. `n` makes each time a new one. */
+export type Focus = { id: string; at: "start" | "end" | "all"; cell?: [column: number, row: number]; n: number };
+export type PadState = {
+  plot: Plot;
+  /** The row in hand: its curve stands out. */
+  lead?: string;
+  focus?: Focus;
+  readings: Record<string, Reading>;
+  /** Rows that take too long to draw. */
+  wrong: Record<string, string>;
+  /** The rows with something to draw, hidden ones too. */
+  draws: ReadonlySet<string>;
+  /** Too much is on it to be worked out. */
+  stuck: boolean;
+  playing: ReadonlySet<string>;
+  canUndo: boolean;
+  canRedo: boolean;
+};
+
+const MOST_STEPS = 200;
+/** Typing and dragging become one step as long as they go on. */
+const TOGETHER_MS = 1200;
+const stepOf = ({ rows, settings, space }: Plot): Step => ({ rows, settings, space });
+/** There is always a row to type in. */
+const withRow = (plot: Plot): Plot => (plot.rows.length ? plot : { ...plot, rows: [maths("")] });
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+export function createPad(initial: Plot, on: { /** The person changed something. */ changed(): void; /** There is something new to paint. */ drawn(): void }) {
+  const store = createStore<PadState>(() => ({ plot: withRow(initial), readings: {}, wrong: {}, draws: new Set(), stuck: false, playing: new Set(), canUndo: false, canRedo: false }));
+  const { getState: get, setState: set } = store;
+  const work = new Work((read) => {
+    if (read) {
+      const old = get().readings;
+      // Rows whose reading stays the same aren't shown anew.
+      const readings = Object.fromEntries(Object.entries(work.readings).map(([id, r]) => [id, old[id] && JSON.stringify(old[id]) === JSON.stringify(r) ? old[id] : r]));
+      const draws = work.draws();
+      const known = get().draws;
+      set({ readings, ...(draws.length !== known.size || draws.some((id) => !known.has(id)) ? { draws: new Set(draws) } : {}) });
+    }
+    const wrong = Object.fromEntries(work.wrong);
+    if (work.stuck !== get().stuck || JSON.stringify(wrong) !== JSON.stringify(get().wrong)) set({ wrong, stuck: work.stuck });
+    on.drawn();
+  });
+
+  const history: History = { back: [], on: [] };
+  let merging: { key: string; at: number } | undefined;
+  let count = 0;
+  const steps = () => ({ canUndo: history.back.length > 0, canRedo: history.on.length > 0 });
+
+  /** What the person does. Changes with the same `merge` that follow each other are one step. */
+  function change(next: Partial<Step> | ((plot: Plot) => Partial<Step>), merge?: string) {
+    const { plot } = get();
+    const made = { ...plot, ...(typeof next === "function" ? next(plot) : next) };
+    const now = performance.now();
+    if (!(merge && merging?.key === merge && now - merging.at < TOGETHER_MS)) {
+      history.back.push(stepOf(plot));
+      if (history.back.length > MOST_STEPS) history.back.shift();
+    }
+    history.on = [];
+    merging = merge ? { key: merge, at: now } : undefined;
+    set({ plot: made, ...steps() });
+    on.changed();
+  }
+  /** Moves the view, which is no step to undo. */
+  function look(next: Partial<Pick<Plot, "view" | "box">>) {
+    set({ plot: { ...get().plot, ...next } });
+    on.changed();
+  }
+  function travel(from: "back" | "on", to: "back" | "on") {
+    const step = history[from].pop();
+    if (!step) return;
+    pause();
+    history[to].push(stepOf(get().plot));
+    merging = undefined;
+    const { lead } = get();
+    set({ plot: withRow({ ...get().plot, ...step }), lead: step.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
+    on.changed();
+  }
+
+  // Rows ----------------------------------------------------------------------------
+  const rows = () => get().plot.rows;
+  const find = (id: string) => rows().find((r) => r.id === id);
+  const setRow = (id: string, next: Row, merge?: string) => change({ rows: rows().map((r) => (r.id === id ? next : r)) }, merge);
+  function patch<T extends Row>(id: string, next: Partial<T>, merge?: string) {
+    const row = find(id);
+    if (row) setRow(id, { ...row, ...next } as Row, merge);
+  }
+  const focus = (id: string, at: Focus["at"] = "end", cell?: Focus["cell"]) => set({ focus: { id, at, cell, n: ++count }, lead: id });
+  /** Puts rows after one of them, or at the end, in place of an empty one that is there. */
+  function add(more: Row[], after?: string, merge?: string) {
+    const all = rows();
+    const at = after === undefined ? all.length - 1 : all.findIndex((r) => r.id === after);
+    const instead = all[at]?.kind === "maths" && isEmptyRow(all[at]) ? 1 : 0;
+    change({ rows: [...all.slice(0, at + 1 - instead), ...more, ...all.slice(at + 1)] }, merge);
+  }
+  const table = (cells: string[][], names = ["x_{1}", "y_{1}"]): Table => ({
+    id: newId(),
+    kind: "table",
+    columns: names.map((latex, i) => ({ latex, cells: cells.map((row) => row[i] ?? ""), color: nextColor(rows()) })),
+  });
+  /** x₁ and y₁, or the next that are free. */
+  function freeNames(count = 2) {
+    const used = JSON.stringify(rows());
+    let n = 1;
+    while (used.includes(`x_{${n}}`) || used.includes(`x_${n}`) || used.includes(`y_{${n}}`) || used.includes(`y_${n}`)) n++;
+    return Array.from({ length: count }, (_, i) => (i ? `${"yzwvuts"[i - 1]}_{${n}}` : `x_{${n}}`));
+  }
+
+  // Sliders that play ----------------------------------------------------------------
+  let frame = 0;
+  let before = 0;
+  const ways = new Map<string, { way: 1 | -1; /** Between its steps. */ at: number }>();
+  function tick(now: number) {
+    const { playing, readings } = get();
+    const passed = Math.min(0.1, Math.max(0, (now - before) / 1000));
+    before = now;
+    const done: string[] = [];
+    const next = rows().map((row) => {
+      if (!playing.has(row.id) || row.kind !== "maths") return row;
+      const value = readings[row.id]?.slider;
+      const name = readings[row.id]?.name;
+      if (value === undefined || !name) return done.push(row.id), row;
+      const { min, max, step, time = 4, once } = { ...SLIDER, ...row.slider };
+      const own = ways.get(row.id) ?? { way: 1 as const, at: value >= max && once ? min : value };
+      let at = own.at + (own.way * passed * (max - min)) / time;
+      let { way } = own;
+      if (at >= max) [at, way] = once ? [max, 1] : [2 * max - at, -1];
+      else if (at <= min) [at, way] = [2 * min - at, 1];
+      at = Math.min(max, Math.max(min, at));
+      if (once && at >= max) done.push(row.id);
+      ways.set(row.id, { way, at });
+      return { ...row, latex: `${nameLatex(name)}=${latexOf(stepped(at, { min, max, step }))}` };
+    });
+    change({ rows: next }, "play");
+    if (done.length) for (const id of done) play(id, false);
+    if (get().playing.size) frame = requestAnimationFrame(tick);
+  }
+  function play(id: string, on = !get().playing.has(id)) {
+    const playing = new Set(get().playing);
+    if (on) playing.add(id);
+    else playing.delete(id);
+    ways.delete(id);
+    set({ playing });
+    cancelAnimationFrame(frame);
+    if (!playing.size) return;
+    before = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+  const pause = () => [...get().playing].forEach((id) => play(id, false));
+
+  // Moving the view by itself -----------------------------------------------------------
+  let gliding = 0;
+  function glide(to: Plot["view"]) {
+    cancelAnimationFrame(gliding);
+    if (still.matches) return look({ view: to });
+    const from = get().plot.view;
+    let began: number | undefined;
+    const go = (now: number) => {
+      began ??= now;
+      const t = Math.min(1, (now - began) / 220);
+      look({ view: between(from, to, 1 - (1 - t) ** 3) });
+      if (t < 1) gliding = requestAnimationFrame(go);
+    };
+    gliding = requestAnimationFrame(go);
+  }
+
+  return {
+    store,
+    work,
+    change,
+    look(next: Parameters<typeof look>[0]) {
+      cancelAnimationFrame(gliding);
+      look(next);
+    },
+    glide,
+    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(START)),
+    /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
+    zoom: undefined as ((by: number) => void) | undefined,
+    undo: () => travel("back", "on"),
+    redo: () => travel("on", "back"),
+    /** What follows is a step of its own. */
+    settle: () => void (merging = undefined),
+    /** Another plot, from outside: nothing the person did. */
+    show(plot?: Plot) {
+      pause();
+      cancelAnimationFrame(gliding);
+      history.back = [];
+      history.on = [];
+      merging = undefined;
+      set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, ...steps() });
+    },
+    clear() {
+      pause();
+      change({ rows: [maths("")] });
+      set({ lead: undefined });
+    },
+    isEmpty: () => isEmpty(get().plot),
+    lead: (lead?: string) => get().lead !== lead && set({ lead }),
+    focus,
+
+    find,
+    patch,
+    setLatex: (id: string, latex: string) => patch<Maths>(id, { latex }, "type " + id),
+    slide(id: string, value: number) {
+      const name = get().readings[id]?.name;
+      if (name) patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
+    },
+    setSlider: (id: string, slider: Slider) => patch<Maths>(id, { slider }),
+    play,
+    /** An empty row after this one, or at the end, with the caret in it. */
+    addMaths(after?: string, latex = "") {
+      const all = rows();
+      const last = all.at(-1);
+      if (!latex && after === undefined && last?.kind === "maths" && isEmptyRow(last)) return focus(last.id);
+      const row = maths(latex, all);
+      if (after === undefined) change({ rows: [...all, row] });
+      else change({ rows: all.flatMap((r) => (r.id === after ? [r, row] : [r])) });
+      focus(row.id);
+    },
+    /** Writes an example, in place of the empty row. The caret stays out of it. */
+    write(...latex: string[]) {
+      const made: Row[] = [];
+      for (const one of latex) made.push(maths(one, made));
+      add(made, undefined, "example");
+      if (latex[0].startsWith("z")) change({ space: true }, "example");
+      set({ lead: made[0].id });
+    },
+    addSliders(names: readonly string[], after: string) {
+      const made = names.map((name) => maths(`${nameLatex(name)}=1`, rows()));
+      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === after ? [r, ...made] : [r])) }));
+    },
+    addNote(after?: string) {
+      const note: Row = { id: newId(), kind: "note", text: "" };
+      add([note], after);
+      focus(note.id);
+    },
+    addTable(cells: string[][] = [["", ""]], after?: string) {
+      const made = table(cells, freeNames(Math.max(2, Math.min(8, ...cells.map((r) => r.length)))));
+      add([made], after);
+      focus(made.id, "end", [0, 0]);
+    },
+    /** A curve through a table's points. `model` names what is to be found: letters that are taken get a number. */
+    addFit(id: string, model: (x: string, name: (letter: string) => string) => string, column = 1) {
+      const from = find(id);
+      if (from?.kind !== "table") return;
+      const [x, y] = [from.columns[0].latex, from.columns[column].latex];
+      const taken = new Set(Object.values(get().readings).flatMap((r) => [r.name, ...(r.fit?.params ?? []).map((p) => p.name)].flatMap((n) => (n ? [nameLatex(n)] : []))));
+      const name = (letter: string) => {
+        let free = letter;
+        for (let n = 1; taken.has(free); n++) free = `${letter}_{${n}}`;
+        return free;
+      };
+      const row = maths(`${y}\\sim ${model(x, name)}`, [], { color: from.columns[column].color });
+      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === id ? [r, row] : [r])) }));
+      set({ lead: row.id });
+    },
+    remove(id: string, to: "before" | "after" | "none" = "none") {
+      const all = rows();
+      const at = all.findIndex((r) => r.id === id);
+      if (at < 0) return;
+      play(id, false);
+      const left = all.filter((r) => r.id !== id);
+      change({ rows: left.length ? left : [maths("")] });
+      const next = to === "none" ? undefined : rows()[to === "before" ? Math.max(0, at - 1) : Math.min(at, rows().length - 1)];
+      if (next) focus(next.id);
+      else if (get().lead === id) set({ lead: undefined });
+    },
+    duplicate(id: string) {
+      const row = find(id);
+      if (!row) return;
+      const copy: Row = { ...structuredClone(row), id: newId() };
+      if (copy.kind === "maths") copy.color = nextColor(rows());
+      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === id ? [r, copy] : [r])) }));
+      focus(copy.id);
+    },
+    move(id: string, to: number) {
+      const row = find(id);
+      const left = rows().filter((r) => r.id !== id);
+      if (row && rows().indexOf(row) !== to) change({ rows: [...left.slice(0, to), row, ...left.slice(to)] });
+    },
+    column(id: string, at: number, next: Partial<Column>, merge?: string) {
+      const row = find(id);
+      if (row?.kind === "table") setRow(id, { ...row, columns: row.columns.map((c, i) => (i === at ? { ...c, ...next } : c)) }, merge);
+    },
+    /** Moves a point by writing its numbers, or its sliders. */
+    drag(id: string, x: number, y: number) {
+      const moves = get().readings[id]?.moves;
+      if (!moves) return;
+      const to = [x, y];
+      change((plot) => ({
+        rows: plot.rows.map((row) => {
+          if (row.kind !== "maths") return row;
+          if (row.id === id && moves.by.some((m) => m === "number")) {
+            const inside = moves.by.map((m, i) => (m === "number" ? latexOf(to[i]) : m === "no" ? "" : nameLatex(m.slider)));
+            return { ...row, latex: `${moves.name ? nameLatex(moves.name) + "=" : ""}\\left(${inside.join(",")}\\right)` };
+          }
+          const by = moves.by.findIndex((m) => typeof m === "object" && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
+          if (by < 0) return row;
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(to[by])}` };
+        }),
+      }), "drag " + id);
+    },
+    close() {
+      pause();
+      cancelAnimationFrame(gliding);
+      work.close();
+    },
+  };
+}
+export type Pad = ReturnType<typeof createPad>;
+
+/** A value on the slider's steps, or on steps that read well for its length. */
+export function stepped(v: number, { min, max, step }: Pick<Slider, "min" | "max" | "step">) {
+  const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));
+  const from = step ? min : 0;
+  return Math.min(max, Math.max(min, Number((from + Math.round((v - from) / by) * by).toPrecision(12))));
+}

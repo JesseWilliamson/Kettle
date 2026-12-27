@@ -152,15 +152,17 @@ type Answer = {
 };
 type Drawing = {               // on the user message, beside `answer` or `text`
   id: string;
+  kind?: "plot";               // from the graphing calculator, and not drawn
   images: { w: number; h: number }[]; // one; older messages have earlier versions before it
-  text?: string;               // typed on the canvas
+  text?: string;               // typed on the canvas; of a plot, all that is on it
   scene?: boolean;             // it can be opened on the pad again
   accent?: string;             // the accent colour in the picture
   custom?: string[];           // its colours that aren't of the app's list
+  plot?: Drawing;              // the plot sent beside a drawing, with an id of its own
 };
 ```
 
-An open answer may have no `text` when a drawing comes with it.
+An open answer may have no `text` when a drawing or a plot comes with it.
 
 `ChatMessage` (GRAPH.md) gains optional fields:
 - assistant message: `question?: Question` (the question it ended with),
@@ -239,7 +241,29 @@ the pad always opens with the pen.
   person's own is stored as `$#rrggbb`, what it is on white; a dark theme turns
   its lightness round and keeps its hue. A picture goes with a list of those
   (`custom`), so that `recolor.ts` can follow them to the other theme.
-- **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared.
+- **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared
+  (`lib/draw/pads.ts`).
+
+## Plots
+
+A plot from the graphing calculator goes as a drawing does, and is checked,
+stored, shown and limited like one. What is different:
+
+- **It stays.** People go on exploring, so sending doesn't empty the calculator.
+  The plot is marked as sent and goes again only once something on it has
+  changed (`lib/plot/drafts.ts`, a store like the drawings' with a database of
+  its own). A message or an answer that wasn't taken takes the mark away.
+- **Request**: a plot alone is the turn's `drawing` with `kind: "plot"`; one
+  beside a drawing is that drawing's `plot`. Its `scene` is a JSON array with the
+  one plot (`lib/plot/state.ts`), its `text` what `lib/plot/describe.ts` writes.
+- **What Claude sees**: the picture, then that text: 2D or 3D, what is in view,
+  radians or degrees, and each row by its number with its formula in LaTeX, its
+  colour, slider, value, best fit, or why it isn't drawn. The same plot always
+  gives the same text, and it stays when the picture has become a note. Everything
+  typed is quoted and never an instruction. The prompt says that the app draws the
+  curves, so a right one shows only that its formula was typed.
+- **Opened again** from the chat, it is in the calculator as it was sent, marked
+  as sent. What it replaced comes back with Undo (`lib/draw/reopen.ts`).
 
 ## Voice
 

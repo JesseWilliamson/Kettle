@@ -1,0 +1,184 @@
+"use client";
+
+// How a row is drawn, and what else can be done with it.
+import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { StrokeStyleDashedIcon, StrokeStyleDottedIcon, StrokeStyleSolidIcon, StrokeWidthBaseIcon, StrokeWidthBoldIcon, StrokeWidthExtraBoldIcon, DotsHorizontalIcon, DuplicateIcon } from "@/components/draw/excalidraw-icons";
+import { paint, STROKES } from "@/lib/draw/palette";
+import { useLook } from "@/lib/draw/theme";
+import { shownName } from "@/lib/plot/read";
+import type { Column, Look, Row } from "@/lib/plot/state";
+import { Act, Choices, Entry, Pop, Section, Tap, usePadState, usePlot, type Choice } from "./parts";
+
+const NAMES: Record<string, string> = {
+  $ink: "Ink", $accent: "Accent", $brown: "Brown", $red: "Red", $pink: "Pink", $grape: "Grape", $purple: "Purple",
+  $blue: "Blue", $cyan: "Cyan", $teal: "Teal", $green: "Green", $yellow: "Yellow", $orange: "Orange",
+};
+const WIDTHS: Choice<number | undefined>[] = [
+  { value: 0, name: "Thin", icon: StrokeWidthBaseIcon },
+  { value: undefined, name: "Medium", icon: StrokeWidthBoldIcon },
+  { value: 2, name: "Thick", icon: StrokeWidthExtraBoldIcon },
+];
+const LINES: Choice<Look["line"]>[] = [
+  { value: undefined, name: "Solid", icon: StrokeStyleSolidIcon },
+  { value: "dashed", name: "Dashed", icon: StrokeStyleDashedIcon },
+  { value: "dotted", name: "Dotted", icon: StrokeStyleDottedIcon },
+];
+const Glyph = ({ children }: { children: ReactNode }) => (
+  <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    {children}
+  </svg>
+);
+const DOTS: Choice<Look["dot"]>[] = [
+  { value: undefined, name: "Dot", icon: <Glyph><circle cx="10" cy="10" r="4" fill="currentColor" stroke="none" /></Glyph> },
+  { value: "open", name: "Ring", icon: <Glyph><circle cx="10" cy="10" r="3.8" /></Glyph> },
+  { value: "cross", name: "Cross", icon: <Glyph><path d="m6.5 6.5 7 7m0-7-7 7" /></Glyph> },
+];
+const Square = ({ filled }: { filled?: boolean }) => (
+  <Glyph>
+    <path d="M4 14c2.500-7 9.500-7 12 0Z" fill={filled ? "currentColor" : "none"} fillOpacity=".35" strokeLinejoin="round" />
+  </Glyph>
+);
+const SHADING: Choice<boolean | undefined>[] = [
+  { value: undefined, name: "Shaded", icon: <Square filled /> },
+  { value: true, name: "Outline only", icon: <Square /> },
+];
+
+function Colors({ value, onChoose }: { value: string; onChoose: (color: string) => void }) {
+  // The accent may change while it is open.
+  useLook();
+  return (
+    <Section label="Colour" className="w-[232px] gap-1 pointer-coarse:w-[306px]">
+      {STROKES.map((color) => (
+        <Act
+          key={color}
+          name={NAMES[color]}
+          aria-pressed={value === color}
+          className="size-[29px] rounded-[6px] outline-offset-2 aria-pressed:outline-[1.5px] aria-pressed:outline-brand aria-pressed:outline-solid pointer-coarse:size-10 pointer-coarse:rounded-[8px]"
+          onClick={() => onChoose(color)}
+        >
+          <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_14%,transparent)]" style={{ background: paint(color) }} aria-hidden="true" />
+        </Act>
+      ))}
+    </Section>
+  );
+}
+
+/** What a row is made of, to offer only what changes something. */
+function kindsOf(pad: ReturnType<typeof usePlot>["pad"], id: string, column?: number) {
+  const { work } = pad;
+  const flat = (work.flat.get(id)?.drawn ?? []).filter((d) => column === undefined || d.column === column);
+  const solid = (work.solid.get(id)?.built ?? []).filter((d) => column === undefined || d.column === column);
+  return {
+    line: flat.some((d) => d.as === "line" || d.as === "lines") || solid.some((d) => d.as === "trail"),
+    dots: flat.some((d) => d.as === "points"),
+    points: flat.some((d) => d.as === "points") || solid.some((d) => d.as === "points"),
+    shade: flat.some((d) => d.as === "inside" || (d.as === "line" && d.shade) || (d.as === "lines" && d.closed)),
+    mesh: solid.some((d) => d.as === "mesh"),
+  };
+}
+
+/** The button at the end of a row, and what it opens. */
+export function RowMenu({ row, index, count }: { row: Row; index: number; count: number }) {
+  const { touch } = usePlot();
+  return (
+    <Pop
+      name="Look"
+      side={touch ? "top" : "left"}
+      align={touch ? "end" : "start"}
+      trigger={
+        <Tap className="size-7 text-muted-foreground aria-expanded:bg-accent" aria-label="More" title="More">
+          {DotsHorizontalIcon}
+        </Tap>
+      }
+    >
+      {(close) => <Panel row={row} index={index} count={count} close={close} />}
+    </Pop>
+  );
+}
+
+function Panel({ row, index, count, close }: { row: Row; index: number; count: number; close: () => void }) {
+  const { pad } = usePlot();
+  const draws = usePadState((s) => s.draws.has(row.id));
+  const [column, setColumn] = useState(1);
+  const table = row.kind === "table" ? row : undefined;
+  const at = table ? Math.min(column, table.columns.length - 1) : undefined;
+  const look: Look | Column | undefined = row.kind === "maths" ? row : table && at ? table.columns[at] : undefined;
+  const kinds = kindsOf(pad, row.id, at);
+  const set = (next: Partial<Column>) => {
+    if (table && at) pad.column(row.id, at, next);
+    else pad.patch(row.id, next);
+  };
+  return (
+    <>
+      {table && table.columns.length > 2 && (
+        <Section label="Column">
+          {table.columns.slice(1).map((c, i) => (
+            <Tap key={i} className="w-auto min-w-8 px-2 text-[13px] pointer-coarse:min-w-11" aria-pressed={at === i + 1} onClick={() => setColumn(i + 1)}>
+              {shownName(c.latex.replace(/[{}\\ ]/g, "")) || i + 1}
+            </Tap>
+          ))}
+        </Section>
+      )}
+      {look && draws && (
+        <>
+          <Colors value={look.color} onChoose={(color) => set({ color })} />
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
+            <Choices label={kinds.line || kinds.mesh ? "Width" : "Size"} options={WIDTHS} value={look.width} onChoose={(width) => set({ width })} />
+            {kinds.line && <Choices label="Line" options={LINES} value={look.line} onChoose={(line) => set({ line })} />}
+            {kinds.dots && <Choices label="Points" options={DOTS} value={look.dot} onChoose={(dot) => set({ dot })} />}
+            {kinds.shade && <Choices label="Area" options={SHADING} value={look.hollow || undefined} onChoose={(hollow) => set({ hollow })} />}
+            {table && (
+              <Choices
+                label="Joined"
+                options={[
+                  { value: undefined, name: "Points only", icon: <Glyph><circle cx="5" cy="13" r="1.8" fill="currentColor" stroke="none" /><circle cx="10" cy="7" r="1.8" fill="currentColor" stroke="none" /><circle cx="15" cy="11" r="1.8" fill="currentColor" stroke="none" /></Glyph> },
+                  { value: true, name: "Joined by a line", icon: <Glyph><path d="m5 13 5-6 5 4" /><circle cx="5" cy="13" r="1.8" fill="currentColor" stroke="none" /><circle cx="10" cy="7" r="1.8" fill="currentColor" stroke="none" /><circle cx="15" cy="11" r="1.8" fill="currentColor" stroke="none" /></Glyph> },
+                ]}
+                value={(look as Column).joined || undefined}
+                onChoose={(joined) => set({ joined })}
+              />
+            )}
+          </div>
+          <Section label="Label on the plot">
+            <Entry label="Label on the plot" className="w-full" maxLength={200} placeholder="None" value={look.label ?? ""} onChange={(label) => set({ label: label.trim() || undefined })} />
+          </Section>
+        </>
+      )}
+      <div className={cn("flex items-center gap-0.5", draws && "-mx-3 -mb-1 border-t px-3 pt-2")}>
+        <Act name="Move up" hint="Alt+↑" disabled={index === 0} onClick={() => pad.move(row.id, index - 1)}>
+          <ArrowUp />
+        </Act>
+        <Act name="Move down" hint="Alt+↓" disabled={index === count - 1} onClick={() => pad.move(row.id, index + 1)}>
+          <ArrowDown />
+        </Act>
+        <Act
+          name="Duplicate"
+          onClick={() => {
+            close();
+            pad.duplicate(row.id);
+          }}
+        >
+          {DuplicateIcon}
+        </Act>
+        {table && table.columns.length > 2 && at && (
+          <Button variant="ghost" size="sm" className="ml-auto text-[13px] pointer-coarse:h-11" onClick={() => pad.patch(row.id, { columns: table.columns.filter((_, i) => i !== at) })}>
+            Delete the column
+          </Button>
+        )}
+        <Act
+          name="Delete"
+          className={cn("hover:text-danger", !(table && table.columns.length > 2) && "ml-auto")}
+          onClick={() => {
+            close();
+            pad.remove(row.id);
+          }}
+        >
+          <Trash2 />
+        </Act>
+      </div>
+    </>
+  );
+}

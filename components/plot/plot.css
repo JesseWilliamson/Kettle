@@ -1,0 +1,89 @@
+/* MathLive's field, whose inside only takes variables and parts. */
+.plot-field math-field {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: 18px;
+  --caret-color: var(--brand);
+  --selection-color: var(--foreground);
+  --selection-background-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  --contains-highlight-background-color: transparent;
+  --contains-highlight-color: var(--brand-ink);
+  --smart-fence-color: var(--faint);
+  --smart-fence-opacity: 0.8;
+  --neutral-400: var(--faint);
+}
+.plot-field math-field::part(container) {
+  min-height: 30px;
+  padding: 0;
+}
+.plot-field math-field::part(content) {
+  padding: 2px 2px 2px 1px;
+}
+.plot-field math-field::part(menu-toggle),
+.plot-field math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}
+@media (pointer: coarse) {
+  .plot-field math-field::part(container) {
+    min-height: 40px;
+  }
+}
+
+/* A slider: a line that is filled up to a round handle. */
+.plot-slider {
+  appearance: none;
+  height: 22px;
+  background: none;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--line) calc(var(--share) * 100%), var(--input) 0);
+  }
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--line) calc(var(--share) * 100%), var(--input) 0);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--popover);
+    transition: box-shadow 120ms;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--popover);
+  }
+  &:hover::-webkit-slider-thumb,
+  &:active::-webkit-slider-thumb {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--line) 20%, transparent);
+  }
+}
+@media (pointer: coarse) {
+  .plot-slider {
+    height: 44px;
+
+    &::-webkit-slider-thumb {
+      width: 22px;
+      height: 22px;
+      margin-top: -9px;
+    }
+    &::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+    }
+  }
+}

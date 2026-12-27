@@ -1,0 +1,147 @@
+// A plot as it is kept: its rows, what it shows and how. It is stored in the
+// browser and with messages, so whatever is read back is checked first.
+import { STROKES } from "@/lib/draw/palette";
+
+export type Line = "solid" | "dashed" | "dotted";
+export type Dot = "dot" | "open" | "cross";
+export type Look = {
+  /** A name from lib/draw/palette.ts, e.g. "$red". */
+  color: string;
+  hidden?: boolean;
+  /** 0 thin, 1 medium (when left out), 2 thick. */
+  width?: number;
+  line?: Line;
+  dot?: Dot;
+  /** Without the shading of an inequality or the area of an integral. */
+  hollow?: boolean;
+  label?: string;
+};
+export type Slider = { min: number; max: number; step?: number; /** Seconds from one end to the other. */ time?: number; once?: boolean };
+/** What t, θ, u or v runs over, as typed. */
+export type Range = [from: string, to: string];
+export type Maths = Look & { id: string; kind: "maths"; latex: string; slider?: Slider; ranges?: Record<string, Range> };
+export type Note = { id: string; kind: "note"; text: string };
+export type Column = Look & { latex: string; cells: string[]; /** Its points are joined by a line. */ joined?: boolean };
+/** The first column is x; every other one is drawn against it. */
+export type Table = { id: string; kind: "table"; columns: Column[] };
+export type Row = Maths | Note | Table;
+
+export type Grid = "square" | "polar" | "none";
+export type Settings = { grid: Grid; axes: boolean; numbers: boolean; degrees: boolean; /** Of x, y and z. */ names: [string, string, string]; /** 3D: surfaces let the others through. */ clear?: boolean };
+export type Span = [from: number, to: number];
+export type Plot = {
+  rows: Row[];
+  /** Shown in 3D. */
+  space: boolean;
+  /** What the flat view shows. The scales of the axes differ by `ratio` (y's units for one of x). */
+  view: { x: Span; y: Span; ratio: number };
+  /** What the box in 3D holds, and how it is turned: round and up, in radians. */
+  box: { x: Span; y: Span; z: Span; turn: number; tilt: number };
+  settings: Settings;
+};
+
+/** One after the other, for new rows. */
+export const CYCLE = ["$accent", "$red", "$green", "$orange", "$purple", "$teal", "$pink", "$ink"] as const;
+/** The widths of lines, in pixels. */
+export const WIDTHS = [1.25, 2.25, 4];
+export const SLIDER: Slider = { min: -10, max: 10 };
+export const START: Plot["view"] = { x: [-10, 10], y: [-10, 10], ratio: 1 };
+export const START_BOX: Plot["box"] = { x: [-5, 5], y: [-5, 5], z: [-5, 5], turn: 0.62, tilt: 0.42 };
+export const SETTINGS: Settings = { grid: "square", axes: true, numbers: true, degrees: false, names: ["", "", ""] };
+
+const LETTERS = "0123456789abcdefghijklmnopqrstuvwxyz";
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => LETTERS[b % 36]).join("");
+/** The colour after those that are there. */
+export function nextColor(rows: readonly Row[]) {
+  const last = rows.flatMap((r) => (r.kind === "maths" ? [r.color] : r.kind === "table" ? r.columns.slice(1).map((c) => c.color) : [])).at(-1);
+  return CYCLE[(CYCLE.indexOf(last as (typeof CYCLE)[number]) + 1) % CYCLE.length];
+}
+export const maths = (latex: string, rows: readonly Row[] = [], more: Partial<Maths> = {}): Maths => ({ id: newId(), kind: "maths", latex, color: nextColor(rows), ...more });
+export const emptyPlot = (): Plot => ({ rows: [], space: false, view: START, box: START_BOX, settings: SETTINGS });
+
+const blank = (latex: string) => !latex.replace(/\\(?:placeholder(?:\[[^\]]*\])?\{\}|[,;:! ])|\s/g, "");
+export const isEmptyRow = (row: Row) =>
+  row.kind === "maths" ? blank(row.latex) : row.kind === "note" ? !row.text.trim() : row.columns.every((c) => c.cells.every((cell) => !cell.trim()));
+/** Whether there is nothing on it worth sending or keeping. */
+export const isEmpty = (plot: Plot) => plot.rows.every(isEmptyRow);
+
+// Reading back ------------------------------------------------------------------
+const MOST_ROWS = 200;
+const MOST_CELLS = 1000;
+type Loose = Record<string, unknown>;
+const object = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});
+const text = (v: unknown, most = 2000) => (typeof v === "string" ? v.slice(0, most) : "");
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const one = <T extends string>(v: unknown, ...of: T[]) => (of.includes(v as T) ? (v as T) : undefined);
+const span = (v: unknown, otherwise: Span): Span => (Array.isArray(v) && finite(v[0]) && finite(v[1]) && v[0] < v[1] ? [v[0], v[1]] : otherwise);
+const isColor = (v: unknown): v is string => typeof v === "string" && ((STROKES as readonly string[]).includes(v) || /^\$#[0-9a-f]{6}$/.test(v));
+
+/** Only what was set, so that a plot stays as small as it can be. */
+const some = <T extends object>(all: T): T => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as T;
+const look = (v: Loose, color: string): Look =>
+  some({
+    color: isColor(v.color) ? v.color : color,
+    hidden: v.hidden === true || undefined,
+    width: v.width === 0 || v.width === 2 ? v.width : undefined,
+    line: one(v.line, "dashed", "dotted"),
+    dot: one(v.dot, "open", "cross"),
+    hollow: v.hollow === true || undefined,
+    label: text(v.label, 200) || undefined,
+  });
+function slider(v: unknown): Slider | undefined {
+  const { min, max, step, time, once } = object(v);
+  if (!finite(min) || !finite(max) || min >= max) return;
+  return some({ min, max, step: finite(step) && step > 0 ? step : undefined, time: finite(time) && time >= 0.2 && time <= 120 ? time : undefined, once: once === true || undefined });
+}
+function ranges(v: unknown) {
+  const all = Object.entries(object(v)).filter((e): e is [string, Range] => /^(t|theta|u|v)$/.test(e[0]) && Array.isArray(e[1]) && e[1].length === 2 && e[1].every((x) => typeof x === "string" && x.length < 200));
+  return all.length ? Object.fromEntries(all) : undefined;
+}
+function row(v: unknown, before: readonly Row[], seen: Set<string>): Row | undefined {
+  const r = object(v);
+  let id = typeof r.id === "string" && /^[0-9a-z]{1,16}$/.test(r.id) ? r.id : newId();
+  if (seen.has(id)) id = newId();
+  seen.add(id);
+  if (r.kind === "note") return { id, kind: "note", text: text(r.text, 4000) };
+  if (r.kind === "maths") return some({ id, kind: "maths" as const, latex: text(r.latex), ...look(r, nextColor(before)), slider: slider(r.slider), ranges: ranges(r.ranges) });
+  if (r.kind !== "table" || !Array.isArray(r.columns) || !r.columns.length) return;
+  const columns = r.columns.slice(0, 8).map((c, i): Column => {
+    const column = object(c);
+    const cells = Array.isArray(column.cells) ? column.cells.slice(0, MOST_CELLS).map((cell) => text(cell, 200)) : [];
+    return some({ latex: text(column.latex), cells, joined: column.joined === true || undefined, ...look(column, CYCLE[Math.max(0, i - 1) % CYCLE.length]) });
+  });
+  return { id, kind: "table", columns };
+}
+
+/** A plot from anything that was stored, with what can't be used left out. */
+export function readPlot(stored: unknown): Plot {
+  const p = object(stored);
+  const rows: Row[] = [];
+  const seen = new Set<string>();
+  for (const r of Array.isArray(p.rows) ? p.rows.slice(0, MOST_ROWS) : []) {
+    const read = row(r, rows, seen);
+    if (read) rows.push(read);
+  }
+  const [view, box, settings] = [object(p.view), object(p.box), object(p.settings)];
+  const names = Array.isArray(settings.names) ? settings.names : [];
+  return {
+    rows,
+    space: p.space === true,
+    view: { x: span(view.x, START.x), y: span(view.y, START.y), ratio: finite(view.ratio) && view.ratio > 0 ? view.ratio : 1 },
+    box: {
+      x: span(box.x, START_BOX.x),
+      y: span(box.y, START_BOX.y),
+      z: span(box.z, START_BOX.z),
+      turn: finite(box.turn) ? box.turn : START_BOX.turn,
+      tilt: finite(box.tilt) ? Math.min(Math.PI / 2, Math.max(-Math.PI / 2, box.tilt)) : START_BOX.tilt,
+    },
+    settings: some({
+      grid: one(settings.grid, "square", "polar", "none") ?? "square",
+      axes: settings.axes !== false,
+      numbers: settings.numbers !== false,
+      degrees: settings.degrees === true,
+      names: [0, 1, 2].map((i) => text(names[i], 60)) as [string, string, string],
+      clear: settings.clear === true || undefined,
+    }),
+  };
+}

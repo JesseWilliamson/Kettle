@@ -15,7 +15,7 @@ import type { Proposition, Source } from "@/lib/schema/graph";
 import { createLoop, fatal, Gone, isObject, tool, Unusable, type Block, type Run, type Verdict } from "./agent-loop";
 import type { createChats, StoredChat, StoredMessage } from "./chats";
 import type { Clients, Storage } from "./clients";
-import { drawingBlocks, loadPictures } from "./drawing-content";
+import { hasPictures, loadPictures, sentBlocks } from "./drawing-content";
 import type { Drawings } from "./drawings";
 import { alike, idsIn, isNodeId, type createGraph, type Stats } from "./graph";
 import { Invalid, LimitReached } from "./errors";
@@ -694,7 +694,7 @@ const wordsOf = (exchanges: Evidence[]): Words =>
   new Map(
     exchanges.map((x) => [
       x.id,
-      { text: [x.answer?.text, x.answer?.thinking, x.typed, x.spoken, x.drawing?.text].filter(Boolean).join("\n"), drew: !!x.drawing },
+      { text: [x.answer?.text, x.answer?.thinking, x.typed, x.spoken, x.drawing?.text, x.drawing?.plot?.text].filter(Boolean).join("\n"), drew: !!x.drawing },
     ]),
   );
 // Exchanges are never split: each is far smaller than a part.
@@ -1082,7 +1082,7 @@ export function createExtraction({
       try {
         const sent = part.flatMap((x) => x.drawing ?? []);
         const pictures = await loadPictures(drawings, account, chatId, sent);
-        const drawn = new Map(sent.flatMap((d) => (pictures.has(d.id) ? [[d.id, drawingBlocks(d, pictures.get(d.id)!)] as const] : [])));
+        const drawn = new Map(sent.flatMap((d) => (hasPictures(d, pictures) ? [[d.id, sentBlocks(d, pictures)] as const] : [])));
         const { missed = [], lacking = [], ...found } = await extract(run, chatPrompt(chat, part, drawn), new Set(part.map((x) => x.id)), wordsOf(read));
         // Whatever the extractor says, a wrong answer shows no understanding.
         const shows = new Set(read.filter(mayShow).map((x) => x.id));

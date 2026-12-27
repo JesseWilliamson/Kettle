@@ -12,6 +12,7 @@ export function QuestionSummary({
   question,
   answer,
   drawing,
+  plot,
   said,
   root,
 }: {
@@ -20,6 +21,8 @@ export function QuestionSummary({
   answer?: Answer;
   /** The drawing sent with it. */
   drawing?: ReactNode;
+  /** The plot sent with it. */
+  plot?: ReactNode;
   /** What was said aloud with the answer. */
   said?: string;
   root: RefObject<HTMLElement | null>;
@@ -91,6 +94,11 @@ export function QuestionSummary({
         {drawing && (
           <Said label="Your drawing" about={null}>
             <div className="mt-1 w-fit max-w-full overflow-hidden rounded-[12px] bg-secondary">{drawing}</div>
+          </Said>
+        )}
+        {plot && (
+          <Said label="Your plot" about={null}>
+            <div className="mt-1 w-fit max-w-full overflow-hidden rounded-[12px] bg-secondary">{plot}</div>
           </Said>
         )}
         {thinking && (

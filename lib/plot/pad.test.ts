@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Engine } from "./engine";
+import { answer, type Ask } from "./ask";
+import { emptyPlot, maths, START, type Maths, type Plot, type Row } from "./state";
+
+/** The worker, in this thread. */
+class Here {
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onerror = null;
+  private engine = new Engine();
+  postMessage(ask: Ask) {
+    const data = answer(this.engine, ask);
+    setTimeout(() => this.onmessage?.({ data }));
+  }
+  terminate() {
+    this.onmessage = null;
+  }
+}
+let createPad: typeof import("./pad").createPad;
+let stepped: typeof import("./pad").stepped;
+const open = new Set<{ close(): void }>();
+beforeEach(async () => {
+  vi.stubGlobal("Worker", Here);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("requestAnimationFrame", (run: (now: number) => void) => setTimeout(() => run(performance.now()), 8));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+  ({ createPad, stepped } = await import("./pad"));
+});
+afterEach(() => {
+  open.forEach((p) => p.close());
+  open.clear();
+  vi.unstubAllGlobals();
+});
+const make = (...latex: string[]) => {
+  const rows: Row[] = [];
+  for (const one of latex) rows.push(maths(one, rows));
+  const changed = vi.fn();
+  const pad = createPad({ ...emptyPlot(), rows } as Plot, { changed, drawn() {} });
+  open.add(pad);
+  const latexes = () => pad.store.getState().plot.rows.map((r) => (r as Maths).latex);
+  /** Has the rows read, as the canvas does. */
+  const read = async () => {
+    const { rows, space, settings, box } = pad.store.getState().plot;
+    pad.work.want({ rows, space, settings, box });
+    await pad.work.done();
+  };
+  return { pad, latexes, read, changed, id: (i: number) => pad.store.getState().plot.rows[i].id };
+};
+
+test("typing in one row is one step to undo, and another row another", () => {
+  const { pad, latexes, id } = make("", "");
+  for (const l of ["y", "y=", "y=x"]) pad.setLatex(id(0), l);
+  for (const l of ["y", "y=2"]) pad.setLatex(id(1), l);
+  pad.undo();
+  expect(latexes()).toEqual(["y=x", ""]);
+  pad.undo();
+  expect(latexes()).toEqual(["", ""]);
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  pad.redo();
+  pad.redo();
+  expect(latexes()).toEqual(["y=x", "y=2"]);
+});
+test("where somebody looks isn't a step, and stays through undo", () => {
+  const { pad, id, changed } = make("y=x");
+  pad.setLatex(id(0), "y=2x");
+  pad.look({ view: { ...START, x: [0, 5] } });
+  expect(changed).toHaveBeenCalledTimes(2);
+  pad.undo();
+  expect(pad.store.getState().plot.view.x).toEqual([0, 5]);
+  pad.home();
+  expect(pad.store.getState().plot.view).toEqual(START);
+});
+test("there is always a row to type in", () => {
+  const { pad, latexes, id } = make("y=x");
+  pad.remove(id(0), "before");
+  expect(latexes()).toEqual([""]);
+  pad.undo();
+  expect(latexes()).toEqual(["y=x"]);
+  pad.clear();
+  expect(latexes()).toEqual([""]);
+});
+test("a new row takes the place of an empty last one", () => {
+  const { pad, id } = make("y=x", "");
+  pad.addMaths();
+  expect(pad.store.getState().plot.rows).toHaveLength(2);
+  expect(pad.store.getState().focus?.id).toBe(id(1));
+  pad.addTable([["1", "2"]]);
+  expect(pad.store.getState().plot.rows.map((r) => r.kind)).toEqual(["maths", "table"]);
+});
+test("rows are moved and copied", () => {
+  const { pad, latexes, id } = make("a=1", "b=2", "c=3");
+  pad.move(id(0), 2);
+  expect(latexes()).toEqual(["b=2", "c=3", "a=1"]);
+  pad.duplicate(id(0));
+  expect(latexes()).toEqual(["b=2", "b=2", "c=3", "a=1"]);
+  expect(new Set(pad.store.getState().plot.rows.map((r) => r.id)).size).toBe(4);
+});
+test("a point that is dragged writes its numbers and its sliders", async () => {
+  const { pad, latexes, read, id } = make("(a,2)", "a=1", "P=(3,4)");
+  await read();
+  pad.drag(id(0), -2.5, 7);
+  pad.drag(id(2), 0, -1);
+  expect(latexes()).toEqual(["\\left(a,7\\right)", "a=-2.5", "P=\\left(0,-1\\right)"]);
+});
+test("sliders are added below the row that needs them", async () => {
+  const { pad, latexes, read, id } = make("y=mx+b", "y=x");
+  await read();
+  expect(pad.store.getState().readings[id(0)].needs).toEqual(["m", "b"]);
+  pad.addSliders(["m", "b"], id(0));
+  expect(latexes()).toEqual(["y=mx+b", "m=1", "b=1", "y=x"]);
+});
+test("a slider that plays runs between its ends, and is one step to undo", async () => {
+  const { pad, latexes, read, id } = make("a=0");
+  await read();
+  pad.setSlider(id(0), { min: 0, max: 1, time: 0.2, once: true });
+  pad.play(id(0));
+  await vi.waitFor(() => expect(pad.store.getState().playing.size).toBe(0), 3000);
+  expect(latexes()).toEqual(["a=1"]);
+  pad.undo();
+  expect(latexes()).toEqual(["a=0"]);
+});
+test("a best fit takes letters that are free", async () => {
+  const { pad, latexes, read, id } = make("m=2");
+  pad.addTable([["1", "2"], ["2", "4"]]);
+  await read();
+  pad.addFit(id(1), (x, n) => `${n("m")}${x}+${n("b")}`);
+  expect(latexes().at(-1)).toBe("y_{1}\\sim m_{1}x_{1}+b");
+});
+test("another plot from outside can't be undone, and isn't a change by the person", () => {
+  const { pad, latexes, changed } = make("y=x");
+  pad.show({ ...emptyPlot(), rows: [maths("y=3")] });
+  expect(latexes()).toEqual(["y=3"]);
+  expect(pad.store.getState().canUndo).toBe(false);
+  expect(changed).not.toHaveBeenCalled();
+});
+test("a slider stops at values that read well", () => {
+  expect(stepped(1.2345, { min: -10, max: 10 })).toBe(1.2);
+  expect(stepped(0.123456, { min: 0, max: 1 })).toBe(0.12);
+  expect(stepped(3.3, { min: 1, max: 10, step: 2 })).toBe(3);
+  expect(stepped(99, { min: 1, max: 10, step: 2 })).toBe(10);
+});

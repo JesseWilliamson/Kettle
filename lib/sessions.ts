@@ -12,8 +12,9 @@ import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
 import { checkJobs, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
-import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft } from "./draw/pads";
-import { continueDrawing } from "./draw/reopen";
+import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
+import { bringBack } from "./draw/reopen";
+import { plots, type Along, type PlotDraft } from "./plot/drafts";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -24,6 +25,8 @@ export type LocalMessage = ChatMessage & {
   attached?: Proposition[];
   /** User messages sent from here: the drawing itself. */
   drawn?: PadDraft;
+  /** The same for a plot. */
+  plotted?: PlotDraft;
   /** User messages sent by choosing a piece on the map. */
   jump?: string;
   /** Replies sent here: their interactive pages, from the first sign of one. */
@@ -117,10 +120,10 @@ export class Session {
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, spoken = false, keepDraft = !!jump }: { jump?: string; drawn?: PadDraft; spoken?: boolean; keepDraft?: boolean } = {},
+    { jump, drawn, plotted, spoken = false, keepDraft = !!jump }: { jump?: string; spoken?: boolean; keepDraft?: boolean } & Along = {},
   ) {
     const message = text.trim();
-    if (!(message || drawn) || this.view.busy || !chatAvailable) return false;
+    if (!(message || drawn || plotted) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
     const userId = localId("m_");
     const user: LocalMessage = {
@@ -131,9 +134,9 @@ export class Session {
       at: now,
       ...(attachments.length ? { attachments: attachments.map((a) => a.id), attached: attachments } : {}),
       ...(jump ? { jump } : {}),
-      ...sentDrawing(drawn),
+      ...sentDrawing({ drawn, plotted }),
     };
-    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing(drawn) };
+    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing({ drawn, plotted }) };
     // Choosing a piece leaves what is being written alone, and so does speech.
     this.begin(user, turn, keepDraft ? {} : spoken ? { attachments: [] } : { draft: "", attachments: [] }, spoken);
     return true;
@@ -162,13 +165,13 @@ export class Session {
     if (id) upsertChat({ id, pathway: { topic: pathway.topic, shown: pathway.shown, total: pathway.total } });
   }
   /** Answers the question the last reply ended with. Returns whether it was sent. */
-  answer(answer: Answer, drawn?: PadDraft) {
+  answer(answer: Answer, along: Along = {}) {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
     // The answered card shows this message, so it needs no text of its own.
-    const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...sentDrawing(drawn) };
-    this.begin(user, { chatId, answer, ...turnDrawing(drawn) });
+    const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...sentDrawing(along) };
+    this.begin(user, { chatId, answer, ...turnDrawing(along) });
     return true;
   }
 
@@ -186,6 +189,7 @@ export class Session {
       busy: true,
     });
     if (this.view.chatId) setBusy(this.view.chatId, true);
+    if (user.plotted) plots.markSent(chatPad(this.view.chatId), user.plotted);
     void this.stream(replyId, turn);
   }
 
@@ -296,6 +300,8 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
+    const unseen = taken ? undefined : this.sentWith(replyId)?.plotted;
+    if (unseen) plots.giveBack(chatPad(this.view.chatId), unseen);
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;
     if (id) {
@@ -322,6 +328,7 @@ export class Session {
     upsertChat({ id, title: title || "New chat", updatedAt: new Date().toISOString() });
     if (wasNew) {
       moveDraft(chatPad(), chatPad(id));
+      plots.move(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
@@ -330,6 +337,10 @@ export class Session {
 
   stop() {
     this.controller?.abort();
+  }
+  /** The person's message before a reply. */
+  private sentWith(replyId: string): LocalMessage | undefined {
+    return this.view.messages[this.view.messages.findIndex((m) => m.id === replyId) - 1];
   }
   /** Takes a failed or stopped exchange back out of the chat. */
   private takeBack(replyId: string) {
@@ -357,9 +368,9 @@ export class Session {
     const i = this.view.messages.findIndex((m) => m.id === replyId);
     // A drawing sent before this page opened is there too, and not here.
     const sent = this.view.messages[i - 1];
-    if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn)) return void this.send("Please continue.", []);
+    if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", []);
     const question = this.takeBack(replyId);
-    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn });
+    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted });
   }
   edit(replyId: string) {
     if (this.view.busy) return;
@@ -367,7 +378,8 @@ export class Session {
     if (!question) return;
     this.set({ draft: question.text, attachments: attachedTo(question) });
     if (question.drawn) void giveBack(chatPad(this.view.chatId), question.drawn);
-    else if (question.drawing?.scene) void continueDrawing(this.view.chatId, question.drawing);
+    if (question.plotted) plots.giveBack(chatPad(this.view.chatId), question.plotted);
+    if (!question.drawn && !question.plotted && question.drawing) void bringBack(this.view.chatId, question.drawing);
   }
   /** Ends this session for good, e.g. when its chat is deleted. */
   close() {
@@ -376,12 +388,17 @@ export class Session {
   }
 }
 
-const turnDrawing = (drawn?: PadDraft) => (drawn ? { drawing: drawingTurn(drawn) } : {});
-/** The drawing as the message shows it until the chat is loaded again. */
-function sentDrawing(drawn?: PadDraft): Pick<LocalMessage, "drawing" | "drawn"> {
-  if (!drawn) return {};
-  const { picture: { w, h }, text, accent, custom } = drawn;
-  return { drawn, drawing: { id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}), ...(custom ? { custom } : {}) } };
+/** A plot goes beside the drawing, or in its place when there is none. */
+function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
+  const plot = plotted && { ...drawingTurn(plotted), kind: "plot" as const };
+  return drawn ? { drawing: { ...drawingTurn(drawn), ...(plot ? { plot } : {}) } } : plot ? { drawing: plot } : {};
+}
+/** Both as the message shows them until the chat is loaded again. */
+function sentDrawing({ drawn, plotted }: Along): Pick<LocalMessage, "drawing" | "drawn" | "plotted"> {
+  const shown = ({ picture: { w, h }, text, accent, custom }: Sendable) => ({ id: "", images: [{ w, h }], ...(text ? { text } : {}), scene: true, ...(accent ? { accent } : {}), ...(custom ? { custom } : {}) });
+  const plot = plotted && { ...shown(plotted), kind: "plot" as const };
+  if (!drawn) return plot ? { plotted, drawing: plot } : {};
+  return { drawn, ...(plot ? { plotted } : {}), drawing: { ...shown(drawn), ...(plot ? { plot } : {}) } };
 }
 
 /** The propositions a user message was sent with, as far as they are known. */
@@ -424,6 +441,7 @@ export function forgetSession(chatId: string) {
   sessions.delete(chatId);
   setBusy(chatId, false);
   forgetDrafts(chatId);
+  plots.forget(chatId);
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
 

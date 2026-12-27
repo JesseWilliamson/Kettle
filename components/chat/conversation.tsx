@@ -11,7 +11,8 @@ import { useSession, type Session } from "@/lib/sessions";
 import { chatPad, clearDraft } from "@/lib/draw/pads";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
-import { Message, MessageDrawing } from "./message";
+import { Message, MessageDrawing, MessagePlot } from "./message";
+import { partsOf } from "@/lib/schema/chat";
 
 /** The messages and the composer. Replies stream in at the bottom. */
 export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
@@ -112,6 +113,7 @@ export function Conversation({ session, messageId }: { session: Session; message
             // The answered card above already shows this message.
             if (m.answer) return null;
             const next = view.messages[i + 1];
+            const sent = next?.answer ? partsOf(next.drawing) : {};
             return (
               <Message
                 key={m.key ?? m.id}
@@ -129,12 +131,13 @@ export function Conversation({ session, messageId }: { session: Session; message
                     padKey={chatPad(view.chatId)}
                     chatId={view.chatId}
                     answered={next?.answer}
-                    drawing={next?.answer && next.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
+                    drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
+                    plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
                     said={next?.spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer, drawn) => {
-                      if (session.answer(answer, drawn) && drawn) clearDraft(chatPad(view.chatId));
+                    onSubmit={(answer, along) => {
+                      if (session.answer(answer, along) && along.drawn) clearDraft(chatPad(view.chatId));
                     }}
                   />
                 )}

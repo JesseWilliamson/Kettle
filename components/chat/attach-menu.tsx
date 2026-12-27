@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
-import { ChevronLeft, ChevronRight, PenLine, Waypoints } from "lucide-react";
+import { ChartSpline, ChevronLeft, ChevronRight, PenLine, Waypoints } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { api, failure, type Proposition } from "@/lib/api";
+import type { Tool } from "@/lib/draw/panel";
 import { rememberAll, useApp } from "@/lib/store";
 
 /** An @ that starts a word, and what is typed after it, up to the caret. */
@@ -27,15 +28,15 @@ export function AttachMenu({
   typed,
   attached,
   onPick,
-  onDraw,
+  onPad,
   onActive,
 }: {
   keys?: Ref<MenuKeys>;
   typed?: string;
   attached: Proposition[];
   onPick: (node: Proposition) => void;
-  /** Left out where there is no pad. */
-  onDraw?: () => void;
+  /** Opens the pad to draw or plot. Left out where there is none. */
+  onPad?: (tool: Tool) => void;
   /** The list and the row the keyboard is on, for the message box to name. */
   onActive?: (list: string, row?: string) => void;
 }) {
@@ -53,7 +54,12 @@ export function AttachMenu({
       : nodes.map((n) => ({ key: n.id, label: n.name, run: () => onPick(n) }))
     : [
         { key: "propositions", label: "Propositions", icon: Waypoints, more: true, disabled: full, run: () => setInside(true) },
-        ...(onDraw ? [{ key: "drawing", label: "Drawing", icon: PenLine, run: onDraw }] : []),
+        ...(onPad
+          ? [
+              { key: "drawing", label: "Drawing", icon: PenLine, run: () => onPad("draw") },
+              { key: "plot", label: "Plot", icon: ChartSpline, run: () => onPad("plot") },
+            ]
+          : []),
       ];
   const [at, setAt] = useState(0);
   const active = Math.min(at, rows.length - 1);

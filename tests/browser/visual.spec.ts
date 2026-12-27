@@ -18,6 +18,7 @@ import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
+import { plotting } from "../support/plot";
 import { say } from "../support/speech";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
@@ -198,6 +199,44 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await settle(() => expect(pad.sent.locator("img")).toBeVisible({ timeout: 100 }));
   await page.mouse.move(1, 1);
   await shot(page, "draw-sent");
+});
+
+state("plot", async ({ open, shot, phone }) => {
+  base.slow();
+  const { page } = await open({ at: "/c/c_PrimeSeed001", pad: undefined });
+  const plot = plotting(page, { paused: true });
+  const settle = async (ready: () => Promise<void>) =>
+    expect(async () => {
+      await page.clock.runFor(500);
+      await ready();
+    }).toPass({ timeout: 20_000 });
+  await plot.opener.first().click();
+  await settle(() => expect(plot.canvas).toBeVisible({ timeout: 100 }));
+  await settle(() => expect(plot.surface.locator("math-field")).toBeFocused({ timeout: 100 }));
+  await shot(page, "plot-empty");
+  await plot.type("y=asin(x)", "x^2/9 + y^2/4=1", "y<x/2 - 3", "(2, 1)");
+  await settle(() => expect(plot.button("Add a slider for a")).toBeVisible({ timeout: 100 }));
+  await plot.button("Add a slider for a").click();
+  if (phone) await plot.button("Hide the keys").click();
+  await page.mouse.move(1, 1);
+  await settle(() => expect(plot.surface.getByRole("slider", { name: "a" })).toBeVisible({ timeout: 100 }));
+  await plot.wait(1500);
+  await shot(page, "plot");
+  // On a phone only the row in hand has it.
+  if (!phone) await plot.row(0).hover();
+  await plot.row(0).getByRole("button", { name: "More" }).click();
+  await page.mouse.move(1, 1);
+  await shot(page, "plot-options");
+  await page.keyboard.press("Escape");
+  await plot.menu("Clear");
+  await plot.surface.locator("math-field").first().click();
+  await plot.type("z=sinx cosy");
+  await settle(() => expect(plot.button("Show it in 3D")).toBeVisible({ timeout: 100 }));
+  await plot.button("Show it in 3D").click();
+  await page.mouse.move(1, 1);
+  await settle(async () => expect(await plot.blue()).toBeGreaterThan(0.03));
+  await plot.wait(1500);
+  await shot(page, "plot-space");
 });
 
 state("options of a drawing", async ({ open, options, shot, phone }) => {

@@ -1,8 +1,9 @@
 "use client";
 
-// Drawing beside the chat. The pad is part of the page: open at the right where
-// there is room for both, and over the chat on a phone. One pad serves the
-// message box and every question card.
+// Drawing and plotting beside the chat. The pad is part of the page: open at the
+// right where there is room for both, and over the chat on a phone. One pad
+// serves the message box and every question card. The whiteboard and the plot
+// take turns in it.
 import dynamic from "next/dynamic";
 import {
   Component,
@@ -17,18 +18,24 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, PenLine, RotateCw } from "lucide-react";
+import { ChartSpline, ChevronDown, PenLine, RotateCw, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { CoveredVoice } from "@/components/voice/talk";
 import { goesAlong, leaveOut, usePad } from "@/lib/draw/pads";
-import { closePad, leavePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel } from "@/lib/draw/panel";
+import { closePad, leavePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel, type Tool } from "@/lib/draw/panel";
 import { usePaint } from "@/lib/draw/theme";
+import { plots } from "@/lib/plot/drafts";
 
-/** Shows or hides the pad. */
-export function DrawButton({ className, disabled }: { className?: string; disabled?: boolean }) {
-  const { open } = usePanel();
+type ButtonProps = { className?: string; disabled?: boolean };
+/** Shows the whiteboard, or hides it. */
+export const DrawButton = (props: ButtonProps) => <ToolButton tool="draw" name="Draw" icon={PenLine} {...props} />;
+/** Shows the plot, or hides it. */
+export const PlotButton = (props: ButtonProps) => <ToolButton tool="plot" name="Plot" icon={ChartSpline} {...props} />;
+
+function ToolButton({ tool, name, icon: Icon, className, disabled }: ButtonProps & { tool: Tool; name: string; icon: LucideIcon }) {
+  const { open, tool: now } = usePanel();
   return (
     <button
       type="button"
@@ -36,13 +43,13 @@ export function DrawButton({ className, disabled }: { className?: string; disabl
         "grid flex-none place-items-center rounded-full border transition-[background-color,color] duration-120 disabled:opacity-50",
         className,
       )}
-      aria-label="Draw"
-      aria-expanded={open}
-      title="Draw"
+      aria-label={name}
+      aria-expanded={open && now === tool}
+      title={name}
       disabled={disabled}
-      onClick={togglePad}
+      onClick={() => togglePad(tool)}
     >
-      <PenLine aria-hidden="true" className="size-4" />
+      <Icon aria-hidden="true" className="size-4" />
     </button>
   );
 }
@@ -53,8 +60,9 @@ const Slot = createContext<HTMLElement | null>(null);
 export function PadLayout({ padKey, uid, shown, off, children }: { padKey: string; uid: number; shown: boolean; off: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const { open: wanted, side, width, most } = usePanel();
+  const { open: wanted, tool, side, width, most } = usePanel();
   const open = wanted && !off;
+  const plotting = tool === "plot";
   useEffect(() => {
     if (off) leavePad();
   }, [off]);
@@ -83,14 +91,14 @@ export function PadLayout({ padKey, uid, shown, off, children }: { padKey: strin
               : "absolute inset-0 z-40 animate-in border-t pb-[env(safe-area-inset-bottom)] duration-220 ease-app fade-in-0 slide-in-from-bottom-6",
           )}
           style={side ? { width } : undefined}
-          aria-label="Drawing"
+          aria-label={plotting ? "Plot" : "Drawing"}
         >
           {side ? (
-            <Edge width={width} most={most} />
+            <Edge width={width} most={most} name={plotting ? "Width of the plot" : "Width of the drawing"} />
           ) : (
             <>
               <header className="flex min-h-[52px] items-center gap-1.5 border-b pr-2.5 pl-4 max-sm:pl-3">
-                <Goes padKey={padKey} />
+                {plotting ? <PlotGoes padKey={padKey} /> : <DrawingGoes padKey={padKey} />}
                 {/* The message box is under here. */}
                 <CoveredVoice />
                 <Button className="pointer-coarse:h-11" onClick={closePad}>
@@ -101,7 +109,7 @@ export function PadLayout({ padKey, uid, shown, off, children }: { padKey: strin
             </>
           )}
           <div className="relative min-h-0 flex-1">
-            <Pad key={uid} padKey={padKey} shown={shown || !side} />
+            <Pad key={tool + uid} tool={tool} padKey={padKey} shown={shown || !side} />
           </div>
         </section>
       )}
@@ -132,22 +140,28 @@ export function OverPad({ children }: { children: ReactNode }) {
   );
 }
 
-/** Says what will happen to the drawing where it covers the message box. */
-function Goes({ padKey }: { padKey: string }) {
+function DrawingGoes({ padKey }: { padKey: string }) {
   const pad = usePad(padKey);
-  const something = !!(pad.draft || pad.marked);
+  return <Goes something={!!(pad.draft || pad.marked)} goes={goesAlong(pad)} out={pad.out} leaveOut={(out) => leaveOut(padKey, out)} />;
+}
+function PlotGoes({ padKey }: { padKey: string }) {
+  const plot = plots.use(padKey);
+  return <Goes something={!!(plot.draft || plot.marked) && !plot.sent} goes={plots.goesAlong(plot)} out={plot.out} leaveOut={(out) => plots.leaveOut(padKey, out)} />;
+}
+/** Says what will happen to what is on the pad where that covers the message box. */
+function Goes({ something, goes, out, leaveOut }: { something: boolean; goes: boolean; out?: boolean; leaveOut: (out: boolean) => void }) {
   return (
     <p className="min-w-0 flex-1 text-[13px] leading-[1.3] text-muted-foreground">
       {something && (
         <>
-          {goesAlong(pad) ? "Goes with what you send next. " : "Stays here. "}
+          {goes ? "Goes with what you send next. " : "Stays here. "}
           <Button
             variant="link"
             size="text"
             className="relative inline text-[13px] leading-[inherit] whitespace-normal before:absolute before:-inset-2.5"
-            onClick={() => leaveOut(padKey, !pad.out)}
+            onClick={() => leaveOut(!out)}
           >
-            {pad.out ? "Include it" : "Leave it out"}
+            {out ? "Include it" : "Leave it out"}
           </Button>
         </>
       )}
@@ -156,7 +170,7 @@ function Goes({ padKey }: { padKey: string }) {
 }
 
 /** The panel's left edge: drag it, use the arrow keys, or double-click to put it back. */
-function Edge({ width, most }: { width: number; most: number }) {
+function Edge({ width, most, name }: { width: number; most: number; name: string }) {
   const drag = (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     const edge = e.currentTarget;
@@ -180,7 +194,7 @@ function Edge({ width, most }: { width: number; most: number }) {
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Width of the drawing"
+      aria-label={name}
       aria-valuenow={width}
       aria-valuemin={PAD_MIN}
       aria-valuemax={most}
@@ -210,7 +224,16 @@ const loadEditor = () =>
       return <Loading />;
     },
   });
+const loadPlot = () =>
+  dynamic(() => import("@/components/plot/pad"), {
+    ssr: false,
+    loading: ({ error }) => {
+      if (error) throw error;
+      return <Loading />;
+    },
+  });
 let editor: ReturnType<typeof loadEditor> | undefined;
+let plot: ReturnType<typeof loadPlot> | undefined;
 
 class Fallback extends Component<{ children: ReactNode; failed: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -237,29 +260,33 @@ function useIdle(when: boolean) {
   return idle;
 }
 
-/** The canvas, loaded after the chat has shown. */
-function Pad({ padKey, shown }: { padKey: string; shown: boolean }) {
+/** The whiteboard or the plot, loaded after the chat has shown. */
+function Pad({ tool, padKey, shown }: { tool: Tool; padKey: string; shown: boolean }) {
   const { side } = usePanel();
-  const { ready, draft } = usePad(padKey);
+  const pad = usePad(padKey);
+  const plotted = plots.use(padKey);
+  const { ready } = tool === "plot" ? plotted : pad;
   const [tries, setTries] = useState(0);
   const idle = useIdle(shown);
   if (!(idle || !side) || !ready) return <Loading />;
-  const Editor = (editor ??= loadEditor());
+  const Editor = tool === "draw" && (editor ??= loadEditor());
+  const Plot = tool === "plot" && (plot ??= loadPlot());
   return (
     <Fallback
       key={tries}
       failed={
         <div className={wait} role="alert">
           <p className="max-w-[34ch] text-sm leading-normal">
-            <strong className="block font-semibold text-foreground">Drawing didn’t load.</strong> Check your connection. Anything you
-            drew before is safe.
+            <strong className="block font-semibold text-foreground">{tool === "plot" ? "The plot" : "Drawing"} didn’t load.</strong> Check
+            your connection. Anything you {tool === "plot" ? "plotted" : "drew"} before is safe.
           </p>
           <Button
             variant="outline"
             onClick={() => {
               // Some browsers remember that a script failed until the page reloads.
               if (tries) return location.reload();
-              editor = undefined;
+              if (tool === "plot") plot = undefined;
+              else editor = undefined;
               setTries(tries + 1);
             }}
           >
@@ -268,7 +295,8 @@ function Pad({ padKey, shown }: { padKey: string; shown: boolean }) {
         </div>
       }
     >
-      <Editor padKey={padKey} draft={draft} covers={!side} />
+      {Editor && <Editor padKey={padKey} draft={pad.draft} covers={!side} />}
+      {Plot && <Plot padKey={padKey} draft={plotted.draft} covers={!side} />}
     </Fallback>
   );
 }

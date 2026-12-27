@@ -1,7 +1,8 @@
-// Drawings sent with a chat turn: checked, then kept as private objects under
-// the account's own prefix, beside the chats and never inside their JSON. The
-// message holds a small record of the drawing; the pictures are read back only
-// through the account and the chat they belong to.
+// Drawings and plots sent with a chat turn: checked, then kept as private objects
+// under the account's own prefix, beside the chats and never inside their JSON.
+// The message holds a small record of the drawing; the pictures are read back
+// only through the account and the chat they belong to. A plot is kept just as a
+// drawing is, and may come beside one.
 import { randomInt } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -23,7 +24,8 @@ export const LIMITS = Object.freeze({
 export const MAX_BODY = 5 * 1024 * 1024;
 
 export type StoredImage = Drawing["images"][number];
-export type CheckedDrawing = { images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string; custom?: string[] };
+type Checked = { kind?: "plot"; images: (StoredImage & { bytes: Buffer })[]; text?: string; scene?: Buffer; accent?: string; custom?: string[] };
+export type CheckedDrawing = Checked & { plot?: Checked };
 
 const ACCOUNT = /^[a-f0-9]{64}$/;
 const CHAT = /^c_[0-9A-Za-z]{12}$/;
@@ -39,20 +41,34 @@ function base64(value: unknown, max: number, what: string): Buffer {
   return Buffer.from(value, "base64");
 }
 
-/** Checks the `drawing` field of a turn. Only the last picture counts. */
+/** Checks the `drawing` field of a turn, with the plot beside it. */
 export function checkDrawing(input: unknown): CheckedDrawing | null {
   if (input === undefined || input === null) return null;
-  if (typeof input !== "object" || Array.isArray(input)) throw new Invalid("The drawing couldn’t be read.");
-  const { images, text, scene, accent, custom } = input as Record<string, unknown>;
-  if (!Array.isArray(images) || !images.length) throw new Invalid("The drawing is empty.");
-  if (images.length > LIMITS.images) throw new Invalid(`Send at most ${LIMITS.images} pictures of a drawing.`);
+  const drawing = checkOne(input);
+  const { plot } = input as Record<string, unknown>;
+  if (plot === undefined) return drawing;
+  if (drawing.kind) throw new Invalid("Send one plot at a time.");
+  const beside = checkOne(plot, "plot");
+  if ((plot as Record<string, unknown>).plot !== undefined) throw new Invalid("Send one plot at a time.");
+  return { ...drawing, plot: beside };
+}
+/** Only the last picture counts. */
+function checkOne(input: unknown, as?: "plot"): Checked {
+  const given = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined;
+  const kind = as ?? given?.kind;
+  const what = kind === "plot" ? "The plot" : "The drawing";
+  const unreadable = () => new Invalid(what + " couldn’t be read.");
+  if (!given || (kind !== undefined && kind !== "plot")) throw unreadable();
+  const { images, text, scene, accent, custom } = given;
+  if (!Array.isArray(images) || !images.length) throw new Invalid(what + " is empty.");
+  if (images.length > LIMITS.images) throw new Invalid(`Send at most ${LIMITS.images} pictures of a ${kind ?? "drawing"}.`);
   const { data } = (images.at(-1) ?? {}) as Record<string, unknown>;
-  const picture = readPng(base64(data, LIMITS.imageBytes, "The drawing"), LIMITS.side);
-  if (!picture) throw new Invalid("The drawing couldn’t be read.");
-  if (accent !== undefined && !(typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent))) throw new Invalid("The drawing couldn’t be read.");
+  const picture = readPng(base64(data, LIMITS.imageBytes, what), LIMITS.side);
+  if (!picture) throw unreadable();
+  if (accent !== undefined && !(typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent))) throw unreadable();
   if (custom !== undefined && !(Array.isArray(custom) && custom.length <= MAX_CUSTOM && custom.every((c) => typeof c === "string" && /^\$#[0-9a-f]{6}$/.test(c))))
-    throw new Invalid("The drawing couldn’t be read.");
-  if (text !== undefined && typeof text !== "string") throw new Invalid("The drawing’s text couldn’t be read.");
+    throw unreadable();
+  if (text !== undefined && typeof text !== "string") throw new Invalid(what + "’s text couldn’t be read.");
   const typed = (text ?? "")
     .toWellFormed()
     .replace(/(?![\n\t])\p{Cc}/gu, "")
@@ -60,15 +76,15 @@ export function checkDrawing(input: unknown): CheckedDrawing | null {
     .slice(0, LIMITS.text);
   let packed: Buffer | undefined;
   if (scene !== undefined) {
-    packed = base64(scene, LIMITS.sceneBytes, "The drawing");
+    packed = base64(scene, LIMITS.sceneBytes, what);
     try {
       if (!Array.isArray(JSON.parse(gunzipSync(packed, { maxOutputLength: LIMITS.sceneJson }).toString("utf8"))))
         throw Error();
     } catch {
-      throw new Invalid("The drawing couldn’t be read.");
+      throw unreadable();
     }
   }
-  return { images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}) };
+  return { ...(kind ? { kind } : {}), images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}) };
 }
 
 export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) {
@@ -102,27 +118,32 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       if (!IsTruncated) return;
     }
   }
+  async function saveOne(account: string, chatId: string, drawing: Checked): Promise<Drawing> {
+    const id = newId();
+    const at = folder(account, chatId) + id + "/";
+    await Promise.all([
+      ...drawing.images.map((image, i) => put(at + i + ".png", image.bytes, "image/png")),
+      ...(drawing.scene ? [put(at + "scene.json.gz", drawing.scene, "application/gzip")] : []),
+    ]);
+    return {
+      id,
+      ...(drawing.kind ? { kind: drawing.kind } : {}),
+      images: drawing.images.map(({ w, h }) => ({ w, h })),
+      ...(drawing.text ? { text: drawing.text } : {}),
+      ...(drawing.scene ? { scene: true } : {}),
+      ...(drawing.accent ? { accent: drawing.accent } : {}),
+      ...(drawing.custom ? { custom: drawing.custom } : {}),
+    };
+  }
   return {
     /**
-     * Stores a drawing before the message that refers to it, so a message
-     * never points at missing pictures. If that message is then refused, call
-     * discard().
+     * Stores a drawing and the plot beside it before the message that refers to
+     * them, so a message never points at missing pictures. If that message is
+     * then refused, call discard().
      */
-    async save(account: string, chatId: string, drawing: CheckedDrawing): Promise<Drawing> {
-      const id = newId();
-      const at = folder(account, chatId) + id + "/";
-      await Promise.all([
-        ...drawing.images.map((image, i) => put(at + i + ".png", image.bytes, "image/png")),
-        ...(drawing.scene ? [put(at + "scene.json.gz", drawing.scene, "application/gzip")] : []),
-      ]);
-      return {
-        id,
-        images: drawing.images.map(({ w, h }) => ({ w, h })),
-        ...(drawing.text ? { text: drawing.text } : {}),
-        ...(drawing.scene ? { scene: true } : {}),
-        ...(drawing.accent ? { accent: drawing.accent } : {}),
-        ...(drawing.custom ? { custom: drawing.custom } : {}),
-      };
+    async save(account: string, chatId: string, { plot, ...drawing }: CheckedDrawing): Promise<Drawing> {
+      const [saved, beside] = await Promise.all([saveOne(account, chatId, drawing), plot && saveOne(account, chatId, plot)]);
+      return beside ? { ...saved, plot: beside } : saved;
     },
     /** One picture by position, or the editable drawing. Null when it isn't this account's or isn't there. */
     async read(account: string, chatId: unknown, id: unknown, part: unknown): Promise<Buffer | null> {

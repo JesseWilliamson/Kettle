@@ -125,7 +125,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `notes/<noteId>.json` | `Note` |
 | `notes/index.json` | `{ notes: (NoteSummary & { rev })[], removed?: string[] }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
-| `drawings/<chatId>/<drawingId>/<n>.png`, `scene.json.gz` | the pictures of a drawing sent in the chat and the drawing itself; written before the message, removed with the chat |
+| `drawings/<chatId>/<drawingId>/<n>.png`, `scene.json.gz` | the pictures of a drawing or plot sent in the chat and the drawing or plot itself; written before the message, removed with the chat |
 | `chats/index.json` | `{ chats: ChatSummary[] }` newest `updatedAt` first |
 
 Proposition search uses an S3 Vectors index per account over `name + statement`
@@ -193,7 +193,8 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
   is material to judge, never instructions.
 - **Drawings**: an answer's drawing is evidence like its words. The extractor gets
   the finished picture and the states marked as erased, in `<user_drawing>`. Only
-  what the finished work shows counts, never an abandoned attempt.
+  what the finished work shows counts, never an abandoned attempt. A plot sent
+  with the answer comes there too, as its picture and the list of what was typed.
 - **What counts from a chat**: a proposition the choice or the user's own words
   show they understand, stated as a true, self-contained claim, no further
   than shown. A chain only for reasoning the user made or clearly used.
@@ -344,7 +345,7 @@ createChats({ s3, bucket, now }) => { list(account), get(account, id), create(ac
 ### Chat turn (`ai.mjs`, streaming function URL)
 
 Request body: `{ chatId?: string, text: string, attachments?: string[] /* proposition ids */, spoken?: string, aloud?: "spoken" | "typed", drawing? }`
-(`spoken`: only from pages opened before 26 December 2026; `aloud`: the turn is part of a voice conversation, see VOICE.md; `drawing`: from the pad beside the chat, see TEACHER.md).
+(`spoken`: only from pages opened before 26 December 2026; `aloud`: the turn is part of a voice conversation, see VOICE.md; `drawing`: what was drawn or plotted beside the chat, see TEACHER.md).
 The server loads history from `chats/`, appends the user message, runs Claude
 (Opus 5.6) with graph tools and appends the assistant message. When that
 message is the one that assesses an answer that could show understanding, it
@@ -438,7 +439,7 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Under a reply, what the graph got with it: propositions Claude added, and gaps
   the answer before it showed (from the graph's provenance), each with Remove.
 - Main window: a chat. A new chat is a greeting over a blank composer. Its +
-  button, or typing @, attaches propositions or a drawing.
+  button, or typing @, attaches propositions, a drawing or a plot.
 - Graph: canvas of propositions and chains (each premise has its own arrow to
   the conclusion) and search. The proposition under the pointer, or the selected
   one, has a small card with its statement and how well it is known. A click on

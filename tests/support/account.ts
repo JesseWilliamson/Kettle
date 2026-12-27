@@ -292,16 +292,16 @@ function removeSource(db, id) {
   db.chains = db.chains.filter((c) => c.provenance.length && kept.has(c.conclusion) && c.premises.every((p) => kept.has(p)));
 }
 
-/** What a message keeps of the drawing sent with it; `db.drawings` has the pictures. */
-function drawn(db, drawing) {
-  if (!drawing) return {};
+/** What a message keeps of the drawing sent with it, and of the plot beside it; `db.drawings` has the pictures. */
+const drawn = (db, drawing) => (drawing ? { drawing: { ...kept(db, drawing), ...(drawing.plot ? { plot: kept(db, drawing.plot, "plot") } : {}) } } : {});
+function kept(db, drawing, kind = drawing.kind) {
   const id = "d_" + ("Test" + ++db.seq).padEnd(12, "0");
   const images = drawing.images.map(({ data }) => {
     const png = Buffer.from(data, "base64");
     return { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
   });
   (db.drawings ??= {})[id] = drawing;
-  return { drawing: { id, images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene, ...(drawing.accent ? { accent: drawing.accent } : {}) } };
+  return { id, ...(kind ? { kind } : {}), images, ...(drawing.text ? { text: drawing.text } : {}), scene: !!drawing.scene, ...(drawing.accent ? { accent: drawing.accent } : {}) };
 }
 
 const noteList = (db) =>

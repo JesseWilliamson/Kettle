@@ -1,0 +1,205 @@
+"use client";
+
+// The plot itself, flat or in 3D, with what is read off it beside the pointer.
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Spinner } from "@/components/spinner";
+import { onPaint, paint } from "@/lib/draw/palette";
+import { lookOf } from "@/lib/plot/paint";
+import type { Shown as InSpace, Space } from "@/lib/plot/space";
+import { openStage, type Readout, type Stage } from "@/lib/plot/stage";
+import type { Plot } from "@/lib/plot/state";
+import type { Sides } from "@/lib/plot/view";
+import { written } from "@/lib/plot/numbers";
+import { usePadState, usePlot } from "./parts";
+
+export type GraphHandle = { soon(): void; stage?: Stage };
+
+/** What is read off, beside its place and inside the canvas. */
+function useReadout() {
+  const label = useRef<HTMLDivElement>(null);
+  const write = (covered: Sides) => (at?: Readout) => {
+    const el = label.current;
+    if (!el) return;
+    el.hidden = !at;
+    if (!at) return;
+    if (el.textContent !== at.text) el.textContent = at.text;
+    const { offsetWidth: w, offsetHeight: h } = el;
+    const { clientWidth: most } = el.parentElement!;
+    const x = at.X + 12 + w > most - 8 ? at.X - 12 - w : at.X + 12;
+    const y = at.Y - h - 10 < covered.top + 4 ? at.Y + 14 : at.Y - h - 10;
+    el.style.translate = `${Math.round(Math.max(8, x))}px ${Math.round(y)}px`;
+  };
+  const element = (
+    <div
+      ref={label}
+      hidden
+      role="status"
+      className="pointer-events-none absolute top-0 left-0 z-1 rounded-[7px] border border-input bg-popover/95 px-2 py-0.5 text-[12.5px] leading-[1.5] whitespace-nowrap tabular-nums shadow-soft"
+    />
+  );
+  return { write, element };
+}
+
+/** `middle` is that of the part nothing covers, from the top. */
+export function Graph({ covered, middle, ref }: { covered: Sides; middle: number; ref: Ref<GraphHandle> }) {
+  const space = usePadState((s) => s.plot.space);
+  return space ? <InBox covered={covered} ref={ref} /> : <Flat covered={covered} middle={middle} ref={ref} />;
+}
+const give = (ref: Ref<GraphHandle>, handle: GraphHandle | null) => void (typeof ref === "function" ? ref(handle) : ref && (ref.current = handle));
+
+function Flat({ covered, middle, ref }: { covered: Sides; middle: number; ref: Ref<GraphHandle> }) {
+  const { pad } = usePlot();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<Stage>(undefined);
+  const sides = useRef(covered);
+  sides.current = covered;
+  const { write, element } = useReadout();
+  useLayoutEffect(() => {
+    const made = openStage(canvas.current!, pad, { read: (at) => write(sides.current)(at) });
+    stage.current = made;
+    made.cover(sides.current);
+    made.measure();
+    give(ref, { soon: made.soon, stage: made });
+    return () => {
+      made.close();
+      give(ref, null);
+    };
+  }, [pad]);
+  useLayoutEffect(() => stage.current?.cover(covered), [covered]);
+  return (
+    <>
+      <canvas ref={canvas} data-graph data-middle={middle} tabIndex={0} role="img" aria-label="Plot" className="absolute inset-0 size-full touch-none outline-none" />
+      {element}
+    </>
+  );
+}
+
+const name = (x: number, y: number, z: number) => `(${[x, y, z].map((v) => written(v, 4)).join(", ")})`;
+
+/** The view in 3D, whose code comes with the first use of it. */
+function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
+  const { pad, touch } = usePlot();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [state, setState] = useState<"loading" | "shown" | "failed" | "lost">("loading");
+  const [turn, setTurn] = useState(0);
+  const sides = useRef(covered);
+  sides.current = covered;
+  const again = useRef<() => void>(undefined);
+  const { write, element } = useReadout();
+  useEffect(() => {
+    let space: Space | undefined;
+    let over = false;
+    let frame = 0;
+    /** While it is being turned by hand. */
+    let own = false;
+    const el = canvas.current!;
+    const show = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (!space) return;
+      const { plot } = pad.store.getState();
+      const things = plot.rows.flatMap((row): InSpace[] => {
+        const made = pad.work.solid.get(row.id);
+        return (made?.built ?? []).flatMap((built) => {
+          const look = lookOf(row, built);
+          return look && !look.hidden ? [{ row: row.id, look, built, box: made!.box }] : [];
+        });
+      });
+      space.show({ things, box: plot.box, settings: plot.settings, paint, covered: sides.current });
+    };
+    const soon = () => void (frame ||= requestAnimationFrame(show));
+    const want = () => {
+      const { plot, lead } = pad.store.getState();
+      pad.work.want({ rows: plot.rows, space: true, settings: plot.settings, box: plot.box, lead });
+    };
+    again.current = soon;
+    give(ref, { soon });
+    want();
+    const stop = [
+      onPaint(soon),
+      pad.store.subscribe((next, last) => {
+        if (next.plot === last.plot) return;
+        want();
+        // Put somewhere else by a button: at once, or a glide that is still going on would take it away from there.
+        if (!own && next.plot.box !== last.plot.box) show();
+        else soon();
+      }),
+    ];
+    // Also its picture for the message needs it.
+    import("@/lib/plot/space").then(
+      ({ openSpace }) => {
+        if (over) return;
+        try {
+          const turned = (box: Plot["box"]) => {
+            own = true;
+            pad.look({ box });
+            own = false;
+          };
+          space = openSpace(el, { box: turned, lost: () => setState("lost") });
+          setState("shown");
+          show();
+        } catch (e) {
+          console.warn("plot in 3D", e);
+          setState("failed");
+        }
+      },
+      () => over || setState("failed"),
+    );
+    const read = (e: PointerEvent) => {
+      if (e.type === "pointermove" && (e.buttons || e.pointerType !== "mouse")) return;
+      const at = space?.at(e.clientX, e.clientY);
+      const box = el.getBoundingClientRect();
+      write(sides.current)(at && { X: e.clientX - box.left, Y: e.clientY - box.top, text: name(at.x, at.y, at.z) });
+    };
+    const leave = () => write(sides.current)();
+    el.addEventListener("pointermove", read);
+    el.addEventListener("click", read as (e: Event) => void);
+    el.addEventListener("pointerdown", leave);
+    el.addEventListener("pointerleave", leave);
+    return () => {
+      over = true;
+      cancelAnimationFrame(frame);
+      stop.forEach((s) => s());
+      el.removeEventListener("pointermove", read);
+      el.removeEventListener("click", read as (e: Event) => void);
+      el.removeEventListener("pointerdown", leave);
+      el.removeEventListener("pointerleave", leave);
+      space?.close();
+      give(ref, null);
+    };
+  }, [pad, turn]);
+  useEffect(() => again.current?.(), [covered]);
+  const message = "absolute inset-x-0 z-1 grid place-items-center p-6 text-center text-sm text-muted-foreground";
+  const middle = { top: covered.top, bottom: covered.bottom, left: covered.left, right: covered.right };
+  return (
+    <>
+      <canvas key={turn} ref={canvas} data-graph tabIndex={0} role="img" aria-label="Plot in 3D" className="absolute inset-0 size-full touch-none outline-none" />
+      {element}
+      {state === "loading" && (
+        <div className={message + " animate-in delay-300 duration-300 fill-mode-both fade-in-0"} style={middle} role="status" aria-label="Loading">
+          <Spinner />
+        </div>
+      )}
+      {(state === "failed" || state === "lost") && (
+        <div className={message} style={middle} role="alert">
+          <p className="max-w-[34ch]">
+            <strong className="block font-semibold text-foreground">{state === "lost" ? "The view in 3D stopped." : "3D doesn’t work here."}</strong>
+            {state === "lost" ? "The browser took its memory back. " : "This needs a browser with WebGL. "}
+            <button
+              type="button"
+              className="text-brand-ink underline-offset-2 hover:underline"
+              onClick={() => {
+                if (state === "failed") return pad.change({ space: false });
+                setState("loading");
+                setTurn(turn + 1);
+              }}
+            >
+              {state === "lost" ? "Show it again" : "Back to 2D"}
+            </button>
+          </p>
+        </div>
+      )}
+      {state === "shown" && <span className="sr-only">{touch ? "Drag to turn it" : "Drag to turn it, or use the arrow keys"}</span>}
+    </>
+  );
+}

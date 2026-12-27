@@ -1,0 +1,200 @@
+// Where things are in the view in 3D: how the box is fitted and turned, what a
+// drag or a zoom makes of it, and where its numbers go. Nothing here draws.
+//
+// The box goes from −1 to 1 along each side, whatever it holds. Seen from the
+// front, x goes to the right, y away and z up.
+import { niceStep, written } from "./numbers";
+import type { Box } from "./solids";
+import type { Plot, Settings, Span } from "./state";
+
+export type V3 = [number, number, number];
+export type Turned = Plot["box"];
+export type Edges = { top: number; right: number; bottom: number; left: number };
+/** `unit` is how many pixels 1 is in the middle of the box, and `x` and `y` are where that middle is. */
+export type Eye = { w: number; h: number; unit: number; x: number; y: number; right: V3; up: V3; towards: V3 };
+
+/** How far away the eye is. Near enough to see what is in front, far enough to keep lines nearly parallel. */
+export const AWAY = 9;
+/** How much of the width and height the box takes at the angles that need the most, in its own units. */
+const REACH = { across: 1.44, up: 1.62 };
+/** Kept free around it for the numbers and names, in pixels. */
+const ROOM = { across: 44, up: 38 };
+const BARE = 14;
+
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The box in the middle of what isn't covered. Its size there is the same however it is turned. */
+export function eyeOf({ turn, tilt }: Pick<Turned, "turn" | "tilt">, size: { w: number; h: number }, covered: Edges, numbers: boolean): Eye {
+  const [w, h] = [size.w - covered.left - covered.right, size.h - covered.top - covered.bottom];
+  // On a small canvas the numbers take a smaller part of it than on a large one.
+  const room = (side: number, most: number) => 2 * Math.min(numbers ? most : BARE, side * 0.13);
+  const unit = Math.max(1, Math.min((w - room(w, ROOM.across)) / (2 * REACH.across), (h - room(h, ROOM.up)) / (2 * REACH.up)));
+  const [st, ct, su, cu] = [Math.sin(turn), Math.cos(turn), Math.sin(tilt), Math.cos(tilt)];
+  // From above, the near corner of the floor hangs lower than the far corner of the lid is high. So
+  // it is the space all corners take on their way round that is in the middle, and nothing sways.
+  const heights = [-1, 1].flatMap((z) => [-1, 1].map((near) => ((z * cu - near * Math.SQRT2 * su) * AWAY) / (AWAY - z * su - near * Math.SQRT2 * cu)));
+  const off = (Math.max(...heights) + Math.min(...heights)) / 2;
+  return { ...size, unit, x: covered.left + w / 2, y: covered.top + h / 2 + off * unit, right: [ct, -st, 0], up: [st * su, ct * su, cu], towards: [-st * cu, -ct * cu, su] };
+}
+/** Where a place in the box is on the screen, and how far towards the eye. */
+export function seen(eye: Eye, p: V3) {
+  const near = dot(p, eye.towards);
+  const by = (eye.unit * AWAY) / (AWAY - near);
+  return { x: eye.x + dot(p, eye.right) * by, y: eye.y - dot(p, eye.up) * by, near };
+}
+/** The line of sight through a place on the screen: `from` is the eye. */
+export function sight(eye: Eye, x: number, y: number): { from: V3; to: V3 } {
+  const [across, up] = [(x - eye.x) / eye.unit, (eye.y - y) / eye.unit];
+  const from = eye.towards.map((v) => v * AWAY) as V3;
+  return { from, to: from.map((v, k) => eye.right[k] * across + eye.up[k] * up - v) as V3 };
+}
+
+const middle = ([a, b]: Span) => (a + b) / 2;
+const half = ([a, b]: Span) => (b - a) / 2;
+const SIDES = ["x", "y", "z"] as const;
+/** What was made for one box, put into another: times `scale` and then plus `shift`. */
+export function moved(from: Box, to: Box): { scale: V3; shift: V3 } {
+  return {
+    scale: SIDES.map((k) => half(from[k]) / half(to[k])) as V3,
+    shift: SIDES.map((k) => (middle(from[k]) - middle(to[k])) / half(to[k])) as V3,
+  };
+}
+/** A place in the box as what it is in the plot. */
+export const placeIn = (box: Box, p: V3): V3 => SIDES.map((k, i) => middle(box[k]) + p[i] * half(box[k])) as V3;
+
+// Turning and zooming --------------------------------------------------------------
+
+/** Straight from above and from below: further, and the box would tip over. */
+export const STEEPEST = Math.PI / 2;
+const ROUND = 2 * Math.PI;
+export function turnedBy(box: Turned, round: number, up: number): Turned {
+  // Kept within half a turn, so that it doesn't grow for ever.
+  const turn = box.turn + round;
+  return { ...box, turn: turn - ROUND * Math.round(turn / ROUND), tilt: Math.min(STEEPEST, Math.max(-STEEPEST, box.tilt + up)) };
+}
+
+const LEAST = 1e-6;
+const MOST = 1e9;
+/** Holds `factor` times as much on every side, about its middle. */
+export function zoomedBy(box: Turned, factor: number): Turned {
+  const sizes = SIDES.map((k) => half(box[k]));
+  // Far from 0 there are no numbers left between two that are very close.
+  const least = SIDES.map((k, i) => Math.max(LEAST, Math.abs(middle(box[k])) * 1e-7) / sizes[i]);
+  const by = Math.min(Math.max(factor, ...least), ...sizes.map((s) => MOST / s));
+  // It can't get any nearer, but is always let out again.
+  if (!(by > 0) || !Number.isFinite(by) || (factor > 1 && by <= 1) || (factor < 1 && by >= 1)) return box;
+  const side = (k: (typeof SIDES)[number], i: number): Span => {
+    // What it holds is stored and told to the teacher: 3.8462, not 3.846153846153.
+    const grain = 10 ** (Math.floor(Math.log10(sizes[i] * by)) - 5);
+    const round = (v: number) => Number((Math.round(v / grain) * grain).toPrecision(15));
+    return [round(middle(box[k]) - sizes[i] * by), round(middle(box[k]) + sizes[i] * by)];
+  };
+  return { ...box, x: side("x", 0), y: side("y", 1), z: side("z", 2) };
+}
+export const sameBox = (a: Turned, b: Turned) => a === b || (a.turn === b.turn && a.tilt === b.tilt && SIDES.every((k) => a[k][0] === b[k][0] && a[k][1] === b[k][1]));
+
+// The sides of the box ------------------------------------------------------------
+
+/** How much a face is turned away from the eye: above 0 its inside is seen, as the back wall of a room is. */
+export const away = (eye: Eye, axis: number, end: number) => 1 - eye.towards[axis] * end * AWAY;
+export type Edge = { axis: number; from: V3; to: V3; /** The faces that meet at it, as axis and end. */ faces: [axis: number, end: number][] };
+export const EDGES: Edge[] = [0, 1, 2].flatMap((axis) => {
+  const [b, c] = [0, 1, 2].filter((k) => k !== axis);
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([p, q]): Edge => {
+    const at = (end: number) => {
+      const v: V3 = [0, 0, 0];
+      return (v[axis] = end), (v[b] = p), (v[c] = q), v;
+    };
+    return { axis, from: at(-1), to: at(1), faces: [[b, p], [c, q]] };
+  });
+});
+/** As in solids.ts, which would bring all of the maths along; space.test.ts keeps the two the same. */
+export const steps = (box: Box) => SIDES.map((k) => niceStep((box[k][1] - box[k][0]) / 7).step);
+/** The round numbers along each side. */
+export function stops(box: Box): { value: number; at: number; index: number }[][] {
+  const by = steps(box);
+  return SIDES.map((k, i) => {
+    const [step, to, size] = [by[i], middle(box[k]), half(box[k])];
+    const [first, last] = [Math.ceil(box[k][0] / step - 1e-9), Math.floor(box[k][1] / step + 1e-9)];
+    return Array.from({ length: Math.min(60, Math.max(0, last - first + 1)) }, (_, n) => ({ value: (first + n) * step, at: ((first + n) * step - to) / size, index: first + n }));
+  });
+}
+
+// Numbers and names ------------------------------------------------------------------
+
+export type Written = { text: string; /** Its middle. */ x: number; y: number; w: number; h: number; name: boolean; /** Written upwards, along the side. */ upwards?: boolean };
+export type Tick = { x: number; y: number; toX: number; toY: number };
+export type Around = { texts: Written[]; ticks: Tick[] };
+
+const TICK = 4;
+/** From the box to a number, and from there to the name. */
+const GAP = 7;
+const NAME_GAP = 3;
+/** Texts are at least this far apart, side by side and one above the other. */
+const APART = [7, 1] as const;
+const HEIGHT = { number: 13, name: 16 };
+/** Moved onto the canvas, if it would leave it. */
+const kept = (at: number, long: number, side: number) => Math.min(Math.max(at, long / 2 + 2), Math.max(side - long / 2 - 2, long / 2 + 2));
+const overlap = (a: Written, b: Written) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + APART[0] && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + APART[1];
+
+/**
+ * The numbers and names around the box. They go along its outline, where
+ * nothing in the box can be behind them: x and y along the lowest edges and z
+ * up the left. As many numbers as fit; a side that is seen from its end has none.
+ */
+export function around(eye: Eye, box: Box, settings: Pick<Settings, "names" | "numbers">, width: (text: string, name: boolean) => number): Around {
+  const all = stops(box);
+  const by = steps(box);
+  const heart = seen(eye, [0, 0, 0]);
+  const names: Written[] = [];
+  const numbers: Written[] = [];
+  const ticks: (Tick & { of: Written })[] = [];
+  const outline = EDGES.filter(({ faces: [[a, p], [b, q]] }) => away(eye, a, p) > 0 !== away(eye, b, q) > 0);
+  for (const axis of [2, 0, 1]) {
+    const edges = outline
+      .filter((e) => e.axis === axis)
+      .map((e) => ({ from: seen(eye, e.from), to: seen(eye, e.to), e }))
+      .map((e) => ({ ...e, x: (e.from.x + e.to.x) / 2, y: (e.from.y + e.to.y) / 2 }));
+    // Two that are as low as each other: the left one, always.
+    const edge = edges.sort((a, b) => (axis === 2 ? a.x - b.x : b.y - a.y + (a.x - b.x) * 1e-3))[0];
+    if (!edge) continue;
+    const [dx, dy] = [edge.to.x - edge.from.x, edge.to.y - edge.from.y];
+    const size = Math.hypot(dx, dy);
+    if (size < 18) continue;
+    // Away from the box.
+    let [nx, ny] = [dy / size, -dx / size];
+    if (nx * (edge.x - heart.x) + ny * (edge.y - heart.y) < 0) [nx, ny] = [-nx, -ny];
+    const beside = (x: number, y: number, text: string, name: boolean, gap: number): Written => {
+      const long = width(text, name);
+      const upwards = name && Math.abs(nx) > 0.8 && long > 34;
+      const [w, h] = upwards ? [HEIGHT.name, long] : [long, name ? HEIGHT.name : HEIGHT.number];
+      const out = gap + (Math.abs(nx) * w + Math.abs(ny) * h) / 2;
+      // A very long one stays on the canvas, whatever that costs.
+      return { text, w, h, name, ...(upwards ? { upwards } : {}), x: kept(x + nx * out, w, eye.w), y: kept(y + ny * out, h, eye.h) };
+    };
+    const own: (Written & { index: number; tick: Tick })[] = [];
+    if (settings.numbers) {
+      const ends = Math.max(...all[axis].map((s) => Math.abs(s.value)), 0);
+      const digits = Math.min(12, Math.max(1, Math.floor(Math.log10(ends || 1)) - Math.floor(Math.log10(by[axis])) + 1));
+      const made = all[axis].map((s) => {
+        const p: V3 = [...edge.e.from];
+        p[axis] = s.at;
+        const { x, y } = seen(eye, p);
+        return { ...beside(x, y, written(s.value, digits), false, GAP), index: s.index, tick: { x, y, toX: x + nx * TICK, toY: y + ny * TICK } };
+      });
+      // Every one, or every second, fifth or tenth, so that they stay evenly spaced.
+      const every = [1, 2, 5, 10, 20].find((n) => made.filter((s) => !(s.index % n)).every((s, i, kept) => !i || !overlap(kept[i - 1], s)));
+      if (every) own.push(...made.filter((s) => !(s.index % every)));
+    }
+    const wide = own.length ? Math.max(...own.map((n) => Math.abs(nx) * n.w + Math.abs(ny) * n.h)) + GAP + NAME_GAP : GAP;
+    names.push(beside(edge.x, edge.y, settings.names[axis].trim() || SIDES[axis], true, wide));
+    for (const { index: _, tick, ...n } of own) {
+      numbers.push(n);
+      ticks.push({ ...tick, of: n });
+    }
+  }
+  // Where two sides meet, the first keeps its number.
+  const texts: Written[] = [];
+  for (const t of [...names, ...numbers]) if (texts.every((other) => !overlap(other, t))) texts.push(t);
+  return { texts, ticks: ticks.filter((t) => texts.includes(t.of)).map(({ of: _, ...t }) => t) };
+}

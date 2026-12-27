@@ -13,7 +13,8 @@ import { navigate } from "@/lib/route";
 import type { LocalMessage, Session } from "@/lib/sessions";
 import { lookup, requestNodes, useApp } from "@/lib/store";
 import { SentDrawing } from "@/components/draw/picture";
-import { continueDrawing } from "@/lib/draw/reopen";
+import { continueDrawing, continuePlot } from "@/lib/draw/reopen";
+import { partsOf } from "@/lib/schema/chat";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { AddedToGraph } from "./added";
 import { Markdown } from "./markdown";
@@ -75,16 +76,18 @@ function Attached({ ids, known }: { ids: string[]; known?: { id: string; name: s
   );
 }
 
-export function MessageDrawing({ message: { drawing, drawn }, chatId }: { message: LocalMessage; chatId?: string }) {
+type Sent = { message: LocalMessage; chatId?: string };
+export function MessageDrawing({ message, chatId }: Sent) {
+  const { drawing } = partsOf(message.drawing);
   if (!drawing) return null;
-  return (
-    <SentDrawing
-      drawing={drawing}
-      sent={drawn}
-      chatId={chatId}
-      onContinue={drawing.scene ? () => void continueDrawing(chatId, drawing, drawn) : undefined}
-    />
-  );
+  const { drawn } = message;
+  return <SentDrawing drawing={drawing} sent={drawn} chatId={chatId} onContinue={drawing.scene ? () => void continueDrawing(chatId, drawing, drawn) : undefined} />;
+}
+export function MessagePlot({ message, chatId }: Sent) {
+  const { plot } = partsOf(message.drawing);
+  if (!plot) return null;
+  const { plotted: sent } = message;
+  return <SentDrawing drawing={plot} sent={sent} chatId={chatId} onContinue={plot.scene ? () => void continuePlot(chatId, plot, { sent }) : undefined} />;
 }
 
 export function Message({
@@ -114,6 +117,7 @@ export function Message({
         {(!!message.text.trim() || message.drawing) && (
           <div className="max-w-full overflow-hidden rounded-[20px_20px_6px_20px] bg-secondary text-[15px] leading-[1.55]">
             <MessageDrawing message={message} chatId={session.view.chatId} />
+            <MessagePlot message={message} chatId={session.view.chatId} />
             {!!message.text.trim() && <div className="px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">{message.text}</div>}
           </div>
         )}

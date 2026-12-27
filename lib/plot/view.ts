@@ -1,0 +1,63 @@
+// What the flat plot shows, on a canvas that the list and the buttons cover in
+// part. A plot keeps what its free part shows; a canvas of another size keeps
+// the width of that and its middle, so that nothing has to be stored for it.
+import type { View } from "./curves";
+import { START, type Plot, type Span } from "./state";
+
+export type Sides = { top: number; right: number; bottom: number; left: number };
+export type Size = { w: number; h: number };
+/** The whole canvas: the units at its left and top edge, and how many a pixel is. */
+export type Shown = Size & { left: number; top: number; px: number; py: number };
+
+const free = ({ w, h }: Size, c: Sides) => ({ w: Math.max(40, w - c.left - c.right), h: Math.max(40, h - c.top - c.bottom) });
+
+export function shown({ x, y, ratio }: Plot["view"], size: Size, covered: Sides): Shown {
+  const inside = free(size, covered);
+  const px = (x[1] - x[0]) / inside.w;
+  const py = px * ratio;
+  return { ...size, px, py, left: (x[0] + x[1]) / 2 - px * (covered.left + inside.w / 2), top: (y[0] + y[1]) / 2 + py * (covered.top + inside.h / 2) };
+}
+/** As it is kept. */
+export function kept({ px, py, left, top, w, h }: Shown, covered: Sides): Plot["view"] {
+  const inside = free({ w, h }, covered);
+  const [x, y] = [left + covered.left * px, top - covered.top * py];
+  return { x: [x, x + inside.w * px], y: [y - inside.h * py, y], ratio: py / px };
+}
+/** For the worker. */
+export const viewOf = ({ w, h, px, py, left, top }: Shown): View => ({ x: [left, left + w * px], y: [top - h * py, top], px, py });
+export const across = (s: Shown, x: number) => (x - s.left) / s.px;
+export const down = (s: Shown, y: number) => (s.top - y) / s.py;
+export const unitsAt = (s: Shown, X: number, Y: number): [number, number] => [s.left + X * s.px, s.top - Y * s.py];
+
+/** Numbers this large, or steps this small beside them, can't be told apart any more. */
+const possible = (s: Shown) => {
+  const far = Math.max(Math.abs(s.left), Math.abs(s.left + s.w * s.px));
+  const high = Math.max(Math.abs(s.top), Math.abs(s.top - s.h * s.py));
+  return [s.px, s.py].every((p) => p > 1e-15 && p < 1e12) && s.px > far * 1e-12 && s.py > high * 1e-12;
+};
+/** `by` above 1 shows more. The point under (X, Y) stays there; `only` one axis if asked. */
+export function zoomed(s: Shown, X: number, Y: number, by: number, only?: "x" | "y"): Shown {
+  const [x, y] = unitsAt(s, X, Y);
+  const px = only === "y" ? s.px : s.px * by;
+  const py = only === "x" ? s.py : s.py * by;
+  const next = { ...s, px, py, left: x - X * px, top: y + Y * py };
+  return possible(next) ? next : s;
+}
+export const panned = (s: Shown, dx: number, dy: number): Shown => {
+  const next = { ...s, left: s.left - dx * s.px, top: s.top + dy * s.py };
+  return possible(next) ? next : s;
+};
+
+/** Part of the way from one view to another: zooming feels even when each step is the same share. */
+export function between(a: Plot["view"], b: Plot["view"], share: number): Plot["view"] {
+  const span = ([a0, a1]: Span, [b0, b1]: Span): Span => {
+    const [wa, wb] = [a1 - a0, b1 - b0];
+    const w = wa * (wb / wa) ** share;
+    // The middle goes along with the size, so that the point zoomed at stays put.
+    const along = Math.abs(wb / wa - 1) < 1e-6 ? share : (w - wa) / (wb - wa);
+    const middle = (a0 + a1) / 2 + ((b0 + b1) / 2 - (a0 + a1) / 2) * along;
+    return [middle - w / 2, middle + w / 2];
+  };
+  return share >= 1 ? b : { x: span(a.x, b.x), y: span(a.y, b.y), ratio: a.ratio * (b.ratio / a.ratio) ** share };
+}
+export const isHome = ({ x, y, ratio }: Plot["view"]) => Math.abs(ratio - 1) < 1e-9 && x[0] === START.x[0] && x[1] === START.x[1] && Math.abs(y[0] + y[1]) < 1e-9 * (y[1] - y[0]);

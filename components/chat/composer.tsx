@@ -5,13 +5,14 @@ import { ArrowUp, Plus, Square, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DrawButton } from "@/components/draw/panel";
-import { GoingOut } from "@/components/draw/picture";
+import { DrawButton, PlotButton } from "@/components/draw/panel";
+import { GoingOut, padRest, padRow } from "@/components/draw/picture";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
 import { chatAvailable } from "@/lib/account";
-import { chatPad, clearDraft, goesAlong, takeDrawing, usePad } from "@/lib/draw/pads";
+import { chatPad, clearDraft, goesAlong, usePad } from "@/lib/draw/pads";
 import { openPad } from "@/lib/draw/panel";
+import { plots, takeAlong } from "@/lib/plot/drafts";
 import type { Session, SessionView } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
 import { useVoice, voice } from "@/lib/voice";
@@ -21,7 +22,7 @@ import { ModelMenu } from "./model-menu";
 
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 const sendButton =
-  "grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition-[background-color,opacity,scale] duration-120 hover:not-disabled:bg-[color-mix(in_srgb,var(--primary)_85%,var(--background))] active:not-disabled:scale-94 disabled:bg-input disabled:text-faint max-sm:size-[38px] pointer-coarse:size-11";
+  "grid size-9 flex-none place-items-center rounded-full bg-primary text-primary-foreground transition-[background-color,opacity,scale] duration-120 hover:not-disabled:bg-[color-mix(in_srgb,var(--primary)_85%,var(--background))] active:not-disabled:scale-94 disabled:bg-input disabled:text-faint max-sm:size-[38px] pointer-coarse:size-11";
 
 /** The message box: the text, what is attached to it, and a row of actions.
     Dictation and conversations happen in the same box, which keeps its size. */
@@ -62,12 +63,14 @@ export function Composer({
     setPicking(false);
   };
   const disabled = !chatAvailable || view.status === "loading";
-  // Drawings are sent too, also on their own.
+  // Drawings and plots are sent too, also on their own.
   const pad = chatPad(view.chatId);
   // A new chat starts with words: its pad comes with the first message.
   const draws = view.messages.length > 0;
-  const drawing = goesAlong(usePad(pad)) && draws;
-  const canSend = !!(view.draft.trim() || drawing) && !view.busy && !disabled;
+  const drawn = goesAlong(usePad(pad));
+  const plotted = plots.goesAlong(plots.use(pad));
+  const more = (drawn || plotted) && draws;
+  const canSend = !!(view.draft.trim() || more) && !view.busy && !disabled;
   useLayoutEffect(() => {
     if (place.current === undefined) return;
     box.current?.setSelectionRange(place.current, place.current);
@@ -112,9 +115,9 @@ export function Composer({
   const speaking = useVoice((s) => s.talking?.phase === "speaking");
   const send = async () => {
     if (!canSend) return;
-    const drawn = drawing ? await takeDrawing(pad) : undefined;
-    if (!session.send(undefined, undefined, { drawn })) return;
-    if (drawn) clearDraft(pad);
+    const along = more ? await takeAlong(pad) : {};
+    if (!session.send(undefined, undefined, along)) return;
+    if (along.drawn) clearDraft(pad);
     box.current?.focus();
   };
   return (
@@ -129,7 +132,7 @@ export function Composer({
         <form
           ref={form}
           className={cn(
-            "flex w-full cursor-text flex-col rounded-[22px] border border-input bg-raised py-2 pr-2 pl-3.5 shadow-soft transition-[border-color,box-shadow] duration-[140ms] focus-within:border-foreground/32 max-sm:rounded-[20px]",
+            "@container/pads flex w-full cursor-text flex-col rounded-[22px] border border-input bg-raised py-2 pr-2 pl-3.5 shadow-soft transition-[border-color,box-shadow] duration-[140ms] focus-within:border-foreground/32 max-sm:rounded-[20px]",
             disabled && "opacity-65",
           )}
           onSubmit={(e) => {
@@ -207,7 +210,7 @@ export function Composer({
               }
             }}
           />
-          <div className="mt-1.5 -ml-1.5 flex items-center gap-1">
+          <div className={cn("mt-1.5 -ml-1.5 flex items-center gap-1", padRow)}>
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -225,44 +228,50 @@ export function Composer({
                   disabled={disabled}
                   className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
                 />
+                <PlotButton
+                  disabled={disabled}
+                  className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
+                />
                 <GoingOut padKey={pad} />
               </>
             )}
-            {!dictating && <i className="flex-1" />}
-            {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}
-            {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
-            {/* Buttons of their own, by key: one that turned into a submit button
-                during the click on Stop would send what is waiting. */}
-            {dictating ? (
-              <Recording key="recording" id={dictation.id} className="[--words-behind:var(--raised)]" />
-            ) : status && !canSend ? (
-              <TalkPill key="talking" />
-            ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() ? (
-              <TalkButton key="talk" session={session} disabled={disabled} className={sendButton} focus={() => box.current} />
-            ) : !status && view.busy ? (
-              <button
-                key="stop"
-                type="button"
-                className={sendButton}
-                aria-label="Stop reply"
-                title="Stop (Esc)"
-                onClick={() => session.stop()}
-              >
-                <Square className="size-[13px] fill-current stroke-0" />
-              </button>
-            ) : (
-              <button
-                key="send"
-                type="submit"
-                className={sendButton}
-                disabled={!canSend}
-                aria-label="Send message"
-                title="Send (Enter)"
-              >
-                <ArrowUp className="size-[19px] [stroke-width:2.4]" />
-              </button>
-            )}
-            {status && canSend && !dictating && <TalkPill />}
+            <div className={padRest}>
+              {!dictating && <i className="flex-1" />}
+              {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}
+              {!dictating && (status ? <MuteButton /> : <MicButton box={dictation} disabled={disabled} focus={() => box.current} />)}
+              {/* Buttons of their own, by key: one that turned into a submit button
+                  during the click on Stop would send what is waiting. */}
+              {dictating ? (
+                <Recording key="recording" id={dictation.id} className="[--words-behind:var(--raised)]" />
+              ) : status && !canSend ? (
+                <TalkPill key="talking" />
+              ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() ? (
+                <TalkButton key="talk" session={session} disabled={disabled} className={sendButton} focus={() => box.current} />
+              ) : !status && view.busy ? (
+                <button
+                  key="stop"
+                  type="button"
+                  className={sendButton}
+                  aria-label="Stop reply"
+                  title="Stop (Esc)"
+                  onClick={() => session.stop()}
+                >
+                  <Square className="size-[13px] fill-current stroke-0" />
+                </button>
+              ) : (
+                <button
+                  key="send"
+                  type="submit"
+                  className={sendButton}
+                  disabled={!canSend}
+                  aria-label="Send message"
+                  title="Send (Enter)"
+                >
+                  <ArrowUp className="size-[19px] [stroke-width:2.4]" />
+                </button>
+              )}
+              {status && canSend && !dictating && <TalkPill />}
+            </div>
           </div>
         </form>
       </PopoverAnchor>
@@ -293,11 +302,11 @@ export function Composer({
             session.attach(node);
             closeMenu();
           }}
-          onDraw={
+          onPad={
             draws
-              ? () => {
+              ? (tool) => {
                   closeMenu();
-                  openPad();
+                  openPad(tool);
                 }
               : undefined
           }
