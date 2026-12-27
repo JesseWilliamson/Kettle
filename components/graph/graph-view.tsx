@@ -187,7 +187,6 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const top = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const settingsBox = useRef<HTMLDivElement>(null);
-  const keyBox = useRef<HTMLDivElement>(null);
   // The proposition the camera has already gone to.
   const seen = useRef<string>(undefined);
   const hint = useId();
@@ -209,7 +208,9 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const theme = resolvedTheme(useAppearance());
   const drawnWith = useMemo(() => colouring(o, theme), [o, theme]);
   const player = playing || progress < 1;
-  const legend = (o.recall || o.lightness) && <GraphKey o={o} theme={theme} compact={compact} />;
+  // Nothing is on its scale before something was tested.
+  const tested = useMemo(() => all.items.some((n) => n.known !== undefined), [all]);
+  const legend = o.recall !== "off" && tested && <GraphKey by={o.recall} theme={theme} compact={compact} />;
 
   const activate = useRef<(key: string | undefined, tab: boolean) => void>(null);
   activate.current = (key, tab) => {
@@ -239,12 +240,10 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
       () => {
         const area = canvas.current!.getBoundingClientRect();
         const at = (el: HTMLElement | null) => el?.getBoundingClientRect();
-        const key = at(keyBox.current);
         return {
           top: at(top.current)!.bottom - area.top,
           right: area.right - (at(settingsBox.current)?.left ?? area.right),
           bottom: area.bottom - (at(bar.current)?.top ?? area.bottom),
-          corner: key && { right: area.right - key.left, bottom: area.bottom - key.top },
         };
       },
     );
@@ -293,7 +292,7 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [nodeId]);
-  useEffect(() => engine.current?.rearrange(), [compact, panel, player, !legend, o.recall]);
+  useEffect(() => engine.current?.rearrange(), [compact, panel, player]);
   const drawn = useRef(false);
   useEffect(() => {
     const e = engine.current!;
@@ -564,23 +563,19 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
       {!compact && (settings || legend) && (
         <div
           className={cn(
-            "pointer-events-none absolute top-[52px] right-3 bottom-3 z-4 flex flex-col items-end gap-2 *:pointer-events-auto",
+            "pointer-events-none absolute top-[52px] right-3 bottom-3 z-4 flex flex-col items-end gap-2",
             // The timeline is wider than the buttons it replaces.
-            player && "[@container(width<790px)]:bottom-[62px]",
+            player && "[@container(width<840px)]:bottom-[62px]",
           )}
         >
           {settings && (
-            <div ref={settingsBox} className="flex min-h-0 flex-col">
+            <div ref={settingsBox} className="pointer-events-auto flex min-h-0 flex-col">
               {settings}
             </div>
           )}
           {legend && (
-            <div
-              ref={keyBox}
-              className="mt-auto flex-none rounded-[12px] border border-(--graph-edge) bg-(--graph-pop) px-[11px] py-2 text-xs leading-[normal]"
-            >
-              {legend}
-            </div>
+            // On one line with the buttons in the middle.
+            <div className={cn("mt-auto mb-2.5 flex-none", player && "[@container(width<840px)]:hidden")}>{legend}</div>
           )}
         </div>
       )}

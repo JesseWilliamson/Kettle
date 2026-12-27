@@ -364,20 +364,13 @@ state("small graph", async ({ open, options, shot, phone }) => {
   await shot(page, "graph-details");
 });
 state("200 propositions", async ({ open, options, shot }) => {
-  const { page, ui, rest, run, button } = await openGraph(open, clusters(), graphOptions(options));
+  const { page, ui, rest, run } = await openGraph(open, clusters(), graphOptions(options));
   await rest();
   await shot(page, "graph-200");
   await ui.unfoldSearch.click();
   await ui.graphSearch.fill("proof");
   await run(1200);
   await shot(page, "graph-search");
-  await page.keyboard.press("Escape");
-  await button("Graph settings").click();
-  await button("Groups").click();
-  await page.getByRole("switch", { name: "Lightness by recall" }).click();
-  await button("Close graph settings").click();
-  await rest();
-  await shot(page, "graph-lightness");
 });
 state("empty graph", async ({ open, shot }) => {
   const { page } = await open({ db: seed({ empty: true }), at: "/graph" });

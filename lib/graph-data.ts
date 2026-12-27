@@ -31,8 +31,8 @@ export const defaults = {
   orphans: true,
   notes: true,
   groups: [] as ColourGroup[],
-  recall: false,
-  lightness: false,
+  /** What shows how well something is known: the lightness of its dot, or a colour. */
+  recall: "lightness" as "lightness" | "colour" | "off",
   size: 1,
   fade: 0,
   arrows: true,
@@ -58,8 +58,10 @@ export function loadSettings(): GraphSettings {
       result.groups = saved.groups.filter(
         (g: ColourGroup) => typeof g?.query === "string" && /^#[\da-f]{6}$/i.test(g.color),
       );
-    // One dot can't show both.
-    if (result.recall) result.lightness = false;
+    // It was two switches, both off. Settings are saved whole, so nobody need
+    // have chosen that: only a colour that was switched on is kept.
+    if (saved.recall === true) result.recall = "colour";
+    if (!["lightness", "colour", "off"].includes(result.recall)) result.recall = defaults.recall;
     return result;
   } catch {
     return defaults;
@@ -100,14 +102,13 @@ export function network(
 // show how well something is known.
 const mark = (name: string) => "\u0001" + name;
 export type Band = "likely" | "fading" | "lost" | "learning" | "untested";
-/** How well something is known, in the words and colours the graph uses. */
-export const bands: { band: Band; label: string; color?: string }[] = [
-  { band: "likely", label: "Likely to recall", color: "#62bbad" },
-  { band: "fading", label: "Fading", color: "#ecae68" },
-  { band: "lost", label: "Probably forgotten", color: "#e07b77" },
+/** How well something is known, in words and colours, from hardly to well. What was never tested has none. */
+export const bands: { band: Band; label: string; color: string }[] = [
   // A gap, or only explained: never known, so not forgotten either.
   { band: "learning", label: "Still to learn", color: "#b49ae9" },
-  { band: "untested", label: "Not tested yet" },
+  { band: "lost", label: "Probably forgotten", color: "#e07b77" },
+  { band: "fading", label: "Fading", color: "#ecae68" },
+  { band: "likely", label: "Likely to recall", color: "#62bbad" },
 ];
 export const bandOf = (recall?: Recall): Band =>
   !recall ? "untested" : recall.unshown ? "learning" : recall.now >= 0.8 ? "likely" : recall.now >= 0.5 ? "fading" : "lost";
@@ -174,9 +175,9 @@ export function colouring(o: GraphSettings, theme: Theme): Look {
     groups: [
       group("note", noteColours[theme]),
       ...o.groups,
-      ...(o.recall ? bands.flatMap((b) => (b.color ? [group(b.band, b.color)] : [])) : []),
+      ...(o.recall === "colour" ? bands.map((b) => group(b.band, b.color)) : []),
     ],
-    greys: o.lightness ? greys(theme) : undefined,
+    greys: o.recall === "lightness" ? greys(theme) : undefined,
   };
 }
 

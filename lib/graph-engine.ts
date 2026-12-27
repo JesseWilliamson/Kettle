@@ -27,8 +27,8 @@ type Particle = GraphItem & {
   name?: { label: string; size: number; half: number; tall: number };
 };
 type Edge = { source: Particle; target: Particle; flat?: boolean };
-/** What floats over the canvas, in pixels from its edges: along them, and in the corner at the bottom right. */
-export type Room = { top: number; right: number; bottom: number; corner?: { right: number; bottom: number } };
+/** What floats over the canvas, in pixels from its edges. */
+export type Room = { top: number; right: number; bottom: number };
 /** Where a node is drawn: its middle and radius, half its name's width and where that ends. */
 export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number; room: Room };
 const scaleKey = "fillament:graph:scale";
@@ -238,8 +238,9 @@ export function graphEngine(
   const textSize = (n: Particle) => 14 + (n.r * opt.size) / 4;
   /** How much of the names shows at a zoom. */
   const nameAlpha = (z: number) => clamp(Math.log2(z) + 1 - opt.fade, 0, 1);
-  /** The box each dot takes with its name at a zoom, from the graph's origin on the screen. */
-  function boxes(z: number, visit: (left: number, right: number, top: number, bottom: number) => void) {
+  /** The box around all dots and their names at a zoom, from the graph's origin on the screen. */
+  function around(z: number) {
+    const all = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     const scale = Math.sqrt(z);
     // Names make room for themselves as they fade in.
     const shown = Math.min(1, 4 * nameAlpha(z));
@@ -256,18 +257,11 @@ export function graphEngine(
         side = Math.max(r, n.name.half * scale * shown);
         low += (5 + n.name.tall) * scale * shown;
       }
-      visit(n.x * z - side, n.x * z + side, n.y * z - r, n.y * z + low);
+      all.left = Math.min(all.left, n.x * z - side);
+      all.right = Math.max(all.right, n.x * z + side);
+      all.top = Math.min(all.top, n.y * z - r);
+      all.bottom = Math.max(all.bottom, n.y * z + low);
     }
-  }
-  /** The box around all of them. */
-  function around(z: number) {
-    const all = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    boxes(z, (left, right, top, bottom) => {
-      all.left = Math.min(all.left, left);
-      all.right = Math.max(all.right, right);
-      all.top = Math.min(all.top, top);
-      all.bottom = Math.max(all.bottom, bottom);
-    });
     return all;
   }
   /** The part of the canvas that nothing floats over, with a margin at the sides. */
@@ -277,20 +271,6 @@ export function graphEngine(
     top: room.top + 8,
     bottom: h - room.bottom - 8,
   });
-  /** How far to the left the graph has to go to clear the corner. */
-  function aside(z: number, x: number, y: number) {
-    if (!room.corner) return 0;
-    const edge = w - room.corner.right - 8,
-      above = h - room.corner.bottom - 8,
-      ease = 24;
-    let shift = 0;
-    // It grows as a box comes near, so that a moving graph never jumps.
-    boxes(z, (_left, right, _top, bottom) => {
-      const over = x + right - edge;
-      if (over > shift) shift = Math.max(shift, over * clamp((y + bottom - above + ease) / ease, 0, 1));
-    });
-    return shift;
-  }
   /** Where the camera shows the whole graph at a zoom, and whether that works. */
   function framed(z: number, { left, right, top, bottom }: ReturnType<typeof extent>) {
     const all = around(z),
@@ -298,19 +278,14 @@ export function graphEngine(
     // In the middle of the canvas, or as close to that as what floats allows.
     const middle = (size: number, a: number, b: number, from: number, to: number, start: number, end: number) =>
       end - start > to - from ? (from + to - start - end) / 2 : clamp(size / 2 - ((a + b) * z) / 2, from - start, to - end);
-    const x = middle(w, left, right, inner.left, inner.right, all.left, all.right),
-      y = middle(h, top, bottom, inner.top, inner.bottom, all.top, all.bottom);
-    const shift = aside(z, x, y),
-      spare = Math.max(0, x + all.left - inner.left);
     return {
-      x: x - Math.min(shift, spare),
-      y,
+      x: middle(w, left, right, inner.left, inner.right, all.left, all.right),
+      y: middle(h, top, bottom, inner.top, inner.bottom, all.top, all.bottom),
       // Names stay on the canvas while that leaves them readable: a phone is
       // narrower than some of them.
       fits:
         all.bottom - all.top <= inner.bottom - inner.top &&
-        (nameAlpha(z) <= 0.5 || all.right - all.left <= inner.right - inner.left) &&
-        shift <= spare + 0.5,
+        (nameAlpha(z) <= 0.5 || all.right - all.left <= inner.right - inner.left),
     };
   }
   /** Whether everything is in the free part from where the camera is now. */
@@ -321,8 +296,7 @@ export function graphEngine(
       x + left >= inner.left &&
       x + right <= inner.right &&
       y + top >= inner.top &&
-      y + bottom <= inner.bottom &&
-      !aside(z, x, y)
+      y + bottom <= inner.bottom
     );
   }
   function fit() {

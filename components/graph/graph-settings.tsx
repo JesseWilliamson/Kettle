@@ -6,9 +6,6 @@ import { Switch } from "@/components/ui/switch";
 import { defaults, palette, type ColourGroup, type GraphSettings as Settings } from "@/lib/graph-data";
 import { GraphButton } from "./graph-button";
 
-/** Of these two only one can be on: a dot has one colour. */
-const others = { recall: "lightness", lightness: "recall" } as const;
-
 /** Filters, colour groups, display and forces. `compact` is inside a sheet. */
 export function GraphSettings({
   o,
@@ -30,7 +27,7 @@ export function GraphSettings({
   playing: boolean;
   animate?: () => void;
   compact: boolean;
-  /** What the colours say, where there is no room for it beside the graph. */
+  /** What the dots say, where there is no room for it beside the graph. */
   legend?: ReactNode;
   close: () => void;
 }) {
@@ -50,12 +47,12 @@ export function GraphSettings({
     compact ? "text-sm" : "text-xs leading-[normal]",
     button,
   );
-  const toggle = (name: string, k: "orphans" | "notes" | "recall" | "lightness" | "arrows") => (
+  const toggle = (name: string, on: boolean, change: (on: boolean) => Partial<Settings>) => (
     <label className={row}>
       {name}
       <Switch
-        checked={o[k]}
-        onCheckedChange={(on) => patch({ [k]: on, ...(on && k in others && { [others[k as "recall"]]: false }) })}
+        checked={on}
+        onCheckedChange={(on) => patch(change(on))}
         className={cn(
           "border-0 p-[3px] shadow-none duration-[140ms] focus-visible:ring-0 data-[state=checked]:bg-(--graph-accent) data-[state=unchecked]:bg-[color-mix(in_srgb,var(--graph-dim)_50%,transparent)] dark:data-[state=unchecked]:bg-[color-mix(in_srgb,var(--graph-dim)_50%,transparent)] [&>span]:bg-white! [&>span]:shadow-[0_1px_2px_#0003] [&>span]:duration-[140ms]",
           "focus-visible:outline-solid",
@@ -139,8 +136,8 @@ export function GraphSettings({
             value={o.search}
             onChange={(e) => patch({ search: e.target.value })}
           />
-          {toggle("Notes", "notes")}
-          {toggle("Orphans", "orphans")}
+          {toggle("Notes", o.notes, (notes) => ({ notes }))}
+          {toggle("Orphans", o.orphans, (orphans) => ({ orphans }))}
         </>,
       )}
       {section(
@@ -195,15 +192,16 @@ export function GraphSettings({
             <Plus className={icon} />
             New group
           </GraphButton>
-          {toggle("Colour by recall", "recall")}
-          {toggle("Lightness by recall", "lightness")}
+          {/* Only one of them can be on: a dot has one colour. */}
+          {toggle("Lightness by recall", o.recall === "lightness", (on) => ({ recall: on ? "lightness" : "off" }))}
+          {toggle("Colour by recall", o.recall === "colour", (on) => ({ recall: on ? "colour" : "off" }))}
           {legend}
         </>,
       )}
       {section(
         "Display",
         <>
-          {toggle("Arrows", "arrows")}
+          {toggle("Arrows", o.arrows, (arrows) => ({ arrows }))}
           {slider("Text fade threshold", "fade", -3, 3, 0.1)}
           {slider("Node size", "size", 0.1, 5, "any")}
           {slider("Link thickness", "thickness", 0.1, 5, "any")}

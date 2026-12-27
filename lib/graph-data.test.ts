@@ -48,11 +48,25 @@ test("saved settings load, also those from when dots had the colours of their so
   stored({ sources: true, size: 1.4, notes: false, groups: [{ query: "prime", color: "#e07b77" }] });
   const old = loadSettings();
   expect(old).toEqual({ ...defaults, size: 1.4, notes: false, groups: [{ query: "prime", color: "#e07b77" }] });
-  expect(old.lightness).toBe(false);
-  saveSettings({ ...old, lightness: true });
-  expect(loadSettings()).toEqual({ ...old, lightness: true });
-  stored({ recall: true, lightness: true });
-  expect(loadSettings(), "one dot can't show both").toMatchObject({ recall: true, lightness: false });
   stored("nothing useful");
   expect(loadSettings()).toEqual(defaults);
+});
+
+test("lightness shows recall unless something else was chosen", () => {
+  const shown = (saved?: unknown) => {
+    stored(saved);
+    return loadSettings().recall;
+  };
+  expect(shown()).toBe("lightness");
+  // Saved before it existed, and when it was a switch that was off by default:
+  // settings are saved whole, so nobody need have switched it off.
+  expect(shown({ recall: false, size: 1.4 })).toBe("lightness");
+  expect(shown({ ...defaults, recall: false, lightness: false, notes: false })).toBe("lightness");
+  expect(shown({ recall: false, lightness: true })).toBe("lightness");
+  expect(shown({ recall: true, lightness: false }), "a colour that was switched on stays").toBe("colour");
+  expect(shown({ recall: "sideways" })).toBe("lightness");
+  for (const recall of ["off", "colour", "lightness"] as const) {
+    saveSettings({ ...defaults, recall });
+    expect(loadSettings().recall, "a choice from now on is kept").toBe(recall);
+  }
 });

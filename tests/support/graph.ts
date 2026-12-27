@@ -251,11 +251,9 @@ export async function atRest(page, canvas) {
   }
   throw Error("The graph never came to rest");
 }
-/** A point on the canvas inside a drawn proposition, in the plain colour. */
+/** A point on the canvas inside a drawn proposition, tested or not. Nothing else there is grey without a hue. */
 export async function nodePoint(canvas) {
   return canvas.evaluate((c) => {
-    const plain = getComputedStyle(c).getPropertyValue("--graph-node").trim();
-    const colour = [1, 3, 5].map((i) => parseInt(plain.slice(i, i + 2), 16));
     const ctx = c.getContext("2d");
     const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
     const at = (x, y) => (y * width + x) * 4;
@@ -266,7 +264,8 @@ export async function nodePoint(canvas) {
     for (let y = 4; y < height - 4; y += step)
       for (let x = 4; x < width - 4; x += step) {
         const i = at(x, y);
-        if (data[i + 3] !== 255 || colour.some((level, k) => data[i + k] !== level)) continue;
+        const levels = [data[i], data[i + 1], data[i + 2]];
+        if (data[i + 3] !== 255 || Math.max(...levels) - Math.min(...levels) > 2) continue;
         const d = Math.round(3 * ratio);
         const box = c.getBoundingClientRect();
         if (document.elementFromPoint(box.x + x / ratio, box.y + y / ratio) !== c) continue;

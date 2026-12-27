@@ -1,40 +1,28 @@
 import { cn } from "cn";
-import { bands, greys, type GraphSettings } from "@/lib/graph-data";
+import { bands, greys } from "@/lib/graph-data";
 
-/** What the dots' colours, or their lightness, say about recall. `compact` is inside a sheet. */
-export function GraphKey({ o, theme, compact }: { o: GraphSettings; theme: "light" | "dark"; compact: boolean }) {
-  const mark = "size-[9px] flex-none rounded-full";
-  const label = "How well you know it";
-  if (o.recall)
-    return (
-      <ul
-        aria-label={label}
-        className={cn("text-(--graph-muted)", compact ? "mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]" : "grid gap-[5px]")}
-      >
-        {bands.map(({ band, color, label }) => (
-          <li key={band} className="flex items-center gap-2">
-            <i className={cn(mark, "bg-(--graph-node)")} style={{ background: color }} />
-            {label}
-          </li>
-        ))}
-      </ul>
-    );
-  const steps = greys(theme).filter((_, i) => i % 10 === 0);
+/** What the dots' lightness, or their colours, say about recall. `compact` is inside a sheet. */
+export function GraphKey({ by, theme, compact }: { by: "lightness" | "colour"; theme: "light" | "dark"; compact: boolean }) {
+  // From one grey to the next, or from one band to the next without a transition.
+  const scale =
+    by === "lightness"
+      ? greys(theme).filter((_, i) => i % 10 === 0)
+      : bands.map(({ color }, i) => `${color} 0 ${((i + 1) * 100) / bands.length}%`);
   return (
-    <ul
-      aria-label={label}
-      className={cn("grid text-(--graph-muted)", compact ? "mt-1 mb-2 gap-2.5 text-[13px]" : "w-[176px] gap-2")}
+    <div
+      role="img"
+      aria-label="How well you know it, from hardly known to well known"
+      className={cn(
+        "flex items-center gap-2 whitespace-nowrap text-(--graph-dim)",
+        compact ? "mt-1 mb-3 text-[13px]" : "graph-veil h-[22px] rounded-lg px-[5px] text-[11.5px] tracking-[0.005em]",
+      )}
     >
-      <li className="grid gap-[5px]">
-        <i className="h-[7px] rounded-full" style={{ background: `linear-gradient(to right, ${steps})` }} />
-        <span className="flex justify-between">
-          <span>Hardly known</span> <span>Well known</span>
-        </span>
-      </li>
-      <li className="flex items-center gap-2">
-        <i className={cn(mark, "border-[1.5px] border-(--graph-node)")} />
-        Not tested yet
-      </li>
-    </ul>
+      Hardly known
+      <i
+        className={cn("h-[5px] rounded-full", compact ? "flex-1" : "w-16")}
+        style={{ background: `linear-gradient(to right, ${scale})` }}
+      />
+      Well known
+    </div>
   );
 }

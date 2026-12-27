@@ -7,7 +7,7 @@ import { fromAnswers } from "@/lib/schema/knowledge";
 
 /** How well it is known, in a few words. */
 export function known({ provenance }: Proposition, recall?: Recall) {
-  if (!recall || bandOf(recall) === "untested") return provenance.some(fromAnswers) ? "No estimate yet" : "Not tested yet";
+  if (!recall) return provenance.some(fromAnswers) ? "No estimate yet" : "Not tested yet";
   const percent = Math.round(recall.now * 100) + " %";
   if (recall.unshown) return percent + (recall.unshown === "gap" ? ", still to learn" : ", explained but not tested yet");
   return percent + " likely to recall";
@@ -25,8 +25,9 @@ export function placeCard(el: HTMLElement | null, spot?: Spot) {
   const reach = Math.max(r, side) + 12;
   // Clear of what floats, unless the dot itself is under it.
   const end = w - (x < w - room.right ? room.right : 0) - 8;
+  const low = h - (y < h - room.bottom ? room.bottom : 0) - 8;
   let left = x + reach;
-  let top = within((y - r + bottom) / 2 - height / 2, room.top + 8, h - height - 8);
+  let top = within((y - r + bottom) / 2 - height / 2, room.top + 8, low - height);
   if (left + width > end) left = x - reach - width;
   if (left < 8) {
     left = within(x - width / 2, 8, end - width);
@@ -56,7 +57,7 @@ export function NodeCard({
     card.current = el;
     placeCard(el, spot.current);
   }, []);
-  const mark = greys ? recall && greys[Math.round(recall.now * 100)] : bands.find((b) => b.band === bandOf(recall))!.color;
+  const mark = greys ? recall && greys[Math.round(recall.now * 100)] : bands.find((b) => b.band === bandOf(recall))?.color;
   return (
     <div ref={mount} role="tooltip" aria-label={node.name} className="pointer-events-none absolute top-0 left-0 z-3 w-max max-w-[min(360px,calc(100%-16px))]">
       <div

@@ -292,8 +292,10 @@ test("search fades the rest, and links centre a proposition", async ({ open }) =
   const at = locate(linked, "Node 07");
   expect(Math.abs(at.x - width / 2) < 2 && Math.abs(at.y - box.height / 2) < 2, "it opens in the middle").toBeTruthy();
   expect(at.color, "the open proposition is marked").toBe("#339cff");
-  const colours = new Set(big(linked.dots).map((d) => d.color));
-  expect([...colours].sort(), "all others share a colour, whatever their source").toEqual(["#339cff", "#b3b3b3"]);
+  // They were never tested, so they are outlines in the plain colour.
+  const outlines = linked.rings.filter((r) => distance(r, at) > 1);
+  expect(outlines.length).toBeGreaterThan(10);
+  expect([...new Set(outlines.map((r) => r.color))], "all others share a colour, whatever their source").toEqual(["#b3b3b3"]);
   expect(Math.min(...big(linked.dots).map((d) => d.r)), "the other settings saved with it still count").toBeGreaterThan(9);
   // Another one opened from elsewhere eases into the middle too.
   await go(page, "/graph/" + id("Node 02"));

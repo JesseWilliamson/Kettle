@@ -453,12 +453,15 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   `HeaderAccount`, shared with the other views' header). What looks for a place
   on the canvas (fitting, going to a proposition, the card) stays out from under
   them: `room` in `lib/graph-engine.ts`, which the view measures.
-  All propositions are drawn in one colour, and notes in a quieter one. The
-  user's own colour groups come before that, and so does one of two options:
+  Dots show how well something is known, in one of two ways, or neither (`recall`
+  in the settings):
+  - "Lightness by recall", the default: `Recall.now` on a scale of greys
+    (`greys`), the better known the further from the background. A proposition
+    that was never tested has no number and is an outline.
   - "Colour by recall": a colour for each band (`bands`).
-  - "Lightness by recall": `Recall.now` on a scale of greys (`greys`), the better
-    known the further from the background. A proposition that was never tested
-    has no number and is an outline.
+  A small scale at the bottom right, or in the settings on phones, says which end
+  is which, once something was tested. The user's own colour groups come before
+  this, and notes are quieter than any proposition.
 - Library: a table of chats and notes. "Notes" are imported files and the notes
   the user writes. Import files or folders here and follow their extraction.
 - Note: an imported file, read-only because its propositions were extracted from

@@ -24,7 +24,7 @@ export function controls(page: Page) {
     /** Hook: `data-nodes` and `data-chains` count what the graph shows. */
     graph: page.getByRole("img", { name: /^Knowledge graph with/ }),
     /** What the dots' colours or their lightness say. */
-    graphKey: page.getByRole("list", { name: "How well you know it" }),
+    graphKey: page.getByRole("img", { name: /^How well you know it/ }),
     /** The graph's search: a button until it is asked for. */
     unfoldSearch: page.getByRole("button", { name: "Search propositions" }),
     graphSearch: page.getByRole("combobox", { name: "Search propositions" }),

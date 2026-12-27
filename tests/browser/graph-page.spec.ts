@@ -129,7 +129,7 @@ test("a large graph lays out in a worker and stays interactive", async ({ open }
   await page.mouse.up();
   expect(await place(page), "a drag doesn’t open the proposition").toBe("/graph");
   await settled();
-  // Lightness only changes how the dots are drawn.
+  // It only changes how the dots are drawn.
   await page.getByRole("button", { name: "Graph settings" }).click();
   await page.getByRole("button", { name: "Groups" }).click();
   await page.getByRole("switch", { name: "Lightness by recall" }).click();

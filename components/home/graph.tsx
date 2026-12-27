@@ -15,7 +15,7 @@ import "@/components/graph/graph.css";
 const ARRIVES_MS = 160;
 const FIRST = 3;
 /** Closer together than in a large graph, and names that stay when it is small. */
-const forces = (center: number, repel: number, link: number, distance: number, rise: number) => ({ ...defaults, lightness: true, fade: -0.8, center, repel, link, distance, rise });
+const forces = (center: number, repel: number, link: number, distance: number, rise: number) => ({ ...defaults, recall: "lightness" as const, fade: -0.8, center, repel, link, distance, rise });
 const [large, small] = [forces(0.774, 13.7, 0.9, 104, 0.77), forces(0.856, 14.9, 0.966, 111, 0.845)];
 /** A phone's window, as max-sm: in the page's classes. */
 const onPhone = () => matchMedia("(max-width: 639px)").matches;

@@ -11,9 +11,9 @@ type Box = { name: string; x: number; y: number; width: number; height: number }
 const floating = (page: Page): Promise<Box[]> =>
   page.getByRole("main").evaluate((main) => {
     const from = main.getBoundingClientRect();
-    const things = "button, input, [role=region], [role=listbox], ul[aria-label], p[aria-live]:not(.sr-only)";
+    const things = "button, input, [role=region], [role=listbox], div[role=img], p[aria-live]:not(.sr-only)";
     return [...main.querySelectorAll(things)]
-      .filter((el) => !el.parentElement!.closest("[role=region], [role=listbox]"))
+      .filter((el) => el.checkVisibility() && !el.parentElement!.closest("button, [role=region], [role=listbox]"))
       .map((el) => {
         const { x, y, width, height } = el.getBoundingClientRect();
         return { name: el.getAttribute("aria-label") ?? el.textContent!, x: x - from.x, y: y - from.y, width, height };
@@ -79,6 +79,7 @@ test("the search unfolds from its button and folds again", async ({ open }) => {
 test("searching, the settings and the key never cover each other", async ({ open }) => {
   for (const [width, height, without] of [
     [1440, 900, false],
+    [1106, 800, false],
     [1024, 768, true],
     [1024, 700, false],
     [900, 600, false],
@@ -91,13 +92,12 @@ test("searching, the settings and the key never cover each other", async ({ open
     await apart(page, size);
     await ui.button("Graph settings").click();
     for (const section of ["Groups", "Display", "Forces"]) await page.getByRole("button", { name: section, exact: true }).click();
-    await page.getByRole("switch", { name: "Colour by recall" }).click();
     await apart(page, size + ", with the settings");
     await ui.unfoldSearch.click();
     await ui.graphSearch.fill("prime");
     await page.getByRole("option", { name: /Twin primes/ }).waitFor();
     const boxes = await apart(page, size + ", with both");
-    expect(boxes.map((b) => b.name)).toEqual(expect.arrayContaining(["Matches", "Graph settings", "How well you know it"]));
+    expect(boxes.map((b) => b.name)).toEqual(expect.arrayContaining(["Matches", "Graph settings", expect.stringMatching(/^How well you know it/)]));
     await ui.graphSearch.press("Escape");
     await ui.button("Start timelapse animation").click();
     await page.getByRole("slider", { name: "Graph timeline" }).waitFor();
@@ -196,13 +196,15 @@ test("fitting the graph keeps every dot and name clear of what floats", async ({
   const words = "Foundations Consequences Assumptions Observations Definitions Measurements".split(" ");
   const many = (n: number) => {
     const all = Array.from({ length: n }, (_, i) => `${words[i % 6]} of the ${i}th kind`);
-    return graph(all, all.slice(3).map((name, i) => all[i] + " > " + name));
+    const db: any = graph(all, all.slice(3).map((name, i) => all[i] + " > " + name));
+    db.recall = { [db.nodes[0].id]: { now: 0.6, answers: 1 } };
+    return db;
   };
   for (const [what, n, options, prepare] of [
     ["a few", 9, {}, []],
-    ["many", 60, { settings: { lightness: true } }, []],
-    ["many beside the settings", 60, { width: 1024, height: 700, settings: { recall: true } }, ["Graph settings"]],
-    ["wide beside the key", 40, { width: 1000, height: 900, settings: { lightness: true, rise: 0 } }, []],
+    ["many", 60, {}, []],
+    ["many beside the settings", 60, { width: 1024, height: 700 }, ["Graph settings"]],
+    ["wide above the key", 40, { width: 1000, height: 900, settings: { rise: 0 } }, []],
     ["a phone", 9, { phone: true }, []],
     ["a small phone", 30, { phone: true, width: 320, height: 568 }, []],
     ["a phone on its side", 9, { phone: true, width: 844, height: 390 }, []],
