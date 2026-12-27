@@ -5,7 +5,7 @@
 // hold together is not drawn. The page's buttons float over the canvas: fitting
 // the graph and going to a node keep clear of them.
 import { preferences } from "./account";
-import { cloudLayer } from "./graph-clouds";
+import { cloudLayer, FONT } from "./graph-clouds";
 import { defaults, matcher, type GraphItem, type Look, type Network } from "./graph-data";
 import { noCrowds, pageLayout, startPlaces, workerLayout, type Crowds, type Layout } from "./graph-layout";
 
@@ -46,9 +46,7 @@ function labelBuffer() {
   let pixels = 0;
   const limit = 6 * 1024 * 1024;
   function wrap(title: string, size: number) {
-    const font =
-      size +
-      'px ui-sans-serif,-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,Inter,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Microsoft YaHei Light",sans-serif';
+    const font = size + FONT;
     measure.font = font;
     const lines: string[] = [];
     for (const word of title.split(" ")) {
@@ -92,7 +90,12 @@ function labelBuffer() {
     }
     return sprite;
   }
-  return { wrap, sprite };
+  /** A font has arrived: what was drawn without it is drawn again. */
+  function forget() {
+    cache.clear();
+    pixels = 0;
+  }
+  return { wrap, sprite, forget };
 }
 export type GraphEngine = ReturnType<typeof graphEngine>;
 export function graphEngine(
@@ -238,6 +241,14 @@ export function graphEngine(
       bottom = Math.max(bottom, n.y + n.r);
     }
     return { left, right, top, bottom };
+  }
+  /** A font has arrived: names measured and drawn without it are out of date. */
+  function lettered() {
+    labels.forget();
+    clouds.remeasure();
+    for (const n of nodes) n.name = undefined;
+    if (fitAuto) fit();
+    schedule();
   }
   const textSize = (n: Particle) => 14 + (n.r * opt.size) / 4;
   /** How much of the names shows at a zoom. */
@@ -1083,7 +1094,7 @@ export function graphEngine(
   el.addEventListener("pointerleave", leave);
   el.addEventListener("wheel", wheel, { passive: false });
   el.addEventListener("keydown", key);
-  document.fonts.addEventListener("loadingdone", schedule);
+  document.fonts.addEventListener("loadingdone", lettered);
   // Persist only the zoom, independently for each graph. Fit is an explicit action.
   function saveZoom() {
     if ((fitAuto && !restoredZoom) || startingScale === zoomTarget) return;
@@ -1154,7 +1165,7 @@ export function graphEngine(
       el.removeEventListener("pointerleave", leave);
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("keydown", key);
-      document.fonts.removeEventListener("loadingdone", schedule);
+      document.fonts.removeEventListener("loadingdone", lettered);
     },
   };
 }

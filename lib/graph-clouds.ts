@@ -71,7 +71,8 @@ function trace(ctx: CanvasRenderingContext2D, around: Outline, air: number) {
 /** Air around the dots at a zoom, in pixels. */
 const airAt = (z: number) => Math.max(9, Math.min(38, 34 * Math.sqrt(z)));
 const nameSize = (z: number) => Math.max(12, Math.min(17, 7 + 9 * Math.sqrt(z)));
-const FONT = 'px ui-sans-serif,-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,Inter,sans-serif';
+/** The app's font (--font in globals.css), for all names in the graph; a canvas doesn't inherit it. */
+export const FONT = 'px "Inter Variable",Inter,system-ui,-apple-system,"Segoe UI","Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Microsoft YaHei Light",sans-serif';
 /** From the inside out: layers of one tint, so that the edge is soft. */
 const LAYERS = [0.42, 0.51, 0.6, 0.69, 0.78, 0.87, 0.96, 1.05];
 
@@ -91,6 +92,8 @@ export function cloudLayer<N extends Dot>() {
   }
   return {
     any: () => shapes.length > 0,
+    /** A font has arrived, so names have other widths. */
+    remeasure: () => widths.clear(),
     set(clouds: Cloud[], nodes: Map<string, N>) {
       const old = new Map(shapes.map((s) => [s.id, s]));
       const next = clouds.map((cloud): Shape<N> => {
