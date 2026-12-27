@@ -22,6 +22,7 @@ import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
+import type { Person } from "./chat-token";
 import { cost, type createUsage } from "./usage";
 import {
   EMPTY,
@@ -61,6 +62,10 @@ export type ToolContext = {
   roomUsd: () => number;
   /** The model that answers this turn. */
   model: string;
+  /** Writes a sentence of its own into the reply, at once. */
+  say: (sentence: string) => void;
+  /** Who is chatting, as far as it is known. Never for the model. */
+  person: Person;
 };
 export type ChatTool = {
   name: string;
@@ -102,7 +107,7 @@ export type ChatFeature = {
   asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | undefined>;
 };
 type Turn = { account: string; chat: StoredChat; input: Record<string, unknown>; emit: (event: ChatEvent) => void };
-type Prepared = { chat: StoredChat | null };
+type Prepared = { chat: StoredChat | null; person?: Person };
 
 const MAX_ROUNDS = 12;
 const MAX_MESSAGE_CHARS = 32000;
@@ -438,6 +443,9 @@ export function createAi({
       signal, model,
       spend: (usd) => void (spent += usd),
       roomUsd: () => Math.max(0, turnUsd - spent),
+      // Ends with a gap, so that it is read aloud without waiting for more.
+      say: (sentence) => write((!answer || answer.endsWith("\n\n") ? "" : "\n\n") + sentence + "\n\n"),
+      person: prepared?.person ?? {},
     };
     let answer = "";
     const write = (t: string) => {

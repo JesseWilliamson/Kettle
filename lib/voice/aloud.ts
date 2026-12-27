@@ -9,11 +9,11 @@ import { sayNumbers } from "./numbers";
     a model can put in better words than the rules here (spoken-maths.ts). */
 export type Sentence = { said: string; maths?: string };
 
-/** The name of what a [[…]] stands for: a proposition, a page or a diagram. */
+/** The name of what a [[…]] stands for: a proposition, a page or a diagram. Sources on the web ([[w_…]]) are only shown. */
 export type NameOf = (id: string) => string | undefined;
 
 const MATHS = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(\S(?:[^$\n]*?\S)?)\$(?!\d)/g;
-const REFERENCE = /\[\[([nids]_[A-Za-z0-9]{4,40})(?:\|([^\]\n]{0,200}))?\]\]/g;
+const REFERENCE = /\[\[([nidsw]_[A-Za-z0-9]{4,40})(?:\|([^\]\n]{0,200}))?\]\]/g;
 /** Words a sentence can't stop after, so what follows has to be said. */
 const LEADS_ON = /(?:^|\s)(?:a|an|the|of|from|by|see|with|on|in|to|is|are|so|and|or|that|this|than|like|as|use|using|called)\s*$/i;
 
@@ -125,7 +125,7 @@ export function createReader(nameOf: NameOf = () => undefined) {
   }
   /** A piece without line breaks inside, and the pages placed in it. */
   function say(piece: string): Sentence[] {
-    const placed = [...piece.matchAll(REFERENCE)].map((m) => m[1]).filter((id) => id[0] !== "n");
+    const placed = [...piece.matchAll(REFERENCE)].map((m) => m[1]).filter((id) => id[0] !== "n" && id[0] !== "w");
     const said = sayText(piece, nameOf);
     const maths = holdsMaths(piece) ? sayText(piece, nameOf, true) : undefined;
     return [...(said ? [{ said, ...(maths && { maths }) }] : []), ...placed.flatMap(mention)];

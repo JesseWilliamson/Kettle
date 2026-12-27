@@ -70,6 +70,14 @@ describe("rows", () => {
     expect(text(rows)).toEqual(["working: Graph builder reading answers, Graph theory", "failed: Teacher couldn’t reply, Prime numbers"]);
   });
 
+  test("the researcher stands above the teacher it works for, with the question", () => {
+    const rows = list({ replies: [{ chat: "c_1", title: "Prime numbers", doing: "replying", lookup: "What is the largest known prime?" }] });
+    expect(text(rows)).toEqual(["working: Researcher looking up, What is the largest known prime?", "working: Teacher replying, Prime numbers"]);
+    expect(rows[0]).toMatchObject({ to: { view: "chat", chatId: "c_1" }, helps: "c_1" });
+    expect(rows[0].chat, "the reply is stopped at the teacher").toBeUndefined();
+    expect(rows[0].rank).toBeLessThan(rows[1].rank);
+  });
+
   test("nothing shows for a chat or note that is gone", () => {
     expect(list({ jobs: [job("chat", "c_9", "running"), job("source", "src_9", "failed", { error: "No" })] })).toEqual([]);
   });

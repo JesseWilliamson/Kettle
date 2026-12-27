@@ -83,6 +83,20 @@ test("signing out leaves for the sign-in page, and a failure is explained", asyn
   await page.getByText("The sign-in page").waitFor();
 });
 
+test("lookups during chats are on until they are turned off, whatever is checked in notes", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/notes" });
+  const lookups = page.getByRole("switch", { name: "Look things up during chats" });
+  await expect(lookups).toBeChecked();
+  await expect(lookups).toHaveAccessibleDescription(/a question about the subject to a web search, never your name or your notes/);
+  await page.getByRole("switch", { name: "Check facts in notes" }).click();
+  await expect(page.getByRole("switch", { name: "Look claims up on the web" })).toBeDisabled();
+  await expect(lookups).toBeChecked();
+  await lookups.click();
+  await expect.poll(() => db.checkSettings).toEqual({ facts: false, web: true, lookups: false });
+  await page.reload();
+  await expect(lookups).not.toBeChecked();
+});
+
 test("the arrow keys move between themes", async ({ open }) => {
   const { page } = await open({ at: "/settings/appearance" });
   await page.getByRole("radio", { name: "Dark" }).focus();

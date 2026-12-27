@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { instructions, localClaude, outputSchema, planOnly, transcript } from "./local-claude";
+import { instructions, localClaude, outputSchema, planOnly, searchesIn, transcript } from "./local-claude";
 
 const params: any = {
   model: "m",
@@ -44,6 +44,20 @@ test("the request keeps its instructions, tools, calls and pictures", () => {
     "[End of result]",
     "=== assistant (your turn) ===",
   ]);
+});
+
+test("a search of the command's own comes back as the API's would", async () => {
+  const events = [
+    { type: "user", tool_use_result: { query: "largest prime", results: [{ tool_use_id: "x", content: [{ title: "Primes", url: "https://a.org/p" }] }, "It is large."] } },
+    { type: "user", tool_use_result: "Structured output provided successfully" },
+  ];
+  expect(searchesIn(events)).toEqual([{ query: "largest prime", pages: [{ title: "Primes", url: "https://a.org/p" }] }]);
+  const ai = localClaude(async () => ({ usage: { input_tokens: 2 }, total_cost_usd: 0.012, searched: searchesIn(events), structured_output: { content: [{ type: "tool_use", name: "find", input: {} }] } }));
+  const { content, usage } = (await ai.beta.messages.stream(params).finalMessage()) as any;
+  expect(content.map((b: any) => b.type)).toEqual(["server_tool_use", "web_search_tool_result", "tool_use"]);
+  expect(content[1]).toMatchObject({ tool_use_id: content[0].id, content: [{ url: "https://a.org/p", title: "Primes" }] });
+  expect(usage.cost).toBe(0.012);
+  expect(transcript([{ role: "assistant", content }]).map((b) => b.text)[2]).toContain("https://a.org/p");
 });
 
 test("a reply comes back as the API would give it", async () => {

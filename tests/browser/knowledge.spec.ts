@@ -204,7 +204,7 @@ test("the Library counts what a note added and what is disputed; Settings turns 
   await go(page, "/settings/notes");
   const web = page.getByRole("switch", { name: "Look claims up on the web" });
   await web.click();
-  await expect.poll(() => db.checkSettings).toEqual({ facts: true, web: false });
+  await expect.poll(() => db.checkSettings).toEqual({ facts: true, web: false, lookups: true });
   await page.getByRole("switch", { name: "Check facts in notes" }).click();
   await expect.poll(() => db.checkSettings.facts).toBe(false);
   await expect(web).toBeDisabled();

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { DiagramEvent, DiagramRef } from "./diagram";
 import { SketchEvent, SketchRef } from "./sketch";
 import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
+import { LookupEvent, Source } from "./lookup";
 import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
 
@@ -118,6 +119,8 @@ export const ChatMessage = z.object({
   sketches: z.array(SketchRef).optional(),
   /** Replies: what was added to the graph with it. */
   added: z.array(Added).optional(),
+  /** Replies: the web pages it rests on, in the order they are numbered. */
+  sources: z.array(Source).optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -152,6 +155,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   DiagramEvent,
   SketchEvent,
   z.object({ type: z.literal("added"), added: Added }),
+  LookupEvent,
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional(), model: z.string().optional() }),
 ]);

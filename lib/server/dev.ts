@@ -88,6 +88,26 @@ function sketch(content: string | any[]): { text: string } | { name: string; inp
   return { name: "draw_sketch", input: sketches[name ?? "triangle"] };
 }
 
+/** "Look up …" looks nothing up, but goes the whole way with a sample. */
+function lookup({ messages, tools }: { messages: any[]; tools?: any[] }): Record<string, any>[] | undefined {
+  const last = messages.at(-1)?.content;
+  const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
+  if (tools?.some((t) => t.name === "submit_brief"))
+    return [
+      { type: "server_tool_use", id: "srvtoolu_dev", name: "web_search", input: { query: "largest known prime" } },
+      { type: "web_search_tool_result", tool_use_id: "srvtoolu_dev", content: samplePages },
+      { name: "submit_brief", input: { found: true, answer: "A sample, not looked up: 2^136,279,841 − 1.", sources: samplePages.map((p) => p.url) } },
+    ];
+  const result = blocks.find((b: any) => b.type === "tool_result")?.content;
+  const ids = typeof result === "string" ? [...result.matchAll(/"id":"(w_\w+)"/g)].map((m) => `[[${m[1]}]]`) : [];
+  if (ids.length) return [{ type: "text", text: `The largest prime anyone knows is $2^{136{,}279{,}841} - 1$ ${ids[0]}. It has 41,024,320 digits ${ids.slice(1).join(" ")}.` }];
+  if (!result && blocks.some((b: any) => /\blook\b.*\bup\b/i.test(b.text ?? ""))) return [{ name: "look_up", input: { say: "Let me look that up.", question: "What is the largest known prime number in 2026?" } }];
+}
+const samplePages = [
+  { type: "web_search_result", title: "Largest known prime number", url: "https://en.wikipedia.org/wiki/Largest_known_prime_number" },
+  { type: "web_search_result", title: "The Largest Known Primes: A Summary", url: "https://t5k.org/largest.html" },
+];
+
 function standIn(): Clients["ai"] {
   const reply =
     "Claude isn't connected in local dev. Sign in with `ant auth login` and send your message again. Or set ANTHROPIC_API_KEY and restart `npm run dev:account`.";
@@ -107,6 +127,9 @@ function standIn(): Clients["ai"] {
     const { messages } = params;
     const page = demo(params);
     if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
+    const looked = lookup(params);
+    if (looked)
+      return { stop_reason: looked.some((b) => !b.type) ? "tool_use" : "end_turn", usage, content: looked.map((b) => (b.type ? b : { type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...b })) };
     const last = messages.at(-1)?.content;
     const drawn = sketch(last) ?? diagram(last);
     if (drawn) return "text" in drawn ? say(drawn.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...drawn }] };
@@ -131,6 +154,8 @@ function standIn(): Clients["ai"] {
         return this;
       },
       async finalMessage() {
+        // Long enough to see that it is being looked up.
+        if (message.content.some((b: any) => b.name === "submit_brief")) await new Promise((r) => setTimeout(r, 4000));
         for (const b of message.content) if (b.type === "text") listeners.forEach((l) => l(b.text));
         return message;
       },

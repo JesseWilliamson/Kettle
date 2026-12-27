@@ -1,13 +1,24 @@
 // Markdown for chat messages: marked, KaTeX for $math$, DOMPurify on the
 // output. [[n_…]] citations become
-// buttons with data-node, which the message view turns into graph links.
+// buttons with data-node, which the message view turns into graph links, and
+// [[w_…]] links to the web pages a reply rests on.
 import { Marked, type Tokens } from "marked";
 import DOMPurify from "dompurify";
 import katex from "katex";
 import type { Proposition } from "@/lib/schema/graph";
+import type { Source } from "@/lib/schema/lookup";
 
 export const citation = /\[\[(n_[A-Za-z0-9]{4,40})(?:\|[^\]\n]{0,200})?\]\]/g;
 export type Resolve = (id: string) => Proposition | null | undefined;
+const web = /[ \t]*\[\[(w_[A-Za-z0-9]{4,40})\]\]/g;
+/** The web pages a text can cite: those listed under it, which have numbers, and earlier ones. */
+export type Cited = { listed?: Source[]; earlier?: Source[] };
+/** What the citation of a web page reads, or undefined for a page nobody was given. */
+function mark(id: string, { listed = [], earlier = [] }: Cited) {
+  const i = listed.findIndex((s) => s.id === id);
+  const source = listed[i] ?? earlier.find((s) => s.id === id);
+  return source && { source, says: i < 0 ? source.site : String(i + 1) };
+}
 
 const esc = (s: string) =>
   s
@@ -32,6 +43,7 @@ function math(tex: string, block: boolean) {
 }
 
 let resolve: Resolve = () => undefined;
+let sources: Cited = {};
 let cited: string[] = [];
 const parser = new Marked({
   gfm: true,
@@ -41,17 +53,25 @@ const parser = new Marked({
       name: "citationOrMath",
       level: "inline",
       start: (src: string) => {
-        const i = src.search(/\[\[n_|\$|\\\(|\\\[/);
+        const i = src.search(/\[\[[nw]_|\$|\\\(|\\\[/);
         return i < 0 ? undefined : i;
       },
       tokenizer(src: string) {
         const cite = /^\[\[(n_[A-Za-z0-9]{4,40})(?:\|([^\]\n]{0,200}))?\]\]/.exec(src);
         if (cite) return { type: "citationOrMath", raw: cite[0], id: cite[1], label: cite[2] };
+        const page = /^\[\[(w_[A-Za-z0-9]{4,40})\]\]/.exec(src);
+        if (page) return { type: "citationOrMath", raw: page[0], page: page[1] };
         const m = /^\$\$([\s\S]+?)\$\$|^\$(\S(?:[^$\n]*?\S)?)\$(?!\d)|^\\\(([\s\S]+?)\\\)|^\\\[([\s\S]+?)\\\]/.exec(src);
         if (m) return { type: "citationOrMath", raw: m[0], tex: m[1] ?? m[2] ?? m[3] ?? m[4], block: !!(m[1] || m[4]) };
       },
       renderer(token: Tokens.Generic) {
         if (token.tex !== undefined) return math(token.tex, token.block);
+        if (token.page) {
+          const found = mark(token.page, sources);
+          if (!found) return "";
+          const { source, says } = found;
+          return `<a class="fa-source" href="${esc(source.url)}" title="${esc(source.title + " · " + source.site)}" aria-label="${esc("Source: " + source.title)}">${esc(says)}</a>`;
+        }
         const id: string = token.id;
         cited.push(id);
         const node = resolve(id);
@@ -122,17 +142,26 @@ const clean = (html: string) =>
   });
 
 /** Renders a message. `streaming` hides a citation that is still arriving. */
-export function render(text: string, lookup: Resolve, streaming = false) {
+export function render(text: string, lookup: Resolve, streaming = false, pages: Cited = {}) {
   resolve = lookup;
+  sources = pages;
   cited = [];
-  const source = streaming ? text.replace(/\[\[(?:n(?:_[A-Za-z0-9]*(?:\|[^\]\n]*)?\]?)?)?$/, "") : text;
+  // The number of a page stands right at the claim.
+  text = text.replace(web, (whole) => whole.trimStart());
+  const source = streaming ? text.replace(/\[\[(?:[nw](?:_[A-Za-z0-9]*(?:\|[^\]\n]*)?\]?)?)?$/, "") : text;
   const html = String(parser.parse(source))
     .replaceAll("<table>", '<div class="fa-table"><table>')
     .replaceAll("</table>", "</table></div>");
   return { html: clean(html), cited: [...new Set(cited)] };
 }
 
-/** Plain text for copying: citations become proposition names. */
-export function plain(text: string, lookup: Resolve) {
-  return text.replace(citation, (_, id: string) => lookup(id)?.name ?? "");
+/** Plain text for copying: citations become proposition names, and web pages are listed below. */
+export function plain(text: string, lookup: Resolve, pages: Cited = {}) {
+  const said = text
+    .replace(citation, (_, id: string) => lookup(id)?.name ?? "")
+    .replace(web, (_, id: string) => {
+      const found = mark(id, pages);
+      return found ? ` [${found.says}]` : "";
+    });
+  return pages.listed?.length ? said.trimEnd() + "\n\nSources\n" + pages.listed.map((s, i) => `${i + 1}. ${s.title}, ${s.url}`).join("\n") : said;
 }

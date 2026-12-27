@@ -488,10 +488,10 @@ test("the web is used only when allowed, and only pages that were found are cite
   expect(calls[2].messages.at(-1)).toEqual({ role: "assistant", content: search.content });
   expect((await detail()).claims[0].evidence).toEqual([{ title: "Mitosis <b>", url }]);
 
-  expect((await post("/v2/notes/settings", {})).body).toEqual({ facts: true, web: true });
-  expect((await post("/v2/notes/settings", { web: false })).body).toEqual({ facts: true, web: false });
+  expect((await post("/v2/notes/settings", {})).body).toEqual({ facts: true, web: true, lookups: true });
+  expect((await post("/v2/notes/settings", { web: false })).body).toEqual({ facts: true, web: false, lookups: true });
   expect((await post("/v2/notes/settings", { web: "no" })).status).toBe(400);
-  expect((await post("/v2/notes/settings", {}, other)).body).toEqual({ facts: true, web: true });
+  expect((await post("/v2/notes/settings", {}, other)).body).toEqual({ facts: true, web: true, lookups: true });
   await write(MEIOSIS);
   script = [found(), results()];
   await read();

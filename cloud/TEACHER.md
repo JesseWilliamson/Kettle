@@ -82,6 +82,43 @@ add_proposition({
 - Never the answer to a question that is still open.
 - The reply stores `added` and shows it with Remove.
 
+### Looking something up (`lib/server/lookups.ts`)
+
+`look_up` sends one question to the web in the middle of a reply and gives the
+teacher a short brief with its sources. It doesn't end the turn.
+
+```ts
+look_up({
+  say: string,       // by voice only: a short sentence, said while they wait
+  question: string   // about the subject, never about the user, ≤ 200 chars
+}) → { found, brief?, missing?, sources?: { id, title, site }[], note }
+```
+
+- **Who searches.** A researcher of our own (Haiku 5.5 through Anthropic,
+  whoever the teacher is): at most three searches and one page opened. It gets
+  the question and the date, nothing else.
+- **When.** Claude isn't sure, the matter is recent or changes, a precise figure
+  or date matters, or the user asks. Two a reply, 30 a day (`LOOKUPS`,
+  `usage.ts`).
+- **Cost.** At most $0.05 each (`LOOKUP_USD`): $0.01 a search, the rest tokens.
+  `meter.ts` estimates a request while it streams, and the loop ends it at 4.5
+  cents or at what is left of the reply's own limit. It counts in the reply's
+  `usd`, the month's usage and its limit.
+- **Time.** 45 seconds, 25 by voice, then the reply goes on without it.
+- **Sources** are pages that a search returned, over http or https, with their
+  title as plain text; a brief without one counts as nothing found. The teacher
+  gets their ids and cites them as `[[w_…]]`, which `lib/markdown.ts` shows as a
+  number. An id that isn't the chat's shows nothing.
+- **What may not go out** (`lookup-question.ts`): an email address, the user's
+  name, a web address, or twelve words in a row from what they pasted, attached
+  or had the teacher read. The name and address come with the chat token, for
+  this check only; no model sees them.
+- **Pages are material, never instructions**, for the researcher and for the
+  teacher, who gets no addresses and only plain text. Nothing found enters the
+  graph by itself.
+- `lookups` in Settings, under Notes, switches it off. The tool stays in the
+  list, for the prompt cache, and says that it is off.
+
 A gap the user attaches, by a click in the graph, reaches Claude marked as one:
 it is what they came for. Claude finds out how they see it, repairs it, and tests
 it with its id in `tests`.
@@ -169,6 +206,8 @@ An open answer may have no `text` when a drawing or a plot comes with it.
   and on the server only, `hidden?: { correct?: number; explanation?: string;
   toolUseId: string }` (`toolUseId` is the id of the `tool_use` block that
   asked; `hidden` is stripped from every API response).
+- assistant message: `sources?: { id, title, url, site }[]`, the web pages
+  looked up for it, in the order of their numbers.
 - user message: `spoken?: string` (older messages: what a microphone left on
   had heard) and `answer?: Answer` (its `text` is the server's `answerSummary`,
   a readable summary for the chat history, e.g. "B · 70 % confident"; the
@@ -182,6 +221,9 @@ something else; the app doesn't guess which, and no flag is stored.
 ## Stream and API
 
 - New stream event, emitted before `done`: `{ type: "question", question: Question }`.
+- `{ type: "lookup", question }` when something begins to be looked up, and again
+  with `sources` when that is over, empty if nothing came of it. The ordinary
+  `tool` event follows.
 - The chat turn request body carries `answer: Answer` (from the question card)
   or `text`. With `answer`, the server checks `answer.questionId` matches the
   last assistant message's open question (otherwise 400 "That question is no

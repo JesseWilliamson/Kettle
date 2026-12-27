@@ -23,7 +23,7 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
     s3,
     bucket,
     path: "graph/checks.json",
-    shape: (doc) => ({ ...doc, version: 1, settings: { facts: true, web: true, ...doc?.settings }, notes: doc?.notes ?? {} }),
+    shape: (doc) => ({ ...doc, version: 1, settings: { facts: true, web: true, lookups: true, ...doc?.settings }, notes: doc?.notes ?? {} }),
   });
   const change = (account: string, id: string, edit: (entry: NoteEntry) => NoteEntry) =>
     document.update(account, (doc) => ({ ...doc, notes: { ...doc.notes, [id]: edit(doc.notes[id] ?? { passages: {} }) } }));
@@ -64,12 +64,12 @@ export function createChecks({ s3, bucket, now = () => new Date() }: { s3: Stora
     });
   async function settings(account: string, next?: unknown): Promise<CheckSettings> {
     if (next === undefined) return (await document.read(account)).settings;
-    const { facts, web } = (next ?? {}) as Partial<CheckSettings>;
-    if ([facts, web].some((v) => v !== undefined && typeof v !== "boolean")) throw new Invalid("facts and web must be true or false.");
+    const { facts, web, lookups } = (next ?? {}) as Partial<CheckSettings>;
+    if ([facts, web, lookups].some((v) => v !== undefined && typeof v !== "boolean")) throw new Invalid("facts, web and lookups must be true or false.");
     return (
       await document.update(account, (doc) => ({
         ...doc,
-        settings: { facts: facts ?? doc.settings.facts, web: web ?? doc.settings.web },
+        settings: { facts: facts ?? doc.settings.facts, web: web ?? doc.settings.web, lookups: lookups ?? doc.settings.lookups },
       }))
     ).settings;
   }

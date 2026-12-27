@@ -2,7 +2,7 @@
 // (ChatEvent in lib/schema/chat.ts).
 import type { ChatEvent } from "@/lib/schema/chat";
 import { explain } from "./ai";
-import { verifyChatToken } from "./chat-token";
+import { personOf, verifyChatToken } from "./chat-token";
 import { MAX_BODY as MAX_WITH_DRAWING } from "./drawings";
 import { Invalid, LimitReached } from "./errors";
 import { services } from "./services";
@@ -22,7 +22,7 @@ export async function chatResponse(request: Request) {
     return refuse(403, "Forbidden");
   const token = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   const account = await verifyChatToken(token);
-  if (!account) return refuse(401, "Sign in again to chat.");
+  if (!token || !account) return refuse(401, "Sign in again to chat.");
   const body = await request.text();
   const tooLong = () => refuse(413, "This message is too long to send.");
   if (body.length > MAX_WITH_DRAWING) return tooLong();
@@ -33,7 +33,7 @@ export async function chatResponse(request: Request) {
     input = JSON.parse(body);
     if (body.length > MAX_BODY && body.length - (JSON.stringify(input?.drawing)?.length ?? 0) > MAX_BODY) return tooLong();
     // Also refuses an answer to a question that is no longer open.
-    prepared = await ai.prepare(account, input);
+    prepared = { ...(await ai.prepare(account, input)), person: personOf(token) };
   } catch (e: any) {
     if (!(e instanceof Invalid || e instanceof SyntaxError)) {
       console.error("chat", e?.name, e?.status, e?.message);

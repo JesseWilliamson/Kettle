@@ -21,10 +21,12 @@ export type Row = {
   why?: string;
   /** For the teacher: the chat. */
   chat?: string;
+  /** For the researcher: the chat it helps in. */
+  helps?: string;
   /** For the others: the jobs the row stands for. */
   jobs?: Job[];
 };
-export type Reply = { chat: string; title: string; doing: string };
+export type Reply = { chat: string; title: string; doing: string; /** The question that is looked up for it. */ lookup?: string };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** One row for each: an import of a hundred files is still one agent at work. */
@@ -51,7 +53,7 @@ export function rowsOf({
   /** Replies being written. */
   replies: Reply[];
   /** Replies that failed in a chat that wasn't open. */
-  lost: (Omit<Reply, "doing"> & { why: string })[];
+  lost: (Pick<Reply, "chat" | "title"> & { why: string })[];
   /** Newest first. */
   jobs: Job[];
   /** What a job works on, or undefined when that is gone. */
@@ -66,9 +68,13 @@ export function rowsOf({
     return !seen.has(key) && !!seen.add(key) && name(job) !== undefined;
   });
   const teacher = { agent: "Teacher", rank: 0 };
-  const rows: Row[] = replies.map(({ chat, title, doing }) => ({
-    ...teacher, key: "reply:" + chat, state: "working", doing, on: title, to: { view: "chat", chatId: chat }, chat,
-  }));
+  const rows: Row[] = replies.flatMap(({ chat, title, doing, lookup }): Row[] => {
+    const to: Target = { view: "chat", chatId: chat };
+    return [
+      ...(lookup ? [{ key: "lookup:" + chat, rank: -1, agent: "Researcher", state: "working" as const, doing: "looking up", on: lookup, to, helps: chat }] : []),
+      { ...teacher, key: "reply:" + chat, state: "working", doing, on: title, to, chat },
+    ];
+  });
   const failed: Row[] = lost.map(({ chat, title, why }) => ({
     ...teacher, rank: groups.length + 1, key: "lost:" + chat, state: "failed", doing: "couldn’t reply", on: title, to: { view: "chat", chatId: chat }, why, chat,
   }));

@@ -166,6 +166,23 @@
   animation: breathe 1.4s ease-in-out infinite;
 }
 
+/* The number of a web page, at the claim that rests on it. */
+.fa-md .fa-source {
+  margin-left: 0.22em;
+  padding: 0.1em 0.42em;
+  border-radius: 5px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 0.72em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  vertical-align: 0.22em;
+}
+.fa-md .fa-source:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
 /* Citation chips: one per proposition a reply cites. */
 .fa-cite {
   display: inline;

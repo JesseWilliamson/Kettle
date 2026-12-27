@@ -5,16 +5,20 @@ import { AnthropicError, APIError, CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Clients } from "./clients";
 import { Invalid, LimitReached } from "./errors";
-import type { createUsage } from "./usage";
+import { createMeter } from "./meter";
+import { cost, type createUsage } from "./usage";
 
 export type Block = Anthropic.Beta.BetaContentBlockParam;
 export type Tool = Anthropic.Beta.BetaTool;
 export type Verdict<T> = { value: T; error?: undefined } | { value?: undefined; error: string };
-/** One run of a job; `room` turns false once the budget is spent. */
-export type Run = { account: string; signal?: AbortSignal; room: boolean };
+/** One run of a job; `room` turns false once the budget is spent. `cap`: the most
+    it may cost (USD), and what it has cost so far. */
+export type Run = { account: string; signal?: AbortSignal; room: boolean; cap?: { usd: number; spent: number } };
 
-// A refused request is retried on a model chosen by refusal category.
+// A refused request is retried on a model chosen by refusal category. Haiku has
+// no such fallback, and refuses to be asked for one.
 const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+const fallback = (model: string) => (model.startsWith("claude-haiku") ? {} : FALLBACK);
 
 export const isObject = (v: unknown): v is Record<string, any> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
@@ -29,6 +33,8 @@ export const tool = (name: string, description: string, properties: Record<strin
 
 /** A part that could not be used. It stays uncovered for the next run. */
 export class Unusable extends Error {}
+/** It would have cost more than it may. */
+export class TooDear extends Unusable {}
 /** The source was deleted or imported again while it was being read. */
 export class Gone extends Error {}
 /** Errors that stop a whole run rather than one part. */
@@ -46,6 +52,22 @@ const webSearch = (max_uses: number): Anthropic.Beta.BetaWebSearchTool20260318 =
   max_uses,
   allowed_callers: ["direct"],
 });
+/** Opens only pages that a search returned: none whose address stands in the
+    question or in another page, which could carry something away with it.
+    `tokens` doesn't hold for PDFs. */
+const webFetch = ({ times, tokens }: Reads): Anthropic.Beta.BetaWebFetchTool20260318 => ({
+  type: "web_fetch_20260318",
+  name: "web_fetch",
+  max_uses: times,
+  max_content_tokens: tokens,
+  allowed_callers: ["direct"],
+  url_sources: {
+    user_input: { type: "none" },
+    client_tool_results: { type: "none" },
+    server_tool_results: { type: "only", tools: [{ type: "tool_reference", name: "web_search" }] },
+  },
+});
+export type Reads = { times: number; tokens: number };
 
 export function createLoop({
   client,
@@ -64,18 +86,32 @@ export function createLoop({
   ) {
     if (!run.room) throw new LimitReached("The monthly AI budget is used up, so this stopped. It resets on the 1st (UTC).");
     run.signal?.throwIfAborted();
+    const { cap } = run;
+    if (cap && cap.spent >= cap.usd) throw new TooDear("This reached what it may cost.");
+    // One request can search and read many times over, so it is watched while it runs.
+    const opens = params.tools?.find((t) => "max_content_tokens" in t) as { max_content_tokens?: number } | undefined;
+    const meter = cap && createMeter(opens?.max_content_tokens);
+    const over = new AbortController();
     const stream = client.beta.messages.stream(
-      { model, ...params, thinking: { type: "adaptive" }, ...FALLBACK },
-      { signal: run.signal },
+      { model, ...params, thinking: { type: "adaptive" }, ...fallback(model) },
+      { signal: meter ? AbortSignal.any([over.signal, ...(run.signal ? [run.signal] : [])]) : run.signal },
     );
+    if (meter)
+      stream.on("streamEvent", (event) => {
+        meter.hear(event);
+        if (cap.spent + cost(meter.usage(), model) > cap.usd) over.abort();
+      });
     let message;
     try {
       message = await stream.finalMessage();
     } catch (e: any) {
-      const partial = stream.currentMessage?.usage;
+      const partial = meter ? meter.usage() : stream.currentMessage?.usage;
+      if (cap) cap.spent += cost(partial, model);
       if (partial) await usage.recordModel(run.account, partial, model).catch(() => {});
+      if (over.signal.aborted) throw new TooDear("This would have cost more than it may.");
       throw e;
     }
+    if (cap) cap.spent += cost(message.usage, model);
     if (!(await usage.recordModel(run.account, message.usage, model))) run.room = false;
     return message;
   }
@@ -89,6 +125,9 @@ export function createLoop({
       system,
       tools,
       searches = 0,
+      reads,
+      needsWeb,
+      effort = "medium",
       maxTokens,
       cacheTail,
       prompt,
@@ -101,12 +140,17 @@ export function createLoop({
       tools: Tool[];
       /** Lets it search the web, this many times in all. */
       searches?: number;
+      /** Lets it open pages it found: how many, and how much of each. */
+      reads?: Reads;
+      /** Without a web search it is no use. */
+      needsWeb?: boolean;
+      effort?: "low" | "medium";
       maxTokens: number;
       cacheTail?: boolean;
       prompt: Block[];
       finish: string;
-      /** `pages` are the web pages its searches found, by address. */
-      check: (input: unknown, attempt: number, pages: Map<string, string>) => Verdict<T>;
+      /** `pages` are the web pages its searches found, by address, and `failed` how many searches failed. */
+      check: (input: unknown, attempt: number, pages: Map<string, string>, failed: number) => Verdict<T>;
       lookups?: Record<string, (input: Record<string, any>) => Promise<unknown>>;
       rounds: number;
     },
@@ -117,6 +161,7 @@ export function createLoop({
     let reissued = false;
     let enforced = 0;
     let searching = searches > 0;
+    let failed = 0;
     const pages = new Map<string, string>();
     for (let round = 0; round < rounds; round++) {
       let message;
@@ -127,14 +172,14 @@ export function createLoop({
           // stay cached across parts and runs.
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           // Stays listed once it is there: its results are in the conversation.
-          tools: searching ? [...tools, webSearch(Math.max(1, searches))] : tools,
+          tools: searching ? [...tools, webSearch(Math.max(1, searches)), ...(reads ? [webFetch(reads)] : [])] : tools,
           messages,
-          output_config: { effort: "medium" },
+          output_config: { effort },
           ...(cacheTail ? { cache_control: { type: "ephemeral" } } : {}),
         });
       } catch (e: any) {
         // Web search can be turned off for the whole organisation.
-        if (searching && !round && e instanceof APIError && e.status === 400 && /web.?search/i.test(e.message)) {
+        if (searching && !needsWeb && !round && e instanceof APIError && e.status === 400 && /web.?search/i.test(e.message)) {
           console.warn("web search refused", e.message);
           searching = false;
           continue;
@@ -156,7 +201,9 @@ export function createLoop({
       for (const b of message.content) {
         if (b.type === "server_tool_use" && b.name === "web_search") searches--;
         // A failed search comes back as an error object in place of the list.
-        else if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const page of b.content) pages.set(page.url, page.title);
+        else if (b.type === "web_search_tool_result")
+          if (Array.isArray(b.content)) for (const page of b.content) pages.set(page.url, page.title);
+          else failed++;
       }
       // Searching took long: the same conversation goes back for it to go on.
       if (message.stop_reason === "pause_turn") continue;
@@ -171,7 +218,7 @@ export function createLoop({
       let error: string | undefined;
       for (const call of calls) {
         if (call.name === finish) {
-          const verdict = check(call.input, attempts++, pages);
+          const verdict = check(call.input, attempts++, pages, failed);
           if (verdict.error === undefined) value = verdict.value;
           else error = verdict.error;
           results.push({

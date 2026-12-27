@@ -4,16 +4,18 @@ import { memo, useEffect, useMemo } from "react";
 import { toast } from "@/components/toaster";
 import { render } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
+import type { Source } from "@/lib/schema/lookup";
 import { lookup, requestNodes, useApp } from "@/lib/store";
 import "katex/dist/katex.min.css";
 import "./markdown.css";
 
+type Props = { text: string; streaming: boolean; /** The web pages it can cite, as in lib/markdown.ts. */ listed?: Source[]; earlier?: Source[] };
 /** Markdown with live citation chips. Clicks on chips open the graph. */
-export const Markdown = memo(function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
+export const Markdown = memo(function Markdown({ text, streaming, listed, earlier }: Props) {
   // Re-render when cited propositions arrive.
   const version = useApp((s) => s.cacheVersion);
   const index = useApp((s) => s.index);
-  const { html, cited } = useMemo(() => render(text, lookup, streaming), [text, streaming, version, index]);
+  const { html, cited } = useMemo(() => render(text, lookup, streaming, { listed, earlier }), [text, streaming, version, index, listed, earlier]);
   useEffect(() => {
     if (cited.length) requestNodes(cited);
   }, [cited.join()]);

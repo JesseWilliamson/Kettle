@@ -85,5 +85,7 @@ export const CheckSettings = z.object({
   facts: z.boolean(),
   /** Look claims up on the web when Claude isn't sure of them. */
   web: z.boolean(),
+  /** The teacher may have something looked up on the web for a reply. */
+  lookups: z.boolean(),
 });
 export type CheckSettings = z.infer<typeof CheckSettings>;

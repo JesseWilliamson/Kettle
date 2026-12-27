@@ -25,7 +25,7 @@ export function explained(e: unknown) {
 }
 
 export type Input = Record<string, any>;
-type Context = { account: string; email: string; input: Input; request: Request };
+type Context = { account: string; email: string; name?: string; input: Input; request: Request };
 /** Largest request body, in bytes, unless a route says otherwise. */
 const LIMIT = 4096;
 
@@ -58,14 +58,14 @@ export const signedIn = (run: (context: Context) => Promise<unknown>, { limit = 
     if (text.length > limit) return json(413);
     const who = await authenticate(request.headers);
     if ("refused" in who) return json(who.refused);
-    const { account, email, cookies } = who;
+    const { account, email, name, cookies } = who;
     // The page says which account it was opened for, so a tab left open from
     // another sign-in can't write into this one.
     if (read && request.headers.get("x-slate-account") !== account) return json(403);
     const input = JSON.parse(text || "{}");
     let result: unknown;
     try {
-      result = await run({ account, email, request, input: input && typeof input === "object" && !Array.isArray(input) ? input : {} });
+      result = await run({ account, email, name, request, input: input && typeof input === "object" && !Array.isArray(input) ? input : {} });
     } catch (e) {
       const response = explained(e);
       if (!response) throw e;

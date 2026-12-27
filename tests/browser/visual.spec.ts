@@ -14,6 +14,7 @@ import { frameOf, withPages } from "../support/interactive";
 import { herd } from "../../lib/server/interactive/demo";
 import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known, learning } from "../support/knowledge";
+import { cites, question, sources } from "../support/lookups";
 import { trigonometry, wide } from "../support/pathway";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
@@ -125,6 +126,21 @@ state("reply on its way", async ({ open, shot }) => {
   );
   await page.getByRole("button", { name: "Retry" }).waitFor();
   await shot(page, "reply-failed");
+});
+
+state("looking something up", async ({ open, shot }) => {
+  const { page, ui } = await open({ live: true, at: "/c/c_PrimeSeed001" });
+  await ui.message.fill("Which is the largest one we know, and where can I read about it?");
+  await ui.send.click();
+  await stream(page, { type: "chat", id: "c_PrimeSeed001", title: "Prime numbers" }, { type: "lookup", question });
+  await page.clock.runFor(1000);
+  await page.getByText("Looking it up").waitFor();
+  await shot(page, "lookup");
+  await stream(page, { type: "lookup", question, sources }, { type: "tool", name: "look_up", label: "Looked it up on the web", detail: question }, { type: "text", text: cites }, { type: "done", messageId: "m_new1", usd: 0.04 }, null);
+  await page.clock.runFor(2500);
+  await page.getByRole("list", { name: "Sources" }).waitFor();
+  await page.mouse.move(1, 1);
+  await shot(page, "lookup-sources");
 });
 
 state("attaching propositions", async ({ open, shot }) => {

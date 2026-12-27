@@ -18,6 +18,11 @@ const rows = [
     label: "Look claims up on the web",
     about: "If a claim can’t be judged from general knowledge, words from it may be sent to a web search.",
   },
+  {
+    key: "lookups",
+    label: "Look things up during chats",
+    about: "The teacher may send a question about the subject to a web search, never your name or your notes. Each costs a few cents.",
+  },
 ] as const;
 
 export function NoteSettings() {
@@ -66,7 +71,7 @@ export function NoteSettings() {
             id={"note-" + key}
             aria-label={label}
             aria-describedby={"about-" + key}
-            checked={settings[key] && (key === "facts" || settings.facts)}
+            checked={settings[key] && (key !== "web" || settings.facts)}
             disabled={key === "web" && !settings.facts}
             onCheckedChange={(on) => void change({ [key]: on })}
           />

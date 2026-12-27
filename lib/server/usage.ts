@@ -36,6 +36,8 @@ type UsageDoc = {
   /** The speech service. Absent until the first pass of the month; before
       26 December 2026 only `days` was kept. */
   voice?: VoiceDoc;
+  /** What the teacher had looked up on the web, by day. Absent until the first of the month. */
+  lookups?: { days: Record<string, number> };
 };
 type VoiceDoc = {
   /** Passes given, by day. */
@@ -57,6 +59,8 @@ export const voiceUsed = (value: unknown): VoiceUsed[] =>
 /** Passes for the speech service in a day: one for each dictation, and for a turn
     of a conversation one to hear it and one to read the reply. */
 export const VOICE_PASSES = 500;
+/** Things looked up on the web for replies in a day, at a few cents each. */
+export const LOOKUPS = 30;
 /** The most one connection is charged for: a pass to hear ends after 600 s, and
     the longest reply is read in far fewer characters. */
 const MOST = { hear: 600, speak: 20_000 };
@@ -229,6 +233,15 @@ export function createUsage({
     const { doc } = await load(account);
     if (isSpent(doc)) throw budgetUsed();
   }
+  /** Reserves one thing to look up on the web. */
+  function startLookup(account: string) {
+    return update(account, (doc, { day }) => {
+      if (isSpent(doc)) throw budgetUsed();
+      const { days } = (doc.lookups ??= { days: {} });
+      if ((days[day] || 0) >= LOOKUPS) throw new LimitReached("Today's limit of " + LOOKUPS + " lookups on the web is reached. It resets at midnight UTC.");
+      days[day] = (days[day] || 0) + 1;
+    });
+  }
   // Records one model response of the requested model. Returns whether the
   // budget still has room.
   function recordModel(account: string, usage: ModelUsage | null | undefined, model: string) {
@@ -317,5 +330,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, recordModel, countMcp, startVoice, settleVoice, summary, limits };
+  return { load, startTurn, checkBudget, startLookup, recordModel, countMcp, startVoice, settleVoice, summary, limits };
 }

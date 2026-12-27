@@ -33,6 +33,8 @@ export type LocalMessage = ChatMessage & {
   pages?: Entry[];
   /** Replies sent here: a diagram is being drawn. */
   sketching?: "diagram" | "sketch";
+  /** Replies sent here: the question that is being looked up on the web. */
+  looking?: string;
 };
 export type SessionView = {
   chatId?: string;
@@ -213,7 +215,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "lookup" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -228,6 +230,7 @@ export class Session {
           // Also when a drawing didn't come out.
           this.patchMessage(replyId, (m) => ({
             sketching: undefined,
+            looking: undefined,
             steps: [...(m.steps || []), { tool: event.name, label: event.label || event.name, detail: event.detail }],
           }));
           break;
@@ -249,6 +252,15 @@ export class Session {
           flush();
           const { ref } = event;
           this.patchMessage(replyId, (m) => ({ sketching: ref ? undefined : "diagram", ...(ref ? { diagrams: [...(m.diagrams ?? []).filter((d) => d.id !== ref.id), ref] } : {}) }));
+          break;
+        }
+        case "lookup": {
+          flush();
+          const { question, sources } = event;
+          this.patchMessage(replyId, (m) => {
+            const more = sources?.filter((s) => !m.sources?.some((old) => old.id === s.id)) ?? [];
+            return { looking: sources ? undefined : question, ...(more.length ? { sources: [...(m.sources ?? []), ...more] } : {}) };
+          });
           break;
         }
         case "added":

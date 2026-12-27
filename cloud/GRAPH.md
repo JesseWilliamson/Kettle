@@ -119,7 +119,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `graph/graph.json` | `{ version: 1, nodes: Record<id, Proposition>, chains: Record<id, Chain>, sources: Record<id, Source>, removed?: { id, name, statement, at }[] }`. `removed`: what the user deleted, newest first, at most 300 |
 | `graph/coverage.json` | `{ chats: Record<chatId, Record<messageId, fp>>, sources: Record<sourceId, Record<partFp, at>> }`. A chat entry is one exchange: the id of its question message, and fp = sha256 of the question, its hidden fields and the answer |
 | `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
-| `graph/checks.json` | `{ version: 1, settings: { facts, web }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
+| `graph/checks.json` | `{ version: 1, settings: { facts, web, lookups }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
 | `sources/<sourceId>.md` | the imported text |
 | `notes/<noteId>.json` | `Note` |
@@ -414,7 +414,7 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/notes/read` | `{ id }` | `{ job }`: reads and checks a written note's changes, or checks an imported note |
 | `/v2/notes/checks` | `{ id }` | `NoteChecks` |
 | `/v2/notes/dismiss` | `{ id, claim, dismissed }` | `{ ok: true }` |
-| `/v2/notes/settings` | `{ facts?, web? }` | `{ facts, web }` |
+| `/v2/notes/settings` | `{ facts?, web?, lookups? }` | `{ facts, web, lookups }`; `lookups` is for chats (TEACHER.md) |
 | `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when no assessed answer is uncovered |
 | `/v2/graph/delete` | `{ nodeId }` or `{ sourceId }` | `{ ok: true }` |
 | `/v2/usage` | `{}` | as today; extraction spend counts in `ai.usd` |

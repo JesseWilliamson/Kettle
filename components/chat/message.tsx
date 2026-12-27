@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "@/components/toaster";
@@ -18,7 +18,8 @@ import { partsOf } from "@/lib/schema/chat";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { AddedToGraph } from "./added";
 import { Markdown } from "./markdown";
-import { shimmer, Steps } from "./steps";
+import { Sources } from "./sources";
+import { LookingUp, shimmer, Steps } from "./steps";
 
 const frame =
   "group/message scroll-m-20 rounded-xl data-highlight:animate-flash data-highlight:outline-6 data-highlight:outline-transparent";
@@ -110,6 +111,10 @@ export function Message({
 }) {
   const [copied, copy] = useCopy();
   const streaming = message.state === "streaming";
+  const { messages } = session.view;
+  const cites = message.role === "assistant" && message.text.includes("[[w_");
+  // For citations of what an earlier reply listed.
+  const earlier = useMemo(() => (cites ? messages.flatMap((m) => (m.id === message.id ? [] : (m.sources ?? []))) : undefined), [cites, messages.length]);
   if (message.role === "user")
     return (
       <article className={cn(frame, "flex max-w-[min(85%,620px)] flex-col items-end gap-1.5 self-end max-sm:max-w-[90%]")} id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
@@ -137,7 +142,7 @@ export function Message({
       </article>
     );
   const pages = message.pages ?? entriesOf(message.interactives);
-  const thinking = streaming && !message.text && !pages.length && !message.diagrams?.length && !message.sketches?.length && !message.steps?.length && !message.question;
+  const thinking = streaming && !message.text && !pages.length && !message.diagrams?.length && !message.sketches?.length && !message.steps?.length && !message.question && !message.looking;
   return (
     <article
       className={cn(frame, "flex min-w-0 flex-col gap-2")}
@@ -146,15 +151,17 @@ export function Message({
       aria-label="Reply"
       data-highlight={highlight || undefined}
     >
-      {!!message.steps?.length && <Steps steps={message.steps} live={streaming && !message.text && !message.question} />}
+      {!!message.steps?.length && <Steps steps={message.steps} live={streaming && !message.text && !message.question && !message.looking} />}
       {thinking && (
         <p className="text-[15px] leading-[1.68]" role="status">
           <span className={shimmer}>{message.sketching ? `Drawing a ${message.sketching}…` : "Thinking…"}</span>
         </p>
       )}
       {(!!message.text || !!pages.length || !!message.diagrams?.length || !!message.sketches?.length) && (
-        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} />} />
+        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} />} />
       )}
+      {streaming && !!message.looking && <LookingUp question={message.looking} />}
+      {!streaming && !!message.sources?.length && <Sources sources={message.sources} />}
       {message.state === "stopped" && <p className="text-[13px] text-faint">You stopped this reply.</p>}
       {message.state === "error" && (
         <div
@@ -189,7 +196,7 @@ export function Message({
               className={smallIcon}
               aria-label="Copy reply"
               title="Copy"
-              onClick={() => copy(plain(withoutTokens(message.text, pages, message.diagrams, message.sketches), lookup))}
+              onClick={() => copy(plain(withoutTokens(message.text, pages, message.diagrams, message.sketches), lookup, { listed: message.sources, earlier }))}
             >
               {copied ? <Check /> : <Copy />}
             </Button>

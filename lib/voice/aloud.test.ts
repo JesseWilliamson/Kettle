@@ -67,6 +67,7 @@ test.each([
   ["So $x^2$ doubles, i.e. it grows.", "So x squared doubles, that is, it grows."],
   ["Every integer has one [[n_InfPrimes001]].", "Every integer has one."],
   ["so [[n_InfPrimes001]].", "so Infinitely many primes."],
+  ["It has 41 million digits [[w_Source000001]].", "It has forty-one million digits."],
   ["Pages 3–5 — the hard part", "Pages three to five, the hard part"],
   ["Well done! 🎉", "Well done!"],
   ["---", ""],

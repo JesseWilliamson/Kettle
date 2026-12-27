@@ -34,6 +34,7 @@ import { createStore as createInteractiveStore } from "./interactive/store";
 import { DAY, RUN_MS } from "./jobs";
 import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
+import { createLookups } from "./lookups";
 import { keyTerms } from "./key-terms";
 import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
@@ -183,9 +184,10 @@ function build(clients: Clients) {
   });
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
+  const lookups = createLookups({ client, usage, graph, checks });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
   return {
     store,
     search,
@@ -227,7 +229,7 @@ function build(clients: Clients) {
         const [{ nodes }, known] = await Promise.all([graph.read(account), knowledge.read(account)]);
         return (id) => (nodes[id] ? " (" + JSON.stringify(facts(nodes[id], known)) + ")" : "");
       },
-      tools: tools.filter((t) => t.scope === "read"),
+      tools: tools.filter((t) => t.scope === "read").map(lookups.watched),
       features,
       usage,
       startJob,

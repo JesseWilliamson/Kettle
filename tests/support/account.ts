@@ -167,7 +167,7 @@ export function seed({ empty = false } = {}) {
     /** What is known: `Recall` by proposition, `NoteChecks` by note, the switches in Settings (lib/schema/knowledge.ts). */
     recall: empty ? {} : { n_PrimeFactor1: { now: 0.82, testedAt: yesterday, last: 3, answers: 2 } },
     checks: {},
-    checkSettings: { facts: true, web: true },
+    checkSettings: { facts: true, web: true, lookups: true },
     /** `VoiceSettings` in lib/schema/voice.ts. */
     voices: {
       voice: "v_adam",

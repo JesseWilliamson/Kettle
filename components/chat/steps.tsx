@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { ChevronDown, CircleDot, CirclePlus, FileText, History, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleDot, CirclePlus, FileText, Globe, History, Library, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { Step } from "@/lib/schema/chat";
 
 // How a tool shows in a reply. A tool that isn't listed gets a wrench.
@@ -15,6 +15,7 @@ const icons: Record<string, LucideIcon> = {
   start_pathway: Waypoints,
   update_pathway: Waypoints,
   add_proposition: CirclePlus,
+  look_up: Globe,
 };
 const stepIcon = (tool: string) => icons[tool] ?? Wrench;
 
@@ -33,6 +34,7 @@ export function summarise(steps: Step[]) {
   if (count("list_sources")) phrases.push("listed your sources");
   const read = new Set(steps.filter((s) => s.tool === "read_source").map((s) => s.detail || s.label)).size;
   if (read) phrases.push("read " + (read === 1 ? "a source" : read + " sources"));
+  if (count("look_up")) phrases.push((steps.some((s) => s.tool === "look_up" && !s.label.startsWith("Couldn")) ? "searched" : "couldn’t search") + " the web");
   if (count("start_pathway")) phrases.push("mapped out the topic");
   else if (count("update_pathway")) phrases.push("updated the map");
   if (count("add_proposition"))
@@ -42,6 +44,14 @@ export function summarise(steps: Step[]) {
   const text = phrases.length > 1 ? phrases.slice(0, -1).join(", ") + " and " + phrases.at(-1) : phrases[0] || "";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** What is being looked up on the web, while it is. */
+export const LookingUp = ({ question }: { question: string }) => (
+  <p className="flex items-start gap-[7px] text-[13px] leading-5 text-muted-foreground" role="status">
+    <Globe className="mt-0.5 size-[15px] flex-none text-brand" aria-hidden="true" />
+    <span className={cn("line-clamp-3 min-w-0 wrap-anywhere", shimmer)}>Looking it up · {question}</span>
+  </p>
+);
 
 /** The tools a reply used: one line while it is prepared, a list when opened. */
 export function Steps({ steps, live }: { steps: Step[]; live: boolean }) {

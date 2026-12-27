@@ -26,7 +26,7 @@ export const useAtWork = create<State>(() => ({ rows: [], said: "", unseen: fals
 export const sawList = () => useAtWork.setState({ unseen: false });
 
 // The teacher ---------------------------------------------------------------
-type Writing = { session: Session; /** The reply's: its id changes. */ key?: string; doing: string; stop: () => void };
+type Writing = { session: Session; /** The reply's: its id changes. */ key?: string; doing: string; /** What the teacher has looked up meanwhile. */ lookup?: string; stop: () => void };
 const writing = new Map<string, Writing>();
 /** Chats whose last reply was finished. */
 const answered = new Set<string>();
@@ -38,6 +38,7 @@ function doing({ view }: Session) {
   const reply = view.messages.at(-1);
   return making[reply?.pages?.at(-1)?.state ?? "ready"] || (reply?.sketching ? "drawing a " + reply.sketching : "replying");
 }
+const lookupOf = ({ view }: Session) => view.messages.at(-1)?.looking;
 const isOpen = (chat: string) => {
   const route = getRoute();
   return route.view === "chat" && route.chatId === chat;
@@ -48,11 +49,12 @@ function followReplies(busy: string[]) {
     const session = sessionFor(chat);
     const stop = session.subscribe(() => {
       const w = writing.get(chat);
-      if (!w || w.doing === doing(session)) return;
+      if (!w || (w.doing === doing(session) && w.lookup === lookupOf(session))) return;
       w.doing = doing(session);
+      w.lookup = lookupOf(session);
       update();
     });
-    writing.set(chat, { session, key: session.view.messages.at(-1)?.key, doing: doing(session), stop });
+    writing.set(chat, { session, key: session.view.messages.at(-1)?.key, doing: doing(session), lookup: lookupOf(session), stop });
     answered.delete(chat);
     lost.delete(chat);
   }
@@ -105,7 +107,7 @@ function rows(now: number): Row[] {
     .filter((s) => (s.status === "queued" || s.status === "extracting") && !jobs.some((j) => j.kind === "source" && j.target === s.id))
     .map((s): Job => ({ id: "", kind: "source", target: s.id, state: s.status === "queued" ? "queued" : "running", createdAt: s.importedAt, updatedAt: s.importedAt }));
   return rowsOf({
-    replies: [...writing].map(([chat, { doing }]) => ({ chat, title: title(chat), doing })).filter(known),
+    replies: [...writing].map(([chat, { doing, lookup }]) => ({ chat, title: title(chat), doing, lookup })).filter(known),
     lost: [...lost].map(([chat, why]) => ({ chat, title: title(chat), why })).filter(known),
     // How they are now isn't known without a connection.
     jobs: jobsLost ? jobs.filter((j) => !atWork(j)) : [...jobs, ...files],

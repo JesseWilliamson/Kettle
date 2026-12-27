@@ -120,7 +120,7 @@ export function useOutOfSight() {
   return useAtWork(({ rows, unseen }) =>
     unseen && rows.some((r) => r.state === "failed")
       ? "failed"
-      : rows.some((r) => (r.state === "working" || r.state === "waiting") && (!r.chat || r.chat !== open))
+      : rows.some((r) => (r.state === "working" || r.state === "waiting") && (!(r.chat ?? r.helps) || (r.chat ?? r.helps) !== open))
         ? "working"
         : undefined,
   );
