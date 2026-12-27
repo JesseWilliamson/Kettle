@@ -65,8 +65,8 @@ export function Graph() {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let timer = 0;
     const watch = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
         watch.disconnect();
         let n = FIRST;
         if (!calm)

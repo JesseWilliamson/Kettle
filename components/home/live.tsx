@@ -12,12 +12,13 @@ const DiagramCard = dynamic(() => import("./look").then(() => import("@/componen
 const Drawn = dynamic(() => import("./drawn").then((m) => m.Drawn), { ssr: false });
 const Graph = dynamic(() => import("./graph").then((m) => m.Graph), { ssr: false });
 
-/** What is in it once that is nearly in view. */
+/** What is in it once that is nearly in view. On a slow computer "not yet" and
+    "now" can arrive together, so every entry counts, here as in what it holds. */
 export function Near({ children, until }: { children: ReactNode; until?: ReactNode }) {
   const place = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "700px 0px" });
+    const watch = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "700px 0px" });
     watch.observe(place.current!);
     return () => watch.disconnect();
   }, []);

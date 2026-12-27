@@ -25,7 +25,7 @@ export function Drawn({ wide, narrow, most, left }: { wide: Picture; narrow: Pic
     const el = frame.current!;
     const measure = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
     measure.observe(el);
-    const watch = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { threshold: 0.4 });
+    const watch = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setSeen(true), { threshold: 0.4 });
     watch.observe(el);
     return () => {
       measure.disconnect();
