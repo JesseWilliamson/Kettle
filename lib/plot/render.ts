@@ -6,6 +6,7 @@ import { pack } from "@/lib/draw/pack";
 import { recolor } from "@/lib/draw/recolor";
 import { describe } from "./describe";
 import type { PlotDraft } from "./drafts";
+import { asDrawn } from "./folders";
 import { layersOf, lookOf, paintPlot } from "./paint";
 import type { Reading } from "./sheet";
 import type { Shown as InSpace } from "./space";
@@ -68,7 +69,7 @@ const draw = (plot: Plot, all: Record<string, string>, scale: number) =>
     await work.done();
     const { readings } = work;
     if (space) {
-      const things = rows.flatMap((row): InSpace[] => {
+      const things = asDrawn(rows).flatMap((row): InSpace[] => {
         const made = work.solid.get(row.id);
         return (made?.built ?? []).flatMap((built) => {
           const look = lookOf(row, built);

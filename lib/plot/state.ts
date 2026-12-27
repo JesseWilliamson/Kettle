@@ -1,6 +1,7 @@
 // A plot as it is kept: its rows, what it shows and how. It is stored in the
 // browser and with messages, so whatever is read back is checked first.
 import { STROKES } from "@/lib/draw/palette";
+import { tidy } from "./folders";
 
 export type Line = "solid" | "dashed" | "dotted";
 export type Dot = "dot" | "open" | "cross";
@@ -19,17 +20,23 @@ export type Look = {
 export type Slider = { min: number; max: number; step?: number; /** Seconds from one end to the other. */ time?: number; once?: boolean };
 /** What t, θ, u or v runs over, as typed. */
 export type Range = [from: string, to: string];
-export type Maths = Look & { id: string; kind: "maths"; latex: string; slider?: Slider; ranges?: Record<string, Range> };
-export type Note = { id: string; kind: "note"; text: string };
+/** `in` is the folder it is in: see folders.ts. */
+type Own = { id: string; in?: string };
+export type Maths = Look & Own & { kind: "maths"; latex: string; slider?: Slider; ranges?: Record<string, Range> };
+export type Note = Own & { kind: "note"; text: string };
 export type Column = Look & { latex: string; cells: string[]; /** Its points are joined by a line. */ joined?: boolean };
 /** The first column is x; every other one is drawn against it. */
-export type Table = { id: string; kind: "table"; columns: Column[] };
-export type Row = Maths | Note | Table;
+export type Table = Own & { kind: "table"; columns: Column[] };
+export type Folder = Own & { kind: "folder"; text: string; /** The list doesn't show what is in it. */ closed?: boolean; /** Nothing in it is drawn. */ hidden?: boolean };
+export type Row = Maths | Note | Table | Folder;
 
 export type Grid = "square" | "polar" | "none";
 export type Settings = { grid: Grid; axes: boolean; numbers: boolean; degrees: boolean; /** Of x, y and z. */ names: [string, string, string]; /** 3D: surfaces let the others through. */ clear?: boolean };
 export type Span = [from: number, to: number];
+/** What this program writes. 1, which plots without one are, had no folders. */
+export const VERSION = 2;
 export type Plot = {
+  version?: typeof VERSION;
   rows: Row[];
   /** Shown in 3D. */
   space: boolean;
@@ -51,17 +58,21 @@ export const SETTINGS: Settings = { grid: "square", axes: true, numbers: true, d
 
 const LETTERS = "0123456789abcdefghijklmnopqrstuvwxyz";
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => LETTERS[b % 36]).join("");
-/** The colour after those that are there. */
+/** A slider, which shows no colour. */
+const plainNumber = /^[a-zA-Z\\][a-zA-Z]*(_(\w|\{\w+\}))?\s*=\s*-?[\d.]+$/;
+/** The colour after the last one that is there, unless others are used less. */
 export function nextColor(rows: readonly Row[]) {
-  const last = rows.flatMap((r) => (r.kind === "maths" ? [r.color] : r.kind === "table" ? r.columns.slice(1).map((c) => c.color) : [])).at(-1);
-  return CYCLE[(CYCLE.indexOf(last as (typeof CYCLE)[number]) + 1) % CYCLE.length];
+  const used = rows.flatMap((r) => (r.kind === "maths" ? (plainNumber.test(r.latex) && !/^[xyzr]\b/.test(r.latex) ? [] : [r.color]) : r.kind === "table" ? r.columns.slice(1).map((c) => c.color) : [])) as string[];
+  const after = CYCLE.indexOf(used.at(-1) as (typeof CYCLE)[number]) + 1;
+  const count = (color: string) => used.filter((c) => c === color).length;
+  return [...CYCLE.slice(after), ...CYCLE.slice(0, after)].reduce((best, next) => (count(next) < count(best) ? next : best));
 }
 export const maths = (latex: string, rows: readonly Row[] = [], more: Partial<Maths> = {}): Maths => ({ id: newId(), kind: "maths", latex, color: nextColor(rows), ...more });
-export const emptyPlot = (): Plot => ({ rows: [], space: false, view: START, box: START_BOX, settings: SETTINGS });
+export const emptyPlot = (): Plot => ({ version: VERSION, rows: [], space: false, view: START, box: START_BOX, settings: SETTINGS });
 
 const blank = (latex: string) => !latex.replace(/\\(?:placeholder(?:\[[^\]]*\])?\{\}|[,;:! ])|\s/g, "");
 export const isEmptyRow = (row: Row) =>
-  row.kind === "maths" ? blank(row.latex) : row.kind === "note" ? !row.text.trim() : row.columns.every((c) => c.cells.every((cell) => !cell.trim()));
+  row.kind === "maths" ? blank(row.latex) : row.kind === "note" || row.kind === "folder" ? !row.text.trim() : row.columns.every((c) => c.cells.every((cell) => !cell.trim()));
 /** Whether there is nothing on it worth sending or keeping. */
 export const isEmpty = (plot: Plot) => plot.rows.every(isEmptyRow);
 
@@ -102,15 +113,17 @@ function row(v: unknown, before: readonly Row[], seen: Set<string>): Row | undef
   let id = typeof r.id === "string" && /^[0-9a-z]{1,16}$/.test(r.id) ? r.id : newId();
   if (seen.has(id)) id = newId();
   seen.add(id);
-  if (r.kind === "note") return { id, kind: "note", text: text(r.text, 4000) };
-  if (r.kind === "maths") return some({ id, kind: "maths" as const, latex: text(r.latex), ...look(r, nextColor(before)), slider: slider(r.slider), ranges: ranges(r.ranges) });
+  const own = { id, ...(typeof r.in === "string" && r.in !== id ? { in: r.in } : {}) };
+  if (r.kind === "note") return { ...own, kind: "note", text: text(r.text, 4000) };
+  if (r.kind === "folder") return some({ id, kind: "folder" as const, text: text(r.text, 200), closed: r.closed === true || undefined, hidden: r.hidden === true || undefined });
+  if (r.kind === "maths") return some({ ...own, kind: "maths" as const, latex: text(r.latex), ...look(r, nextColor(before)), slider: slider(r.slider), ranges: ranges(r.ranges) });
   if (r.kind !== "table" || !Array.isArray(r.columns) || !r.columns.length) return;
   const columns = r.columns.slice(0, 8).map((c, i): Column => {
     const column = object(c);
     const cells = Array.isArray(column.cells) ? column.cells.slice(0, MOST_CELLS).map((cell) => text(cell, 200)) : [];
     return some({ latex: text(column.latex), cells, joined: column.joined === true || undefined, ...look(column, CYCLE[Math.max(0, i - 1) % CYCLE.length]) });
   });
-  return { id, kind: "table", columns };
+  return { ...own, kind: "table", columns };
 }
 
 /** A plot from anything that was stored, with what can't be used left out. */
@@ -125,7 +138,8 @@ export function readPlot(stored: unknown): Plot {
   const [view, box, settings] = [object(p.view), object(p.box), object(p.settings)];
   const names = Array.isArray(settings.names) ? settings.names : [];
   return {
-    rows,
+    version: VERSION,
+    rows: tidy(rows),
     space: p.space === true,
     view: { x: span(view.x, START.x), y: span(view.y, START.y), ratio: finite(view.ratio) && view.ratio > 0 ? view.ratio : 1 },
     box: {

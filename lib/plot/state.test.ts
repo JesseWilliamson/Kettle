@@ -10,10 +10,21 @@ describe("a stored plot", () => {
       { id: "b2", kind: "maths", latex: "a=1", color: "$accent", slider: { min: -5, max: 5, step: 0.5, time: 3, once: true } },
       { id: "c3", kind: "maths", latex: "(\\cos t,\\sin t)", color: "$#aabbcc", ranges: { t: ["0", "\\pi"] } },
       { id: "d4", kind: "note", text: "Look here" },
-      { id: "e5", kind: "table", columns: [{ latex: "x_1", cells: ["1", "2"], color: "$accent" }, { latex: "y_1", cells: ["3", ""], color: "$green", joined: true, dot: "open" }] },
+      { id: "f6", kind: "folder", text: "Waves", closed: true, hidden: true },
+      { id: "g7", in: "f6", kind: "maths", latex: "y=2", color: "$red" },
+      { id: "e5", in: "f6", kind: "table", columns: [{ latex: "x_1", cells: ["1", "2"], color: "$accent" }, { latex: "y_1", cells: ["3", ""], color: "$green", joined: true, dot: "open" }] },
     ];
-    const plot: Plot = { rows, space: true, view: { x: [-1, 1], y: [0, 5], ratio: 2 }, box: { x: [0, 1], y: [0, 2], z: [0, 3], turn: 1, tilt: 0.1 }, settings: { grid: "polar", axes: false, numbers: true, degrees: true, names: ["t", "", ""], clear: true } };
+    const plot: Plot = { version: 2, rows, space: true, view: { x: [-1, 1], y: [0, 5], ratio: 2 }, box: { x: [0, 1], y: [0, 2], z: [0, 3], turn: 1, tilt: 0.1 }, settings: { grid: "polar", axes: false, numbers: true, degrees: true, names: ["t", "", ""], clear: true } };
     expect(readPlot(JSON.parse(JSON.stringify(plot)))).toEqual(plot);
+  });
+  it("from before there were folders is read as it was", () => {
+    const old = { rows: [{ id: "a1", kind: "maths", latex: "y=x", color: "$red" }], space: false, view: START, box: START_BOX, settings: SETTINGS };
+    expect(readPlot(old)).toEqual({ ...old, version: 2 });
+  });
+  it("has only rows in a folder that is right above them", () => {
+    const row = (id: string, folder?: string) => ({ id, kind: "note", text: id, in: folder });
+    const { rows } = readPlot({ rows: [row("a", "f"), { id: "f", kind: "folder", in: "f" }, row("b", "f"), row("c"), row("d", "f"), row("e", "x")] });
+    expect(rows.map((r) => r.in)).toEqual([undefined, undefined, "f", undefined, undefined, undefined]);
   });
   it("becomes an empty one when it is anything else", () => {
     for (const odd of [undefined, null, 3, "plot", [], {}, { rows: "x" }, { rows: [null, 1, { kind: "image" }, { kind: "table", columns: [] }] }]) expect(readPlot(odd)).toEqual(emptyPlot());

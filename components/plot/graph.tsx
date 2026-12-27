@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Spinner } from "@/components/spinner";
 import { onPaint, paint } from "@/lib/draw/palette";
+import { asDrawn } from "@/lib/plot/folders";
 import { lookOf } from "@/lib/plot/paint";
 import type { Shown as InSpace, Space } from "@/lib/plot/space";
 import { openStage, type Readout, type Stage } from "@/lib/plot/stage";
@@ -98,7 +99,7 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
       frame = 0;
       if (!space) return;
       const { plot } = pad.store.getState();
-      const things = plot.rows.flatMap((row): InSpace[] => {
+      const things = asDrawn(plot.rows).flatMap((row): InSpace[] => {
         const made = pad.work.solid.get(row.id);
         return (made?.built ?? []).flatMap((built) => {
           const look = lookOf(row, built);
@@ -120,6 +121,8 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
       pad.store.subscribe((next, last) => {
         if (next.plot === last.plot) return;
         want();
+        // Something was typed. What a slider does that plays isn't.
+        if (next.plot.rows !== last.plot.rows && !next.playing.size) space?.halt();
         // Put somewhere else by a button: at once, or a glide that is still going on would take it away from there.
         if (!own && next.plot.box !== last.plot.box) show();
         else soon();
@@ -136,6 +139,7 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
             own = false;
           };
           space = openSpace(el, { box: turned, lost: () => setState("lost") });
+          pad.zoom = space.zoom;
           setState("shown");
           show();
         } catch (e) {
@@ -165,6 +169,7 @@ function InBox({ covered, ref }: { covered: Sides; ref: Ref<GraphHandle> }) {
       el.removeEventListener("pointerdown", leave);
       el.removeEventListener("pointerleave", leave);
       space?.close();
+      pad.zoom = undefined;
       give(ref, null);
     };
   }, [pad, turn]);

@@ -9,7 +9,7 @@ import type { Shown } from "./space";
 import { find, labels } from "./space-find";
 import { takeInHand } from "./space-hand";
 import { SHADE } from "./space-shaders";
-import { around, eyeOf, moved, placeIn, seen, sight, STEEPEST, steps, turnedBy, zoomedBy, type Eye, type Turned, type V3, type Written } from "./space-view";
+import { around, eyeOf, moved, pivotOf, placeIn, seen, sight, STEEPEST, steps, turnedBy, zoomedBy, type Eye, type Turned, type V3, type Written } from "./space-view";
 import { boxSteps } from "./solids";
 import { SETTINGS, START_BOX, type Look, type Row, type Span } from "./state";
 
@@ -39,6 +39,32 @@ describe("the box on the screen", () => {
       expect(eye.x).toBe(40 + (on.w - 40) / 2);
     });
   });
+  test("0 stays where it is on the screen while it is turned, whatever the axes hold, and all of the box is seen", () => {
+    const start = START_BOX;
+    const boxes: Partial<Turned>[] = [{}, zoomedBy({ ...start, x: [-1, 9], z: [-3, 4] }, 0.9), { x: [0, 10], y: [0, 10], z: [0, 10] }, { x: [-8, 0.5], z: [-100, 1] }];
+    for (const of of boxes)
+      for (const covered of [NONE, { top: 0, right: 0, bottom: 60, left: 40 }])
+        for (const on of sizes) {
+          const box = { ...start, ...of };
+          const zero = (["x", "y", "z"] as const).map((k) => -(box[k][0] + box[k][1]) / (box[k][1] - box[k][0])) as V3;
+          const place = seen(at(box, on, covered), zero);
+          for (const turn of turns)
+            for (const tilt of tilts) {
+              const eye = at({ ...box, turn, tilt }, on, covered);
+              const now = seen(eye, zero);
+              expect(Math.hypot(now.x - place.x, now.y - place.y)).toBeLessThan(1e-6);
+              for (const { x, y } of corners.map((c) => seen(eye, c))) {
+                expect(Math.min(x - covered.left, on.w - x)).toBeGreaterThan(0);
+                expect(Math.min(y, on.h - covered.bottom - y)).toBeGreaterThan(0);
+              }
+            }
+        }
+  });
+  test("where 0 isn't in the box, it is turned about what is nearest to it", () => {
+    expect(pivotOf({ x: [2, 4], y: [-9, -3], z: [-1, 3] })).toEqual([-1, 1, -0.5]);
+    const eye = at({ ...START_BOX, x: [2, 4], y: [-9, -3], z: [-1, 3], turn: 2, tilt: -0.3 });
+    expect(seen(eye, [-1, 1, -0.5])).toMatchObject({ x: expect.closeTo(eye.x, 9), y: expect.closeTo(eye.y, 9) });
+  });
   test("it is as large from every side, and whatever it holds", () => {
     const { unit } = at();
     for (const turn of turns) for (const tilt of tilts) expect(at({ ...START_BOX, turn, tilt }).unit).toBe(unit);
@@ -52,11 +78,11 @@ describe("the box on the screen", () => {
     expect(y.near).toBeLessThan(o.near);
   });
   test("a line of sight goes through the place it is asked for", () => {
-    const eye = at({ ...START_BOX, turn: 2.1, tilt: -0.7 });
+    const eye = at({ ...START_BOX, x: [-1, 9], turn: 2.1, tilt: -0.7 });
     for (const p of [[0.3, -0.8, 0.5], [-1, 1, 1]] as V3[]) {
       const { x, y, near } = seen(eye, p);
       const { from, to } = sight(eye, x, y);
-      const t = (9 - near) / 9;
+      const t = (eye.away - near) / eye.away;
       from.forEach((v, k) => expect(v + to[k] * t).toBeCloseTo(p[k], 9));
     }
   });
@@ -239,6 +265,7 @@ describe("by hand", () => {
     now = 0;
     vi.stubGlobal("requestAnimationFrame", (f: (now: number) => void) => frames.push(f));
     vi.stubGlobal("cancelAnimationFrame", () => (frames = []));
+    vi.stubGlobal("document", new EventTarget());
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.spyOn(performance, "now").mockImplementation(() => now);
   });
@@ -247,11 +274,12 @@ describe("by hand", () => {
     vi.restoreAllMocks();
   });
   function held(box: Turned = START_BOX) {
-    const canvas = Object.assign(new EventTarget(), { style: {} as Record<string, string>, hasAttribute: () => false, removeAttribute: vi.fn(), setPointerCapture: vi.fn(), tabIndex: -1 });
+    const canvas = Object.assign(new EventTarget(), { style: {} as Record<string, string>, hasAttribute: () => false, removeAttribute: vi.fn(), setPointerCapture: vi.fn(), tabIndex: -1, clientWidth: 800, clientHeight: 700 });
     const told: { box: Turned; done: boolean }[] = [];
     const hand = takeInHand(canvas as unknown as HTMLCanvasElement, box, { box: (b, done) => told.push({ box: b, done }), radius: () => 200 });
-    const fire = (type: string, more: object) => canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { pointerId: 1, pointerType: "mouse", button: 0, clientX: 0, clientY: 0, deltaMode: 0, deltaY: 0, ...more }));
-    const pointer = (type: string, clientX: number, clientY = 0, more = {}) => fire("pointer" + type, { clientX, clientY, ...more });
+    const fire = (type: string, { later = 0, ...more }: { later?: number; [key: string]: unknown }) => canvas.dispatchEvent(Object.assign(Object.defineProperty(new Event(type, { cancelable: true }), "timeStamp", { value: now + later }), { pointerId: 1, pointerType: "mouse", button: 0, clientX: 0, clientY: 0, deltaMode: 0, deltaY: 0, ...more }));
+    /** It is let go after a moment without moving, unless that is said. */
+    const pointer = (type: string, clientX: number, clientY = 0, more = {}) => fire("pointer" + type, { clientX, clientY, later: type === "up" ? 200 : 0, ...more });
     return { canvas, hand, told, fire, pointer };
   }
   test("a drag turns it with the hand, once a frame, and says when it is let go", () => {
@@ -268,6 +296,43 @@ describe("by hand", () => {
     expect(told.at(-1)).toMatchObject({ done: true, box: told[0].box });
     frame();
     expect(told).toHaveLength(2);
+  });
+  /** A quick swipe to the right. */
+  const swipe = ({ pointer }: ReturnType<typeof held>) => {
+    pointer("down", 100);
+    [103, 110, 120, 130].forEach((x, i) => pointer("move", x, 0, { later: 16 * i }));
+    pointer("up", 130, 0, { later: 50 });
+  };
+  test("it goes on turning after a swipe, more and more slowly, and says it is done once", () => {
+    const all = held();
+    swipe(all);
+    const { told } = all;
+    expect(told.at(-1)!.done).toBe(false);
+    const from = told.at(-1)!.box.turn;
+    for (let i = 0; i < 200; i++) frame();
+    const gone = told.map((t) => t.box.turn);
+    expect(gone.at(-1)! - from).toBeGreaterThan(0.3);
+    expect(gone.at(-1)! - gone.at(-2)!).toBeLessThan(gone[2] - gone[1]);
+    expect(told.map((t) => t.done)).toEqual([...told.slice(1).map(() => false), true]);
+  });
+  test("a press, a key anywhere or something typed ends that at once, and who wants less motion has none", () => {
+    const typed = Object.assign(new Event("keydown"), { key: "x" });
+    for (const stop of [(h: ReturnType<typeof held>) => h.pointer("down", 0), () => document.dispatchEvent(typed), (h: ReturnType<typeof held>) => h.hand.halt(), (h: ReturnType<typeof held>) => h.fire("keydown", { key: "x" })]) {
+      const all = held();
+      swipe(all);
+      frame();
+      stop(all);
+      const n = all.told.length;
+      expect(all.told.at(-1)!.done).toBe(true);
+      for (let i = 0; i < 5; i++) frame();
+      expect(all.told).toHaveLength(n);
+      all.hand.close();
+    }
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const all = held();
+    swipe(all);
+    expect(all.told.at(-1)!.done).toBe(true);
+    expect(frames).toHaveLength(0);
   });
   test("a tap turns nothing", () => {
     const { told, pointer } = held();

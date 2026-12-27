@@ -354,7 +354,7 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
     if (entry.reading.name) return drawNamed(entry, entry.reading.name, right);
     if (ops.includes("!=")) throw new Mistake("“≠” can’t be drawn.");
     if (ops.length > 1 && ops.includes("=")) throw new Mistake("Write each equation in a row of its own.");
-    if (has("t")) throw new Mistake("t is for curves: write a point with it, like (cos t, sin t).");
+    if (has("t")) return void (entry.reading.needs = ["t"]);
     if (!free.size) throw new Mistake("There is no x or y in this, so there is nothing to draw.");
     const local = locals(free);
     // y = f(x) and the like, whichever side y is on.

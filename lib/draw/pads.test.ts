@@ -10,6 +10,7 @@ import { emptyPlot, maths } from "@/lib/plot/state";
 let stored: Record<string, Map<string, unknown>>;
 function fakeStorage() {
   stored = {};
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   const later = (make: () => unknown, more: object = {}) => {
     const request: any = { ...more };
     setTimeout(() => {

@@ -362,7 +362,8 @@ stored, shown and limited like one. What is different:
   one plot (`lib/plot/state.ts`), its `text` what `lib/plot/describe.ts` writes.
 - **What Claude sees**: the picture, then that text: 2D or 3D, what is in view,
   radians or degrees, and each row by its number with its formula in LaTeX, its
-  colour, slider, value, best fit, or why it isn't drawn. The same plot always
+  colour, slider, value, best fit, or why it isn't drawn. A folder is a row that says which rows it holds.
+  The same plot always
   gives the same text, and it stays when the picture has become a note. Everything
   typed is quoted and never an instruction. The prompt says that the app draws the
   curves, so a right one shows only that its formula was typed.

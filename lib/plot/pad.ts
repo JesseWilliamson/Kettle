@@ -2,10 +2,11 @@
 // undo and redo, and the sliders that play. Everything a person changes goes
 // through `change` or `look`.
 import { createStore } from "zustand";
+import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
 import { latexOf } from "./numbers";
 import { nameLatex } from "./read";
 import type { Reading } from "./sheet";
-import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START, START_BOX, type Column, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
+import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START, START_BOX, type Column, type Folder, type Maths, type Plot, type Row, type Slider, type Table } from "./state";
 import { between } from "./view";
 import { Work } from "./work";
 
@@ -99,13 +100,20 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     const row = find(id);
     if (row) setRow(id, { ...row, ...next } as Row, merge);
   }
-  const focus = (id: string, at: Focus["at"] = "end", cell?: Focus["cell"]) => set({ focus: { id, at, cell, n: ++count }, lead: id });
+  /** Rows after one of them, or at the end. */
+  const put = (more: Row[], after?: string, merge?: string) => change((plot) => ({ rows: insert(plot.rows, more, after) }), merge);
+  function focus(id: string, at: Focus["at"] = "end", cell?: Focus["cell"]) {
+    const row = find(id);
+    const folder = row && folderOf(rows(), row);
+    if (folder?.closed) patch<Folder>(folder.id, { closed: undefined });
+    set({ focus: { id, at, cell, n: ++count }, lead: id });
+  }
   /** Puts rows after one of them, or at the end, in place of an empty one that is there. */
   function add(more: Row[], after?: string, merge?: string) {
     const all = rows();
     const at = after === undefined ? all.length - 1 : all.findIndex((r) => r.id === after);
-    const instead = all[at]?.kind === "maths" && isEmptyRow(all[at]) ? 1 : 0;
-    change({ rows: [...all.slice(0, at + 1 - instead), ...more, ...all.slice(at + 1)] }, merge);
+    const instead = all[at]?.kind === "maths" && isEmptyRow(all[at]) ? all[at].id : undefined;
+    change({ rows: insert(all, more, after ?? instead).filter((r) => r.id !== instead) }, merge);
   }
   const table = (cells: string[][], names = ["x_{1}", "y_{1}"]): Table => ({
     id: newId(),
@@ -164,7 +172,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
   // Moving the view by itself -----------------------------------------------------------
   let gliding = 0;
-  function glide(to: Plot["view"]) {
+  function glide(to: Plot["view"]): void {
+    made.halt?.();
     cancelAnimationFrame(gliding);
     if (still.matches) return look({ view: to });
     const from = get().plot.view;
@@ -178,7 +187,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     gliding = requestAnimationFrame(go);
   }
 
-  return {
+  const made = {
     store,
     work,
     change,
@@ -190,6 +199,10 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     home: () => (get().plot.space ? look({ box: START_BOX }) : glide(START)),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
     zoom: undefined as ((by: number) => void) | undefined,
+    /** Stops what the canvas is still doing after it was let go. */
+    halt: undefined as (() => void) | undefined,
+    /** Stops a view that is on its way somewhere. */
+    stay: () => cancelAnimationFrame(gliding),
     undo: () => travel("back", "on"),
     redo: () => travel("on", "back"),
     /** What follows is a step of its own. */
@@ -227,8 +240,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const last = all.at(-1);
       if (!latex && after === undefined && last?.kind === "maths" && isEmptyRow(last)) return focus(last.id);
       const row = maths(latex, all);
-      if (after === undefined) change({ rows: [...all, row] });
-      else change({ rows: all.flatMap((r) => (r.id === after ? [r, row] : [r])) });
+      put([row], after);
       focus(row.id);
     },
     /** Writes an example, in place of the empty row. The caret stays out of it. */
@@ -241,7 +253,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     },
     addSliders(names: readonly string[], after: string) {
       const made = names.map((name) => maths(`${nameLatex(name)}=1`, rows()));
-      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === after ? [r, ...made] : [r])) }));
+      put(made, after);
     },
     addNote(after?: string) {
       const note: Row = { id: newId(), kind: "note", text: "" };
@@ -252,6 +264,19 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const made = table(cells, freeNames(Math.max(2, Math.min(8, ...cells.map((r) => r.length)))));
       add([made], after);
       focus(made.id, "end", [0, 0]);
+    },
+    /** An empty folder, with the caret in its name. */
+    addFolder(after?: string) {
+      const folder: Folder = { id: newId(), kind: "folder", text: "" };
+      add([folder], after);
+      focus(folder.id);
+    },
+    /** Takes a folder away and leaves what is in it. */
+    ungroup(id: string) {
+      const first = rows()[rows().findIndex((r) => r.id === id) + 1];
+      const left = rows().flatMap((r) => (r.id === id ? [] : r.in === id ? [without(r)] : [r]));
+      change({ rows: left.length ? left : [maths("")] });
+      if (first?.in === id) focus(first.id);
     },
     /** A curve through a table's points. `model` names what is to be found: letters that are taken get a number. */
     addFit(id: string, model: (x: string, name: (letter: string) => string) => string, column = 1) {
@@ -265,32 +290,48 @@ export function createPad(initial: Plot, on: { /** The person changed something.
         return free;
       };
       const row = maths(`${y}\\sim ${model(x, name)}`, [], { color: from.columns[column].color });
-      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === id ? [r, row] : [r])) }));
+      put([row], id);
       set({ lead: row.id });
     },
+    /** A folder goes with all that is in it. */
     remove(id: string, to: "before" | "after" | "none" = "none") {
       const all = rows();
-      const at = all.findIndex((r) => r.id === id);
-      if (at < 0) return;
-      play(id, false);
-      const left = all.filter((r) => r.id !== id);
+      const gone = blockOf(all, id);
+      if (!gone.length) return;
+      const seen = listed(all);
+      const at = seen.findIndex((r) => r.id === id);
+      gone.forEach((r) => play(r.id, false));
+      const left = all.filter((r) => !gone.includes(r));
       change({ rows: left.length ? left : [maths("")] });
-      const next = to === "none" ? undefined : rows()[to === "before" ? Math.max(0, at - 1) : Math.min(at, rows().length - 1)];
+      const now = listed(rows());
+      const next = to === "none" ? undefined : now[to === "before" ? Math.max(0, at - 1) : Math.min(at, now.length - 1)];
       if (next) focus(next.id);
-      else if (get().lead === id) set({ lead: undefined });
+      else if (gone.some((r) => r.id === get().lead)) set({ lead: undefined });
     },
     duplicate(id: string) {
       const row = find(id);
       if (!row) return;
+      if (row.kind === "folder") {
+        const own = newId();
+        const block = structuredClone(blockOf(rows(), id)).map((r): Row => (r.id === id ? { ...r, id: own } : { ...r, id: newId(), in: own }));
+        const last = blockOf(rows(), id).at(-1)!;
+        change((plot) => ({ rows: plot.rows.flatMap((r) => (r === last ? [r, ...block] : [r])) }));
+        return focus(own);
+      }
       const copy: Row = { ...structuredClone(row), id: newId() };
       if (copy.kind === "maths") copy.color = nextColor(rows());
-      change((plot) => ({ rows: plot.rows.flatMap((r) => (r.id === id ? [r, copy] : [r])) }));
+      put([copy], id);
       focus(copy.id);
     },
-    move(id: string, to: number) {
-      const row = find(id);
-      const left = rows().filter((r) => r.id !== id);
-      if (row && rows().indexOf(row) !== to) change({ rows: [...left.slice(0, to), row, ...left.slice(to)] });
+    /** To another place in the list. */
+    move(id: string, to: Place) {
+      const next = moved(rows(), id, to);
+      if (next.some((r, i) => r !== rows()[i])) change({ rows: next });
+    },
+    /** One place up or down: also into a folder and out of it. */
+    step(id: string, by: 1 | -1) {
+      const to = step(rows(), id, by);
+      if (to) this.move(id, to);
     },
     column(id: string, at: number, next: Partial<Column>, merge?: string) {
       const row = find(id);
@@ -320,7 +361,9 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       work.close();
     },
   };
+  return made;
 }
+const without = ({ in: _, ...row }: Row) => row as Row;
 export type Pad = ReturnType<typeof createPad>;
 
 /** A value on the slider's steps, or on steps that read well for its length. */

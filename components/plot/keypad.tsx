@@ -5,7 +5,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, Delete, X } from "lucide-react";
 import { cn } from "cn";
-import { bar, History, usePlot } from "./parts";
+import { bar, usePlot } from "./parts";
 import { targetNow, useTarget, type Target } from "./target";
 
 type Key = { show: ReactNode; name?: string; do: (to: Target) => void; kind?: "digit" | "act"; wide?: boolean };
@@ -112,11 +112,6 @@ export function Keypad({ className, onClose }: { className?: string; onClose: ()
             </button>
           ))}
         </div>
-        {touch && (
-          <div className="[&_button]:h-9! [&_button]:w-10!">
-            <History />
-          </div>
-        )}
         <button
           type="button"
           tabIndex={-1}

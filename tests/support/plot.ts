@@ -42,13 +42,11 @@ export function plotting(page: Page, { paused = false } = {}) {
           return cells.length ? cells.map((c) => c.value).join("|") : (row.querySelector("textarea") ?? (row.querySelector("math-field") as unknown as HTMLTextAreaElement))?.value;
         }),
       ),
-    /** Where a place on the plot is on the page. The start view shows −10 to 10 across its free part. */
+    /** Where a place on the plot is on the page. The start view shows −10 to 10 across it. */
     async at(x: number, y: number) {
       const box = (await plot.canvas.boundingBox())!;
-      const list = (await surface.getByRole("region", { name: "List" }).boundingBox())!;
-      const wide = list.x + list.width < box.x + box.width / 2;
-      const left = wide ? list.x + list.width + 8 : box.x + 8;
-      const unit = (box.x + box.width - 8 - left) / 20;
+      const left = box.x + 8;
+      const unit = (box.width - 16) / 20;
       const middle = await plot.canvas.evaluate((el) => Number((el as HTMLElement).dataset.middle));
       return { x: left + (10 + x) * unit, y: box.y + middle - y * unit };
     },
@@ -76,19 +74,47 @@ export function plotting(page: Page, { paused = false } = {}) {
         return [...seen].filter(([, n]) => n > 40).sort((a, b) => b[1] - a[1]).map(([c]) => c);
       }),
     /** How much of what is seen of the plot is about blue, in 3D too, as a share. */
-    async blue() {
-      const png = (await page.screenshot({ clip: (await plot.canvas.boundingBox())! })).toString("base64");
-      return page.evaluate(async (png) => {
+    blue: async () => (await plot.blueAt()).share,
+    /** And the middle of that on the page. */
+    async blueAt(part?: { x: number; y: number; width: number; height: number }) {
+      const png = (await page.screenshot({ clip: part ?? (await plot.canvas.boundingBox())! })).toString("base64");
+      const found = await page.evaluate(async (png) => {
         const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
         const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
         context.drawImage(image, 0, 0);
         const { data } = context.getImageData(0, 0, image.width, image.height);
-        let n = 0;
-        for (let i = 0; i < data.length; i += 4) if (data[i + 2] - data[i] > 60) n++;
-        return n / (image.width * image.height);
+        let [n, x, y] = [0, 0, 0];
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 2] - data[i] <= 60) continue;
+          n++;
+          x += (i / 4) % image.width;
+          y += Math.floor(i / 4 / image.width);
+        }
+        return { share: n / (image.width * image.height), x: x / n, y: y / n };
       }, png);
+      return { ...found, x: found.x + (part?.x ?? 0), y: found.y + (part?.y ?? 0) };
+    },
+    /** Where the one blue point is drawn, away from the list and the buttons. */
+    async dot() {
+      const canvas = (await plot.canvas.boundingBox())!;
+      const list = surface.getByRole("separator", { name: "Height of the list" });
+      const bottom = (await list.count()) ? (await list.boundingBox())!.y - 4 : canvas.y + canvas.height;
+      return plot.blueAt({ x: canvas.x + 60, y: canvas.y, width: canvas.width - 120, height: bottom - canvas.y });
     },
     shows: (color: string, on = true) => expect.poll(async () => (await plot.colors()).includes(color)).toBe(on),
+    /** Puts something on the list from the "+" at its top. */
+    async add(what: "Formula" | "Table" | "Note" | "Folder") {
+      await plot.button("Add").click();
+      await page.getByRole("menuitem", { name: what }).click();
+    },
+    /** Moves a row by what is at its left, a little to the side at the end. */
+    async carry(from: number, over: number, side = 0) {
+      const [a, b] = await Promise.all([plot.row(from).boundingBox(), plot.row(over).boundingBox()]);
+      await page.mouse.move(a!.x + 30, a!.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(a!.x + 30 + side, b!.y + (over > from ? b!.height - 4 : 4) + (over > from ? 0 : 40 - 4), { steps: 8 });
+      await page.mouse.up();
+    },
     async menu(item: string | RegExp) {
       await plot.button("Menu").click();
       await page.getByRole("menuitem", { name: item }).or(page.getByRole("menuitemcheckbox", { name: item })).click();

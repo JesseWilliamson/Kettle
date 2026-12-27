@@ -126,17 +126,16 @@ export class Engine {
     const entry = this.rows.get(id);
     if (!entry) return [];
     const { scope } = this.sheet;
-    const n = (least: number, most: number) => Math.round(least + (most - least) * detail);
     return within(BUDGET, () =>
       entry.solid.map((solid, i): Built => {
         const column = entry.column && { column: entry.column[i] };
         switch (solid.as) {
           case "surface":
-            return { as: "mesh", mesh: surface(solid.f, box, scope, n(30, 90)) };
+            return { as: "mesh", mesh: surface(solid.f, box, scope, detail) };
           case "sheet":
-            return { as: "mesh", mesh: sheet(solid, box, scope, n(28, 80)) };
+            return { as: "mesh", mesh: sheet(solid, box, scope, detail) };
           case "level":
-            return { as: "mesh", mesh: solidLevel(solid.f, box, scope, n(20, 56)) };
+            return { as: "mesh", mesh: solidLevel(solid.f, box, scope, detail) };
           case "path":
             return { as: "trail", trail: trail(solid, box, scope) };
           case "points":

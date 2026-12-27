@@ -296,7 +296,7 @@ function Pad({ tool, padKey, shown }: { tool: Tool; padKey: string; shown: boole
       }
     >
       {Editor && <Editor padKey={padKey} draft={pad.draft} covers={!side} />}
-      {Plot && <Plot padKey={padKey} draft={plotted.draft} covers={!side} />}
+      {Plot && <Plot padKey={padKey} covers={!side} />}
     </Fallback>
   );
 }

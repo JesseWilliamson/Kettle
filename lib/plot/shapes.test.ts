@@ -207,11 +207,23 @@ describe("3D", () => {
   /** The corners as they are in the plot, not in the box. */
   const corners = ({ at }: Mesh) => Array.from({ length: at.length / 3 }, (_, i) => [at[3 * i] * 5, at[3 * i + 1] * 5, at[3 * i + 2] * 5]);
   const upright = ({ normal }: Mesh) => Array.from({ length: normal.length / 3 }, (_, i) => [normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]]);
+  /** The sides of triangles that belong to only one of them, as two corners. */
+  const open = ({ index }: Mesh) => {
+    const sides = new Map<number, [number, number, number]>();
+    for (let t = 0; t < index.length; t += 3)
+      for (const [p, q] of [[0, 1], [1, 2], [2, 0]]) {
+        const [a, b] = [index[t + p], index[t + q]].sort((a, b) => a - b);
+        const key = a * 2 ** 26 + b;
+        sides.set(key, [a, b, (sides.get(key)?.[2] ?? 0) + 1]);
+      }
+    return [...sides.values()].flatMap(([a, b, n]) => (n === 1 ? [[a, b]] : []));
+  };
   test("z = f(x, y) is on the surface, with normals upright on it", () => {
     const made = mesh("z=\\frac{x^2-y^2}{5}");
-    for (const [x, y, z] of corners(made)) expect(z).toBeCloseTo((x * x - y * y) / 5, 4);
+    const places = corners(made);
+    for (const [x, y, z] of places) expect(z).toBeCloseTo((x * x - y * y) / 5, 4);
     upright(made).forEach(([a, b, c], i) => {
-      const [x, y] = corners(made)[i];
+      const [x, y] = places[i];
       const size = Math.hypot((2 * x) / 5, (2 * y) / 5, 1);
       expect(a).toBeCloseTo((-2 * x) / 5 / size, 2);
       expect(b).toBeCloseTo((2 * y) / 5 / size, 2);
@@ -225,19 +237,63 @@ describe("3D", () => {
   });
   test("a sphere is closed, round, and faces outwards", () => {
     const made = mesh("x^2+y^2+z^2=9");
-    for (const [x, y, z] of corners(made)) expect(Math.hypot(x, y, z)).toBeCloseTo(3, 2);
+    const places = corners(made);
+    for (const [x, y, z] of places) expect(Math.hypot(x, y, z)).toBeCloseTo(3, 2);
     upright(made).forEach(([a, b, c], i) => {
-      const [x, y, z] = corners(made)[i];
+      const [x, y, z] = places[i];
       expect(Math.abs(a * x + b * y + c * z) / 3).toBeGreaterThan(0.99);
     });
-    // Every side of a triangle belongs to two of them.
-    const sides = new Map<string, number>();
-    for (let t = 0; t < made.index.length; t += 3)
-      for (const [p, q] of [[0, 1], [1, 2], [2, 0]]) {
-        const key = [made.index[t + p], made.index[t + q]].sort((a, b) => a - b).join();
-        sides.set(key, (sides.get(key) ?? 0) + 1);
+    expect(open(made)).toEqual([]);
+  });
+  // Far away from it, a bowl is much narrower than what is between two places that are looked at first.
+  test.each([
+    ["z=x^2+y^2", 0, 0, 1],
+    ["z=x^2+y^2", 0, 0, 0.35],
+    ["z=\\left(x-3\\right)^2+\\left(y-5\\right)^2", 3, 5, 1],
+  ])("%s about (%d, %d) is whole and round from near and far, at %d", (latex, a, b, detail) => {
+    for (const r of [10, 400, 10_000]) {
+      const made = (engine([latex], true).solid("r0", { x: [-r, r], y: [-r, r], z: [-r, r] }, detail)[0] as Built & { as: "mesh" }).mesh;
+      const places = Array.from({ length: made.at.length / 3 }, (_, i) => [0, 1, 2].map((k) => made.at[3 * i + k]));
+      expect(Math.min(...places.map((p) => p[2])), "it reaches its lowest point").toBeLessThan(0.006);
+      expect(Math.max(...places.map((p) => p[2])), "and ends at the lid").toBeCloseTo(1, 5);
+      const edge = open(made).flat().map((i) => Math.max(places[i][2], Math.abs(places[i][0]), Math.abs(places[i][1])));
+      expect(Math.min(...edge), "no holes").toBeCloseTo(1, 4);
+      // The middle of every triangle, by how far it is from the real one as it is seen.
+      let [low, off] = [0, 0];
+      for (let t = 0; t < made.index.length; t += 3) {
+        const [x, y, z] = [0, 1, 2].map((k) => ([0, 1, 2].reduce((sum, c) => sum + places[made.index[t + c]][k], 0) / 3) * r);
+        const out = Math.hypot(x - a, y - b);
+        const by = Math.abs(out - Math.sqrt(Math.max(0, z))) / r;
+        if (z < 1) low = Math.max(low, by);
+        else off = Math.max(off, by);
       }
-    expect([...sides.values()].every((n) => n === 2)).toBe(true);
+      expect(low, "round at the bottom").toBeLessThan(0.03);
+      expect(off, "and further up").toBeLessThan(detail < 1 ? 0.012 : 0.004);
+      const rim = places.filter((p) => p[2] > 1 - 1e-6).map(([x, y]) => Math.atan2(y * r - b, x * r - a)).sort((p, q) => p - q);
+      if (r > 10) expect(Math.max(...rim.map((v, i) => (rim[i + 1] ?? rim[0] + 2 * Math.PI) - v)), "round at the lid").toBeLessThan(detail < 1 ? 0.9 : 0.45);
+      expect(made.index.length / 3).toBeLessThan(detail < 1 ? 20_000 : 70_000);
+    }
+  });
+  test("a narrow valley across the box, a small sphere far from 0, and steps have no holes", () => {
+    const at = (latex: string, r: number) => (engine([latex], true).solid("r0", { x: [-r, r], y: [-r, r], z: [-r, r] }, 1)[0] as Built & { as: "mesh" }).mesh;
+    const valley = at("z=\\left(x-2y-7\\right)^2", 10_000);
+    // All along it: in each tenth of the box.
+    const found = new Set(Array.from({ length: valley.at.length / 3 }, (_, i) => Math.floor((valley.at[3 * i + 1] + 0.5) * 10)));
+    for (let k = 0; k < 10; k++) expect(found.has(k)).toBe(true);
+    const sphere = at("\\left(x-30\\right)^2+\\left(y+50\\right)^2+z^2=100", 400);
+    expect(sphere.index.length).toBeGreaterThan(300);
+    expect(open(sphere)).toEqual([]);
+  });
+  test("what bends everywhere stays within limits", () => {
+    for (const latex of ["z=\\tan x", "z=\\sin\\left(xy\\right)", "z=\\operatorname{floor}\\left(x\\right)", "z=\\int_0^x\\sin\\left(ty\\right)dt"])
+      for (const detail of [0.35, 1]) {
+        const began = performance.now();
+        const { mesh } = solid(latex, detail)[0] as Built & { as: "mesh" };
+        expect(mesh.index.length / 3, latex).toBeLessThan(detail < 1 ? 25_000 : 80_000);
+        expect(mesh.index.length, latex).toBeGreaterThan(300);
+        // A great deal more than it takes, as others may be busy here.
+        expect(performance.now() - began, latex).toBeLessThan(6000);
+      }
   });
   test("a pole is no surface", () => {
     const made = mesh("\\frac{1}{x}=z-z");

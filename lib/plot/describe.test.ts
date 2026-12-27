@@ -53,6 +53,24 @@ test("a table, its best fit, and rows that can't be drawn", () => {
   expect(lines[4]).toBe("5. $z=x+y$: not drawn: This needs 3D.");
 });
 
+test("folders are said with the rows in them, and what is in a hidden one is hidden", () => {
+  const p = plot([
+    row("y=x"),
+    { kind: "folder", text: "Waves", hidden: true, closed: true } as Row,
+    row("y=\\sin x", { in: "r1" }),
+    row("y=\\cos x", { in: "r1" }),
+    { kind: "folder", text: "" } as Row,
+    row("y=2"),
+  ]);
+  expect(text(p).split("\n").slice(1)).toEqual([
+    "1. $y=x$: red",
+    "2. Folder “Waves”: holds rows 3 to 4, hidden with all in it, closed",
+    "3. $y=\\sin x$: red, hidden",
+    "4. $y=\\cos x$: red, hidden",
+    "6. $y=2$: red",
+  ]);
+});
+
 test("in 3D it is the box, and degrees are said", () => {
   const p = plot([row("z=x^2-y^2", { color: "$accent" })], { space: true, settings: { ...SETTINGS, degrees: true } });
   expect(text(p)).toBe("3D, x from -5 to 5, y from -5 to 5, z from -5 to 5, angles in degrees\n1. $z=x^2-y^2$: the accent colour");

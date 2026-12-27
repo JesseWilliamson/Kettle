@@ -10,7 +10,7 @@ import type { Built } from "./engine";
 import type { Shown } from "./space";
 import type { Box, Trail } from "./solids";
 import { KIND, SHEET, STROKE, SURFACE } from "./space-shaders";
-import { away, AWAY, EDGES, moved, stops, type Eye, type V3 } from "./space-view";
+import { away, EDGES, moved, stops, type Eye, type V3 } from "./space-view";
 import { WIDTHS, type Settings } from "./state";
 
 /** How much nearer lines are than they really are, so that the surface they lie on doesn't swallow them. */
@@ -169,6 +169,8 @@ export class Stage {
   private readonly shared = {
     uTurn: { value: [1, 0, 0, 0, 1, 0, 0, 0, 1] as number[] },
     uLens: { value: [1, 1, 0, 0] as number[] },
+    uPivot: { value: [0, 0, 0] as number[] },
+    uAway: { value: 1 },
     uSize: { value: [1, 1] as number[] },
     uUnit: { value: 1 },
     uDots: { value: 1 },
@@ -336,7 +338,9 @@ export class Stage {
     const [w, h] = [Math.round(eye.w * dots), Math.round(eye.h * dots)];
     if (this.canvas.width !== w || this.canvas.height !== h) renderer.setSize(w, h, false);
     shared.uTurn.value = [0, 1, 2].flatMap((k) => [eye.right[k], eye.up[k], eye.towards[k]]);
-    shared.uLens.value = [(2 * eye.unit * AWAY) / eye.w, (2 * eye.unit * AWAY) / eye.h, (2 * eye.x) / eye.w - 1, 1 - (2 * eye.y) / eye.h];
+    shared.uLens.value = [(2 * eye.unit * eye.away) / eye.w, (2 * eye.unit * eye.away) / eye.h, (2 * eye.x) / eye.w - 1, 1 - (2 * eye.y) / eye.h];
+    shared.uPivot.value = eye.pivot;
+    shared.uAway.value = eye.away;
     shared.uSize.value = [eye.w, eye.h];
     shared.uUnit.value = eye.unit;
     shared.uPaper.value = color(paints.paper);

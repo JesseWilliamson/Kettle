@@ -1,16 +1,17 @@
 "use client";
 
-// The rows of the plot: formulas, notes and tables.
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+// The rows of the plot: formulas, notes, tables, and folders for them.
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { convertAsciiMathToLatex } from "mathlive";
-import { Plus, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { folderOf, listed, type Place } from "@/lib/plot/folders";
 import { minus, written } from "@/lib/plot/numbers";
 import { pastedFormulas, pastedTable } from "@/lib/plot/paste";
 import { isBlank, shownName } from "@/lib/plot/read";
-import { isEmptyRow, type Maths, type Note, type Range, type Row } from "@/lib/plot/state";
-import { Dot, Warning } from "./dot";
+import { isEmptyRow, type Folder, type Maths, type Note, type Range, type Row } from "@/lib/plot/state";
+import { Dot, FolderDot, Warning } from "./dot";
 import { Field, type FieldHandle } from "./field";
 import { RowMenu } from "./look";
 import { Tap, usePadState, usePlot } from "./parts";
@@ -33,31 +34,36 @@ export function List() {
   const rows = usePadState((s) => s.plot.rows);
   const stuck = usePadState((s) => s.stuck);
   const root = useRef<HTMLUListElement>(null);
-  const [drag, setDrag] = useState<{ id: string; by: number; to: number }>();
+  const [drag, setDrag] = useState<Drag>();
   const alone = rows.length === 1 && rows[0].kind === "maths" && isEmptyRow(rows[0]);
   const last = rows.at(-1)!;
+  const shown = useMemo(() => listed(rows), [rows]);
+  const number = useMemo(() => new Map(rows.map((r, i) => [r.id, i + 1])), [rows]);
 
-  /** Moves a row by what is at its left. A press that goes nowhere is a click there. */
+  /** Moves a row, or a folder with what is in it, by what is at its left. A press that goes nowhere is a click there. */
   const hold = (e: PointerEvent<HTMLElement>, id: string) => {
-    if (e.button || rows.length < 2) return;
+    if (e.button || shown.length < 2) return;
     const own = e.currentTarget;
-    const { clientY: start, pointerId } = e;
+    const { clientX: across, clientY: start, pointerId } = e;
     const all = [...root.current!.children].filter((c) => c instanceof HTMLElement && c.dataset.row) as HTMLElement[];
-    const boxes = all.map((el) => el.getBoundingClientRect());
-    const from = all.findIndex((el) => el.dataset.row === id);
-    let now: { id: string; by: number; to: number } | undefined;
+    const boxes = new Map(all.map((el) => [el.dataset.row!, el.getBoundingClientRect()]));
+    const block = shown.filter((r) => r.id === id || r.in === id);
+    const others = shown.filter((r) => !block.includes(r));
+    const from = shown.indexOf(block[0]);
+    const [top, bottom] = [boxes.get(id)!.top, boxes.get(block.at(-1)!.id)!.bottom];
+    const middle = (r: Row) => (boxes.get(r.id)!.top + boxes.get(r.id)!.bottom) / 2;
+    let now: Drag | undefined;
     const move = (m: globalThis.PointerEvent) => {
       if (m.pointerId !== pointerId) return;
-      const by = m.clientY - start;
+      const [by, side] = [m.clientY - start, m.clientX - across];
       if (!now) {
         if (Math.abs(by) < 6) return;
         own.setPointerCapture(pointerId);
       }
-      const middle = (boxes[from].top + boxes[from].bottom) / 2 + by;
-      let to = from;
-      while (to > 0 && middle < boxes[to - 1].bottom - boxes[to - 1].height / 2) to--;
-      while (to < boxes.length - 1 && middle > boxes[to + 1].top + boxes[to + 1].height / 2) to++;
-      setDrag((now = { id, by, to }));
+      // It has passed another once its edge is beyond that one's middle.
+      let at = others.filter((r, i) => (i < from ? middle(r) <= top + by : middle(r) < bottom + by)).length;
+      if (block[0].kind === "folder") while (others[at]?.in) at++;
+      setDrag((now = { ids: block.map((r) => r.id), by, high: bottom - top, before: others[at]?.id, folder: block[0].kind === "folder" ? undefined : folderAt(rows, others, at, block[0].in, side) }));
     };
     const end = (u: globalThis.PointerEvent) => {
       if (u.pointerId !== pointerId) return;
@@ -66,7 +72,7 @@ export function List() {
       removeEventListener("pointercancel", end);
       setDrag(undefined);
       if (!now) return;
-      if (u.type === "pointerup") pad.move(id, now.to);
+      if (u.type === "pointerup") pad.move(id, now);
       const swallow = (click: Event) => (click.stopPropagation(), click.preventDefault());
       addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener("click", swallow, true));
@@ -75,33 +81,34 @@ export function List() {
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);
   };
-  const from = drag ? rows.findIndex((r) => r.id === drag.id) : -1;
-  const shift = (index: number): number => {
-    if (!drag || index === from) return drag?.by ?? 0;
-    const high = root.current?.querySelector<HTMLElement>(`[data-row="${drag.id}"]`)?.offsetHeight ?? 0;
-    return index > from && index <= drag.to ? -high : index < from && index >= drag.to ? high : 0;
+  const from = drag ? shown.findIndex((r) => r.id === drag.ids[0]) : -1;
+  const to = drag ? (drag.before === undefined ? shown.length : shown.findIndex((r) => r.id === drag.before)) : -1;
+  const shift = (id: string, index: number) => {
+    if (!drag) return;
+    if (drag.ids.includes(id)) return drag.by;
+    return index > from && index < to ? -drag.high : index < from && index >= to ? drag.high : 0;
   };
   return (
-    <ul ref={root} aria-label="Formulas" className="flex flex-col p-1">
-      {rows.map((row, i) => (
+    <ul ref={root} aria-label="Formulas" className="flex flex-col">
+      {shown.map((row, i) => (
         <RowLine
           key={row.id}
           row={row}
-          index={i}
-          count={rows.length}
+          number={number.get(row.id)!}
+          inside={drag?.ids[0] === row.id ? !!drag.folder : !!row.in}
           alone={alone}
-          by={drag ? shift(i) : undefined}
-          held={drag?.id === row.id}
+          by={shift(row.id, i)}
+          held={!!drag?.ids.includes(row.id)}
           onHold={hold}
         />
       ))}
       {stuck && (
-        <li className="px-3 py-2 text-[13px] text-warn" role="alert">
+        <li className="border-b px-3 py-2 text-[13px] text-warn" role="alert">
           This is too much to work out at once. Take something out of the last formula you changed.
         </li>
       )}
       {alone ? (
-        <li className="flex flex-wrap gap-1.5 px-2 pt-1 pb-2 pl-10 pointer-coarse:pl-3" aria-label="Examples">
+        <li className="flex flex-wrap gap-1.5 p-3" aria-label="Examples">
           {EXAMPLES.map(([shown, ...latex]) => (
             <button
               key={shown}
@@ -114,17 +121,18 @@ export function List() {
           ))}
         </li>
       ) : (
-        !(last.kind === "maths" && isEmptyRow(last)) && (
+        !(last.kind === "maths" && isEmptyRow(last) && !last.in) && (
           <li>
             <button
               type="button"
-              className="flex h-9 w-full items-center gap-1 rounded-[8px] px-1 text-left text-[13.5px] text-faint transition-colors hover:bg-accent hover:text-foreground pointer-coarse:h-11"
+              aria-label="Add a formula"
+              title="Add a formula"
+              className="group/next flex h-12 w-full cursor-text border-b outline-none focus-visible:bg-accent"
               onClick={() => pad.addMaths()}
             >
-              <span className="grid w-7 flex-none place-items-center pointer-coarse:w-11">
-                <Plus className="size-4" aria-hidden="true" />
+              <span className={cn(gutter, "text-faint opacity-60 transition-opacity group-hover/next:opacity-100")}>
+                <Count>{rows.length + 1}</Count>
               </span>
-              Add a formula
             </button>
           </li>
         )
@@ -132,9 +140,27 @@ export function List() {
     </ul>
   );
 }
+type Drag = Place & { ids: string[]; by: number; high: number };
+/** What a row that is dropped at this place would be in. Right below a folder that can be either: a little to the right is in, to the left is out. */
+function folderAt(rows: readonly Row[], others: readonly Row[], at: number, own: string | undefined, side: number) {
+  const [above, below] = [others[at - 1], others[at]];
+  if (below?.in) return below.in;
+  const folder = above?.kind === "folder" ? above : above && folderOf(rows, above);
+  if (!folder) return;
+  const empty = above === folder && !folder.closed;
+  return side > 24 || (side > -24 && (empty || folder.id === own)) ? folder.id : undefined;
+}
 
-type LineProps = { row: Row; index: number; count: number; alone: boolean; by?: number; held: boolean; onHold: (e: PointerEvent<HTMLElement>, id: string) => void };
-const RowLine = memo(function RowLine({ row, index, count, alone, by, held, onHold }: LineProps) {
+/** The strip at the left of the rows, with their numbers. */
+const gutter = "relative flex w-11 flex-none items-start justify-center border-r bg-sidebar";
+const Count = ({ children }: { children: ReactNode }) => (
+  <span className="pointer-events-none absolute top-0.5 left-1 text-[10px] leading-[1.4] tabular-nums" aria-hidden="true">
+    {children}
+  </span>
+);
+
+type LineProps = { row: Row; number: number; /** Of a folder. */ inside: boolean; alone: boolean; by?: number; held: boolean; onHold: (e: PointerEvent<HTMLElement>, id: string) => void };
+const RowLine = memo(function RowLine({ row, number, inside, alone, by, held, onHold }: LineProps) {
   const { pad, touch } = usePlot();
   const lead = usePadState((s) => s.lead === row.id);
   const el = useRef<HTMLLIElement>(null);
@@ -143,52 +169,49 @@ const RowLine = memo(function RowLine({ row, index, count, alone, by, held, onHo
     if (focus) el.current?.scrollIntoView({ block: "nearest" });
   }, [focus]);
   const step = (to: "up" | "down") => {
-    const { rows } = pad.store.getState().plot;
+    const rows = listed(pad.store.getState().plot.rows);
     const next = rows[rows.findIndex((r) => r.id === row.id) + (to === "up" ? -1 : 1)];
     if (next) pad.focus(next.id, "end", next.kind === "table" && to === "up" ? [0, Math.max(0, ...next.columns.map((c) => c.cells.length - 1))] : undefined);
+    else if (to === "down" && !isEmptyRow(row)) pad.addMaths();
   };
-  const Kind = { maths: MathsRow, note: NoteRow, table: TableLine }[row.kind] as (props: { row: any; step: typeof step; alone: boolean }) => ReactNode;
+  const Kind = { maths: MathsRow, note: NoteRow, table: TableLine, folder: FolderRow }[row.kind] as (props: { row: any; step: typeof step; alone: boolean }) => ReactNode;
   return (
     <li
       ref={el}
       data-row={row.id}
-      className={cn(
-        "group relative flex min-w-0 items-start gap-1 rounded-[9px] px-1 py-px transition-[background-color] duration-120",
-        lead && !alone ? "bg-secondary/70" : !touch && "hover:bg-secondary/35",
-        by !== undefined && !held && "transition-[translate]",
-        held && "z-10 bg-popover shadow-pop",
-      )}
+      className={cn("group relative flex min-w-0 border-b bg-background", by !== undefined && !held && "transition-[translate]", held && "z-10 border-t shadow-pop", inside && "pl-2.5")}
       style={by !== undefined ? { translate: `0 ${by}px` } : undefined}
       onPointerDown={() => pad.lead(row.id)}
       onKeyDown={(e) => {
-        const to = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        const to = ({ ArrowUp: -1, ArrowDown: 1 } as const)[e.key as "ArrowUp"];
         if (!e.altKey || !to) return;
         e.preventDefault();
-        const next = index + to;
-        if (next < 0 || next >= count) return;
-        pad.move(row.id, next);
+        pad.step(row.id, to);
         // Moving takes the focus from it.
         requestAnimationFrame(() => pad.focus(row.id));
       }}
     >
-      <div className="flex h-10 w-7 flex-none touch-none items-center justify-center pointer-coarse:h-12 pointer-coarse:w-11" onPointerDown={(e) => onHold(e, row.id)}>
-        <Lead row={row} />
+      <div
+        className={cn(gutter, "touch-none transition-colors duration-120", inside && "border-l", lead && !alone ? "bg-brand-soft text-brand-ink" : "text-faint")}
+        onPointerDown={(e) => onHold(e, row.id)}
+      >
+        <Count>{number}</Count>
+        <div className="flex h-12 items-center">
+          <Lead row={row} />
+        </div>
       </div>
-      <Kind row={row} step={step} alone={alone} />
+      <div className="flex min-w-0 flex-1 py-0.5 pl-2.5">
+        <Kind row={row} step={step} alone={alone} />
+      </div>
       {!alone && (
         <div
           className={cn(
-            "flex h-10 flex-none items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:h-12",
+            "flex h-11 flex-none items-center pr-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:h-12 pointer-coarse:pr-0",
             !lead && (touch ? "hidden" : "opacity-0"),
           )}
         >
-          {row.kind !== "note" && <RowMenu row={row} index={index} count={count} />}
-          <Tap
-            className="size-7 text-muted-foreground"
-            aria-label="Delete"
-            title="Delete"
-            onClick={() => pad.remove(row.id)}
-          >
+          {row.kind !== "note" && <RowMenu row={row} />}
+          <Tap className="size-7 text-muted-foreground" aria-label="Delete" title={row.kind === "folder" ? "Delete with all in it" : "Delete"} onClick={() => pad.remove(row.id)}>
             <X />
           </Tap>
         </div>
@@ -203,6 +226,7 @@ function Lead({ row }: { row: Row }) {
   const reading = usePadState((s) => s.readings[row.id]);
   const draws = usePadState((s) => s.draws.has(row.id));
   const wrong = usePadState((s) => s.wrong[row.id]);
+  if (row.kind === "folder") return <FolderDot row={row} />;
   if (row.kind !== "maths" || isEmptyRow(row)) return null;
   if (reading?.slider !== undefined) return <PlayButton id={row.id} />;
   if (reading?.space && !space) return null;
@@ -383,6 +407,53 @@ function NoteRow({ row, step }: { row: Note; step: (to: "up" | "down") => void }
         e.preventDefault();
       }}
     />
+  );
+}
+
+function FolderRow({ row, step }: { row: Folder; step: (to: "up" | "down") => void }) {
+  const { pad, setKeypad } = usePlot();
+  const box = useRef<HTMLInputElement>(null);
+  const focus = usePadState((s) => (s.focus?.id === row.id ? s.focus : undefined));
+  const holds = usePadState((s) => s.plot.rows.filter((r) => r.in === row.id).length);
+  useEffect(() => {
+    if (focus) box.current?.focus();
+  }, [focus]);
+  return (
+    <div className="flex min-h-11 min-w-0 flex-1 items-center gap-1 pointer-coarse:min-h-12">
+      <Tap
+        className="-ml-1.5 size-7 text-muted-foreground"
+        aria-label={row.closed ? "Open the folder" : "Close the folder"}
+        aria-expanded={!row.closed}
+        title={row.closed ? "Open" : "Close"}
+        onClick={() => pad.patch<Folder>(row.id, { closed: !row.closed || undefined })}
+      >
+        <ChevronRight className={cn("transition-[rotate]", !row.closed && "rotate-90")} />
+      </Tap>
+      <input
+        ref={box}
+        aria-label="Name of the folder"
+        placeholder="Folder"
+        maxLength={200}
+        autoComplete="off"
+        className="min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none placeholder:font-normal placeholder:text-faint pointer-coarse:h-11 pointer-coarse:text-base"
+        value={row.text}
+        onChange={(e) => pad.patch<Folder>(row.id, { text: e.target.value }, "folder " + row.id)}
+        onFocus={() => (pad.lead(row.id), setKeypad(false))}
+        onKeyDown={(e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key === "Enter") {
+            if (row.closed) pad.patch<Folder>(row.id, { closed: undefined });
+            pad.addMaths(row.id);
+          } else if (e.key === "Backspace" && !row.text && !e.repeat) holds ? pad.ungroup(row.id) : pad.remove(row.id, "before");
+          else if (e.key === "ArrowUp") step("up");
+          else if (e.key === "ArrowDown") step("down");
+          else if (e.key === "Escape") e.currentTarget.blur();
+          else return;
+          e.preventDefault();
+        }}
+      />
+      {row.closed && <span className="text-xs text-faint tabular-nums" title={`${holds} in it`}>{holds}</span>}
+    </div>
   );
 }
 

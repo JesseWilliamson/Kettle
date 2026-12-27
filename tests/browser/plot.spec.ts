@@ -89,7 +89,7 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
 
 test("points in a table, pasted ones too, and the line that fits them best", async ({ open }) => {
   const { page, plot } = await start(open);
-  await plot.button("Table").click();
+  await plot.add("Table");
   await page.keyboard.type("1\n2\n3\n");
   await plot.surface.getByRole("textbox", { name: "y₁, row 1" }).click();
   await page.keyboard.type("3\n5\n7\n");
@@ -123,6 +123,65 @@ test("the list with the keyboard: rows, notes and what is left empty", async ({ 
   expect(await plot.rows()).toEqual(["Start here", "a=10", "y=x"]);
   await page.keyboard.press("Control+/");
   await expect(page.getByRole("dialog", { name: "Shortcuts for plotting" })).toBeVisible();
+});
+
+test("the list beside the plot: its width, folded away, rows carried around, and folders", async ({ open }) => {
+  const { page, plot } = await start(open, { width: 1800 });
+  const list = plot.surface.getByRole("region", { name: "List" });
+  await plot.type("y=x", "y=2", "y=3");
+  const wide = (await list.boundingBox())!;
+  const canvas = async () => (await plot.canvas.boundingBox())!;
+  expect((await canvas()).x).toBeCloseTo(wide.x + wide.width, 0);
+  const edge = plot.surface.getByRole("separator", { name: "Width of the list" });
+  await edge.hover();
+  await page.mouse.down();
+  await page.mouse.move(wide.x + wide.width + 60, 400, { steps: 4 });
+  await page.mouse.up();
+  expect((await list.boundingBox())!.width).toBeCloseTo(wide.width + 60, -1);
+  await plot.carry(0, 2);
+  expect(await plot.rows()).toEqual(["y=2", "y=3", "y=x"]);
+  // One around a formula, by its edge and by the keys.
+  await plot.row(0).locator("math-field").click();
+  await plot.add("Folder");
+  await page.keyboard.type("Lines");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("y=4");
+  await expect(plot.row(1).getByRole("textbox", { name: "Name of the folder" })).toHaveValue("Lines");
+  expect(await plot.rows()).toEqual(["y=2", undefined, "y=4", "y=3", "y=x"]);
+  await plot.carry(0, 2, 40);
+  await page.keyboard.press("Escape");
+  await plot.button("Close the folder").click();
+  expect(await plot.rows()).toEqual([undefined, "y=3", "y=x"]);
+  await expect(plot.row(0)).toContainText("2");
+  await plot.shows(DARK.red);
+  await plot.button("Hide all in it").click();
+  await plot.shows(DARK.red, false);
+  await plot.button("Undo").click();
+  await plot.shows(DARK.red);
+  await plot.button("Hide the list").click();
+  await expect(list).toBeHidden();
+  expect((await canvas()).x).toBeCloseTo(wide.x, 0);
+  await plot.wait(2500);
+  await page.reload();
+  await plot.ready();
+  await expect(list).toBeHidden();
+  await plot.button("Show the list").click();
+  expect((await list.boundingBox())!.width).toBeCloseTo(wide.width + 60, -1);
+  await plot.button("Open the folder").click();
+  expect((await plot.rows()).sort()).toEqual(["y=2", "y=3", "y=4", "y=x", undefined]);
+});
+
+test("in a narrow panel the list is below the plot, as high as it is dragged", async ({ open }) => {
+  const { page, plot } = await start(open);
+  const list = plot.surface.getByRole("region", { name: "List" });
+  const [above, below] = [(await plot.canvas.boundingBox())!, (await list.boundingBox())!];
+  expect(above.y + above.height).toBeCloseTo(below.y, 0);
+  expect(above.width).toBeCloseTo(below.width, 0);
+  await plot.surface.getByRole("separator", { name: "Height of the list" }).focus();
+  await page.keyboard.press("ArrowUp");
+  expect((await list.boundingBox())!.height).toBeCloseTo(below.height + 24, 0);
+  await page.keyboard.press("Home");
+  expect((await list.boundingBox())!.height).toBeCloseTo(below.height, 0);
 });
 
 test("formulas are typed as they would be written", async ({ open }) => {
@@ -195,6 +254,94 @@ test("a formula with z offers 3D, which is loaded then, turns, and goes both way
   await expect(plot.canvas).toHaveAccessibleName("Plot");
   await plot.button("Undo").click();
   await expect(plot.canvas).toHaveAccessibleName("Plot in 3D");
+});
+
+test("in 3D it turns about 0, 0, 0, whatever the axes hold, and goes on turning for a moment", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(0,0,0)");
+  await plot.button("Plot in 3D").click();
+  await expect(plot.surface.getByText("Drag to turn it", { exact: false })).toBeAttached({ timeout: 20_000 });
+  const same = async (as: { x: number; y: number }, say: string) => {
+    const { x, y } = await plot.dot();
+    expect(Math.hypot(x - as.x, y - as.y), say).toBeLessThan(1.5);
+  };
+  const box = () => plot.canvas.evaluate((el) => (el as HTMLElement).getBoundingClientRect().toJSON()) as Promise<{ x: number; y: number; width: number }>;
+  const swipe = async (dx: number, dy: number) => {
+    const { x, y, width } = await box();
+    const [X, Y] = [x + width / 2, y + 150];
+    await page.mouse.move(X, Y);
+    await page.mouse.down();
+    await page.mouse.move(X + dx, Y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  const turns = async (say: string) => {
+    await expect.poll(async () => (await plot.dot()).share).toBeGreaterThan(0);
+    const at = await plot.dot();
+    await swipe(70, 40);
+    await same(at, say + ", while it goes on");
+    await page.waitForTimeout(700);
+    await same(at, say + ", afterwards");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(500);
+    await same(at, say + ", with the keys");
+  };
+  await plot.canvas.focus();
+  await turns("at the start");
+  await plot.button("Zoom in").click();
+  await page.waitForTimeout(600);
+  await plot.canvas.focus();
+  await turns("nearer");
+  await plot.menu("Axes in detail…");
+  for (const [name, value] of [["x from", "-1"], ["x to", "9"], ["z from", "-2"], ["z to", "12"]]) await page.getByRole("textbox", { name }).fill(value);
+  await page.getByRole("button", { name: "Done" }).click();
+  await plot.canvas.focus();
+  await turns("with 0 beside the middle");
+  await plot.button("Hide the list").click();
+  await page.waitForTimeout(400);
+  await plot.canvas.focus();
+  await turns("without the list");
+});
+
+test("the plot coasts after a quick drag and glides to another zoom, until something else is done", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(-2,0)");
+  const across = async () => (await plot.dot()).x;
+  await expect.poll(async () => (await plot.dot()).share).toBeGreaterThan(0);
+  const swipe = async () => {
+    await plot.move(4, 4);
+    await page.mouse.down();
+    await plot.move(6, 4, 5);
+    await page.mouse.up();
+  };
+  await swipe();
+  const released = await across();
+  await page.waitForTimeout(900);
+  const rest = await across();
+  expect(rest, "it goes on the same way").toBeGreaterThan(released + 5);
+  await page.waitForTimeout(150);
+  expect(await across(), "and comes to rest").toBe(rest);
+  await plot.button("Back to the start view").click();
+  await page.waitForTimeout(400);
+  for (const stop of [() => page.mouse.down(), () => page.keyboard.press("Shift")]) {
+    await swipe();
+    await stop();
+    const there = await across();
+    await page.waitForTimeout(250);
+    expect(await across(), "a press or a key ends it").toBe(there);
+    await page.mouse.up();
+    await plot.button("Back to the start view").click();
+    await page.waitForTimeout(400);
+  }
+  // It gets to its zoom in steps, and two presses that follow each other count both.
+  const { x: near } = await plot.at(-2 * 1.7 ** 2, 0);
+  await plot.button("Zoom in").dblclick();
+  await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await swipe();
+  const last = await across();
+  await page.waitForTimeout(250);
+  expect(await across(), "whoever wants less motion has none").toBe(last);
 });
 
 test("what is plotted goes with the message as a picture and in words, and opens again from the chat", async ({ open }) => {
@@ -271,6 +418,15 @@ test("the whiteboard and the plot take turns, and each keeps what is on it", asy
   await expect(draw.hint).toHaveCount(0);
   await plot.open();
   expect(await plot.rows()).toEqual(["y=x"]);
+  // At once, before its picture can have been made, and by leaving the page.
+  await plot.type("^3");
+  await draw.opener.first().click();
+  await plot.open();
+  expect(await plot.rows()).toEqual(["y=x^3"]);
+  await plot.type("+1");
+  await page.reload();
+  await plot.ready();
+  await expect.poll(plot.rows).toEqual(["y=x^3+1"]);
   // The same button hides it.
   await plot.opener.first().click();
   await expect(plot.surface).toHaveCount(0);
@@ -310,7 +466,7 @@ test("on a phone: typed with its own keys, over the chat, and done", async ({ op
   await key("Hide the keys");
   await expect(plot.keypad).toHaveCount(0);
   // Every button can be hit with a thumb.
-  const small = await plot.surface.locator("canvas ~ div").getByRole("button").evaluateAll((all) =>
+  const small = await plot.surface.locator("[data-graph] ~ div, [aria-label=List]").getByRole("button").evaluateAll((all) =>
     all.flatMap((b) => {
       const { width, height } = b.getBoundingClientRect();
       return width && (height < 44 || width < 44) ? [`${b.getAttribute("aria-label") ?? b.textContent}: ${width}×${height}`] : [];

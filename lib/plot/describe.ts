@@ -2,9 +2,10 @@
 // the exact formulas, values and ranges, which can't be read off a picture. The
 // same plot always gives the same text, because the prompt cache depends on it.
 import { colors, isCustom, rgb } from "@/lib/draw/palette";
+import { asDrawn, endOf } from "./folders";
 import { shownName } from "./read";
 import type { Reading } from "./sheet";
-import { isEmptyRow, SLIDER, type Look, type Maths, type Plot, type Span, type Table } from "./state";
+import { isEmptyRow, SLIDER, type Folder, type Look, type Maths, type Plot, type Span, type Table } from "./state";
 
 /** The server takes 4,000 characters, as of a drawing. */
 const MOST = 3900;
@@ -82,6 +83,13 @@ function table({ columns }: Table, { wrong, columns: worked = [] }: Reading, mos
   return `Table of ${heads.join(", ")}: ${lines.join(", ")}` + (wrong ? `. Not all of it is drawn: ${line(wrong, 200)}` : "");
 }
 
+/** Its name, and which rows are in it. */
+function folder({ text, hidden, closed }: Folder, from: number, to: number) {
+  if (to < from && !text.trim()) return;
+  const holds = to < from ? "empty" : to === from ? `holds row ${from}` : `holds rows ${from} to ${to}`;
+  return `${from - 1}. Folder “${line(text, 200)}”: ${[holds, ...(hidden ? ["hidden with all in it"] : []), ...(closed ? ["closed"] : [])].join(", ")}`;
+}
+
 /**
  * The text that goes with the picture. `accent` is the person's accent colour,
  * which is the first curve's; with it the text says what colour that is.
@@ -95,8 +103,9 @@ export function describe(plot: Plot, readings: Record<string, Reading>, accent?:
   const head = [space ? "3D" : "2D", ...axes, `angles in ${settings.degrees ? "degrees" : "radians"}`].join(", ");
   let all: string[] = [];
   for (const most of LINES) {
-    all = plot.rows.flatMap((row, i) => {
+    all = asDrawn(plot.rows).flatMap((row, i, rows) => {
       // Numbered as in the list, where the person sees the empty ones too.
+      if (row.kind === "folder") return folder(row, i + 2, endOf(rows, i)) ?? [];
       if (isEmptyRow(row)) return [];
       const reading = readings[row.id] ?? {};
       return `${i + 1}. ` + (row.kind === "note" ? `Note: ${line(row.text, 600)}` : row.kind === "table" ? table(row, reading, most, accent) : maths(row, reading, accent));

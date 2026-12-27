@@ -1,15 +1,17 @@
 "use client";
 
-// The graphing calculator beside the chat. The plot fills the pad; the list of
-// formulas and the buttons lie on it, like the whiteboard's.
+// The graphing calculator beside the chat: the list of formulas, and the plot in
+// the rest. Where that is narrow, as on a phone, the list is below the plot.
 // Load it with next/dynamic and ssr: false, never directly: it needs a browser.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { House, Keyboard, Plus, SquareFunction, StickyNote, Table2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { FolderClosed, House, Keyboard, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen, Plus, SquareFunction, StickyNote, Table2 } from "lucide-react";
 import { cn } from "cn";
 import { ZoomInIcon, ZoomOutIcon } from "@/components/draw/excalidraw-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { preferences } from "@/lib/account";
 import { openedByHand } from "@/lib/draw/panel";
-import { plots, type PlotDraft } from "@/lib/plot/drafts";
+import { plots } from "@/lib/plot/drafts";
+import { listed } from "@/lib/plot/folders";
 import { keep, type Keeper } from "@/lib/plot/keep";
 import { createPad, type Pad } from "@/lib/plot/pad";
 import { emptyPlot, isEmptyRow, START_BOX } from "@/lib/plot/state";
@@ -24,12 +26,11 @@ import "./plot.css";
 
 export type PlotProps = {
   padKey: string;
-  draft?: PlotDraft;
   /** It covers the chat, so it takes the focus. */
   covers: boolean;
 };
 
-export default function PlotPad({ padKey, draft, covers }: PlotProps) {
+export default function PlotPad({ padKey, covers }: PlotProps) {
   const [pad, setPad] = useState<Pad>();
   const graph = useRef<GraphHandle | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -37,27 +38,33 @@ export default function PlotPad({ padKey, draft, covers }: PlotProps) {
   key.current = padKey;
   const now = useRef<Pad>(undefined);
   const keeper = useRef<Keeper>(undefined);
-  const first = useRef(draft);
+  /** Not only what is drafted: whoever comes back at once finds what they typed last. */
+  const first = useRef<ReturnType<typeof plots.newest>>(undefined);
+  first.current ??= plots.newest(padKey);
 
   // A layout effect, so that it ends before what it shows.
   useLayoutEffect(() => {
     const kept = (keeper.current = keep(() => now.current, () => key.current));
-    const made = (now.current = createPad(first.current?.plot ?? emptyPlot(), {
+    const made = (now.current = createPad(first.current!.plot ?? emptyPlot(), {
       changed: () => kept.changed(made.store.getState().plot),
       drawn: () => graph.current?.soon(),
     }));
     setPad(made);
-    const leave = () => void kept.flush();
+    if (first.current!.undrawn) kept.changed(first.current!.plot!);
+    const leave = () => {
+      plots.leave(key.current);
+      void kept.flush();
+    };
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
-      first.current = { ...(first.current as PlotDraft), plot: made.store.getState().plot };
-      leave();
+      first.current = { plot: made.store.getState().plot };
+      void kept.flush();
       made.close();
     };
   }, []);
   useEffect(() => {
-    plots.setLive({ key: padKey, flush: async () => keeper.current?.flush(), show: (next) => keeper.current?.show(next) });
+    plots.setLive({ key: padKey, flush: async () => keeper.current?.flush(), show: (next) => keeper.current?.show(next), get pad() { return now.current; } });
     return () => plots.setLive();
   }, [padKey]);
 
@@ -68,7 +75,7 @@ export default function PlotPad({ padKey, draft, covers }: PlotProps) {
   );
 }
 
-/** From here up the list has a place at the left. */
+/** From here up the list has a place at the left of the plot, and below it otherwise. */
 const WIDE = 640;
 type Room = { w: number; h: number };
 
@@ -93,7 +100,7 @@ function Controls({ pad, graph, covers, root }: { pad: Pad; graph: React.RefObje
     const asked = openedByHand();
     const { rows } = pad.store.getState().plot;
     const empty = rows.every(isEmptyRow);
-    if ((covers || asked) && (empty || !touch)) pad.focus(rows.at(-1)!.id);
+    if ((covers || asked) && (empty || !touch)) pad.focus(listed(rows).at(-1)!.id);
   }, [pad]);
   // On a phone the keys are there while there is something to type in.
   const target = useTarget();
@@ -131,191 +138,206 @@ function Controls({ pad, graph, covers, root }: { pad: Pad; graph: React.RefObje
   }, [pad]);
 
   if (!room) return null;
-  const wide = room.w >= WIDE && room.h >= 440;
   return (
     <PadContext.Provider value={plotting}>
-      <Layout room={room} wide={wide} graph={graph} onAxes={() => setDialog("axes")} onHelp={() => setDialog("help")} />
+      <Layout room={room} graph={graph} onAxes={() => setDialog("axes")} onHelp={() => setDialog("help")} />
       {dialog === "axes" && <Axes stage={graph.current?.stage} onClose={() => setDialog(undefined)} />}
       {dialog === "help" && <Help onClose={() => setDialog(undefined)} />}
     </PadContext.Provider>
   );
 }
 
-const LIST = 340;
-function Layout({ room, wide, graph, onAxes, onHelp }: { room: Room; wide: boolean; graph: React.RefObject<GraphHandle | null>; onAxes: () => void; onHelp: () => void }) {
+/** The list's size: beside the plot how wide it is, and below it its share of the height. Remembered for the account. */
+const WIDTH = { key: "plot:list-width", usual: 320, least: 240 };
+const SHARE = { key: "plot:list-share", usual: 0.44, least: 0.2, most: 0.8 };
+const FOLDED = "plot:list-folded";
+/** The narrowest and the lowest plot worth looking at. */
+const PLOT = { w: 300, h: 150 };
+const between = (least: number, v: number, most: number) => Math.max(least, Math.min(most, v));
+const stored = (key: string) => Number(preferences.getItem(key)) || undefined;
+/** What the numbers on the axes keep clear of. */
+const EDGE: Sides = { top: 8, right: 8, bottom: 8, left: 8 };
+
+function Layout({ room, graph, onAxes, onHelp }: { room: Room; graph: React.RefObject<GraphHandle | null>; onAxes: () => void; onHelp: () => void }) {
   const { touch, keypad, setKeypad } = usePlot();
-  const phone = touch && !wide;
-  const tap = touch ? 44 : 32;
-  /** The height of keypad.tsx. */
-  const keys = touch ? 238 : 182;
-  // The room the buttons, the keys and the list take at the bottom of a narrow pad.
-  const foot = phone && keypad ? 4 + keys : 12 + tap + 10 + (keypad ? keys + 8 : 0);
-  const most = Math.round(Math.max(120, Math.min(room.h * (keypad ? 0.3 : 0.42), room.h - foot - 190)));
-  // In 2D the plot stays where it is while the list grows. In 3D the box has the room that is left, in steps, so that it doesn't move with every line.
-  const space = usePadState((s) => s.plot.space);
-  const list = useRef<HTMLElement>(null);
-  const [listed, setListed] = useState(0);
-  useLayoutEffect(() => {
-    if (!space || wide) return;
-    const el = list.current!;
-    const measure = () => setListed(Math.ceil(el.offsetHeight / 70) * 70);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [space, wide]);
-  const taken = space ? Math.min(most, listed) : most;
-  const covered = useMemo<Sides>(
-    () => (wide ? { top: 8, right: 8, bottom: 12, left: LIST + 16 } : { top: 8, right: 8, bottom: foot + 8 + taken, left: 8 }),
-    [wide, foot, taken],
-  );
-  const beside = wide ? { left: LIST + 16 } : undefined;
-  /** The toolbar in the middle, and the menu in the corner. */
-  const apart = room.w >= LIST + 390;
+  const [width, setWidth] = useState(() => stored(WIDTH.key));
+  const [share, setShare] = useState(() => stored(SHARE.key));
+  const [folded, setFolded] = useState(() => preferences.getItem(FOLDED) === "on");
+  const wide = room.w >= WIDE;
+  /** The keys have a place of their own below the list, and lie on the plot beside it. */
+  const keys = keypad && !wide ? (touch ? 238 : 182) : 0;
+  const [least, most] = wide ? [WIDTH.least, room.w - PLOT.w] : [120, Math.max(120, room.h - keys - PLOT.h)];
+  const size = Math.round(between(least, wide ? (width ?? WIDTH.usual) : between(SHARE.least, share ?? SHARE.usual, SHARE.most) * (room.h - keys), most));
+  const taken = folded ? 0 : size;
+  const resize = (to: number | undefined, done: boolean) => {
+    const next = to === undefined ? undefined : wide ? Math.round(between(least, to, most)) : between(least, to, most) / (room.h - keys);
+    (wide ? setWidth : setShare)(next);
+    const { key } = wide ? WIDTH : SHARE;
+    if (next === undefined) preferences.removeItem(key);
+    else if (done) preferences.setItem(key, String(next));
+  };
+  const fold = (on: boolean) => {
+    setFolded(on);
+    preferences.setItem(FOLDED, on ? "on" : "off");
+    if (on) setKeypad(false);
+  };
   return (
     <>
-      <Graph covered={covered} middle={(covered.top + room.h - covered.bottom) / 2} ref={graph} />
-      <div className="pointer-events-none absolute inset-0 z-4">
-        {/* It stays the same element in every layout, so that a formula keeps the focus. */}
-        <section
-          ref={list}
-          aria-label="List"
-          className={cn(bar, "absolute overflow-y-auto overscroll-contain", wide ? "top-2 left-2" : touch ? "inset-x-1" : "inset-x-2")}
-          style={wide ? { width: LIST, maxHeight: `calc(100% - ${8 + 62}px)` } : { bottom: foot + 8, maxHeight: most }}
-        >
+      {/* It stays the same element in every layout, so that a formula keeps the focus. */}
+      <section
+        aria-label="List"
+        hidden={folded}
+        className={cn("absolute flex flex-col bg-background", folded && "hidden", wide ? "inset-y-0 left-0 border-r" : "inset-x-0 border-t")}
+        style={wide ? { width: size } : { bottom: keys, height: size }}
+      >
+        <Header onFold={() => fold(true)} wide={wide} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <List />
-        </section>
-        {wide ? (
-          <div className="absolute bottom-3 left-2">
-            <Corner />
-          </div>
-        ) : (
-          <div className="absolute top-2 right-2">{phone ? <HomeButton alone /> : <Zoom />}</div>
-        )}
-        <div className={cn("absolute inset-x-0 flex flex-col items-center", touch ? "px-1" : "px-2", phone && keypad ? "bottom-1" : "bottom-3")} style={beside}>
-          {keypad && (
-            <div className={cn("w-full", phone ? "" : "max-w-[440px] pb-2")}>
-              <Keypad onClose={() => setKeypad(false)} />
+        </div>
+        <Divider wide={wide} size={size} least={least} most={most} onResize={resize} />
+      </section>
+      <div className="absolute top-0 right-0 overflow-hidden" style={wide ? { left: taken, bottom: 0 } : { left: 0, bottom: keys + taken }}>
+        <Graph covered={EDGE} middle={(room.h - (wide ? 0 : keys + taken)) / 2} ref={graph} />
+        <div className="pointer-events-none absolute inset-0 z-4">
+          {folded && (
+            <div className={cn(bar, "absolute left-2 p-0.5", wide ? "top-2" : "bottom-2")}>
+              <Act name="Show the list" onClick={() => fold(false)}>
+                {wide ? <PanelLeftOpen /> : <PanelBottomOpen />}
+              </Act>
             </div>
           )}
-          {!(phone && keypad) && (
-            <div className={cn("flex w-full items-center gap-1.5", wide ? "relative justify-center" : "justify-between")}>
-              {!phone && !wide && (
-                <div className={cn(bar, "p-1")}>
-                  <History />
-                </div>
-              )}
-              <Toolbar phone={phone} />
-              <div className={cn(bar, "flex-none p-1", wide && apart && "absolute right-0")}>
-                <Menu onAxes={onAxes} onHelp={onHelp} />
-              </div>
+          <Beside onAxes={onAxes} onHelp={onHelp} small={touch && !wide} />
+          {keypad && wide && (
+            <div className="absolute inset-x-2 bottom-2 mx-auto max-w-[440px]">
+              <Keypad onClose={() => setKeypad(false)} />
             </div>
           )}
         </div>
       </div>
+      {keypad && !wide && (
+        <div className="absolute inset-x-0 bottom-0 border-t bg-popover" style={{ height: keys }}>
+          <Keypad className="rounded-none border-0 shadow-none" onClose={() => setKeypad(false)} />
+        </div>
+      )}
     </>
   );
 }
 
-const useAway = () => usePadState((s) => (s.plot.space ? s.plot.box !== START_BOX && JSON.stringify(s.plot.box) !== JSON.stringify(START_BOX) : !isHome(s.plot.view)));
+/** Between the list and the plot: drag it, use the arrow keys, or double-click to put it back. */
+function Divider({ wide, size, least, most, onResize }: { wide: boolean; size: number; least: number; most: number; onResize: (to: number | undefined, done: boolean) => void }) {
+  const drag = (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    const edge = e.currentTarget;
+    const start = wide ? e.clientX : -e.clientY;
+    let to = size;
+    edge.setPointerCapture(e.pointerId);
+    edge.onpointermove = (m) => onResize((to = size + (wide ? m.clientX : -m.clientY) - start), false);
+    edge.onlostpointercapture = () => {
+      edge.onpointermove = edge.onlostpointercapture = null;
+      if (to !== size) onResize(to, true);
+    };
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation={wide ? "vertical" : "horizontal"}
+      aria-label={wide ? "Width of the list" : "Height of the list"}
+      aria-valuenow={size}
+      aria-valuemin={least}
+      aria-valuemax={most}
+      tabIndex={0}
+      title="Drag to resize. Double-click to put it back."
+      className={cn(
+        "group/edge absolute z-10 touch-none outline-none after:absolute after:transition-[background-color] hover:after:bg-input focus-visible:after:bg-brand active:after:bg-brand",
+        wide
+          ? "inset-y-0 -right-[5px] w-[9px] cursor-col-resize after:inset-y-0 after:left-1 after:w-px pointer-coarse:-right-[11px] pointer-coarse:w-[21px] pointer-coarse:after:left-2.5"
+          : "inset-x-0 -top-[7px] h-[13px] cursor-row-resize after:inset-x-0 after:top-1.5 after:h-px pointer-coarse:-top-[14px] pointer-coarse:h-[24px] pointer-coarse:after:top-3.5",
+      )}
+      onPointerDown={drag}
+      onDoubleClick={() => onResize(undefined, true)}
+      onKeyDown={(e) => {
+        const by = (wide ? { ArrowLeft: -24, ArrowRight: 24 } : { ArrowUp: 24, ArrowDown: -24 })[e.key as "ArrowUp"];
+        if (e.key === "Home") onResize(undefined, true);
+        else if (by) onResize(size + by, true);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      {/* Where it isn't at the edge of a column, something has to say that it moves. */}
+      {!wide && <span className="absolute top-[9px] left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-input pointer-coarse:top-[17px]" aria-hidden="true" />}
+    </div>
+  );
+}
 
-/** The way back to the start view: on a phone only once there is one. */
-function HomeButton({ alone }: { alone?: boolean }) {
+function Header({ onFold, wide }: { onFold: () => void; wide: boolean }) {
+  const { pad, keypad, setKeypad } = usePlot();
+  const toggle = () => {
+    setKeypad(!keypad);
+    if (keypad || targetNow()) return;
+    const { lead, plot } = pad.store.getState();
+    const row = plot.rows.find((r) => r.id === lead) ?? listed(plot.rows).at(-1)!;
+    if (row.kind === "note" || row.kind === "folder") pad.addMaths(row.id);
+    else pad.focus(row.id);
+  };
+  return (
+    <div className={cn("flex flex-none items-center gap-0.5 border-b px-1.5 py-1", !wide && "pt-2")} role="toolbar" aria-label="List of formulas">
+      <Add />
+      <History />
+      <span className="flex-1" />
+      <Act name="Keys for maths" aria-pressed={keypad} onPointerDown={(e) => e.preventDefault()} onClick={toggle}>
+        <Keyboard />
+      </Act>
+      <Act name="Hide the list" onClick={onFold}>
+        {wide ? <PanelLeftClose /> : <PanelBottomClose />}
+      </Act>
+    </div>
+  );
+}
+
+const useAway = () => usePadState((s) => (s.plot.space ? s.plot.box !== START_BOX && JSON.stringify(s.plot.box) !== JSON.stringify(START_BOX) : !isHome(s.plot.view)));
+/** What is about the plot and not about the list, at its right edge. On a phone two fingers zoom, and the way back is there once there is one. */
+function Beside({ onAxes, onHelp, small }: { onAxes: () => void; onHelp: () => void; small: boolean }) {
   const { pad } = usePlot();
+  const space = usePadState((s) => s.plot.space);
   const away = useAway();
-  if (alone && !away) return null;
-  const button = (
-    <Act name="Back to the start view" hint={alone ? undefined : "0"} disabled={!away} onClick={() => pad.home()}>
+  const by = (share: number) => pad.zoom?.(share);
+  const home = (
+    <Act name="Back to the start view" hint={small ? undefined : "0"} disabled={!away} onClick={() => pad.home()}>
       <House />
     </Act>
   );
-  return alone ? <div className={cn(bar, "animate-in p-0.5 duration-120 fade-in-0")}>{button}</div> : button;
-}
-function Zoom() {
-  const { pad } = usePlot();
-  const by = (share: number) => {
-    const { plot } = pad.store.getState();
-    if (!plot.space) return pad.zoom?.(share);
-    const { box } = plot;
-    const about = ([a, b]: [number, number]): [number, number] => [(a + b) / 2 - ((b - a) / 2) * share, (a + b) / 2 + ((b - a) / 2) * share];
-    pad.look({ box: { ...box, x: about(box.x), y: about(box.y), z: about(box.z) } });
-  };
   return (
-    <div className={cn(bar, "flex gap-0.5 p-0.5")} role="group" aria-label="Zoom">
-      <Act name="Zoom out" hint="−" onClick={() => by(1.7)}>
-        {ZoomOutIcon}
-      </Act>
-      <HomeButton />
-      <Act name="Zoom in" hint="+" onClick={() => by(1 / 1.7)}>
-        {ZoomInIcon}
-      </Act>
+    <div className="absolute top-2 right-2 flex flex-col gap-2">
+      <div className={cn(bar, "flex flex-col gap-0.5 p-0.5")}>
+        <Menu onAxes={onAxes} onHelp={onHelp} />
+        <Act name="Plot in 3D" hint={small ? undefined : "Alt+3"} aria-pressed={space} className="text-[12.5px] font-medium pointer-coarse:text-[14px]" onClick={() => pad.change({ space: !space })}>
+          3D
+        </Act>
+      </div>
+      {small ? (
+        away && <div className={cn(bar, "animate-in p-0.5 duration-120 fade-in-0")}>{home}</div>
+      ) : (
+        <div className={cn(bar, "flex flex-col gap-0.5 p-0.5")} role="group" aria-label="Zoom">
+          <Act name="Zoom in" hint="+" onClick={() => by(1 / 1.7)}>
+            {ZoomInIcon}
+          </Act>
+          {home}
+          <Act name="Zoom out" hint="−" onClick={() => by(1.7)}>
+            {ZoomOutIcon}
+          </Act>
+        </div>
+      )}
     </div>
   );
 }
-const Corner = () => (
-  <div className="flex gap-2">
-    <Zoom />
-    <div className={cn(bar, "p-0.5")}>
-      <History />
-    </div>
-  </div>
-);
 
-const Line = () => <span className="mx-1 h-5 w-px flex-none bg-input" aria-hidden="true" />;
 /** What can be put on the list. */
 const ADD: { name: string; icon: ReactNode; do: (pad: Pad) => void }[] = [
   { name: "Formula", icon: <SquareFunction />, do: (pad) => pad.addMaths() },
   { name: "Table", icon: <Table2 />, do: (pad) => pad.addTable(undefined, pad.store.getState().lead) },
   { name: "Note", icon: <StickyNote />, do: (pad) => pad.addNote(pad.store.getState().lead) },
+  { name: "Folder", icon: <FolderClosed />, do: (pad) => pad.addFolder(pad.store.getState().lead) },
 ];
-function Toolbar({ phone }: { phone: boolean }) {
-  const { pad, keypad, setKeypad } = usePlot();
-  const space = usePadState((s) => s.plot.space);
-  const mode = (name: string, on: boolean, value: boolean): ReactNode => (
-    <Act name={`Plot in ${name}`} hint={on ? undefined : "Alt+3"} aria-pressed={on} className="w-9 text-[12.5px] font-medium pointer-coarse:w-11 pointer-coarse:text-[14px]" onClick={() => pad.change({ space: value })}>
-      {name}
-    </Act>
-  );
-  const toggle = () => {
-    setKeypad(!keypad);
-    if (keypad || targetNow()) return;
-    const { lead, plot } = pad.store.getState();
-    const row = plot.rows.find((r) => r.id === lead) ?? plot.rows.at(-1)!;
-    if (row.kind === "note") pad.addMaths();
-    else pad.focus(row.id);
-  };
-  const keys = (
-    <Act name="Keys for maths" aria-pressed={keypad} onPointerDown={(e) => e.preventDefault()} onClick={toggle}>
-      <Keyboard />
-    </Act>
-  );
-  if (phone)
-    return (
-      <div className={cn(bar, "flex flex-1 items-center justify-between gap-0.5 p-1")} role="toolbar" aria-label="Plot">
-        <Add />
-        {keys}
-        <Act name="Plot in 3D" aria-pressed={space} className="text-[14px] font-medium" onClick={() => pad.change({ space: !space })}>
-          3D
-        </Act>
-        <Line />
-        <History />
-      </div>
-    );
-  return (
-    <div className={cn(bar, "flex items-center gap-0.5 p-1")} role="toolbar" aria-label="Plot">
-      {ADD.map((a) => (
-        <Act key={a.name} name={a.name} onClick={() => a.do(pad)}>
-          {a.icon}
-        </Act>
-      ))}
-      <Line />
-      {mode("2D", !space, false)}
-      {mode("3D", space, true)}
-      <Line />
-      {keys}
-    </div>
-  );
-}
 function Add() {
   const { pad } = usePlot();
   /** The row has the focus once the menu is gone. */
@@ -329,9 +351,8 @@ function Add() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         data-plot-part
-        side="top"
         align="start"
-        sideOffset={10}
+        sideOffset={6}
         collisionPadding={8}
         className="min-w-[180px]"
         onCloseAutoFocus={(e) => {

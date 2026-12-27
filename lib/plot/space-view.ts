@@ -10,43 +10,70 @@ import type { Plot, Settings, Span } from "./state";
 export type V3 = [number, number, number];
 export type Turned = Plot["box"];
 export type Edges = { top: number; right: number; bottom: number; left: number };
-/** `unit` is how many pixels 1 is in the middle of the box, and `x` and `y` are where that middle is. */
-export type Eye = { w: number; h: number; unit: number; x: number; y: number; right: V3; up: V3; towards: V3 };
+/**
+ * It is turned about `pivot`, a place in the box, which is at `x` and `y` on the screen from every
+ * side. `unit` is how many pixels 1 is there, and `away` how far from there the eye is.
+ */
+export type Eye = { w: number; h: number; pivot: V3; away: number; unit: number; x: number; y: number; right: V3; up: V3; towards: V3 };
 
-/** How far away the eye is. Near enough to see what is in front, far enough to keep lines nearly parallel. */
-export const AWAY = 9;
-/** How much of the width and height the box takes at the angles that need the most, in its own units. */
-const REACH = { across: 1.44, up: 1.62 };
+/** How far away the eye is from a box turned about its middle. Near enough to see what is in front, far enough to keep lines nearly parallel. */
+const AWAY = 9;
+/** How deep all of the box is at most, before and behind what it is turned about, as a share of how far away the eye is. */
+export const DEEP = 2.6 / AWAY;
 /** Kept free around it for the numbers and names, in pixels. */
 const ROOM = { across: 44, up: 38 };
 const BARE = 14;
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** The box in the middle of what isn't covered. Its size there is the same however it is turned. */
-export function eyeOf({ turn, tilt }: Pick<Turned, "turn" | "tilt">, size: { w: number; h: number }, covered: Edges, numbers: boolean): Eye {
+/** What the box is turned about: 0 of all three axes, or the place in the box that is nearest to it. */
+export const pivotOf = (box: Box): V3 => SIDES.map((k) => Math.min(1, Math.max(-1, -middle(box[k]) / half(box[k]))) || 0) as V3;
+/** How far the box gets from its pivot to the side, up and down, whichever way it is turned, in its own units. */
+function reachOf(pivot: V3, away: number) {
+  const wide = Math.hypot(1 + Math.abs(pivot[0]), 1 + Math.abs(pivot[1]));
+  let [across, up, down] = [0, 0, 0];
+  for (let i = -24; i <= 24; i++) {
+    const [su, cu] = [Math.sin((i * STEEPEST) / 24), Math.cos((i * STEEPEST) / 24)];
+    for (const z of [-1 - pivot[2], 1 - pivot[2]]) {
+      across = Math.max(across, (wide * away) / Math.sqrt((away - z * su) ** 2 - (wide * cu) ** 2));
+      for (const near of [-wide, wide]) {
+        const high = ((z * cu - near * su) * away) / (away - z * su - near * cu);
+        [up, down] = [Math.max(up, high), Math.max(down, -high)];
+      }
+    }
+  }
+  return { across, up, down };
+}
+
+/**
+ * The box as large as it can be without leaving what isn't covered, however it is turned. So its
+ * size and the place of its pivot depend on what it holds, but not on the turn.
+ */
+export function eyeOf({ turn, tilt, ...box }: Turned, size: { w: number; h: number }, covered: Edges, numbers: boolean): Eye {
   const [w, h] = [size.w - covered.left - covered.right, size.h - covered.top - covered.bottom];
   // On a small canvas the numbers take a smaller part of it than on a large one.
   const room = (side: number, most: number) => 2 * Math.min(numbers ? most : BARE, side * 0.13);
-  const unit = Math.max(1, Math.min((w - room(w, ROOM.across)) / (2 * REACH.across), (h - room(h, ROOM.up)) / (2 * REACH.up)));
+  const pivot = pivotOf(box);
+  // Seen from further away when it is turned about a corner, or what comes near would be huge.
+  const away = (AWAY * Math.hypot(...pivot.map((v) => 1 + Math.abs(v)))) / Math.sqrt(3);
+  const reach = reachOf(pivot, away);
+  const unit = Math.max(1, Math.min((w - room(w, ROOM.across)) / (2 * reach.across), (h - room(h, ROOM.up)) / (reach.up + reach.down)));
   const [st, ct, su, cu] = [Math.sin(turn), Math.cos(turn), Math.sin(tilt), Math.cos(tilt)];
-  // From above, the near corner of the floor hangs lower than the far corner of the lid is high. So
-  // it is the space all corners take on their way round that is in the middle, and nothing sways.
-  const heights = [-1, 1].flatMap((z) => [-1, 1].map((near) => ((z * cu - near * Math.SQRT2 * su) * AWAY) / (AWAY - z * su - near * Math.SQRT2 * cu)));
-  const off = (Math.max(...heights) + Math.min(...heights)) / 2;
-  return { ...size, unit, x: covered.left + w / 2, y: covered.top + h / 2 + off * unit, right: [ct, -st, 0], up: [st * su, ct * su, cu], towards: [-st * cu, -ct * cu, su] };
+  const y = covered.top + h / 2 + ((reach.up - reach.down) / 2) * unit;
+  return { ...size, pivot, away, unit, x: covered.left + w / 2, y, right: [ct, -st, 0], up: [st * su, ct * su, cu], towards: [-st * cu, -ct * cu, su] };
 }
 /** Where a place in the box is on the screen, and how far towards the eye. */
 export function seen(eye: Eye, p: V3) {
-  const near = dot(p, eye.towards);
-  const by = (eye.unit * AWAY) / (AWAY - near);
-  return { x: eye.x + dot(p, eye.right) * by, y: eye.y - dot(p, eye.up) * by, near };
+  const from = p.map((v, k) => v - eye.pivot[k]) as V3;
+  const near = dot(from, eye.towards);
+  const by = (eye.unit * eye.away) / (eye.away - near);
+  return { x: eye.x + dot(from, eye.right) * by, y: eye.y - dot(from, eye.up) * by, near };
 }
 /** The line of sight through a place on the screen: `from` is the eye. */
 export function sight(eye: Eye, x: number, y: number): { from: V3; to: V3 } {
   const [across, up] = [(x - eye.x) / eye.unit, (eye.y - y) / eye.unit];
-  const from = eye.towards.map((v) => v * AWAY) as V3;
-  return { from, to: from.map((v, k) => eye.right[k] * across + eye.up[k] * up - v) as V3 };
+  const back = eye.towards.map((v) => v * eye.away) as V3;
+  return { from: back.map((v, k) => eye.pivot[k] + v) as V3, to: back.map((v, k) => eye.right[k] * across + eye.up[k] * up - v) as V3 };
 }
 
 const middle = ([a, b]: Span) => (a + b) / 2;
@@ -96,7 +123,7 @@ export const sameBox = (a: Turned, b: Turned) => a === b || (a.turn === b.turn &
 // The sides of the box ------------------------------------------------------------
 
 /** How much a face is turned away from the eye: above 0 its inside is seen, as the back wall of a room is. */
-export const away = (eye: Eye, axis: number, end: number) => 1 - eye.towards[axis] * end * AWAY;
+export const away = (eye: Eye, axis: number, end: number) => 1 - (eye.pivot[axis] + eye.towards[axis] * eye.away) * end;
 export type Edge = { axis: number; from: V3; to: V3; /** The faces that meet at it, as axis and end. */ faces: [axis: number, end: number][] };
 export const EDGES: Edge[] = [0, 1, 2].flatMap((axis) => {
   const [b, c] = [0, 1, 2].filter((k) => k !== axis);

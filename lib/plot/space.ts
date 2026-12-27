@@ -29,6 +29,10 @@ export type Scene = {
 export type Space = {
   /** What it is told last is what it shows. */
   show(scene: Scene): void;
+  /** Holds so many times as much, softly. */
+  zoom(by: number): void;
+  /** Stops what is still turning or zooming by itself. */
+  halt(): void;
   /** What is under the pointer, in the plot's own units. */
   at(clientX: number, clientY: number): { row: string; x: number; y: number; z: number } | undefined;
   close(): void;
@@ -209,16 +213,23 @@ export function openSpace(
   const loaded = () => ((font = fonts(canvas)), soon());
   document.fonts.addEventListener("loadingdone", loaded);
   let hand: ReturnType<typeof takeInHand> | undefined;
+  /** How far out most of what is held is, on the screen. */
+  const radius = () => {
+    const eye = eyeOf(scene!.box, size(), scene!.covered, scene!.settings.numbers);
+    return (eye.unit * eye.away) / 7;
+  };
 
   return {
     show(next) {
       scene = next;
-      hand ??= takeInHand(canvas, next.box, { box: on.box, radius: () => 1.3 * eyeOf(scene!.box, size(), scene!.covered, scene!.settings.numbers).unit });
+      hand ??= takeInHand(canvas, next.box, { box: on.box, radius });
       hand.follow(next.box);
       moving = true;
       clearTimeout(resting);
       soon();
     },
+    zoom: (by) => hand?.zoom(by),
+    halt: () => hand?.halt(),
     at(clientX, clientY) {
       if (!scene) return;
       const { left, top } = canvas.getBoundingClientRect();

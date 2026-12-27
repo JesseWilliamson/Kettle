@@ -5,6 +5,7 @@
 import type { Answer, Ask } from "./ask";
 import type { View } from "./curves";
 import type { Built, Drawn } from "./engine";
+import { asDrawn } from "./folders";
 import type { Reading } from "./sheet";
 import type { Box } from "./solids";
 import type { Spot } from "./spots";
@@ -41,7 +42,7 @@ const close = (a: number, b: number) => Math.abs(a / b - 1) < 1e-9;
 /** All that the maths depends on: not the colours. */
 const said = ({ rows, space, settings }: Wanted) =>
   JSON.stringify([space, settings.degrees, rows.map((r) => (r.kind === "maths" ? [r.id, r.latex, r.ranges] : r.kind === "table" ? [r.id, r.columns.map((c) => [c.latex, c.cells, c.joined])] : 0))]);
-const isHidden = (r: Row) => r.kind === "maths" && !!r.hidden;
+const isHidden = (r: Row) => (r.kind === "maths" ? !!r.hidden : r.kind === "table" && r.columns.slice(1).every((c) => c.hidden));
 
 export class Work {
   readings: Record<string, Reading> = {};
@@ -156,7 +157,7 @@ export class Work {
 
   /** The rows whose curves can meet, and all that decides where they do. */
   private shown() {
-    const ids = this.wanted!.rows.filter((r) => r.id in this.versions && !isHidden(r)).map((r) => r.id);
+    const ids = asDrawn(this.wanted!.rows).filter((r) => r.id in this.versions && !isHidden(r)).map((r) => r.id);
     return { ids, on: ids.map((id) => id + this.versions[id]).join() };
   }
   /** What to ask now, how long to wait before looking again, or nothing. */
@@ -166,7 +167,7 @@ export class Work {
     const { rows, space, settings, view, box } = wanted;
     const rested = this.once ? Infinity : performance.now() - this.moved;
     const slow = (id: string) => rested < REST_MS && (this.took.get(id) ?? 0) > SLOW_MS;
-    const hidden = new Set(rows.filter(isHidden).map((r) => r.id));
+    const hidden = new Set(asDrawn(rows).filter(isHidden).map((r) => r.id));
     const ids = Object.keys(this.versions).filter((id) => !hidden.has(id) && !this.lost.has(this.versions[id]));
     // What was read is shown before more is read, or a slider that plays would never be seen to move.
     const due = read?.space === space && (space || view) ? ids.filter((id) => (space ? this.solid : this.flat).get(id)?.version !== this.versions[id] && !slow(id)) : [];

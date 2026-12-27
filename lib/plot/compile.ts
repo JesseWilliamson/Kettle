@@ -48,6 +48,8 @@ export function within<T>(budget: number, run: () => T): T {
 export function spend(steps: number) {
   if (!((left -= steps) >= 0)) throw new TooMuch();
 }
+/** What is left of them, for what can be drawn more or less finely. */
+export const remaining = () => left;
 
 export const constant = (v: number): Num => ({ k: "num", run: () => v, v });
 /** A name that changes while drawing, by its place. */

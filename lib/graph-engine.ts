@@ -4,6 +4,7 @@
 // Every premise of a chain has its own link to the conclusion. Which premises
 // hold together is not drawn. The page's buttons float over the canvas: fitting
 // the graph and going to a node keep clear of them.
+import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, share, SHORT, speedOf, wheelZoom } from "./coast";
 import { preferences } from "./account";
 import { cloudLayer, FONT } from "./graph-clouds";
 import { defaults, matcher, type GraphItem, type Look, type Network } from "./graph-data";
@@ -620,7 +621,7 @@ export function graphEngine(
   }
   function draw(now: number) {
     frame = 0;
-    const dt = clamp((now - last) / 16.667, 0.2, 3);
+    const dt = framesSince(last, now);
     last = now;
     // Closed-form response of an underdamped spring. The radius overshoots
     // once and settles without depending on the display refresh rate.
@@ -637,20 +638,15 @@ export function graphEngine(
         schedule();
       }
     if (layout.step()) request();
-    if (!drag && Math.abs(vx) + Math.abs(vy) > 0.12) {
-      const decay = Math.pow(0.888, dt);
-      x += (vx * (1 - decay)) / 0.112;
-      y += (vy * (1 - decay)) / 0.112;
-      vx *= decay;
-      vy *= decay;
+    if (!drag && coasts(vx, vy)) {
+      const on = coast(vx, vy, dt);
+      x += on.dx;
+      y += on.dy;
+      ({ vx, vy } = on);
       schedule();
     }
     if (zoomTarget !== z) {
-      const target =
-        reduced.matches || Math.abs(z - zoomTarget) < 0.01 * Math.min(z, zoomTarget)
-          ? zoomTarget
-          : z + (zoomTarget - z) * (1 - Math.pow(0.85, dt));
-      zoom(target, anchorX, anchorY);
+      zoom(reduced.matches ? zoomTarget : easedZoom(z, zoomTarget, dt), anchorX, anchorY);
       schedule();
     }
     if (aim && layout.ready()) track(dt);
@@ -684,7 +680,7 @@ export function graphEngine(
     const dx = (inner.left < inner.right ? clamp(w / 2, inner.left, inner.right) : (inner.left + inner.right) / 2) - px(n),
       dy = h / 2 - py(n);
     const near = Math.abs(dx) + Math.abs(dy) < 0.5;
-    const f = near || aim!.now || reduced.matches ? 1 : 1 - Math.pow(0.85, dt);
+    const f = near || aim!.now || reduced.matches ? 1 : share(dt);
     x += dx * f;
     y += dy * f;
     if (dx || dy) {
@@ -979,10 +975,10 @@ export function graphEngine(
     }
     const dx = p.x - drag.x,
       dy = p.y - drag.y,
-      dt = Math.max(e.timeStamp - drag.time, 5);
+      ms = e.timeStamp - drag.time;
     drag.d += Math.hypot(dx, dy);
-    drag.vx = 0.4 * drag.vx + (0.6 * dx * 16.67) / dt;
-    drag.vy = 0.4 * drag.vy + (0.6 * dy * 16.67) / dt;
+    drag.vx = speedOf(drag.vx, dx, ms);
+    drag.vy = speedOf(drag.vy, dy, ms);
     drag.x = p.x;
     drag.y = p.y;
     drag.time = e.timeStamp;
@@ -1026,15 +1022,13 @@ export function graphEngine(
       n = d.node,
       release = e.type === "pointerup";
     stopDrag();
-    if (d.moving && d.d >= 4 && release && e.timeStamp - d.time < 85 && !reduced.matches) {
-      // Keep a fast flick from coasting through the entire split pane.
-      const cap = d.touch ? Math.min(32, w * 0.065) : n ? 36 : Math.min(36, Math.min(w, h) * 0.027);
-      const f = Math.min(1, cap / Math.max(1, Math.hypot(d.vx, d.vy)));
+    if (d.moving && d.d >= SHORT && release && e.timeStamp - d.time < HELD_MS && !reduced.matches) {
       if (n) {
+        const cap = d.touch ? Math.min(32, w * 0.065) : 36;
+        const f = Math.min(1, cap / Math.max(1, Math.hypot(d.vx, d.vy)));
         layout.fling(n, (d.vx * f) / z, (d.vy * f) / z);
       } else {
-        vx = d.vx * f;
-        vy = d.vy * f;
+        ({ vx, vy } = flick(d.vx, d.vy, d.touch, w, h));
       }
     }
     cursorPoint = !d.touch && release ? point(e) : undefined;
@@ -1059,8 +1053,8 @@ export function graphEngine(
     e.preventDefault();
     if (drag) return;
     const p = point(e);
-    const delta = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1);
-    scale(1.5 ** (-delta / 120), delta > 0 ? w / 2 : p.x, delta > 0 ? h / 2 : p.y);
+    const out = e.deltaY > 0;
+    scale(1 / wheelZoom(e), out ? w / 2 : p.x, out ? h / 2 : p.y);
   }
   function key(e: KeyboardEvent) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;

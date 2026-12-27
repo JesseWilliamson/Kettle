@@ -304,7 +304,7 @@ test("Plot is in the attach menu once a chat has begun", async ({ open }) => {
   await expect(page.getByRole("option")).toHaveText(["Propositions", "Drawing", "Plot"]);
   await page.getByRole("option", { name: "Plot" }).click();
   await expect(page.getByRole("option")).toHaveCount(0);
-  await expect(page.getByRole("separator"), "the pad is open").toBeVisible();
+  await expect(page.getByRole("separator", { name: "Width of the plot" }), "the pad is open").toBeVisible();
 });
 
 test("an older chat with pictures that are gone still loads", async ({ open }) => {

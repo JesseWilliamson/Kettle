@@ -2,12 +2,13 @@
 
 // How a row is drawn, and what else can be done with it.
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderMinus, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { StrokeStyleDashedIcon, StrokeStyleDottedIcon, StrokeStyleSolidIcon, StrokeWidthBaseIcon, StrokeWidthBoldIcon, StrokeWidthExtraBoldIcon, DotsHorizontalIcon, DuplicateIcon } from "@/components/draw/excalidraw-icons";
 import { paint, STROKES } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
+import { endOf, step } from "@/lib/plot/folders";
 import { shownName } from "@/lib/plot/read";
 import type { Column, Look, Row } from "@/lib/plot/state";
 import { Act, Choices, Entry, Pop, Section, Tap, usePadState, usePlot, type Choice } from "./parts";
@@ -81,12 +82,12 @@ function kindsOf(pad: ReturnType<typeof usePlot>["pad"], id: string, column?: nu
 }
 
 /** The button at the end of a row, and what it opens. */
-export function RowMenu({ row, index, count }: { row: Row; index: number; count: number }) {
+export function RowMenu({ row }: { row: Row }) {
   const { touch } = usePlot();
   return (
     <Pop
       name="Look"
-      side={touch ? "top" : "left"}
+      side={touch ? "top" : "right"}
       align={touch ? "end" : "start"}
       trigger={
         <Tap className="size-7 text-muted-foreground aria-expanded:bg-accent" aria-label="More" title="More">
@@ -94,14 +95,18 @@ export function RowMenu({ row, index, count }: { row: Row; index: number; count:
         </Tap>
       }
     >
-      {(close) => <Panel row={row} index={index} count={count} close={close} />}
+      {(close) => <Panel row={row} close={close} />}
     </Pop>
   );
 }
 
-function Panel({ row, index, count, close }: { row: Row; index: number; count: number; close: () => void }) {
+function Panel({ row, close }: { row: Row; close: () => void }) {
   const { pad } = usePlot();
   const draws = usePadState((s) => s.draws.has(row.id));
+  const up = usePadState((s) => !!step(s.plot.rows, row.id, -1));
+  const down = usePadState((s) => !!step(s.plot.rows, row.id, 1));
+  const rows = usePadState((s) => s.plot.rows);
+  const folders = row.kind === "folder" ? [] : rows.filter((r) => r.kind === "folder");
   const [column, setColumn] = useState(1);
   const table = row.kind === "table" ? row : undefined;
   const at = table ? Math.min(column, table.columns.length - 1) : undefined;
@@ -116,7 +121,7 @@ function Panel({ row, index, count, close }: { row: Row; index: number; count: n
       {table && table.columns.length > 2 && (
         <Section label="Column">
           {table.columns.slice(1).map((c, i) => (
-            <Tap key={i} className="w-auto min-w-8 px-2 text-[13px] pointer-coarse:min-w-11" aria-pressed={at === i + 1} onClick={() => setColumn(i + 1)}>
+            <Tap key={i} className="w-auto min-w-8 px-2 text-[13px] pointer-coarse:w-auto pointer-coarse:min-w-11" aria-pressed={at === i + 1} onClick={() => setColumn(i + 1)}>
               {shownName(c.latex.replace(/[{}\\ ]/g, "")) || i + 1}
             </Tap>
           ))}
@@ -147,11 +152,25 @@ function Panel({ row, index, count, close }: { row: Row; index: number; count: n
           </Section>
         </>
       )}
+      {!!folders.length && (
+        <Section label="Folder" className="max-w-[232px] pointer-coarse:max-w-[306px]">
+          {[undefined, ...folders].map((f) => (
+            <Tap
+              key={f?.id ?? "none"}
+              className="w-auto max-w-full min-w-8 px-2 text-[13px] pointer-coarse:w-auto pointer-coarse:min-w-11"
+              aria-pressed={row.in === f?.id}
+              onClick={() => row.in !== f?.id && pad.move(row.id, f ? { folder: f.id } : { before: rows[endOf(rows, rows.findIndex((r) => r.id === row.in))]?.id })}
+            >
+              <span className="truncate">{f ? f.text.trim() || "Folder" : "None"}</span>
+            </Tap>
+          ))}
+        </Section>
+      )}
       <div className={cn("flex items-center gap-0.5", draws && "-mx-3 -mb-1 border-t px-3 pt-2")}>
-        <Act name="Move up" hint="Alt+↑" disabled={index === 0} onClick={() => pad.move(row.id, index - 1)}>
+        <Act name="Move up" hint="Alt+↑" disabled={!up} onClick={() => pad.step(row.id, -1)}>
           <ArrowUp />
         </Act>
-        <Act name="Move down" hint="Alt+↓" disabled={index === count - 1} onClick={() => pad.move(row.id, index + 1)}>
+        <Act name="Move down" hint="Alt+↓" disabled={!down} onClick={() => pad.step(row.id, 1)}>
           <ArrowDown />
         </Act>
         <Act
@@ -163,6 +182,17 @@ function Panel({ row, index, count, close }: { row: Row; index: number; count: n
         >
           {DuplicateIcon}
         </Act>
+        {row.kind === "folder" && (
+          <Act
+            name="Take the rows out"
+            onClick={() => {
+              close();
+              pad.ungroup(row.id);
+            }}
+          >
+            <FolderMinus />
+          </Act>
+        )}
         {table && table.columns.length > 2 && at && (
           <Button variant="ghost" size="sm" className="ml-auto text-[13px] pointer-coarse:h-11" onClick={() => pad.patch(row.id, { columns: table.columns.filter((_, i) => i !== at) })}>
             Delete the column

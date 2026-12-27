@@ -1,6 +1,7 @@
 // The canvas of the flat plot: painting it, and all that is done on it with a
 // pointer or the keys. It paints at most once a frame, and only when something
 // has changed.
+import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf, wheelZoom } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
 import { snapped, written } from "./numbers";
 import { layersOf, paintPlot, type Layer } from "./paint";
@@ -76,11 +77,64 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     soon();
   };
 
+  // Moving on by itself ---------------------------------------------------------------
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let [vx, vy] = [0, 0];
+  /** What the units of a pixel still have to be multiplied by, about a place that stays. */
+  let zooming: { by: number; X: number; Y: number } | undefined;
+  let going = 0;
+  let last = 0;
+  /** It is this that moves the view, and nobody else. */
+  let own = false;
+  function halt() {
+    cancelAnimationFrame(going);
+    [vx, vy, going, last, zooming] = [0, 0, 0, 0, undefined];
+  }
+  const go = () => void (going ||= requestAnimationFrame(onward));
+  function onward(time: number) {
+    going = 0;
+    const dt = last ? framesSince(last, time) : 1;
+    last = time;
+    let next = now();
+    const on = coast(vx, vy, dt);
+    ({ vx, vy } = on);
+    next = panned(next, on.dx, on.dy);
+    if (zooming) {
+      const { by, X, Y } = zooming;
+      const part = 1 / easedZoom(1, 1 / by, dt);
+      const nearer = zoomed(next, X, Y, part);
+      zooming = nearer === next || part === by ? undefined : { by: by / part, X, Y };
+      next = nearer;
+    }
+    own = true;
+    look(next);
+    own = false;
+    if (zooming || coasts(vx, vy)) go();
+    else halt();
+    paint();
+  }
+  function ease(by: number, X: number, Y: number) {
+    pad.stay();
+    if (still.matches) return look(zoomed(now(), X, Y, by));
+    [vx, vy] = [0, 0];
+    zooming = { by: by * (zooming?.by ?? 1), X, Y };
+    go();
+  }
+  /** Any key or press ends it, wherever it is. More of the same zoom adds to what is left of it. */
+  function interrupt(e: Event) {
+    pad.stay();
+    const more = e instanceof KeyboardEvent ? e.target === canvas && "+=-".includes(e.key) : e.target !== canvas;
+    if (!more || !zooming) halt();
+  }
+
   // Pointers -----------------------------------------------------------------------
   type Point = { X: number; Y: number };
   const down_ = new Map<number, Point>();
+  /** How fast it is dragged, by its last places. */
+  type Pace = Point & { time: number; vx: number; vy: number; far: number };
+  const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; only?: "x" | "y"; stretch?: boolean }
+    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
     | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number }
     | { do: "trace"; on: Layer }
@@ -144,7 +198,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     if (down_.size > 2) return;
     const s = now();
-    const pan = () => void (doing = { do: "pan", from: s, ...p, moved: false, stretch: e.shiftKey });
+    const pan = () => void (doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), stretch: e.shiftKey });
     if (e.shiftKey) return pan();
     const { point, spot, fixed, line } = under(p, e.pointerType !== "mouse");
     if (point) {
@@ -188,7 +242,12 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
         doing.only = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
         cursor();
       }
-      if (!doing.stretch) return look(panned(doing.from, dx, dy));
+      if (!doing.stretch) {
+        const { pace: was } = doing;
+        const [bx, by, ms] = [p.X - was.X, p.Y - was.Y, e.timeStamp - was.time];
+        doing.pace = { ...p, time: e.timeStamp, vx: speedOf(was.vx, bx, ms), vy: speedOf(was.vy, by, ms), far: was.far + Math.hypot(bx, by) };
+        return look(panned(doing.from, dx, dy));
+      }
       // One axis, about the middle of what is seen.
       const { from, only } = doing;
       const [X, Y] = [covered.left + (size.w - covered.left - covered.right) / 2, covered.top + (size.h - covered.top - covered.bottom) / 2];
@@ -210,12 +269,19 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing?.do === "pinch" && down_.size) {
       // The finger that is left goes on moving it.
       const [p] = down_.values();
-      doing = { do: "pan", from: now(), ...p, moved: true };
+      doing = { do: "pan", from: now(), ...p, moved: true, pace: pace(p, e) };
       return;
     }
     if (doing?.do === "pan" && !doing.moved && e.type === "pointerup") {
       put();
       pad.lead(undefined);
+    }
+    if (doing?.do === "pan" && doing.moved && !doing.stretch && e.type === "pointerup" && !still.matches) {
+      const { time, far, ...speed } = doing.pace;
+      if (far >= SHORT && e.timeStamp - time < HELD_MS) {
+        ({ vx, vy } = flick(speed.vx, speed.vy, e.pointerType !== "mouse", size.w, size.h));
+        if (coasts(vx, vy)) go();
+      }
     }
     if (doing?.do === "drag") pad.settle();
     if (!down_.size) doing = undefined;
@@ -236,16 +302,15 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const leave = () => void (passing && put());
   function wheel(e: WheelEvent) {
     e.preventDefault();
+    if (doing) return;
     const { X, Y } = at(e);
-    const turned = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
-    // Two fingers on a trackpad that move apart come as a wheel with Ctrl.
-    const by = Math.exp(Math.max(-60, Math.min(60, turned)) * (e.ctrlKey ? 0.01 : 0.0024));
-    look(zoomed(now(), X, Y, by));
+    // Two fingers on a trackpad that move apart come as a wheel with Ctrl, in much smaller steps.
+    ease(e.ctrlKey ? Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.01) : wheelZoom(e), X, Y);
   }
 
   function zoom(by: number) {
     const [X, Y] = [covered.left + (size.w - covered.left - covered.right) / 2, covered.top + (size.h - covered.top - covered.bottom) / 2];
-    pad.glide(kept(zoomed(now(), X, Y, by), covered));
+    ease(by, X, Y);
   }
   function key(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -266,6 +331,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   }
 
   pad.zoom = zoom;
+  pad.halt = halt;
+  document.addEventListener("pointerdown", interrupt, true);
+  document.addEventListener("keydown", interrupt, true);
   const watch = new ResizeObserver(measure);
   watch.observe(canvas);
   const listeners: [string, (e: any) => void][] = [["pointerdown", begin], ["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["pointerleave", leave], ["keydown", key]];
@@ -275,6 +343,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     onPaint(soon),
     store.subscribe((next, last) => {
       if (next.plot !== last.plot || next.lead !== last.lead) want();
+      // Put somewhere else, or something was typed. What a slider does that plays is neither.
+      if ((!own && next.plot.view !== last.plot.view) || (next.plot.rows !== last.plot.rows && !next.playing.size)) halt();
       // What was read off belongs to the rows as they were.
       if (mark && !doing && next.plot.rows !== last.plot.rows) put();
       soon();
@@ -298,7 +368,10 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       pad.look({ view: y ? { x, y, ratio: (y[1] - y[0]) / h / ((x[1] - x[0]) / w) } : { x, y: seen.y, ratio: 1 } });
     },
     close() {
-      pad.zoom = undefined;
+      halt();
+      pad.zoom = pad.halt = undefined;
+      document.removeEventListener("pointerdown", interrupt, true);
+      document.removeEventListener("keydown", interrupt, true);
       cancelAnimationFrame(frame);
       watch.disconnect();
       for (const [name, run] of listeners) canvas.removeEventListener(name, run);

@@ -2,7 +2,7 @@
 // over the paper: full where the light falls, less in the shade. In the dark the
 // shade is dark and on white it is pale, and lib/draw/recolor.ts can turn a
 // picture on white into one in the dark, because it reads just those shares.
-import { AWAY } from "./space-view";
+import { DEEP } from "./space-view";
 
 export const SHADE = {
   /** Turned away from the light, and facing it. */
@@ -24,16 +24,17 @@ const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 const EYE = /* glsl */ `
 uniform mat3 uTurn;
 uniform vec4 uLens;
+uniform vec3 uPivot;
+uniform float uAway;
 uniform float uLift;
-const float AWAY = ${f(AWAY)};
-const float NEAR = AWAY - 2.6;
-const float FAR = AWAY + 2.6;
-const float SPAN = 2.0 * FAR * NEAR / (FAR - NEAR);
 /** Lifted a little towards the eye: only in how deep it is, not in where it is seen. */
 vec4 seen(vec3 p, float lift) {
-  vec3 v = uTurn * p;
-  float w = AWAY - v.z;
-  return vec4(v.xy * uLens.xy + uLens.zw * w, (FAR + NEAR) / (FAR - NEAR) * w - SPAN * (1.0 + lift / AWAY), w);
+  vec3 v = uTurn * (p - uPivot);
+  float w = uAway - v.z;
+  float near = uAway * (1.0 - ${f(DEEP)});
+  float far = uAway * (1.0 + ${f(DEEP)});
+  float span = 2.0 * far * near / (far - near);
+  return vec4(v.xy * uLens.xy + uLens.zw * w, (far + near) / (far - near) * w - span * (1.0 + lift / uAway), w);
 }
 `;
 
@@ -79,6 +80,8 @@ void main() {
   fragment: /* glsl */ `
 precision highp float;
 uniform mat3 uTurn;
+uniform vec3 uPivot;
+uniform float uAway;
 uniform vec3 uPaper;
 uniform float uDots;
 uniform float uClear;
@@ -107,7 +110,7 @@ void main() {
 
   vec3 n = normalize(uTurn * vUpright);
   vec3 at = uTurn * vPlace;
-  vec3 look = normalize(vec3(0.0, 0.0, ${f(AWAY)}) - at);
+  vec3 look = normalize(vec3(0.0, 0.0, uAway) - uTurn * (vPlace - uPivot));
   float facing = dot(n, look);
   if (facing < 0.0) { n = -n; facing = -facing; }
   // One soft lamp, up and to the left of whoever looks.

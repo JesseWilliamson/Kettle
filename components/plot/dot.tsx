@@ -1,11 +1,11 @@
 "use client";
 
 // The colour of a row, which shows and hides it.
-import { TriangleAlert } from "lucide-react";
+import { FolderClosed, FolderOpen, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { paint } from "@/lib/draw/palette";
 import { useLook } from "@/lib/draw/theme";
-import type { Look, Row } from "@/lib/plot/state";
+import type { Folder, Look, Row } from "@/lib/plot/state";
 import { usePlot } from "./parts";
 
 export function Dot({ row, column, small }: { row: Row; column?: number; small?: boolean }) {
@@ -27,6 +27,25 @@ export function Dot({ row, column, small }: { row: Row; column?: number; small?:
         className={cn("block rounded-full border-2 transition-[scale,background-color] duration-120 group-hover/dot:scale-112", small ? "size-3" : "size-4")}
         style={{ borderColor: paint(look.color), background: hidden ? "transparent" : paint(look.color) }}
       />
+    </button>
+  );
+}
+
+/** The same for all that is in a folder. */
+export function FolderDot({ row }: { row: Folder }) {
+  const { pad } = usePlot();
+  const name = row.hidden ? "Show all in it" : "Hide all in it";
+  const Icon = row.closed ? FolderClosed : FolderOpen;
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      aria-pressed={!row.hidden}
+      title={name}
+      className="grid size-7 place-items-center rounded-[7px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand aria-[pressed=false]:opacity-45 pointer-coarse:size-11"
+      onClick={() => pad.patch<Folder>(row.id, { hidden: !row.hidden || undefined })}
+    >
+      <Icon className={row.hidden ? "size-[18px]" : "size-[18px] fill-current/20"} aria-hidden="true" />
     </button>
   );
 }

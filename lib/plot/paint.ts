@@ -5,6 +5,7 @@
 import { paint } from "@/lib/draw/palette";
 import { end, start, type Path, type View } from "./curves";
 import type { Drawn } from "./engine";
+import { asDrawn } from "./folders";
 import { niceStep, written } from "./numbers";
 import { WIDTHS, type Look, type Plot, type Row, type Settings } from "./state";
 import { across, down, viewOf, type Shown, type Sides } from "./view";
@@ -35,7 +36,7 @@ const SHADE = 0.15;
 export const lookOf = (row: Row, shape: { column?: number }): Look | undefined => (row.kind === "maths" ? row : row.kind === "table" ? row.columns[shape.column ?? 1] : undefined);
 /** What to paint, those at the top of the list last. */
 export const layersOf = (plot: Pick<Plot, "rows">, made: (id: string) => { drawn: readonly Drawn[]; view: View } | undefined): Layer[] =>
-  plot.rows.flatMap((row) => {
+  asDrawn(plot.rows).flatMap((row) => {
     const { drawn, view } = made(row.id) ?? {};
     return (drawn ?? []).flatMap((shape) => {
       const look = lookOf(row, shape);

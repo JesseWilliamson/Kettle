@@ -40,8 +40,8 @@ export function Menu({ onAxes, onHelp, className }: { onAxes: () => void; onHelp
       </DropdownMenuTrigger>
       <DropdownMenuContent
         data-plot-part
-        side="top"
-        align="end"
+        side="left"
+        align="start"
         sideOffset={8}
         collisionPadding={8}
         className="min-w-[230px]"

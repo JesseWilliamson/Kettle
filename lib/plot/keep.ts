@@ -11,23 +11,21 @@ const SETTLE_MS = 700;
 export function keep(pad: () => Pad | undefined, key: () => string) {
   let due: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
-  /** Counts plots put here from outside: a picture of the one before is out of date. */
-  let turn = 0;
   let rendering: Promise<void> = Promise.resolve();
 
   function draw(): Promise<void> {
     clearTimeout(due);
-    const plot = pad()?.store.getState().plot;
-    if (!dirty || !plot) return rendering;
+    const from = plots.ahead(key());
+    if (!dirty || !from) return rendering;
     dirty = false;
-    const mine = turn;
+    const { plot } = from;
     rendering = rendering
       .then(() => renderPlot(plot))
       .then(
-        // One that has changed since stays marked, until its own picture is there.
-        (next) => void (mine === turn && (plots.set(key(), next), dirty && plots.setMarked(key(), true))),
+        (next) => plots.made(from, plot, next),
         (e) => console.error("plot", e),
       );
+    from.making = rendering;
     return rendering;
   }
   return {
@@ -35,15 +33,14 @@ export function keep(pad: () => Pad | undefined, key: () => string) {
     changed(plot: Plot) {
       const { draft, marked } = plots.state(key());
       // Looking around on an empty one is nothing to send.
-      if (!dirty && !draft && !marked && isEmpty(plot)) return;
+      if (!dirty && !draft && !marked && !plots.ahead(key()) && isEmpty(plot)) return;
       dirty = true;
-      plots.setMarked(key(), !isEmpty(plot));
+      plots.changed(key(), plot);
       clearTimeout(due);
       due = setTimeout(draw, SETTLE_MS);
     },
     flush: draw,
     show(draft?: PlotDraft) {
-      turn++;
       dirty = false;
       clearTimeout(due);
       pad()?.show(draft?.plot);

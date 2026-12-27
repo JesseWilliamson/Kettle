@@ -89,11 +89,38 @@ test("a new row takes the place of an empty last one", () => {
 });
 test("rows are moved and copied", () => {
   const { pad, latexes, id } = make("a=1", "b=2", "c=3");
-  pad.move(id(0), 2);
+  pad.move(id(0), {});
   expect(latexes()).toEqual(["b=2", "c=3", "a=1"]);
   pad.duplicate(id(0));
   expect(latexes()).toEqual(["b=2", "b=2", "c=3", "a=1"]);
   expect(new Set(pad.store.getState().plot.rows.map((r) => r.id)).size).toBe(4);
+});
+test("folders: rows go in and out, and what is done to one counts for all in it", () => {
+  const { pad, latexes, id } = make("a=1", "b=2");
+  pad.addFolder(id(0));
+  const folder = id(1);
+  expect(pad.store.getState().focus?.id).toBe(folder);
+  pad.addMaths(folder, "c=3");
+  pad.addMaths(id(2), "d=4");
+  const inside = () => pad.store.getState().plot.rows.flatMap((r) => (r.in === folder && r.kind === "maths" ? [r.latex] : []));
+  expect(inside()).toEqual(["c=3", "d=4"]);
+  pad.step(id(0), 1);
+  expect(inside()).toEqual(["a=1", "c=3", "d=4"]);
+  pad.duplicate(folder);
+  expect(latexes()).toHaveLength(9);
+  pad.remove(id(4));
+  expect(latexes()).toHaveLength(5);
+  // Going to a row in a closed one opens it.
+  pad.patch(folder, { closed: true });
+  pad.focus(id(2));
+  expect(pad.find(folder)).not.toHaveProperty("closed", true);
+  pad.ungroup(folder);
+  expect(latexes()).toEqual(["a=1", "c=3", "d=4", "b=2"]);
+  expect(inside()).toEqual([]);
+  pad.undo();
+  expect(inside()).toEqual(["a=1", "c=3", "d=4"]);
+  pad.remove(folder);
+  expect(latexes()).toEqual(["b=2"]);
 });
 test("a point that is dragged writes its numbers and its sliders", async () => {
   const { pad, latexes, read, id } = make("(a,2)", "a=1", "P=(3,4)");
