@@ -102,7 +102,10 @@ export function turnedBy(box: Turned, round: number, up: number): Turned {
 
 const LEAST = 1e-6;
 const MOST = 1e9;
-/** Holds `factor` times as much on every side, about its middle. */
+/**
+ * Holds `factor` times as much on every side. What it is turned about stays where it is: 0, or the
+ * place in the box that is nearest to it. So does the share of each side that is on either side of 0.
+ */
 export function zoomedBy(box: Turned, factor: number): Turned {
   const sizes = SIDES.map((k) => half(box[k]));
   // Far from 0 there are no numbers left between two that are very close.
@@ -113,8 +116,11 @@ export function zoomedBy(box: Turned, factor: number): Turned {
   const side = (k: (typeof SIDES)[number], i: number): Span => {
     // What it holds is stored and told to the teacher: 3.8462, not 3.846153846153.
     const grain = 10 ** (Math.floor(Math.log10(sizes[i] * by)) - 5);
-    const round = (v: number) => Number((Math.round(v / grain) * grain).toPrecision(15));
-    return [round(middle(box[k]) - sizes[i] * by), round(middle(box[k]) + sizes[i] * by)];
+    // Below 0 as above it: rounded always upwards, a box around 0 would leave it, and what is little far out is a lot near by.
+    const round = (v: number) => Math.sign(v) * Number((Math.round(Math.abs(v) / grain) * grain).toPrecision(15)) || 0;
+    const [a, b] = box[k];
+    const stays = Math.min(b, Math.max(a, 0));
+    return [a === stays ? a : round(stays + (a - stays) * by), b === stays ? b : round(stays + (b - stays) * by)];
   };
   return { ...box, x: side("x", 0), y: side("y", 1), z: side("z", 2) };
 }

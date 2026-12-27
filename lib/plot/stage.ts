@@ -1,7 +1,7 @@
 // The canvas of the flat plot: painting it, and all that is done on it with a
 // pointer or the keys. It paints at most once a frame, and only when something
 // has changed.
-import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf, wheelZoom } from "@/lib/coast";
+import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
 import { snappedOn, written } from "./numbers";
 import { canMove } from "./sheet";
@@ -10,6 +10,7 @@ import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph } from "./near";
 import type { Pad } from "./pad";
 import type { Span } from "./state";
+import { further, wheeled } from "./wheel";
 import { across, down, kept, logsOf, numberAt, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
 
 /** A place on the plot that is read off. */
@@ -121,11 +122,12 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     else halt();
     paint();
   }
-  function ease(by: number, X: number, Y: number) {
+  function ease(by: number, X: number, Y: number, wheel = false) {
     pad.stay();
     if (still.matches) return look(zoomed(now(), X, Y, by));
     [vx, vy] = [0, 0];
-    zooming = { by: by * (zooming?.by ?? 1), X, Y };
+    const left = zooming?.by ?? 1;
+    zooming = { by: wheel ? further(left, by) : left * by, X, Y };
     go();
   }
   /** Any key or press ends it, wherever it is. More of the same zoom adds to what is left of it. */
@@ -345,8 +347,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     e.preventDefault();
     if (doing) return;
     const { X, Y } = at(e);
-    // Two fingers on a trackpad that move apart come as a wheel with Ctrl, in much smaller steps.
-    ease(e.ctrlKey ? Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.01) : wheelZoom(e), X, Y);
+    const { by, pinch } = wheeled(e);
+    ease(by, X, Y, !pinch);
   }
 
   function zoom(by: number) {

@@ -317,6 +317,58 @@ test("in 3D it turns about 0, 0, 0, whatever the axes hold, and goes on turning 
   await turns("without the list");
 });
 
+test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays where it is", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(0,0,0)");
+  const axes = page.getByRole("dialog", { name: "Axes" });
+  const end = async (name: string) => {
+    await plot.menu("Axes in detail…");
+    const value = Number((await axes.getByRole("textbox", { name }).inputValue()).replace("−", "-"));
+    await page.keyboard.press("Escape");
+    await expect(axes).toBeHidden();
+    return value;
+  };
+  const notches = async (n: number, way: number) => {
+    const { x, y, width } = (await plot.canvas.boundingBox())!;
+    await page.mouse.move(x + width / 4, y + 120);
+    for (let i = 0; i < n; i++) await page.mouse.wheel(0, 120 * way);
+  };
+  const wide = async () => (await end("x to")) - (await end("x from"));
+  const before = await wide();
+  await notches(1, 1);
+  await page.waitForTimeout(700);
+  expect((await wide()) / before).toBeCloseTo(1.1, 2);
+  await plot.button("Plot in 3D").click();
+  await expect(plot.surface.getByText("Drag to turn it", { exact: false })).toBeAttached({ timeout: 20_000 });
+  await plot.menu("Axes in detail…");
+  for (const axis of ["x", "y", "z"]) {
+    await axes.getByRole("textbox", { name: `${axis} from` }).fill("-9");
+    await axes.getByRole("textbox", { name: `${axis} to` }).fill("29");
+  }
+  await axes.getByRole("button", { name: "Done" }).click();
+  await expect.poll(async () => (await plot.dot()).share).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  const at = await plot.dot();
+  const stays = async (say: string) => {
+    const { x, y } = await plot.dot();
+    expect(Math.hypot(x - at.x, y - at.y), say).toBeLessThan(1.5);
+  };
+  await notches(1, 1);
+  await page.waitForTimeout(700);
+  await stays("one notch out");
+  expect(await end("x to")).toBeCloseTo(31.9, 2);
+  expect(await end("z from")).toBeCloseTo(-9.9, 2);
+  // Many at once don't fly off.
+  await notches(40, -1);
+  await stays("while it goes in");
+  await page.waitForTimeout(900);
+  await stays("further in");
+  expect(await end("x to")).toBeGreaterThan(0.3);
+  await notches(40, 1);
+  await page.waitForTimeout(900);
+  await stays("and out again");
+});
+
 test("the plot coasts after a quick drag and glides to another zoom, until something else is done", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(-2,0)");
@@ -349,7 +401,7 @@ test("the plot coasts after a quick drag and glides to another zoom, until somet
     await page.waitForTimeout(400);
   }
   // It gets to its zoom in steps, and two presses that follow each other count both.
-  const { x: near } = await plot.at(-2 * 1.7 ** 2, 0);
+  const { x: near } = await plot.at(-2 * 1.3 ** 2, 0);
   await plot.button("Zoom in").dblclick();
   await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -331,11 +331,11 @@ function Beside({ onAxes, onHelp, small }: { onAxes: () => void; onHelp: () => v
         away && <div className={cn(bar, "animate-in p-0.5 duration-120 fade-in-0")}>{home}</div>
       ) : (
         <div className={cn(bar, "flex flex-col gap-0.5 p-0.5")} role="group" aria-label="Zoom">
-          <Act name="Zoom in" hint="+" onClick={() => by(1 / 1.7)}>
+          <Act name="Zoom in" hint="+" onClick={() => by(1 / 1.3)}>
             {ZoomInIcon}
           </Act>
           {home}
-          <Act name="Zoom out" hint="−" onClick={() => by(1.7)}>
+          <Act name="Zoom out" hint="−" onClick={() => by(1.3)}>
             {ZoomOutIcon}
           </Act>
         </div>

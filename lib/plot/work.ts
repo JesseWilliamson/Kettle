@@ -52,6 +52,9 @@ const told = (rows: readonly Row[]) => rows.map((r) => (r.kind === "picture" ? {
 const stepped = ({ x, y, z }: Box, { axis }: Settings): Box => ({ x, y, z, ...(axis ? { steps: ([x, y, z] as const).map((s, i) => axisStep((s[1] - s[0]) / 7, axis[(["x", "y", "z"] as const)[i]]).step) } : {}) });
 const isHidden = (r: Row) => (r.kind === "maths" || r.kind === "picture" ? !!r.hidden : r.kind === "table" && r.columns.slice(1).every((c) => c.hidden));
 
+/** Whether there is anything of it in the box. */
+const isThere = (b: Built) => (b.as === "mesh" ? b.mesh.index : b.as === "trail" ? b.trail.at : b.at).length > 0;
+
 export class Work {
   readings: Record<string, Reading> = {};
   readonly flat = new Map<string, Flat>();
@@ -73,6 +76,7 @@ export class Work {
   private versions: Record<string, number> = {};
   /** What is drawn at the moment. */
   private target?: View;
+  /** How long each takes while things change: not the fine triangles of a surface, whose quick ones are there much sooner. */
   private took = new Map<string, number>();
   private turn = 0;
   private drawnAt = new Map<string, number>();
@@ -184,7 +188,9 @@ export class Work {
     const { rows, space, settings, view } = wanted;
     const box = stepped(wanted.box, settings);
     const rested = this.once ? Infinity : performance.now() - this.moved;
-    const slow = (id: string) => rested < REST_MS && (this.took.get(id) ?? 0) > SLOW_MS;
+    // Nothing to show meanwhile: that doesn't wait, or it would stay away for as long as it is zoomed.
+    const bare = (id: string) => space && !this.wrong.has(id) && !this.solid.get(id)?.built.some(isThere);
+    const slow = (id: string) => rested < REST_MS && (this.took.get(id) ?? 0) > SLOW_MS && !bare(id);
     const hidden = new Set(asDrawn(rows).filter(isHidden).map((r) => r.id));
     const ids = Object.keys(this.versions).filter((id) => !hidden.has(id) && !this.lost.has(this.versions[id]));
     // What was read is shown before more is read, or a slider that plays would never be seen to move.
@@ -266,7 +272,7 @@ export class Work {
       const news = wrong !== this.wrong.get(ask.id);
       if (wrong) this.wrong.set(ask.id, wrong);
       else this.wrong.delete(ask.id);
-      this.took.set(ask.id, ms);
+      if (ask.do === "flat" || ask.detail < 1) this.took.set(ask.id, ms);
       this.drawnAt.set(ask.id, ++this.turn);
       this.changed(news);
     }

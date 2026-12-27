@@ -1,7 +1,8 @@
 // Turning and zooming the box by hand: mouse, trackpad, fingers and keys. It
 // reports where the box has got to and draws nothing.
-import { coast, coasts, flick, framesSince, HELD_MS, share, SHORT, speedOf, wheelZoom } from "@/lib/coast";
+import { coast, coasts, flick, framesSince, HELD_MS, share, SHORT, speedOf } from "@/lib/coast";
 import { sameBox, turnedBy, zoomedBy, type Turned } from "./space-view";
+import { further, wheeled } from "./wheel";
 
 type Point = { x: number; y: number };
 const DEGREE = Math.PI / 180;
@@ -147,9 +148,12 @@ export function takeInHand(
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    // Pinching on a trackpad arrives as a wheel with Ctrl, in much smaller steps.
-    const by = e.ctrlKey ? Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.01) : wheelZoom(e);
-    glide((from) => zoomedBy(from, by));
+    const { by, pinch } = wheeled(e);
+    const wide = ({ x }: Turned) => x[1] - x[0];
+    glide((from) => {
+      const left = wide(from) / wide(box);
+      return zoomedBy(from, pinch ? by : further(left, by) / left);
+    });
   };
   const key = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return halt();

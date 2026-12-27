@@ -5,7 +5,7 @@ import { emptyPlot, maths, type Plot, type Row } from "./state";
 import { Work, type Wanted } from "./work";
 
 /** The worker, in the same thread. */
-function helper(asked: Ask[], over: (ask: Ask) => Answer | "silence" | undefined = () => undefined) {
+function helper(asked: Ask[], over: (ask: Ask) => Answer | "silence" | undefined = () => undefined, ms: (ask: Ask) => number = () => 0) {
   const engine = new Engine();
   const self = {
     onmessage: null as ((e: { data: Answer }) => void) | null,
@@ -15,7 +15,7 @@ function helper(asked: Ask[], over: (ask: Ask) => Answer | "silence" | undefined
       asked.push(ask);
       const own = over(ask);
       if (own === "silence") return;
-      setTimeout(() => !self.gone && self.onmessage?.({ data: own ?? answer(engine, ask) }));
+      setTimeout(() => !self.gone && self.onmessage?.({ data: own ?? answer(engine, ask) }), ms(ask));
     },
     terminate: () => void (self.gone = true),
   };
@@ -27,10 +27,10 @@ const wanted = (rows: Row[], more: Partial<Wanted> = {}): Wanted => ({ rows, spa
 const dos = (asked: Ask[]) => asked.map((a) => a.do + ("id" in a ? " " + a.id : ""));
 
 const open: Work[] = [];
-function work(over?: Parameters<typeof helper>[1], once = false) {
+function work(over?: Parameters<typeof helper>[1], once = false, ms?: Parameters<typeof helper>[2]) {
   const asked: Ask[] = [];
   const changed = vi.fn();
-  const made = new Work(changed, once, () => helper(asked, over));
+  const made = new Work(changed, once, () => helper(asked, over, ms));
   open.push(made);
   return { work: made, asked, changed, clear: () => void asked.splice(0) };
 }
@@ -118,6 +118,32 @@ describe("what the worker is asked", () => {
     const all = dos(asked).join().replaceAll("read,flat b", "").replace(/,/g, "");
     expect(all).toBe("");
   });
+});
+
+describe("a surface while the box is zoomed", () => {
+  const cube = (a: number, b: number): Wanted["box"] => ({ x: [a, b], y: [a, b], z: [a, b] });
+  const rows = [row("a", "z=\\sin x+\\cos y")];
+  const size = (w: Work) => w.solid.get("a")!.built.reduce((n, b) => n + (b.as === "mesh" ? b.mesh.index.length : 0), 0);
+  /** Out by a little every 16 ms, from a box that has nothing of it. */
+  async function out(w: Work, frames: number) {
+    for (let i = 1; i <= frames; i++) {
+      w.want(wanted(rows, { space: true, box: cube(4 - i / 8, 16 + i / 8) }));
+      await vi.advanceTimersByTimeAsync(16);
+    }
+  }
+  for (const [name, quick, fine] of [["whose fine triangles take long", 30, 500], ["that always takes long", 500, 500]] as const)
+    it(`${name} comes back as soon as it is in it, not only once all rests`, async () => {
+      vi.useFakeTimers();
+      const { work: w } = work(undefined, false, (ask) => (ask.do === "solid" ? (ask.detail < 1 ? quick : fine) : 0));
+      w.want(wanted(rows, { space: true, box: cube(4, 16) }));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(size(w)).toBe(0);
+      await out(w, 110);
+      expect(size(w)).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(w.solid.get("a")).toMatchObject({ detail: 1, box: cube(4 - 110 / 8, 16 + 110 / 8) });
+      vi.useRealTimers();
+    });
 });
 
 describe("a worker in trouble", () => {

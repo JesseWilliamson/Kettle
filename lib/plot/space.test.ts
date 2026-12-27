@@ -107,13 +107,35 @@ describe("another box", () => {
     expect(Math.abs(box.turn)).toBeLessThanOrEqual(Math.PI);
     expect(Math.cos(box.turn)).toBeCloseTo(Math.cos(START_BOX.turn + 100), 9);
   });
-  test("zooming holds as much more on every side, about the middle, in readable numbers", () => {
-    const box = zoomedBy({ ...START_BOX, y: [0, 4], z: [100, 102] }, 1 / 1.3);
+  test("zooming holds as much more on every side, about 0 or what is nearest to it, in readable numbers", () => {
+    const box = zoomedBy({ ...START_BOX, y: [-1, 4], z: [100, 102] }, 1 / 1.3);
     expect(box.x).toEqual([-3.84615, 3.84615]);
-    expect(box.y).toEqual([0.46154, 3.53846]);
-    expect(box.z[0] + box.z[1]).toBeCloseTo(202, 9);
-    expect(box.z[1] - box.z[0]).toBeCloseTo(2 / 1.3, 4);
+    expect(box.y).toEqual([-0.76923, 3.07692]);
+    expect(box.z).toEqual([100, 101.538462]);
+    expect(zoomedBy({ ...START_BOX, z: [-9, -4] }, 2).z).toEqual([-14, -4]);
     expect(zoomedBy(zoomedBy(START_BOX, 1.25), 0.8)).toEqual(START_BOX);
+  });
+  test("0 stays where it is drawn, however often and far it is zoomed", () => {
+    const at = (box: Turned) => seen(eyeOf(box, { w: 700, h: 500 }, { top: 0, right: 0, bottom: 0, left: 0 }, true), moved({ x: [-1, 1], y: [-1, 1], z: [-1, 1] }, box).shift);
+    const share = ([a, b]: Span) => a / (b - a);
+    for (const start of [START_BOX, { ...START_BOX, x: [-9, 29], y: [-9, 29], z: [-9, 29] } as Turned, { ...START_BOX, x: [-1, 9], y: [-30, 2] } as Turned]) {
+      const from = at(start);
+      let box = start;
+      const steps = Array.from({ length: 60 }, (_, i) => 1.5 ** Math.abs(Math.sin(i + 1)));
+      for (const by of [...steps, ...steps.map((s) => 1 / s), ...steps.map((s) => 1 / s), ...steps]) {
+        box = zoomedBy(box, by);
+        const { x, y } = at(box);
+        expect(Math.hypot(x - from.x, y - from.y)).toBeLessThan(0.1);
+      }
+      for (const k of ["x", "y", "z"] as const) expect(share(box[k])).toBeCloseTo(share(start[k]), 4);
+    }
+  });
+  test("a box around 0 is still around it after going very far out and back", () => {
+    let box = START_BOX;
+    for (let i = 0; i < 37; i++) box = zoomedBy(box, 1.5);
+    expect(box.x[1]).toBeGreaterThan(1e7);
+    for (let i = 0; i < 34; i++) box = zoomedBy(box, 1 / 1.5);
+    for (const k of ["x", "y", "z"] as const) expect(box[k][0]).toBe(-box[k][1]);
   });
   test("zooming has two ends, and always a way back", () => {
     for (const [factor, back] of [[0.5, 2], [2, 0.5]]) {
@@ -367,14 +389,22 @@ describe("by hand", () => {
     fire("keydown", { key: "+", ctrlKey: true });
     expect(frames).toHaveLength(0);
   });
-  test("the wheel zooms, one way and back", () => {
+  test("the wheel zooms a tenth a notch, one way and back", () => {
     const { told, fire } = held();
-    for (const deltaY of [-100, 100]) {
+    for (const [deltaY, to] of [[-120, 5 / 1.1], [120, 5]]) {
       fire("wheel", { deltaY });
       for (let i = 0; i < 60; i++) frame();
-      if (deltaY < 0) expect(told.at(-1)!.box.x[1]).toBeLessThan(4.5);
+      expect(told.at(-1)!.box.x[1]).toBeCloseTo(to, 3);
     }
-    expect(told.at(-1)!.box.x[1]).toBeCloseTo(5, 3);
+  });
+  test("a flick of the wheel takes it no further than half as much again, a pinch as far as the fingers go", () => {
+    const { told, fire } = held();
+    for (let i = 0; i < 50; i++) fire("wheel", { deltaY: 900 });
+    for (let i = 0; i < 90; i++) frame();
+    expect(told.at(-1)!.box.x[1]).toBeCloseTo(7.5, 3);
+    for (let i = 0; i < 50; i++) fire("wheel", { deltaY: -4, ctrlKey: true });
+    for (let i = 0; i < 90; i++) frame();
+    expect(told.at(-1)!.box.x[1]).toBeCloseTo(7.5 / Math.E ** 2, 3);
   });
   test("a box from elsewhere counts from then on, one that comes back late doesn't", () => {
     const { hand, told, pointer } = held();
