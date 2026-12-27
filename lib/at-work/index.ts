@@ -7,6 +7,7 @@ import { toast } from "@/components/toaster";
 import { preferences } from "@/lib/account";
 import { api, failure, type Job } from "@/lib/api";
 import { useNotes } from "@/lib/notes";
+import { usePdf } from "@/lib/pdf/status";
 import { getRoute } from "@/lib/route";
 import { atWork } from "@/lib/schema/graph";
 import { sessionFor, type Session } from "@/lib/sessions";
@@ -109,6 +110,7 @@ function rows(now: number): Row[] {
   return rowsOf({
     replies: [...writing].map(([chat, { doing, lookup }]) => ({ chat, title: title(chat), doing, lookup })).filter(known),
     lost: [...lost].map(([chat, why]) => ({ chat, title: title(chat), why })).filter(known),
+    pdf: usePdf.getState(),
     // How they are now isn't known without a connection.
     jobs: jobsLost ? jobs.filter((j) => !atWork(j)) : [...jobs, ...files],
     name,
@@ -132,8 +134,8 @@ function update() {
   const visible = shown.filter((r) => r.from <= now).map(({ from, until, ...row }) => ({ ...row, leaving: until !== undefined && until <= now }));
   if (JSON.stringify(visible) !== JSON.stringify(useAtWork.getState().rows)) useAtWork.setState({ rows: visible });
   // Not what had failed before the page was opened.
-  const ran = new Set(before.flatMap((r) => (r.state === "failed" ? [] : (r.jobs?.map((j) => j.id) ?? [r.chat]))));
-  const stopped = shown.find((r) => r.state === "failed" && !before.some((b) => b.key === r.key) && (r.jobs?.map((j) => j.id) ?? [r.chat]).some((id) => ran.has(id)));
+  const ran = new Set(before.flatMap((r) => (r.state === "failed" ? [] : (r.jobs?.map((j) => j.id) ?? [r.chat ?? "pdf"]))));
+  const stopped = shown.find((r) => r.state === "failed" && !before.some((b) => b.key === r.key) && (r.jobs?.map((j) => j.id) ?? [r.chat ?? "pdf"]).some((id) => ran.has(id)));
   if (stopped) useAtWork.setState({ said: `${stopped.agent} ${stopped.doing}: ${stopped.on}. ${stopped.why ?? ""}`, unseen: true });
 }
 useApp.subscribe(update);
@@ -141,8 +143,11 @@ useNotes.subscribe((now, before) => {
   if (now.list !== before.list || now.hidden !== before.hidden) update();
 });
 
+usePdf.subscribe(update);
+
 /** Takes a failed row out of the list, for good. */
-export function putAway({ chat, jobs = [] }: Row) {
+export function putAway({ key, chat, jobs = [] }: Row) {
+  if (key === "pdf-failed") return usePdf.setState({ failed: undefined });
   if (chat) lost.delete(chat);
   // Only what the server still lists can come back.
   const listed = new Set(getApp().jobs.map((j) => j.id));

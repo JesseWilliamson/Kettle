@@ -39,10 +39,10 @@ web app. Change it only together with every side that depends on it.
   one premise. Independent arguments for the same conclusion stay separate
   chains. Identity of a chain is (sorted premises, conclusion).
 - **Provenance**: every place a proposition or chain came up.
-  `{ source: "chat:<chatId>" | "note:<noteId>" | "src:<sourceId>", messageId?, part?, how?, at? }`.
+  `{ source: "chat:<chatId>" | "note:<noteId>" | "src:<sourceId>", messageId?, part?, how?, at?, page? }`.
   `part` is the fingerprint of the passage of a note. `how` ("gap" or "told", with
   `at`, when) marks a chat where it only came up; a chat without it showed that
-  they understand. `originOf` in `lib/schema/knowledge.ts` sums it up as notes,
+  they understand. `page` is the page of an imported PDF. `originOf` in `lib/schema/knowledge.ts` sums it up as notes,
   answers, both, or only a chat. For a
   chat, `messageId` is the assistant message that holds the question card the
   user answered: the answer has no bubble of its own to scroll to.
@@ -53,7 +53,7 @@ web app. Change it only together with every side that depends on it.
 ## Data shapes (JSON)
 
 ```ts
-type Provenance = { source: string; messageId?: string; part?: string; how?: "gap" | "told"; at?: string };
+type Provenance = { source: string; messageId?: string; part?: string; how?: "gap" | "told"; at?: string; page?: number };
 type Proposition = {
   id: string;            // "n_" + 12 random base62 chars, assigned by the merger
   name: string;          // 1–6 words
@@ -78,6 +78,7 @@ type Source = {
   status: "queued" | "extracting" | "done" | "partial" | "failed";
   error?: string;
   stats?: { propositions: number; chains: number; linked: number };
+  pdf?: { hash: string; pages: number; lost?: number[] };  // see "PDFs"
 };
 type Note = {             // written in Fillament; lib/schema/notes.ts
   id: string;            // "note_" + 12 random base62 chars, chosen by the page
@@ -121,7 +122,7 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `graph/memory.json` | `{ version: 1, nodes: Record<id, { reviews, state }>, backfilled? }`: the review log of each proposition and the FSRS state worked out from it |
 | `graph/checks.json` | `{ version: 1, settings: { facts, web, lookups }, notes: Record<noteId, { read?, check?, passages: Record<fp, { at, claims }> }> }` |
 | `graph/jobs.json` | `{ jobs: Job[] }` newest first, at most 100 kept |
-| `sources/<sourceId>.md` | the imported text |
+| `sources/<sourceId>.md` | the imported text; a PDF's says where each page begins |
 | `notes/<noteId>.json` | `Note` |
 | `notes/index.json` | `{ notes: (NoteSummary & { rev })[], removed?: string[] }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
@@ -178,7 +179,8 @@ assessesAnswer(messages, replyId) => boolean        // whether that reply comple
 
 - Text is split into chunks of about 12,000 tokens (chars / 4) on paragraph or
   exchange boundaries, processed oldest first, serially per source. An
-  exchange is never split.
+  exchange is never split. A PDF is also split after every 15th page, counted
+  from its first, so reading more of its pages later leaves the rest alone.
 - **Extractor**: sees only the chunk. Must call one tool, `submit_findings`,
   with `{ propositions, chains }` (local ids `p1…`). Lonely but relevant
   propositions are allowed. No learner, teacher, author or session references
@@ -336,6 +338,40 @@ what it changed. A dismissal lasts until the claim's words change; it hides the
 flag, but the teacher is still told and may not teach or test the claim as true.
 The user's words are never changed for them. `facts` and `web` switch it off.
 
+### PDFs (`lib/pdf`, `lib/server/page-reader.ts`)
+
+The browser takes the text out with pdf.js and imports it as Markdown. The file
+itself, and its password, never leave the browser and aren't kept.
+
+- **pdf.js** is copied to `public/pdfjs/<version>/` by `next.config.ts` and loaded
+  when the first PDF is chosen, never with a page: 0.55 MB zipped for the library
+  and its worker, more only for scans and rare fonts. It draws and reads; it runs no
+  script of the file, follows no link, and needs neither `eval` nor WebAssembly.
+- **Text**: `layout.ts` puts letters into lines, columns and blocks, and `text.ts`
+  makes Markdown of all pages together: running heads go, headings get their ranks,
+  divided words and sentences are joined.
+- **Pages** begin with a line of their own, `<!-- page 12 -->`, or
+  `<!-- page 12, from the picture -->`. `pages.ts` finds the page of a place in the
+  text. It is shared by both sides, and nothing else may write such a line.
+- **From the picture**: `needs-picture.ts` finds pages with formulas, scans, and
+  letters that say nothing. The browser draws each and `/v2/pdf/page` has Haiku 5.5
+  write it down as Markdown with LaTeX, with the file's letters beside it. After
+  15 seconds it answers with what there is (`done: false`), and the browser asks
+  again with that. A page whose words aren't mostly those of the file isn't
+  taken. It keeps its letters and is listed in `source.pdf.lost`; importing the
+  file again tries only those.
+- **Written pages are kept** in the browser (`kept.ts`, IndexedDB) until the import
+  is stored, so nothing is paid for twice after a closed tab or a lost connection.
+- **The same file** is known by the SHA-256 in `source.pdf.hash`, whatever its name.
+  Its new pages join those that are here.
+- **What it costs**: about 7 cents for 15 pages (45,000 letters), 13 with the fact
+  check, and 0.1 cent for a page from its picture. Above 40 pages the browser says
+  so first and lets the user choose chapters or pages (`choose.ts`), at most 400 at
+  a time. A file may have 100 MB and its text 2 MB.
+
+A finding's `messageId` is the number of its page in this case, which becomes
+`page` in its provenance; a checked claim has a `page` too.
+
 ### `cloud/chats.mjs` — server-side chat history
 
 ```js
@@ -405,7 +441,8 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/graph/jobs` | `{}` | `{ jobs }`: those at work, those done in the last 10 minutes, and what went wrong in the last day |
 | `/v2/graph/node` | `{ id }` | `{ node, supports, supportedBy }` |
 | `/v2/graph/search` | `{ query, limit? }` | `{ nodes }` |
-| `/v2/graph/import` | `{ path, text }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
+| `/v2/graph/import` | `{ path, text, pdf? }` | `{ source, job }` (≤ 2 MB text; extraction runs in the worker) |
+| `/v2/pdf/page` | `{ picture, letters?, written? }`, the picture as JPEG or PNG in base64 | `{ text, done }`: a page written down from its picture |
 | `/v2/graph/source` | `{ id }` | `{ text }` of an imported file |
 | `/v2/notes` | `{}` | `{ notes: NoteSummary[] }` |
 | `/v2/notes/get` | `{ id }` | `Note` |
@@ -430,7 +467,8 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 - Agents at work: a row for each reply being written (**Teacher**, also in a chat
   that isn't open) and for each kind of job, with what it works on: **Graph
   builder** (`chat`; `source` and `note`), **Fact checker** (`check`), **Review
-  planner** (`memory`). A click goes there. There is no progress bar, because
+  planner** (`memory`). A **PDF reader** is no job but this browser, and counts the
+  pages. A click goes there. There is no progress bar, because
   nobody knows how long a job takes. Work that is over within a moment doesn't
   show. What stopped says why for a day, to be tried again or dismissed. With
   nothing at work the list takes no room, and with the sidebar closed a dot on its
@@ -463,10 +501,12 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   is which, once something was tested. The user's own colour groups come before
   this, and notes are quieter than any proposition.
 - Library: a table of chats and notes. "Notes" are imported files and the notes
-  the user writes. Import files or folders here and follow their extraction.
+  the user writes. Import files or folders here (PDF, Markdown, text, ZIP) and
+  follow their extraction.
 - Note: an imported file, read-only because its propositions were extracted from
   that text, with what the graph has from it; or a written note, with autosave.
-  Both show what they added to the graph and their fact check.
+  Both show what they added to the graph and their fact check. What came from a
+  PDF says "p. 12" and leads to `/note/<id>#page-12`.
 - Settings: account, usage & limits, agent access (MCP tokens), notes (fact checks, web), appearance.
 
 ## The graph's layout

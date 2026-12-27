@@ -251,7 +251,7 @@ function Empty({ tab }: { tab?: Tab }) {
       >
         {chats
           ? "Ask about something you want to learn, and the chat will be kept here."
-          : "Write a note, or import Markdown and text files. What they say is added to your graph."}
+          : "Write a note, or import PDF, Markdown and text files. What they say is added to your graph."}
       </EmptyState>
     </div>
   );

@@ -42,7 +42,7 @@ test("two files are imported one at a time and followed into the graph", async (
   await expect(queue.getByRole("listitem").filter({ hasText: "Added" })).toHaveCount(2);
   await queue.getByText("Skipped 2 files").click();
   await queue.getByText("Empty", { exact: true }).waitFor();
-  await queue.getByText("Not a Markdown or text file").waitFor();
+  await queue.getByText("Not a PDF, Markdown or text file").waitFor();
   const alpha = ui.row("Alpha.md");
   await alpha.getByText(/Waiting|Reading/).waitFor();
   // The page asks again every few seconds while something is being read.
@@ -92,7 +92,7 @@ test("nothing to import, and files over 2 MB, are explained", async ({ open }) =
   const files = page.getByLabel("Choose files to import");
   await files.setInputFiles([file("Big.md", "x".repeat(2 * 1024 * 1024 + 1))]);
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "Nothing to import: 1 file skipped. Choose Markdown or text files.",
+    "Nothing to import: 1 file skipped. Choose PDF, Markdown or text files.",
   );
   expect(db.imports).toEqual([]);
 });

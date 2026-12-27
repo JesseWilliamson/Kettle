@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/page";
 import { Spinner } from "@/components/spinner";
+import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,6 +36,7 @@ import {
   enqueue,
   fromDrop,
   fromInput,
+  leftUnfinished,
   readFiles,
   retryFailed,
   useQueue,
@@ -56,8 +58,8 @@ export function useImporter() {
       if (!files.length)
         setProblem(
           skipped.length
-            ? "Nothing to import: " + plural(skipped.length, "file") + " skipped. Choose Markdown or text files."
-            : "Nothing to import. Choose Markdown or text files.",
+            ? "Nothing to import: " + plural(skipped.length, "file") + " skipped. Choose PDF, Markdown or text files."
+            : "Nothing to import. Choose PDF, Markdown or text files.",
         );
       else enqueue(files, skipped);
     } catch (e) {
@@ -66,6 +68,11 @@ export function useImporter() {
       setReading(false);
     }
   }
+  useEffect(() => {
+    void leftUnfinished().then((left) => {
+      if (left) toast("Fillament was closed while it was reading a PDF. Choose the file again to go on.", { ms: 10000 });
+    });
+  }, []);
   return {
     reading,
     problem,
@@ -106,7 +113,7 @@ export function ImportButton({ importer }: { importer: Importer }) {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <p className="px-2.5 py-1.5 text-[12.5px] leading-normal text-muted-foreground">
-            Markdown, text or ZIP files, up to 2 MB each. You can also drop them on this page.
+            PDF, Markdown, text or ZIP files. You can also drop them on this page.
           </p>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -121,6 +128,8 @@ const size = (bytes: number) =>
 
 const itemStates = {
   waiting: "Waiting",
+  reading: "Reading…",
+  same: "Already in your Library",
   uploading: "Uploading…",
   added: "Added",
   updated: "Updated",
@@ -128,6 +137,7 @@ const itemStates = {
 };
 function ItemIcon({ state }: { state: Item["state"] }) {
   switch (state) {
+    case "reading":
     case "uploading":
       return <Spinner className="size-[13px] text-brand" />;
     case "waiting":
@@ -147,14 +157,16 @@ export function Queue() {
   const done = items.filter((i) => i.state === "added" || i.state === "updated").length;
   const failed = items.filter((i) => i.state === "failed").length;
   const cancelled = items.filter((i) => i.state === "cancelled").length;
-  const finished = items.length - items.filter((i) => i.state === "waiting" || i.state === "uploading").length;
+  const same = items.filter((i) => i.state === "same").length;
+  const finished = items.filter((i) => !["waiting", "reading", "uploading"].includes(i.state)).length;
+  const imported = done || !same ? plural(done, "file") + " imported" : "Nothing new to import";
   const label = running
     ? "Importing " + Math.min(finished + 1, items.length) + " of " + items.length
     : failed
-      ? plural(done, "file") + " imported, " + failed + " failed"
+      ? imported + ", " + failed + " failed"
       : cancelled
-        ? plural(done, "file") + " imported, " + cancelled + " cancelled"
-        : plural(done, "file") + " imported";
+        ? imported + ", " + cancelled + " cancelled"
+        : imported;
   return (
     <Card className="mt-4 px-4 pt-3.5 pb-3" aria-labelledby="queue-title">
       <div className="flex items-center gap-2">
@@ -183,7 +195,7 @@ export function Queue() {
       <progress
         className="mt-3 mb-1.5 block h-1.5 w-full appearance-none overflow-hidden rounded-[3px] bg-border [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-brand [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-200"
         max={items.length || 1}
-        value={finished}
+        value={finished + items.reduce((n, i) => n + (i.state === "reading" ? (i.part ?? 0) : 0), 0)}
         aria-label="Import progress"
       />
       {!running && done > 0 && (
@@ -199,12 +211,13 @@ export function Queue() {
           >
             <ItemIcon state={i.state} />
             <span className="truncate">{i.path}</span>
-            <small className={cn("text-[12.5px] text-muted-foreground", i.state === "failed" && "text-danger")}>
-              {i.state === "failed" ? i.error : itemStates[i.state]}
+            <small className={cn("text-[12.5px] text-muted-foreground tabular-nums", i.state === "failed" && "text-danger max-sm:col-start-2 max-sm:row-start-2 max-sm:-mt-1")}>
+              {i.state === "failed" ? i.error : ((i.state === "reading" && i.progress) || itemStates[i.state])}
             </small>
             <small className="min-w-12 text-right text-[12.5px] text-faint tabular-nums max-sm:hidden">
               {size(i.bytes)}
             </small>
+            {i.note && <small className="col-start-2 -col-end-1 -mt-1 text-[12.5px] text-pretty text-muted-foreground">{i.note}</small>}
           </li>
         ))}
       </ul>

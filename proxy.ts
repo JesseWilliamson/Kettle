@@ -26,9 +26,9 @@ function passwordOk(authorization: string | null) {
 
 // The only answers without a page's policy: files Next serves as they are.
 // Everything else could end in a rendered page (an unknown address does), so a
-// new file in public/ has to be named here (the drawing fonts are a folder); tests/server/proxy.test.ts checks.
+// new file in public/ has to be named here (the drawing fonts and pdf.js are folders); tests/server/proxy.test.ts checks.
 const files = new Set(["/icon.svg", "/notes-sw.js", "/images/google.png", "/images/home.png"]);
-const isFile = (path: string) => files.has(path) || path.startsWith("/_next/static/") || path.startsWith("/excalidraw/fonts/");
+const isFile = (path: string) => files.has(path) || path.startsWith("/_next/static/") || path.startsWith("/excalidraw/fonts/") || path.startsWith("/pdfjs/");
 // A missing chunk is answered with a page. This fits that and a worker's script.
 const filePolicy = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);

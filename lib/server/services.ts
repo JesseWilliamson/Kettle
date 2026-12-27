@@ -19,7 +19,8 @@ import { spokenFeature } from "./spoken";
 import { createSketches } from "./sketches";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
-import { atWork, type Job, type Source } from "@/lib/schema/graph";
+import { pagesOf } from "@/lib/pdf/pages";
+import { atWork, Source as SourceShape, type Job, type Source } from "@/lib/schema/graph";
 import { createAi, type ChatFeature } from "./ai";
 import { createChats, isChatId } from "./chats";
 import { productionClients, type Clients } from "./clients";
@@ -32,6 +33,7 @@ import { createInteractives } from "./interactive/feature";
 import { s3Files } from "./interactive/s3";
 import { createStore as createInteractiveStore } from "./interactive/store";
 import { DAY, RUN_MS } from "./jobs";
+import { createPageReader } from "./page-reader";
 import { createPathways } from "./pathway-feature";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
@@ -40,6 +42,7 @@ import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
 
+const PdfFile = SourceShape.shape.pdf;
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 
 // A note not changed for this long is no longer being edited, whatever its page said.
@@ -117,12 +120,16 @@ function build(clients: Clients) {
       return (await graph.jobs.update(account, job.id, failed)) ?? job;
     }
   }
-  async function importSource(account: string, rawPath: unknown, text: unknown): Promise<{ source: Source; job: Job }> {
+  /** `pdf`: which file it is that the text was taken from, and how many pages it has. */
+  async function importSource(account: string, rawPath: unknown, text: unknown, pdf?: unknown): Promise<{ source: Source; job: Job }> {
     const path = sourcePath(rawPath);
     if (typeof text !== "string") throw new Invalid("text must be a string.");
     if (Buffer.byteLength(text, "utf8") > MAX_SOURCE_BYTES)
       throw new Invalid("A source can be at most 2 MB of text.");
     const id = "src_" + createHash("sha256").update(path).digest("hex").slice(0, 16);
+    const file = PdfFile.safeParse(pdf);
+    if (!file.success) throw new Invalid("pdf must say the file’s hash and how many pages it has.");
+    if (file.data && !pagesOf(text).length) throw new Invalid("The text of a PDF has to say where its pages begin.");
     const existing = (await graph.read(account)).sources[id];
     // A source that was deleted is read again in full when imported again;
     // re-importing a source that still exists reads only its changed parts.
@@ -136,6 +143,7 @@ function build(clients: Clients) {
       importedAt: new Date().toISOString(),
       status: "queued",
       ...(existing?.stats ? { stats: existing.stats } : {}),
+      ...(file.data ? { pdf: file.data } : {}),
     });
     const job = await startJob(account, "source", id);
     if (job.state !== "failed") return { source, job };
@@ -185,6 +193,7 @@ function build(clients: Clients) {
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
+  const readPage = createPageReader({ client, usage });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
   const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
@@ -214,6 +223,7 @@ function build(clients: Clients) {
       return Promise.race([make().catch(() => []), new Promise<string[]>((r) => setTimeout(() => r([]), TERMS_MS).unref?.())]);
     },
     spokenMaths,
+    readPage,
     upkeep,
     forgetNote,
     extraction,

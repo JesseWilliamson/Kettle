@@ -7,12 +7,13 @@ import { Statement } from "@/components/statement";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
-import { api, failure, type CheckSettings, type Claim, type NoteChecks, type Recall, type Source } from "@/lib/api";
+import { api, failure, type CheckSettings, type Claim, type NoteChecks, type Proposition, type Recall, type Source } from "@/lib/api";
 import { plural, when } from "@/lib/format";
 import { readAgain } from "@/lib/imports";
 import { edit, useNotes } from "@/lib/notes";
 import { fromAnswers } from "@/lib/schema/knowledge";
 import { loadGraph, useApp } from "@/lib/store";
+import { PageLink } from "./pdf-text";
 
 const box = "mt-5 flex-none rounded-xl border bg-card px-4 py-3";
 const Working = ({ children }: { children: ReactNode }) => (
@@ -46,6 +47,9 @@ function Untested({ recall }: { recall?: Recall }) {
 }
 
 const first = 4;
+/** The pages of a PDF that say it, or the first few. */
+const pagesIn = ({ provenance }: Proposition, origin: string) =>
+  [...new Set(provenance.flatMap((p) => (p.source === origin && p.page ? [p.page] : [])))].sort((a, b) => a - b).slice(0, 2);
 /** The propositions the graph has from a note. `source` is for an imported one. */
 export function InGraph({ id, source }: { id: string; source?: Source }) {
   const graph = useApp((s) => s.graph);
@@ -99,10 +103,10 @@ export function InGraph({ id, source }: { id: string; source?: Source }) {
       {nodes.length > 0 && (
         <ul className="-mx-2 mt-1.5">
           {nodes.slice(0, all ? undefined : first).map((node) => (
-            <li key={node.id}>
+            <li key={node.id} className="flex items-baseline">
               <ViewLink
                 to={{ view: "graph", nodeId: node.id }}
-                className="block rounded-md px-2 py-1.5 hover:bg-accent"
+                className="block min-w-0 flex-1 rounded-md px-2 py-1.5 hover:bg-accent"
               >
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="truncate text-[13.5px] font-[530]">{node.name}</span>
@@ -110,6 +114,8 @@ export function InGraph({ id, source }: { id: string; source?: Source }) {
                 </span>
                 <span className="block truncate text-[13px] text-muted-foreground"><Statement text={node.statement} /></span>
               </ViewLink>
+              {source?.pdf &&
+                pagesIn(node, origin).map((page) => <PageLink key={page} page={page} className="px-2 py-1.5" />)}
             </li>
           ))}
         </ul>
@@ -229,8 +235,11 @@ export function FactCheck({ id, text }: { id: string; text?: string }) {
   );
 }
 
-const Quote = ({ children }: { children: string }) => (
-  <blockquote className="border-l-2 pl-2.5 text-[13.5px] break-words whitespace-pre-line">{children}</blockquote>
+const Quote = ({ claim: { quote, page } }: { claim: Claim }) => (
+  <blockquote className="border-l-2 pl-2.5 text-[13.5px] break-words whitespace-pre-line">
+    {quote}
+    {!!page && <PageLink page={page} className="ml-1.5" />}
+  </blockquote>
 );
 const Evidence = ({ claim }: { claim: Claim }) => {
   const pages = claim.evidence?.filter((e) => /^https?:\/\//.test(e.url)) ?? [];
@@ -271,7 +280,7 @@ function Disputed({ claim, note, onKeep }: { claim: Claim; note?: string; onKeep
       <p className="mb-2 flex items-center gap-1.5 text-[13px] font-[550]">
         <SearchCheck className="size-[15px] text-warn" aria-hidden="true" /> Disputed
       </p>
-      <Quote>{claim.quote}</Quote>
+      <Quote claim={claim} />
       <p className="mt-2 text-[13.5px] text-pretty text-muted-foreground">{claim.reason}</p>
       {claim.correction && (
         <p className="mt-2 text-[13.5px] text-pretty">
@@ -318,7 +327,7 @@ function Group({
       <ul className="mt-1.5 mb-1 grid gap-3.5 pl-[23px]">
         {claims.map((claim) => (
           <li key={claim.id}>
-            <Quote>{claim.quote}</Quote>
+            <Quote claim={claim} />
             <p className="mt-1 text-[13px] text-pretty text-muted-foreground">{claim.reason}</p>
             <Evidence claim={claim} />
             {children?.(claim)}

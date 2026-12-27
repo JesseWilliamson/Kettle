@@ -161,8 +161,13 @@ export const api = {
   search: (query: string, limit = 8) =>
     call<{ nodes: Proposition[] }>("/v2/graph/search", { query, limit }).then((r) => list<Proposition>(r.nodes)),
   /** `/v2/graph/import` — extraction runs later in the worker. */
-  importSource: (path: string, text: string, signal?: AbortSignal) =>
-    call<{ source: Source; job: Job }>("/v2/graph/import", { path, text }, 120000, signal),
+  importSource: (path: string, text: string, signal?: AbortSignal, pdf?: Source["pdf"]) =>
+    call<{ source: Source; job: Job }>("/v2/graph/import", { path, text, ...(pdf ? { pdf } : {}) }, 120000, signal),
+  /** `/v2/pdf/page` — a page of a PDF, written down from its picture (JPEG in
+      base64). `letters` is what the file says about it. Until `done`, ask again
+      with what is `written`. */
+  readPage: (page: { picture: string; letters?: string; written?: string }, signal?: AbortSignal) =>
+    call<{ text: string; done: boolean }>("/v2/pdf/page", page, 30000, signal),
   /** `/v2/graph/extract` — job is null when the chat has no new answers to check. */
   extractChat: (chatId: string) => call<{ job: Job | null }>("/v2/graph/extract", { chatId }),
   /** `/v2/graph/delete` with a proposition id; chains that use it go too. */

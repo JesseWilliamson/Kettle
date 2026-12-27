@@ -91,19 +91,23 @@ function localId(value: any): string | null {
 const messageId = (value: unknown) =>
   typeof value === "string" && value.trim() && value.length <= 100 ? value.trim() : undefined;
 
+const isPage = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0 && (n as number) < 1e6;
+
 type Place = Omit<Provenance, "source">;
 const place = (source: string, at: Place): Provenance => ({
   source,
   ...(at.messageId ? { messageId: at.messageId } : {}),
   ...(at.part ? { part: at.part } : {}),
   ...(at.how ? { how: at.how, at: at.at } : {}),
+  ...(at.page ? { page: at.page } : {}),
 });
-const placeKey = (p: Provenance) => [p.source, p.messageId, p.part, p.how].join("\n");
+const placeKey = (p: Provenance) => [p.source, p.messageId, p.part, p.how, ...(p.page ? [p.page] : [])].join("\n");
 /** Where in its source a finding is, checked. */
 const placeOf = (raw: any, now: string): Place => ({
   messageId: messageId(raw.messageId),
   part: messageId(raw.part),
   ...(raw.how === "gap" || raw.how === "told" ? { how: raw.how, at: messageId(raw.at) ?? now } : {}),
+  ...(isPage(raw.page) ? { page: raw.page } : {}),
 });
 function union(provenance: Provenance[], more: Provenance[]) {
   const seen = new Set(provenance.map(placeKey));
@@ -405,7 +409,7 @@ const jobsShape = (doc: any): JobsDoc => ({ jobs: Array.isArray(doc?.jobs) ? doc
 
 function checkSource(source: any): Source {
   if (!source || typeof source !== "object" || Array.isArray(source)) throw new Invalid("A source must be an object");
-  const { id, name, path, chars, importedAt, status, error, stats } = source;
+  const { id, name, path, chars, importedAt, status, error, stats, pdf } = source;
   if (!isSourceId(id)) throw new Invalid("Invalid source id");
   if (typeof name !== "string" || typeof path !== "string" || !path)
     throw new Invalid("A source needs a name and a path");
@@ -418,6 +422,8 @@ function checkSource(source: any): Source {
     !(stats && ["propositions", "chains", "linked"].every((k) => Number.isSafeInteger(stats[k]) && stats[k] >= 0))
   )
     throw new Invalid("A source's stats count propositions, chains and linked");
+  if (pdf !== undefined && !(pdf && /^[0-9a-f]{64}$/.test(pdf.hash) && isPage(pdf.pages) && (pdf.lost === undefined || (Array.isArray(pdf.lost) && pdf.lost.length < 5000 && pdf.lost.every(isPage)))))
+    throw new Invalid("A PDF needs its hash and how many pages it has");
   return JSON.parse(JSON.stringify(source));
 }
 function checkJobState(state: any): Job["state"] {

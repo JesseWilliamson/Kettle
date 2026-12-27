@@ -52,7 +52,7 @@ const brief = (node: Proposition, known: Known) => ({
 });
 
 /** Each place once, whichever of its passages it was. */
-const places = (provenance: Provenance[]) => [...new Map(provenance.map((p) => [p.source + " " + (p.messageId ?? ""), p])).values()];
+const places = (provenance: Provenance[]) => [...new Map(provenance.map((p) => [p.source + " " + (p.messageId ?? p.page ?? ""), p])).values()];
 
 function partOf(text: string, offset: number) {
   const content = text.slice(offset, offset + READ_LIMIT);
@@ -137,7 +137,7 @@ export function graphTools({
         const from = (p: Provenance) => {
           if (p.source.startsWith("src:")) {
             const source = sources[p.source.slice(4)];
-            return { source: p.source.slice(4), ...(source ? { name: source.name, path: source.path } : {}) };
+            return { source: p.source.slice(4), ...(source ? { name: source.name, path: source.path } : {}), ...(p.page ? { page: p.page } : {}) };
           }
           if (p.source.startsWith("note:")) {
             const note = written.find((n) => n.id === p.source.slice(5));

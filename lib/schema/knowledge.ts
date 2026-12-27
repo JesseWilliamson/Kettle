@@ -63,6 +63,8 @@ export type Claim = {
   checkedAt: string;
   /** The propositions that say the same. */
   propositions: string[];
+  /** The page of an imported PDF it is on. */
+  page?: number;
   /** When the person decided to keep their words. */
   dismissedAt?: string;
 };

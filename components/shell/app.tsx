@@ -12,6 +12,7 @@ import { VoiceAnnouncer } from "@/components/voice/talk";
 import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
 import { loadNotes, renewFresh, useNotes } from "@/lib/notes";
+import { usePdf } from "@/lib/pdf/status";
 import { followOldLink, useRoute, type Route } from "@/lib/route";
 import { sessionFor, startChat } from "@/lib/sessions";
 import { loadChats, loadGraph, loadUsage, useApp } from "@/lib/store";
@@ -24,6 +25,7 @@ const GraphView = dynamic(() => import("@/components/graph/graph-view"));
 const LibraryView = dynamic(() => import("@/components/library/library-view"));
 const NoteView = dynamic(() => import("@/components/notes/note-view"));
 const SettingsView = dynamic(() => import("@/components/settings/settings-view"));
+const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
 const sidebarKey = "fillament:sidebar";
 
@@ -71,10 +73,14 @@ export default function App() {
       <Toaster />
       <VoiceAnnouncer />
       <AtWorkAnnouncer />
+      <PdfQuestions />
       <SessionLock />
     </SidebarProvider>
   );
 }
+
+/** Loaded when there is something to ask. */
+const PdfQuestions = () => usePdf((s) => !!s.ask) && <PdfDialogs />;
 
 function CurrentView() {
   const route = useRoute();

@@ -3,17 +3,26 @@
 // while you look at other views.
 import { unzipSync } from "fflate";
 import { create } from "zustand";
+import { accountId, preferences, scopeOf } from "./account";
 import { api, failure, importLimit, type Job, type Source } from "./api";
-import { getApp, setGraph, startedJob } from "./store";
+import { ASK_FROM, readingCost } from "./pdf/choose";
+import type { Plan } from "./pdf/import";
+import { ask, usePdf } from "./pdf/status";
+import { getApp, loadGraph, setGraph, startedJob } from "./store";
 
-export const acceptedFiles = ".md,.markdown,.mdown,.mkd,.txt,.text,.zip";
+export const acceptedFiles = ".pdf,.md,.markdown,.mdown,.mkd,.txt,.text,.zip,application/pdf";
 const textFile = /\.(md|markdown|mdown|mkd|txt|text)$/i;
+const pdfFile = /\.pdf$/i;
+const unknownFile = "Not a PDF, Markdown or text file";
+/** Bytes of one PDF. */
+const pdfLimit = 100 * 1024 * 1024;
 const maxInput = 150 * 1024 * 1024;
 const maxFiles = 2000;
 
 export type Picked = { file: File; path: string; fromFolder?: boolean };
 export type Skipped = { path: string; reason: string };
-export type Readable = { path: string; text: string; bytes: number };
+/** Its text, or for a PDF the file, whose text takes longer. */
+export type Readable = { path: string; bytes: number; text?: string; file?: Blob };
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const unsafe = (p: string) => p.startsWith("/") || /[\\\x00-\x1f]/.test(p) || p.split("/").includes("..");
@@ -33,11 +42,19 @@ export async function readFiles(picked: Picked[]): Promise<{ files: Readable[]; 
   const used = new Set<string>();
   if (picked.reduce((n, p) => n + p.file.size, 0) > maxInput)
     throw Error("That’s more than 150 MB. Import fewer files at a time.");
+  function add(file: Readable) {
+    const { path } = file;
+    if (used.has(path.toLowerCase())) return void skipped.push({ path, reason: "Same path as another file" });
+    if (files.length >= maxFiles) return void skipped.push({ path, reason: "Over 2,000 files in one import" });
+    used.add(path.toLowerCase());
+    files.push(file);
+  }
   function take(raw: string, bytes: Uint8Array) {
     const path = raw.normalize("NFC");
     if (hidden(path)) return;
     if (unsafe(path)) return void skipped.push({ path: raw, reason: "Unsafe file path" });
-    if (!textFile.test(path)) return void skipped.push({ path, reason: "Not a Markdown or text file" });
+    if (pdfFile.test(path)) return bytes.length ? add({ path, bytes: bytes.length, file: new Blob([bytes as BlobPart]) }) : void skipped.push({ path, reason: "Empty" });
+    if (!textFile.test(path)) return void skipped.push({ path, reason: unknownFile });
     if (bytes.length > importLimit) return void skipped.push({ path, reason: "Larger than 2 MB" });
     let text: string;
     try {
@@ -47,19 +64,18 @@ export async function readFiles(picked: Picked[]): Promise<{ files: Readable[]; 
     }
     if (text.includes("\0")) return void skipped.push({ path, reason: "Not a text file" });
     if (!text.trim()) return void skipped.push({ path, reason: "Empty" });
-    if (used.has(path.toLowerCase())) return void skipped.push({ path, reason: "Same path as another file" });
-    if (files.length >= maxFiles) return void skipped.push({ path, reason: "Over 2,000 files in one import" });
-    used.add(path.toLowerCase());
-    files.push({ path, text, bytes: bytes.length });
+    add({ path, text, bytes: bytes.length });
   }
   for (const { file, path, fromFolder } of picked) {
-    const name = fromFolder ? relative(path) : path;
+    const given = fromFolder ? relative(path) : path;
+    // Some phones leave the ending out.
+    const name = file.type === "application/pdf" && !pdfFile.test(given) ? given + ".pdf" : given;
     if (/\.zip$/i.test(file.name)) {
       let entries: Record<string, Uint8Array>;
       try {
         entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
           filter: (e) =>
-            !e.name.endsWith("/") && !hidden(e.name) && textFile.test(e.name) && e.originalSize <= importLimit,
+            !e.name.endsWith("/") && !hidden(e.name) && ((textFile.test(e.name) && e.originalSize <= importLimit) || (pdfFile.test(e.name) && e.originalSize <= pdfLimit)),
         });
       } catch {
         skipped.push({ path: name, reason: "Couldn’t open this ZIP file" });
@@ -71,8 +87,15 @@ export async function readFiles(picked: Picked[]): Promise<{ files: Readable[]; 
       continue;
     }
     if (hidden(name)) continue;
+    if (pdfFile.test(name)) {
+      if (file.size > pdfLimit) skipped.push({ path: name, reason: "Larger than 100 MB" });
+      else if (!file.size) skipped.push({ path: name, reason: "Empty" });
+      else if (unsafe(name)) skipped.push({ path: name, reason: "Unsafe file path" });
+      else add({ path: name.normalize("NFC"), bytes: file.size, file });
+      continue;
+    }
     if (!textFile.test(name)) {
-      skipped.push({ path: name, reason: "Not a Markdown or text file" });
+      skipped.push({ path: name, reason: unknownFile });
       continue;
     }
     if (file.size > importLimit) {
@@ -124,7 +147,15 @@ export type Item = {
   path: string;
   bytes: number;
   text?: string;
-  state: "waiting" | "uploading" | "added" | "updated" | "failed" | "cancelled";
+  /** A PDF, and once it was looked at what to read of it. */
+  file?: Blob;
+  plan?: Plan;
+  state: "waiting" | "reading" | "uploading" | "added" | "updated" | "same" | "failed" | "cancelled";
+  /** How far the reading is, in words and from 0 to 1. */
+  progress?: string;
+  part?: number;
+  /** What didn't go as it should, although it was imported. */
+  note?: string;
   error?: string;
   sourceId?: string;
 };
@@ -140,7 +171,7 @@ export function enqueue(files: Readable[], skipped: Skipped[]) {
   set({
     items: [
       ...done,
-      ...files.map((f) => ({ key: ++keys, path: f.path, bytes: f.bytes, text: f.text, state: "waiting" as const })),
+      ...files.map((f) => ({ key: ++keys, ...f, state: "waiting" as const })),
     ],
     skipped: queue().running ? [...queue().skipped, ...skipped] : skipped,
   });
@@ -154,47 +185,145 @@ function received(source: Source, job?: Job | null) {
 /** Imports a file again from its stored text, to read the parts that failed. */
 export async function readAgain(source: Source) {
   const text = await api.sourceText(source.id);
-  const again = await api.importSource(source.path, text);
+  const again = await api.importSource(source.path, text, undefined, source.pdf);
   received(again.source, again.job);
 }
+const waiting = (i: Item) => i.state === "waiting";
 async function run() {
   if (queue().running) return;
   set({ running: true });
   controller = new AbortController();
-  for (;;) {
-    const next = queue().items.find((i) => i.state === "waiting");
-    if (!next || controller.signal.aborted) break;
-    update(next.key, { state: "uploading" });
+  const { signal } = controller;
+  const reading = new Reading();
+  while (!signal.aborted) {
+    const list = queue().items.filter(waiting);
+    if (list.some((i) => i.file)) reading.start();
+    // What takes no time and no questions goes first.
+    const next = list.find((i) => !i.file) ?? list.find((i) => i.plan);
+    if (!next) {
+      if (!list.length) break;
+      await choose(list, signal);
+      continue;
+    }
+    update(next.key, { state: next.file ? "reading" : "uploading" });
     try {
-      const existed =
-        !!getApp().index?.sources.size && [...getApp().index!.sources.values()].some((s) => s.path === next.path);
-      const { source, job } = await api.importSource(next.path, next.text!, controller.signal);
-      update(next.key, { state: existed ? "updated" : "added", text: undefined, sourceId: source.id });
+      let { path, text } = next;
+      let taken: { pdf?: Source["pdf"]; note?: string } = {};
+      const pdf = next.file && (await import("./pdf/import"));
+      if (pdf) {
+        const read = await pdf.take(new Uint8Array(await next.file!.arrayBuffer()), next.plan!, signal, (progress, part) => update(next.key, { progress, part }));
+        ({ path, text } = read);
+        taken = read;
+        update(next.key, { state: "uploading", progress: undefined });
+      }
+      const existed = [...(getApp().index?.sources.values() ?? [])].some((s) => s.path === path);
+      const { source, job } = await api.importSource(path, text!, signal, taken.pdf);
+      update(next.key, { state: existed ? "updated" : "added", text: undefined, file: undefined, plan: undefined, sourceId: source.id, note: taken.note });
       received(source, job);
+      if (pdf) void pdf.settled(next.plan!);
     } catch (e) {
-      if (controller.signal.aborted) update(next.key, { state: "waiting" });
-      else update(next.key, { state: "failed", error: failure(e, "Couldn’t import this file.") });
+      if (signal.aborted) update(next.key, { state: "waiting", progress: undefined });
+      else failed(next, e, "Couldn’t import this file.");
     }
   }
-  const stopped = controller.signal.aborted;
+  reading.end();
   set({
     running: false,
-    items: stopped
-      ? queue().items.map((i) => (i.state === "waiting" ? { ...i, state: "cancelled", text: undefined } : i))
+    items: signal.aborted
+      ? queue().items.map((i) => (waiting(i) ? { ...i, state: "cancelled", text: undefined, file: undefined, plan: undefined } : i))
       : queue().items,
   });
 }
+function failed(item: Item, e: unknown, fallback: string) {
+  const error = failure(e, fallback);
+  update(item.key, { state: "failed", progress: undefined, error });
+  if (item.file) usePdf.setState({ failed: { name: item.path.split("/").at(-1)!, why: error } });
+}
+
+// PDFs -----------------------------------------------------------------------
+/** Looks at PDFs that are waiting, and asks which pages to read when they are long. */
+async function choose(list: Item[], signal: AbortSignal) {
+  // Whatever goes wrong with one file is said beside it.
+  const { look } = await import("./pdf/import").catch(() => ({ look: undefined }));
+  if (!getApp().graph) await loadGraph();
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (signal.aborted) return;
+    update(item.key, { state: "reading", progress: "Opening" });
+    try {
+      if (!look) throw Error("Couldn’t reach Fillament. Check your connection.");
+      const plan = await look(new Uint8Array(await item.file!.arrayBuffer()), item.path, getApp().graph?.sources ?? [], signal, list.length > 1 ? 0 : ASK_FROM);
+      if (!plan) update(item.key, { state: signal.aborted ? "waiting" : "cancelled", progress: undefined });
+      else if (!plan.todo.length || seen.has(plan.hash)) update(item.key, { state: "same", progress: undefined, file: undefined });
+      else update(item.key, { state: "waiting", progress: undefined, plan });
+      if (plan) seen.add(plan.hash);
+    } catch (e) {
+      if (signal.aborted) return void update(item.key, { state: "waiting", progress: undefined });
+      failed(item, e, "This PDF couldn’t be opened.");
+    }
+  }
+  const open = queue().items.filter((i) => waiting(i) && i.plan && list.some((l) => l.key === i.key));
+  if (signal.aborted || open.reduce((n, i) => n + i.plan!.todo.length, 0) <= ASK_FROM) return;
+  usePdf.setState({ reading: undefined });
+  const { facts } = await api.noteSettings().catch(() => ({ facts: true }));
+  const cost = ({ sample }: Plan, pages: number) => readingCost({ chars: sample.chars * pages, pictures: sample.pictures * pages, facts });
+  const name = (i: Item) => i.path.split("/").at(-1)!;
+  const leave = (keys: number[]) => keys.forEach((key) => update(key, { state: "cancelled", file: undefined, plan: undefined }));
+  if (open.length === 1) {
+    const [{ key, plan }] = open;
+    const chosen = await ask<number[]>((answer) => ({ kind: "pages", name: name(open[0]), pages: plan!.pages, todo: plan!.todo, outline: plan!.outline, cost: (pages) => cost(plan!, pages), answer }), signal);
+    if (chosen?.length) update(key, { plan: { ...plan!, todo: chosen } });
+    else if (!signal.aborted) leave([key]);
+  } else {
+    const keys = await ask<number[]>((answer) => ({ kind: "files", files: open.map((i) => ({ key: i.key, name: name(i), pages: i.plan!.todo.length, cost: cost(i.plan!, i.plan!.todo.length) })), answer }), signal);
+    if (!signal.aborted) leave(open.map((i) => i.key).filter((key) => !keys?.includes(key)));
+  }
+}
+
+const unfinished = "fillament:reading-pdf";
+/** While a PDF is read: closing the tab asks first, and what was left in the middle is remembered. */
+class Reading {
+  #release?: () => void;
+  start() {
+    if (this.#release) return;
+    preferences.setItem(unfinished, "1");
+    window.addEventListener("beforeunload", stay);
+    // Another tab can tell from the lock that this one is still at it.
+    const held = new Promise<void>((release) => (this.#release = release));
+    void navigator.locks?.request(scopeOf(accountId) + unfinished, { mode: "shared" }, () => held);
+  }
+  end() {
+    if (!this.#release) return;
+    this.#release();
+    window.removeEventListener("beforeunload", stay);
+    preferences.removeItem(unfinished);
+    usePdf.setState({ reading: undefined });
+  }
+}
+const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+/** Whether a tab was closed while it read a PDF. Says so once. */
+export async function leftUnfinished(): Promise<boolean> {
+  if (queue().running || !preferences.getItem(unfinished)) return false;
+  const { held = [] } = (await navigator.locks?.query()) ?? {};
+  if (held.some((l) => l.name === scopeOf(accountId) + unfinished) || queue().running) return false;
+  preferences.removeItem(unfinished);
+  return true;
+}
+
 export function cancelImport() {
   controller?.abort();
 }
 export function retryFailed() {
   set({
     items: queue().items.map((i) =>
-      i.state === "failed" && i.text ? { ...i, state: "waiting", error: undefined } : i,
+      i.state === "failed" && (i.text || i.file) ? { ...i, state: "waiting", error: undefined } : i,
     ),
   });
+  usePdf.setState({ failed: undefined });
   void run();
 }
 export function clearQueue() {
-  if (!queue().running) set({ items: [], skipped: [] });
+  if (queue().running) return;
+  set({ items: [], skipped: [] });
+  usePdf.setState({ failed: undefined });
 }

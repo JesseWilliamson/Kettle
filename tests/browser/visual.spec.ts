@@ -1,7 +1,7 @@
 // How the app looks: every main state, on a desktop and a phone, dark and light.
 // Taken from the app as it was on 26 December 2026 (28a2c1d). Update a picture
 // only for a change to the design: npm run test:visual -- -u
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
@@ -16,6 +16,7 @@ import { openGraph, type GraphOptions } from "../support/graph-view";
 import { claim, id as noteId, known, learning } from "../support/knowledge";
 import { cites, question, sources } from "../support/lookups";
 import { trigonometry, wide } from "../support/pathway";
+import { lines, makePdf } from "../support/pdf";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
@@ -475,6 +476,45 @@ state("library", async ({ open, shot }) => {
   const none = await open({ db: seed({ empty: true }), at: "/library" });
   await none.page.getByRole("heading", { name: "Your library is empty" }).waitFor();
   await shot(none.page, "library-empty");
+});
+state("PDF", async ({ open, shot, phone }) => {
+  const prose = ["The river carries sand from the hills to the wide flat coast", "and leaves it there when the water slows near the open sea.", "Every spring the banks move a little and the fields are wet."];
+  const sheet = (n: number) => ({ marks: [{ text: "Section " + (n + 1), x: 60, y: 60, size: 16, font: "Test-Bold" }, ...lines(prose, 60, 90)] });
+  const pdf = (name: string, buffer: Buffer) => ({ name, mimeType: "application/pdf", buffer });
+  const files = (page: Page) => page.getByLabel("Choose files to import");
+  let write = () => {};
+  const written = new Promise<void>((r) => (write = r));
+  const db = fullLibrary();
+  const { page } = await open({ db, at: "/library", routes: { "/v2/pdf/page": async (_: any, { letters }: any) => (await written, [200, { text: letters.split("\n\n")[0] + "\n\n$$v = \\frac{Q}{A}$$", done: true }]) } });
+  const titles: [string, number][] = [["The shape of a river", 5], ["Sand and stones", 21], ["Deltas", 48], ["What people build on them, and how that ends", 80]];
+  await files(page).setInputFiles([pdf("The book of rivers.pdf", makePdf({ pages: Array.from({ length: 90 }, (_, n) => sheet(n)), outline: titles.map(([title, page]) => ({ title, page })) }))]);
+  // Parts of the page that load late are shown on the next frame.
+  const seen = (what: Locator) =>
+    expect(async () => {
+      await page.clock.runFor(50);
+      expect(await what.isVisible()).toBe(true);
+    }).toPass({ timeout: 15_000 });
+  await seen(page.getByRole("dialog"));
+  await page.getByRole("checkbox", { name: /Sand and stones/ }).uncheck();
+  await page.mouse.move(1, 1);
+  await shot(page, "pdf-pages");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  const formula = [..."vQAλ"].map((text, i) => ({ text, x: 200 + i * 14, y: 180, font: "CMMI10" }));
+  await files(page).setInputFiles([pdf("Flow.pdf", makePdf({ pages: [sheet(0), { marks: [...lines(prose, 60, 60), ...formula, ...formula.map((m) => ({ ...m, y: 210 })), ...formula.map((m) => ({ ...m, y: 240 }))] }] }))]);
+  await seen(page.getByText("Formulas and pictures, 1 of 1"));
+  await page.clock.runFor(1000);
+  if (phone) await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("listitem").filter({ hasText: "PDF reader" }).waitFor();
+  await page.mouse.move(700, 1);
+  await shot(page, "pdf-reading");
+  write();
+  if (phone) await page.keyboard.press("Escape");
+  await seen(page.getByRole("heading", { name: "1 file imported" }));
+  await page.getByRole("main").getByRole("link", { name: /Flow/ }).first().click();
+  await seen(page.locator(".fa-md .katex"));
+  await page.mouse.move(700, 1);
+  await shot(page, "pdf-text");
 });
 state("notes", async ({ open, shot }) => {
   const db = fullLibrary();

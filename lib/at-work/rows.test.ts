@@ -36,6 +36,15 @@ describe("rows", () => {
     ]);
   });
 
+  test("a PDF that is read in the browser counts its pages, and says why it stopped", () => {
+    const reading = list({ pdf: { reading: { name: "Rings.pdf", doing: "page 3 of 15" } }, replies: [{ chat: "c_1", title: "Prime numbers", doing: "replying" }], jobs: [job("source", "src_1", "running")] });
+    expect(text(reading)).toEqual(["working: Teacher replying, Prime numbers", "working: PDF reader page 3 of 15, Rings.pdf", "working: Graph builder reading, Rings.md"]);
+    expect(reading[1].to).toEqual({ view: "library" });
+    const [failed] = list({ pdf: { failed: { name: "Rings.pdf", why: "This PDF is damaged." } } });
+    expect(text([failed])).toEqual(["failed: PDF reader stopped, Rings.pdf"]);
+    expect(failed.why).toBe("This PDF is damaged.");
+  });
+
   test("a large import is one agent at work, and says how much waits", () => {
     const reading = job("source", "src_1", "running");
     const waits = [job("source", "src_2", "queued"), job("note", "note_1", "queued")];

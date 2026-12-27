@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { pageAt } from "../../lib/pdf/pages";
 import { noteName } from "../../lib/schema/notes";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
@@ -188,6 +189,8 @@ export function seed({ empty = false } = {}) {
     /** The model and thinking each turn asked for. */
     minds: [],
     imports: [],
+    /** Pictures of pages that were sent to be written down. */
+    pages: [],
     deletes: [],
     inflight: 0,
     maxInflight: 0,
@@ -251,7 +254,8 @@ function advance(db) {
     }
     job.state = "done";
     if (!source) continue;
-    const text = db.imports.find((i) => sourceId(i.path) === source.id)?.text || "";
+    const text = db.imports.findLast((i) => sourceId(i.path) === source.id)?.text || "";
+    const page = (line) => pageAt(text, text.indexOf(line));
     const lines = text
       .split("\n")
       .filter((l) => /^[-A-Za-z]/.test(l))
@@ -264,7 +268,7 @@ function advance(db) {
         statement: line.replace(/^-\s*/, ""),
         aliases: [],
         createdAt: iso(),
-        provenance: [{ source: "src:" + source.id }],
+        provenance: [{ source: "src:" + source.id, ...(page(line) && { page: page(line) }) }],
       }),
     );
     const chains = ids.slice(1).map((id, i) => ({
@@ -382,12 +386,12 @@ const routes = {
     const nodes = db.nodes.filter((n) => [n.name, n.statement, ...n.aliases].some((t) => t.toLowerCase().includes(q)));
     return [200, { nodes: nodes.slice(0, limit) }];
   },
-  "/v2/graph/import": async (db, { path, text }) => {
+  "/v2/graph/import": async (db, { path, text, pdf }) => {
     db.inflight++;
     db.maxInflight = Math.max(db.maxInflight, db.inflight);
     await sleep(40);
     db.inflight--;
-    db.imports.push({ path, text });
+    db.imports.push({ path, text, ...(pdf && { pdf }) });
     const id = sourceId(path);
     db.sources = db.sources.filter((s) => s.id !== id);
     const source = {
@@ -397,6 +401,7 @@ const routes = {
       chars: text.length,
       importedAt: iso(),
       status: "queued",
+      ...(pdf && { pdf }),
     };
     db.sources.push(source);
     const job = {
@@ -409,6 +414,11 @@ const routes = {
     };
     db.jobs.unshift(job);
     return [200, { source, job }];
+  },
+  // Writes down a page as its letters say, with a formula.
+  "/v2/pdf/page": (db, page) => {
+    db.pages.push(page);
+    return [200, { text: (page.letters ?? "What only the picture shows.") + "\n\n$$e^{i\\pi} + 1 = 0$$", done: true }];
   },
   "/v2/graph/extract": (db, { chatId }) => {
     // Only answers can add to the graph.

@@ -1,6 +1,6 @@
 // The rows of the list at the bottom of the sidebar: which agents are at work
-// and on what, and when a row comes and goes. Only what is known is said; there
-// is no progress to show, because nobody knows how long a job takes.
+// and on what, and when a row comes and goes. Only what is known is said: the
+// pages of a PDF are counted, but nobody knows how long a job takes.
 import { plural } from "@/lib/format";
 import type { Target } from "@/lib/route-path";
 import { atWork, type Job } from "@/lib/schema/graph";
@@ -23,9 +23,11 @@ export type Row = {
   chat?: string;
   /** For the researcher: the chat it helps in. */
   helps?: string;
-  /** For the others: the jobs the row stands for. */
+  /** For the others: the jobs the row stands for. A PDF that is read in this browser has none. */
   jobs?: Job[];
 };
+/** The PDF that is being read, and the last one that couldn't be. */
+export type Pdf = { reading?: { name: string; doing: string }; failed?: { name: string; why: string } };
 export type Reply = { chat: string; title: string; doing: string; /** The question that is looked up for it. */ lookup?: string };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,6 +47,7 @@ export const broke = (job: Job) => job.state === "failed" || (job.state === "don
 export function rowsOf({
   replies,
   lost,
+  pdf = {},
   jobs,
   name,
   away,
@@ -54,6 +57,7 @@ export function rowsOf({
   replies: Reply[];
   /** Replies that failed in a chat that wasn't open. */
   lost: (Pick<Reply, "chat" | "title"> & { why: string })[];
+  pdf?: Pdf;
   /** Newest first. */
   jobs: Job[];
   /** What a job works on, or undefined when that is gone. */
@@ -78,6 +82,9 @@ export function rowsOf({
   const failed: Row[] = lost.map(({ chat, title, why }) => ({
     ...teacher, rank: groups.length + 1, key: "lost:" + chat, state: "failed", doing: "couldn’t reply", on: title, to: { view: "chat", chatId: chat }, why, chat,
   }));
+  const reader = { agent: "PDF reader", to: { view: "library" } as const };
+  if (pdf.reading) rows.push({ ...reader, key: "pdf", rank: 0.5, state: "working", doing: pdf.reading.doing, on: pdf.reading.name });
+  if (pdf.failed) failed.push({ ...reader, key: "pdf-failed", rank: groups.length + 1, state: "failed", doing: "stopped", on: pdf.failed.name, why: pdf.failed.why });
   groups.forEach(({ kinds, agent, doing, one, all }, i) => {
     const mine = latest.filter((j) => (kinds as string[]).includes(j.kind));
     const row = (jobs: Job[], n = jobs.length) => ({ agent, jobs, on: jobs.length === 1 ? name(jobs[0])! : plural(n, one), to: jobs.length === 1 ? place(jobs[0]) : all });

@@ -4,6 +4,7 @@
 // person allows that. A result never changes the note: it is shown beside it.
 import type { Proposition } from "@/lib/schema/graph";
 import { Verdict as ClaimVerdict, type Claim } from "../schema/knowledge";
+import { pageAt as pageOf } from "../pdf/pages";
 import { noteName } from "../schema/notes";
 import { createLoop, fatal, isObject, tool, type Block, type Run, type Verdict } from "./agent-loop";
 import { claimId, type Checks } from "./checks";
@@ -111,6 +112,7 @@ export function checkClaims(
     const id = claimId(quoted);
     if (seen.has(id)) return;
     seen.add(id);
+    const page = pageOf(passage.body, passage.body.indexOf(quoted));
     const correction = verdict.data === "disputed" && typeof c.correction === "string" ? c.correction.toWellFormed().trim().slice(0, MAX_CORRECTION) : "";
     const evidence = (Array.isArray(c.evidence) ? [...new Set(c.evidence)] : []).flatMap((url) => pageAt(url, pages)).slice(0, MAX_EVIDENCE);
     found[passage.fp].push({
@@ -120,6 +122,7 @@ export function checkClaims(
       reason,
       ...(correction && correction !== quoted ? { correction } : {}),
       ...(evidence.length ? { evidence } : {}),
+      ...(page ? { page } : {}),
       checkedAt: at,
       propositions: (Array.isArray(c.propositions) ? [...new Set<string>(c.propositions)] : []).filter((id) => propositions.has(id)),
     });
@@ -197,7 +200,7 @@ export function createFactChecker({
           ...(drawn.length ? [quote("propositions", drawn.map((n) => n.id + ": " + n.statement).join("\n"))] : []),
           ...(known.length ? [quote("checked", known.map((c) => "- " + c.quote).join("\n"))] : []),
           "Check the claims in the passages and record the results with submit_checks." +
-            (isNoteId(id) ? "" : " This is a long imported document: record the claims that the propositions make, and any others that are disputed or that a careful reader would doubt."),
+            (isNoteId(id) ? "" : " This is a long imported document: record the claims that the propositions make, and any others that are disputed or that a careful reader would doubt." + (pageOf(group[0].body, group[0].body.length) ? " Lines such as <!-- page 12 --> only say where a page begins." : "")),
         ].join("\n\n");
         const prompt: Block[] = [{ type: "text", text: text }];
         try {

@@ -8,13 +8,15 @@ import type { NoteSummary } from "./notes";
     question), `note:<id>` (a note written here) or `src:<id>` (an imported one).
     `part` is the fingerprint of the passage it was read from. `how` marks a
     chat in which the person did not show that they understand it, with when:
-    it came up as a gap in what they know, or it was explained to them. */
+    it came up as a gap in what they know, or it was explained to them.
+    `page` is the page of an imported PDF that says it. */
 export const Provenance = z.object({
   source: z.string(),
   messageId: z.string().optional(),
   part: z.string().optional(),
   how: z.enum(["gap", "told"]).optional(),
   at: z.string().optional(),
+  page: z.number().optional(),
 });
 export type Provenance = z.infer<typeof Provenance>;
 
@@ -49,6 +51,10 @@ export const Source = z.object({
   status: SourceStatus,
   error: z.string().optional(),
   stats: z.object({ propositions: z.number(), chains: z.number(), linked: z.number() }).optional(),
+  /** Only for a PDF. Its text says where each page begins (lib/pdf/pages.ts), and
+      may hold only some of its `pages`. `hash` tells the same file from another
+      of its name. `lost`: pages whose formulas or pictures couldn't be written down. */
+  pdf: z.object({ hash: z.string(), pages: z.number(), lost: z.array(z.number()).optional() }).optional(),
 });
 export type Source = z.infer<typeof Source>;
 

@@ -45,6 +45,7 @@ import { navigate } from "@/lib/route";
 import { noteLimit, titleLimit } from "@/lib/schema/notes";
 import { ensureGraph, loadGraph, useApp, watchGraph } from "@/lib/store";
 import { FactCheck, InGraph } from "./note-knowledge";
+import { PdfText } from "./pdf-text";
 
 export default function NoteView({ id }: { id: string }) {
   return isWritten(id) ? <Written id={id} /> : <Imported id={id} />;
@@ -322,6 +323,8 @@ function Imported({ id }: { id: string }) {
           <Failed error={error} retry={() => setAttempt(attempt + 1)} />
         ) : text === undefined ? (
           <Loading />
+        ) : source.pdf ? (
+          <PdfText text={text} formatted={formatted} pdf={source.pdf} />
         ) : formatted ? (
           <Markdown text={text} streaming={false} />
         ) : (
