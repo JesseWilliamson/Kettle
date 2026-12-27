@@ -21,6 +21,7 @@ import type { ChatFeature, ToolContext } from "./ai";
 import type { StoredMessage } from "./chats";
 import { Invalid } from "./errors";
 import { CALCULATOR_PROMPT, CALCULATOR_TOOL, COLORS } from "./calculator-prompt";
+import { given, issuesOf, lastSaid, refusalOn } from "./said";
 import { quote } from "./teacher";
 
 // What is asked for -------------------------------------------------------------------
@@ -55,10 +56,7 @@ const Step = z.discriminatedUnion("do", [
 ]);
 type Step = z.infer<typeof Step>;
 type Of<D extends Step["do"]> = Extract<Step, { do: D }>;
-/** Some models fill what they leave out with nothing. */
-const given = (v: unknown): unknown =>
-  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== null && (x !== "" || k === "label" || k === "note") && !(Array.isArray(x) && !x.length))) : v;
-const Asked = z.object({ shows: text(160).min(1), steps: z.array(z.preprocess(given, Step)).min(1).max(MOST_STEPS) });
+const Asked = z.object({ shows: text(160).min(1), steps: z.array(z.preprocess(given("label", "note"), Step)).min(1).max(MOST_STEPS) });
 
 const Turn = z.object({
   plot: z.custom<Plot>((v) => typeof v === "object" && v !== null && !Array.isArray(v)).optional(),
@@ -92,6 +90,7 @@ export function perform(before: Plot, steps: Step[]): Done {
   const wrong: string[] = [];
   const notes: string[] = [];
   const seen: Pick<Patch, "view" | "box"> = {};
+  let opens = false;
   /** Each row by its number, which it keeps until all is done. New ones go on from there. */
   const ids = new Map(before.rows.slice(0, lastPlace(before.rows)).map((r, i) => [i + 1, r.id]));
   const numberOf = (id: string) => [...ids].find(([, own]) => own === id)?.[0];
@@ -184,7 +183,8 @@ export function perform(before: Plot, steps: Step[]): Done {
     },
     view(step) {
       const space = step.space ?? plot.space;
-      if (!step.x && !step.y && !step.z && step.space === undefined) throw new Invalid("say what to show: x, y or space");
+      // By itself it brings the calculator up.
+      if (!step.x && !step.y && !step.z && step.space === undefined) return void (opens = true);
       if (step.z && !space) throw new Invalid("z is only seen in 3D: set space to true");
       plot = { ...plot, space };
       if (space && (step.x || step.y || step.z)) {
@@ -234,7 +234,7 @@ export function perform(before: Plot, steps: Step[]): Done {
   }
   if (wrong.length) throw new Invalid(refusal(wrong));
   const patch = patchOf(before, plot, seen);
-  if (!patch.put.length && !patch.gone.length && patch.space === undefined && !seen.view && !seen.box) throw new Invalid("That changes nothing: it is all like that already.");
+  if (!opens && !patch.put.length && !patch.gone.length && patch.space === undefined && !seen.view && !seen.box) throw new Invalid("That changes nothing: it is all like that already.");
 
   if (!plot.space) {
     const away = plot.rows.flatMap((r, i) => {
@@ -248,7 +248,7 @@ export function perform(before: Plot, steps: Step[]): Done {
   const changed = patch.put.flatMap(({ row, was }) => (was && !isTeachers(row) ? [changeOf(was, row)] : []));
   return { plot, patch, changed, notes };
 }
-const refusal = (list: string[]) => "Nothing was changed on the calculator. Fix this and send all the steps again:\n- " + list.slice(0, 12).join("\n- ");
+const refusal = (list: string[]) => refusalOn("calculator", list);
 const point = (at: number[]) => `\\left(${at.map((v) => latexOf(v, 6)).join(",")}\\right)`;
 
 /** What was done to a row of the person's, for them to read. */
@@ -339,23 +339,12 @@ function stretch(plot: Plot, row: Row, n: number, from: number, to: number) {
 }
 
 // The feature ---------------------------------------------------------------------------------
-/** How far back what the calculator showed is still taken to be known. */
-const KNOWN = 20;
 const TAG = "calculator";
 const OUT_NOTE =
   "There is a plot on the graphing calculator that they left out of this message, so you can't see what is on it now, your own rows included. Don't say or guess what is there, whatever you knew of it before. You can still add rows with use_calculator: number them from 1.";
 const EMPTY_NOTE = "The graphing calculator is empty now.";
 /** What the person's messages last said about it, unless the teacher has changed it since. */
-function lastSaid(messages: readonly StoredMessage[]): { text: string } | "changed" | undefined {
-  for (const m of messages.slice(-KNOWN).reverse()) {
-    if (m.calculator) return "changed";
-    const attached = partsOf(m.drawing).plot?.text;
-    if (attached) return { text: quote(TAG, attached) };
-    const at = m.context?.lastIndexOf(`<${TAG}>`) ?? -1;
-    if (at >= 0) return { text: m.context!.slice(at, m.context!.indexOf(`</${TAG}>`, at) + TAG.length + 3) };
-    if (m.context?.includes(EMPTY_NOTE)) return;
-  }
-}
+const said = (messages: readonly StoredMessage[]) => lastSaid(messages, { tag: TAG, empty: EMPTY_NOTE, changed: (m) => !!m.calculator, attached: (m) => partsOf(m.drawing).plot?.text });
 
 export function calculatorFeature(): ChatFeature {
   /** The plot as each reply has it so far, and how often that called the tool. */
@@ -369,9 +358,7 @@ export function calculatorFeature(): ChatFeature {
     if (++now.calls > MOST_CALLS) throw new Invalid("That is enough for one reply. Go on without the calculator.");
     const asked = Asked.safeParse(input);
     if (!asked.success)
-      throw new Invalid(
-        refusal(asked.error.issues.map(({ path: [first, step, ...rest], message }) => (first === "steps" && typeof step === "number" ? `Step ${step + 1}${rest.length ? ", " + rest.join(".") : ""}: ${message}` : `${[first, step].filter((p) => p !== undefined).join(".")}: ${message}`))),
-      );
+      throw new Invalid(refusal(issuesOf(asked.error.issues)));
     const { plot, patch, changed, notes } = perform(now.plot, asked.data.steps);
     now.plot = plot;
     const all = [...(ctx.reply.calculator?.changed ?? []), ...changed];
@@ -387,7 +374,7 @@ export function calculatorFeature(): ChatFeature {
     check: (input) => void turnOf(input),
     async begin({ chat, input }) {
       const { plot = emptyPlot(), large, out, accent, missed = [] } = turnOf(input);
-      const said = lastSaid(chat.messages);
+      const before = said(chat.messages);
       const lines: string[] = [];
       if (missed.length) {
         const names = missed.map((id) => ({ view: "what is in view", space: "2D or 3D" })[id] ?? (plot.rows.some((r) => r.id === id) ? `row ${plot.rows.findIndex((r) => r.id === id) + 1}` : out ? "a row" : "a row they have deleted"));
@@ -396,10 +383,10 @@ export function calculatorFeature(): ChatFeature {
       if (out) lines.push(OUT_NOTE);
       else if (large) lines.push("There is too much on the graphing calculator to list here. They can send it with a message.");
       else if (isEmpty(plot)) {
-        if (said) lines.push(EMPTY_NOTE);
+        if (before) lines.push(EMPTY_NOTE);
       } else if (!(input.drawing as { kind?: string; plot?: unknown } | undefined)?.plot && (input.drawing as { kind?: string } | undefined)?.kind !== "plot") {
         const now = quote(TAG, describe(plot, read(plot), accent));
-        if (said === undefined || said === "changed" || said.text !== now) lines.push("On the graphing calculator now. They didn't send it with this message, but they have it in front of them. Quoted and HTML-escaped:\n" + now);
+        if (before === undefined || before === "changed" || before.text !== now) lines.push("On the graphing calculator now. They didn't send it with this message, but they have it in front of them. Quoted and HTML-escaped:\n" + now);
       }
       return lines.length ? { context: lines.join("\n\n") } : undefined;
     },

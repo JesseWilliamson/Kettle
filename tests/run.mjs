@@ -31,8 +31,8 @@ const areas = {
     pictures: ["saying a phrase", "phrases in a reply"],
   },
   draw: {
-    files: /^(components\/draw|lib\/(draw|maths)|vendor\/excalidraw|lib\/server\/draw|public\/excalidraw)/,
-    tests: ["draw"],
+    files: /^(components\/draw|lib\/(draw|maths)|vendor\/excalidraw|lib\/server\/(draw|whiteboard)|public\/excalidraw)/,
+    tests: ["draw", "draw-maths", "draw-teacher"],
     pictures: ["drawing"],
   },
   plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },

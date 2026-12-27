@@ -1,10 +1,13 @@
-// What is drawn or plotted and not sent yet: one pad of each kind for each
-// chat, kept in this browser. It goes with the next message or answer, whichever
-// is sent first. The editor keeps its own pad up to date; everything else reads
+// What is drawn or plotted: one pad of each kind for each chat, kept in this
+// browser. It goes with the next message or answer, whichever is sent first,
+// stays where it is, and goes again once it has changed. The editor keeps its own pad up to date; everything else reads
 // it from here. The plots' pads are in lib/plot/drafts.ts.
 import { useEffect, useSyncExternalStore } from "react";
 import { accountId, scopeOf } from "@/lib/account";
 import type { DrawingTurn } from "@/lib/schema/chat";
+import type { Frame } from "./board";
+import type { TeachersMark } from "./hand";
+import type { Box } from "./place";
 
 /** An element of a drawing, as far as this app looks at it. */
 export type Mark = {
@@ -32,7 +35,11 @@ export type Sendable = {
   /** There is a photo on it, whose colours stay. */
   photo?: true;
 };
-export type PadDraft = Sendable & { scene: readonly Mark[] };
+export type PadDraft = Sendable & {
+  scene: readonly Mark[];
+  /** Where the picture begins on the board, and how many of its pixels a unit takes: of the last one the person sent or is about to. */
+  frame?: Frame;
+};
 export type PadState<Draft = PadDraft> = {
   /** False while the pad is being read from the browser's storage. */
   ready: boolean;
@@ -222,8 +229,22 @@ export function current(stored: (PadDraft & Flags) | Older): PadDraft & Flags {
 type LiveDrawing = LivePad & {
   /** Empties the canvas, which Undo brings back. */
   clear(): void;
+  /** What is on it now. */
+  scene(): readonly Mark[];
+  /** The part of it that is on the screen and not under the controls. */
+  seen(): Box;
+  /** It has loaded and shows its drawing. */
+  ready(): boolean;
+  /** Waits while a stroke or a word is being made. */
+  idle(): Promise<void>;
+  /** The teacher's marks, added and taken off: one step to undo. */
+  put(add: readonly TeachersMark[], gone: readonly string[]): void;
+  /** Hides all of the teacher's marks, shows them again or takes them off, for the person. */
+  teachers(what: "hide" | "show" | "remove"): void;
+  /** Brings elements into view, unless they are; `go` in any case. While the person is at it, it only offers to, unless they `asked`. */
+  look(ids: readonly string[], go: boolean, asked?: boolean): void;
 };
-export const drawings = createPads<PadDraft, LiveDrawing>({
+const pads = createPads<PadDraft, LiveDrawing>({
   // Its first name, so that drawings started before are found.
   database: "thinkpad",
   revive: (stored) => current(stored as PadDraft | Older),
@@ -236,7 +257,24 @@ export const drawings = createPads<PadDraft, LiveDrawing>({
     await storage("readwrite", (drafts) => drafts.delete(other));
     return found;
   },
+  stays: true,
 });
+export const drawings = {
+  ...pads,
+  /**
+   * A new draft. If only the teacher has changed the board, and not the person
+   * (`theirs`), it needn't be sent, and the picture that is known stays the one
+   * before. `show` puts it on the open canvas as well.
+   */
+  drawn(key: string, draft: PadDraft | undefined, theirs: boolean, show = false) {
+    const { sent, draft: before } = pads.state(key);
+    const quiet = !theirs && (!!sent || !before);
+    const { frame, ...rest } = draft ?? {};
+    const known = quiet ? before?.frame : frame;
+    pads[show ? "replace" : "set"](key, draft && ({ ...rest, ...(known ? { frame: known } : {}) } as PadDraft));
+    if (quiet) pads.markSent(key);
+  },
+};
 export const {
   use: usePad,
   goesAlong,
@@ -251,20 +289,20 @@ export const {
   setLive,
 } = drawings;
 
-/** The drawing has been sent: an empty pad for the next one. */
+/** An empty pad, for the next question of a practice session or the next drawing in a note. */
 export function clearDraft(key: string) {
   const live = drawings.live();
   if (live?.key === key) live.clear();
   setMarked(key, false);
   setDraft(key);
 }
-/** A drawing that wasn't taken comes back, under whatever was drawn since. */
-export async function giveBack(key: string, draft: PadDraft) {
-  const since = await latestDraft(key);
-  if (!since) return replaceDraft(key, draft);
-  const { render } = await import("./render");
-  const newer = new Set(since.scene.map((m) => m.id));
-  replaceDraft(key, await render([...draft.scene.filter((m) => !newer.has(m.id)), ...since.scene]));
+/** A message with it wasn't taken, so it goes with the next one, unless there is something newer to go. */
+export function giveBack(key: string, draft: PadDraft) {
+  const now = pads.state(key);
+  if (now.marked || (now.draft && !now.sent)) return;
+  // The open whiteboard needn't be told when it is the one it shows.
+  if (now.draft === draft) setDraft(key, draft);
+  else replaceDraft(key, draft);
 }
 
 /** As it goes to the server; see lib/schema/chat.ts. */

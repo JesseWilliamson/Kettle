@@ -135,7 +135,7 @@ export const plots = {
 
 /** What goes with a message or an answer from the two pads of a chat. */
 export type Along = { drawn?: PadDraft; plotted?: PlotDraft };
-/** Both as they are now. Once they are sent, the drawing's pad is to be emptied; the plot is marked by the session. */
+/** Both as they are now. Once they are sent, the session marks them. */
 export async function takeAlong(key: string): Promise<Along> {
   const [drawn, plotted] = await Promise.all([takeDrawing(key), plots.take(key)]);
   return { drawn, plotted };

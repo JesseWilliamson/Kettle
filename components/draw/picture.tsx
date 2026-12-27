@@ -58,18 +58,18 @@ export const padRest =
 export function GoingOut({ padKey }: { padKey: string }) {
   const drawing = usePad(padKey);
   const plot = plots.use(padKey);
-  // A plot that was sent stays on its pad, and shows here again once it has changed.
-  const plotted = plot.sent ? undefined : plot.draft;
-  if (!drawing.draft && !plotted) return null;
+  // What was sent stays on its pad, and shows here again once it has changed.
+  const [drawn, plotted] = [drawing.sent ? undefined : drawing.draft, plot.sent ? undefined : plot.draft];
+  if (!drawn && !plotted) return null;
   return (
     <div
-      data-going={plotted && drawing.draft ? "two" : "one"}
+      data-going={plotted && drawn ? "two" : "one"}
       className={cn(
         "flex min-w-0 items-center gap-1 @max-[460px]/pads:order-first @max-[460px]/pads:mb-1 @max-[460px]/pads:basis-full",
-        plotted && drawing.draft && "@max-[560px]/pads:order-first @max-[560px]/pads:mb-1 @max-[560px]/pads:basis-full",
+        plotted && drawn && "@max-[560px]/pads:order-first @max-[560px]/pads:mb-1 @max-[560px]/pads:basis-full",
       )}
     >
-      {drawing.draft && <Going what="drawing" draft={drawing.draft} out={drawing.out} onLeave={(out) => leaveOut(padKey, out)} />}
+      {drawn && <Going what="drawing" draft={drawn} out={drawing.out} onLeave={(out) => leaveOut(padKey, out)} />}
       {plotted && <Going what="plot" draft={plotted} out={plot.out} onLeave={(out) => plots.leaveOut(padKey, out)} />}
     </div>
   );

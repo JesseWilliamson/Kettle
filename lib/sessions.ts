@@ -12,10 +12,12 @@ import type { Mark, Pathway, Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
 import { checkJobs, loadGraph, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
-import { chatPad, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
+import { chatPad, drawings, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
 import { plots, type Along, type PlotDraft } from "./plot/drafts";
 import { calculatorNow, moveLesson, teach } from "./plot/teach";
+import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
+import { newTurn } from "./draw/hands";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -179,7 +181,9 @@ export class Session {
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false) {
-    turn = { ...turn, ...currentMind(), ...calculatorNow(chatPad(this.view.chatId)) };
+    const pad = chatPad(this.view.chatId);
+    newTurn();
+    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad) };
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];
@@ -192,7 +196,8 @@ export class Session {
       busy: true,
     });
     if (this.view.chatId) setBusy(this.view.chatId, true);
-    if (user.plotted) plots.markSent(chatPad(this.view.chatId), user.plotted);
+    if (user.plotted) plots.markSent(pad, user.plotted);
+    if (user.drawn) drawings.markSent(pad, user.drawn);
     void this.stream(replyId, turn);
   }
 
@@ -216,7 +221,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "lookup" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "board" || event.type === "lookup" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -259,6 +264,11 @@ export class Session {
           flush();
           this.patchMessage(replyId, { calculator: event.ref });
           teach(chatPad(this.view.chatId), event.patch);
+          break;
+        case "board":
+          flush();
+          this.patchMessage(replyId, { board: event.ref });
+          teachBoard(chatPad(this.view.chatId), event.patch);
           break;
         case "lookup": {
           flush();
@@ -318,8 +328,9 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
-    const unseen = taken ? undefined : this.sentWith(replyId)?.plotted;
-    if (unseen) plots.giveBack(chatPad(this.view.chatId), unseen);
+    const unseen = taken ? undefined : this.sentWith(replyId);
+    if (unseen?.plotted) plots.giveBack(chatPad(this.view.chatId), unseen.plotted);
+    if (unseen?.drawn) giveBack(chatPad(this.view.chatId), unseen.drawn);
     if ("answer" in turn && !taken) this.reopen(replyId);
     const id = this.view.chatId;
     if (id) {
@@ -348,6 +359,7 @@ export class Session {
       moveDraft(chatPad(), chatPad(id));
       plots.move(chatPad(), chatPad(id));
       moveLesson(chatPad(), chatPad(id));
+      moveBoardLesson(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
@@ -373,8 +385,7 @@ export class Session {
   private reopen(replyId: string) {
     const reply = this.view.messages.find((m) => m.id === replyId);
     if (!reply?.state) return;
-    const sent = this.takeBack(replyId);
-    if (sent?.drawn) void giveBack(chatPad(this.view.chatId), sent.drawn);
+    this.takeBack(replyId);
     if (reply.state !== "error") return;
     toast(reply.error || "Couldn’t send your answer. Try again.", { tone: "error" });
     // Answered elsewhere: show the chat as it is now.
@@ -396,7 +407,7 @@ export class Session {
     const question = this.takeBack(replyId);
     if (!question) return;
     this.set({ draft: question.text, attachments: attachedTo(question) });
-    if (question.drawn) void giveBack(chatPad(this.view.chatId), question.drawn);
+    if (question.drawn) giveBack(chatPad(this.view.chatId), question.drawn);
     if (question.plotted) plots.giveBack(chatPad(this.view.chatId), question.plotted);
     if (!question.drawn && !question.plotted && question.drawing) void bringBack(this.view.chatId, question.drawing);
   }

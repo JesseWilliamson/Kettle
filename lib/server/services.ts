@@ -32,6 +32,7 @@ import { atWork, type Job, type Proposition, type Source } from "@/lib/schema/gr
 import { isImported, noteName, titleLimit, type Note } from "@/lib/schema/notes";
 import { createAi, type ChatFeature } from "./ai";
 import { calculatorFeature } from "./calculator";
+import { whiteboardFeature } from "./whiteboard";
 import { createChats, isChatId } from "./chats";
 import { createDatabases } from "./databases";
 import { productionClients, type Clients } from "./clients";
@@ -315,7 +316,7 @@ function build(clients: Clients) {
   const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), calculatorFeature(), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), whiteboardFeature(), calculatorFeature(), knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
   return {
     store,
     search,

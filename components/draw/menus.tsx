@@ -2,7 +2,7 @@
 
 // The main menu of the pad and the one at the pointer.
 import { useContext, type CSSProperties } from "react";
-import { PanelRightClose, Settings } from "lucide-react";
+import { Eye, EyeOff, GraduationCap, PanelRightClose, Settings } from "lucide-react";
 import { toast } from "@/components/toaster";
 import {
   DropdownMenu,
@@ -10,7 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { isHidden } from "@/lib/draw/hand";
+import { drawings, type Mark } from "@/lib/draw/pads";
 import { closePad } from "@/lib/draw/panel";
+import { isTeachers } from "@/lib/plot/hand";
 import { copyImage, saveImage } from "@/lib/draw/save";
 import {
   actionBindText,
@@ -71,6 +74,8 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
   const { keys } = useContext(Popups);
   const empty = !app.scene.getNonDeletedElements().length;
   const some = app.scene.getSelectedElements(state).length > 0;
+  const taught = app.scene.getNonDeletedElements().filter(isTeachers);
+  const hidden = taught.some((e) => isHidden(e as unknown as Mark));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -124,6 +129,16 @@ export function MainMenu({ onClear, onHelp, ...props }: { onClear: () => void; o
         <Item icon={HelpIcon} shortcut="?" onSelect={onHelp}>
           Shortcuts
         </Item>
+        {taught.length > 0 && (
+          <>
+            <Item icon={hidden ? <Eye /> : <EyeOff />} onSelect={() => drawings.live()?.teachers(hidden ? "show" : "hide")}>
+              {hidden ? "Show" : "Hide"} the teacher’s marks
+            </Item>
+            <Item icon={<GraduationCap />} onSelect={() => drawings.live()?.teachers("remove")}>
+              Remove the teacher’s marks
+            </Item>
+          </>
+        )}
         <Item icon={TrashIcon} shortcut="Ctrl+Delete" disabled={empty} onSelect={onClear}>
           Clear
         </Item>

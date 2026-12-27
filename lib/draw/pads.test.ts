@@ -57,7 +57,10 @@ const drawn = (id: string): PadDraft => ({ scene: [{ id, type: "freedraw", x: 0,
 const plotted = (latex: string): PlotDraft => ({ plot: { ...emptyPlot(), rows: [{ ...maths(latex), id: "a" }] }, picture, text: latex });
 const key = "c_1/message";
 
-test("a drawing goes along unless it is left out, and its pad is empty once it was sent", async () => {
+/** The open canvas, as far as the pads talk to it. */
+const canvas = (told: (what: string) => void, flush = async () => {}) => ({ key, flush, show: (d?: PadDraft) => told("show " + d?.scene[0].id), clear: () => told("clear") }) as Parameters<typeof import("./pads").setLive>[0];
+
+test("a drawing goes along unless it is left out, and can be cleared", async () => {
   const pads = await page();
   expect(pads.chatPad()).toBe("new/message");
   expect(await pads.takeDrawing(key)).toBeUndefined();
@@ -79,15 +82,38 @@ test("the open canvas is asked for its last marks, emptied and shown what is put
   const pads = await page();
   const told: string[] = [];
   pads.setDraft(key, drawn("a"));
-  pads.setLive({ key, flush: async () => pads.setDraft(key, drawn("b")), show: (d) => void told.push("show " + d?.scene[0].id), clear: () => void told.push("clear") });
+  pads.setLive(canvas((what) => told.push(what), async () => pads.setDraft(key, drawn("b"))));
   pads.setMarked(key, true);
   expect((await pads.takeDrawing(key))!.scene[0].id).toBe("b");
   pads.replaceDraft(key, drawn("c"));
   pads.clearDraft(key);
   expect(told).toEqual(["show c", "clear"]);
-  pads.setLive({ key, flush: async () => {}, show: (d) => void told.push("back " + d?.scene[0].id), clear: () => {} });
-  await pads.giveBack(key, drawn("d"));
-  expect(told.at(-1), "a message that wasn't taken").toBe("back d");
+  pads.setLive(canvas((what) => told.push(what)));
+  pads.giveBack(key, drawn("d"));
+  expect(told.at(-1), "a message that wasn't taken").toBe("show d");
+});
+
+test("a drawing stays when it was sent, and the teacher's marks alone don't send it again", async () => {
+  const { drawings, takeDrawing } = await page();
+  const goes = () => drawings.goesAlong(drawings.state(key));
+  const first: PadDraft = { ...drawn("a"), frame: [0, 0, 1] };
+  drawings.set(key, first);
+  drawings.markSent(key, first);
+  expect([goes(), await takeDrawing(key)]).toEqual([false, undefined]);
+  drawings.drawn(key, { ...drawn("a and a ring"), frame: [-9, -9, 2] }, false);
+  expect(goes()).toBe(false);
+  expect(drawings.state(key).draft!.frame, "of the picture that was sent").toEqual([0, 0, 1]);
+  // The person goes on: all of it goes, in the new picture.
+  drawings.setMarked(key, true);
+  drawings.drawn(key, { ...drawn("b"), frame: [-9, -9, 2] }, true);
+  expect((await takeDrawing(key))!.frame).toEqual([-9, -9, 2]);
+  // The teacher's marks on what hasn't been sent go along with it.
+  drawings.drawn(key, drawn("c"), false);
+  expect(goes()).toBe(true);
+  // Closed within a moment of the last stroke: it is rendered afterwards.
+  drawings.set(key);
+  drawings.drawn(key, drawn("d"), true);
+  expect(goes()).toBe(true);
 });
 
 test("drawings from before are found: under the first name, on a question's own pad, and with earlier versions", async () => {

@@ -400,7 +400,7 @@ test("AI chat answers from the graph, keeps history on the server and never extr
     "list_sources",
     "read_source",
     // Only the new server has pathways, lookups, diagrams and sketches.
-    ...(process.env.NEXT_SERVER ? ["start_pathway", "update_pathway", "use_calculator", "add_proposition", "look_up", "draw_diagram", "read_diagram", "draw_sketch", "draw_mermaid"] : []),
+    ...(process.env.NEXT_SERVER ? ["start_pathway", "update_pathway", "use_whiteboard", "use_calculator", "add_proposition", "look_up", "draw_diagram", "read_diagram", "draw_sketch", "draw_mermaid"] : []),
     "ask_multiple_choice",
     "ask_open",
     ...(process.env.NEXT_SERVER ? ["ask_to_say"] : []),

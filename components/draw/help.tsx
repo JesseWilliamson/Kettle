@@ -26,6 +26,7 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Font", "Shift+F"],
     ["Curved line or arrow", "Click for each point"],
     ["Write in a shape", "Enter"],
+    ["A formula in a text", "$x^2$"],
     ["Change a rectangle, diamond or ellipse", "Tab", "Shift+Tab"],
     ["Edit the points of a line", "Ctrl+Enter"],
     ["Don’t attach an arrow", mac ? "Hold ⌘" : "Hold Ctrl"],

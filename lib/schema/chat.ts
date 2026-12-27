@@ -3,6 +3,7 @@
 // answer key, a message's context) are in lib/server/chats.ts and never here.
 import { z } from "zod";
 import { CalculatorEvent, CalculatorRef, type CalculatorTurn } from "@/lib/plot/hand";
+import { BoardEvent, BoardRef, type BoardTurn } from "@/lib/draw/hand";
 import { DiagramEvent, DiagramRef } from "./diagram";
 import { SketchEvent, SketchRef } from "./sketch";
 import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./interactive";
@@ -131,6 +132,8 @@ export const ChatMessage = z.object({
   sketches: z.array(SketchRef).optional(),
   /** Replies: the graphing calculator, once the teacher has changed it. */
   calculator: CalculatorRef.optional(),
+  /** Replies: the whiteboard, once the teacher has worked on it. */
+  board: BoardRef.optional(),
   /** Replies: what was added to the graph with it. */
   added: z.array(Added).optional(),
   /** Replies: the web pages it rests on, in the order they are numbered. */
@@ -170,6 +173,7 @@ export const ChatEvent = z.discriminatedUnion("type", [
   SketchEvent,
   PracticeEvent,
   CalculatorEvent,
+  BoardEvent,
   z.object({ type: z.literal("added"), added: Added }),
   LookupEvent,
   z.object({ type: z.literal("error"), message: z.string() }),
@@ -201,6 +205,8 @@ export type ChatTurn = {
   drawing?: DrawingTurn;
   /** What is on the graphing calculator, sent or not. */
   calculator?: CalculatorTurn;
+  /** What is on the whiteboard, beside its picture or without it. */
+  board?: BoardTurn;
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];
 } & Partial<Mind> & (

@@ -7,7 +7,7 @@ import { createAi } from "./ai";
 import { calculatorFeature } from "./calculator";
 import { CALCULATOR_TOOL } from "./calculator-prompt";
 import { createChats } from "./chats";
-import { fakeS3 } from "./fakes";
+import { claude, fakeS3, type Script } from "./fakes";
 import { publicChat } from "./public";
 import { createUsage } from "./usage";
 
@@ -16,29 +16,6 @@ const own = (id: string, latex: string, more: object = {}) => ({ ...maths(latex)
 const plotOf = (...rows: Row[]): Plot => ({ ...emptyPlot(), rows });
 const parabola = () => plotOf(own("p", "y=x^2+3"));
 
-type Script = { content: any[]; stop_reason?: string };
-function claude(replies: Script[]) {
-  const sent: any[] = [];
-  const stream = (params: any) => {
-    sent.push(structuredClone(params));
-    const { content } = replies.shift()!;
-    const heard: Record<string, ((x: any) => void)[]> = {};
-    return {
-      on(event: string, listener: (x: any) => void) {
-        (heard[event] ??= []).push(listener);
-        return this;
-      },
-      async finalMessage() {
-        for (const block of content) {
-          heard.streamEvent?.forEach((l) => l({ type: "content_block_start", content_block: block }));
-          if (block.type === "text") heard.text?.forEach((l) => l(block.text));
-        }
-        return { content, stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", usage: { input_tokens: 10, output_tokens: 10 } };
-      },
-    };
-  };
-  return { sent, client: { beta: { messages: { stream } } } as any };
-}
 let calls = 0;
 const use = (steps: object[], shows = "A look at it"): Script => ({ content: [{ type: "tool_use", id: "toolu_" + ++calls, name: "use_calculator", input: { shows, steps } }] });
 const says = (text = "Look."): Script => ({ content: [{ type: "text", text }] });

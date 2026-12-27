@@ -31,9 +31,10 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
     sent: page.getByRole("button", { name: /^Open your drawing/ }),
     viewer: page.getByRole("dialog"),
     /** Waits for the canvas; beside the chat it is open by itself. */
-    async ready() {
+    async ready(empty = true) {
       await canvas.waitFor({ timeout: 15_000 });
-      await expect(pad.hint).toBeVisible();
+      if (empty) await expect(pad.hint).toBeVisible();
+      else await expect(pad.hint).toHaveCount(0);
       await pad.still();
     },
     /** Waits until it has slid into place. */

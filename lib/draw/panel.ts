@@ -63,6 +63,10 @@ export function setRoom(width: number) {
   changed();
 }
 let byHand = false;
+let closed = false;
+/** Whether the person has closed it since this was last asked to start over. */
+export const closedByHand = () => closed;
+export const forgetClosing = () => void (closed = false);
 /** Whether the pad was opened, or swapped, by somebody just now, rather than being there from before. */
 export function openedByHand() {
   const was = byHand;
@@ -83,6 +87,7 @@ export function openPad(tool: Tool = "draw", hand = true) {
 }
 export function closePad() {
   if (!panel.open) return;
+  closed = true;
   const covered = !panel.side;
   if (covered) covering = false;
   else preferences.setItem(OPEN, "off");

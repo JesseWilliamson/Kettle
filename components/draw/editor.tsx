@@ -4,7 +4,13 @@
 // a browser and is large.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { App, CaptureUpdateAction, newElementWith, type AppState, type ExcalidrawElement, type ExcalidrawImperativeAPI } from "@excalidraw/excalidraw";
-import { setDraft, setLive, setMarked, type Mark, type PadDraft } from "@/lib/draw/pads";
+import { thingOf } from "@/lib/draw/board";
+import { hide, type TeachersMark } from "@/lib/draw/hand";
+import { handsOn, setOffer } from "@/lib/draw/hands";
+import { drawings, setLive, setMarked, type Mark, type PadDraft } from "@/lib/draw/pads";
+import { around, holds, type Box } from "@/lib/draw/place";
+import { madeBefore } from "@/lib/draw/teach";
+import { isTeachers } from "@/lib/plot/hand";
 import { render, restored } from "@/lib/draw/render";
 import { covered, layout } from "@/lib/draw/layout";
 import { keepOptions, optionsOf, readOptions } from "@/lib/draw/options";
@@ -16,6 +22,8 @@ const SETTLE_MS = 700;
 
 const typing = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
 const busy = (s: AppState) => s.cursorButton === "down" || !!s.editingTextElement || !!s.multiElement;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const signature = (elements: readonly ExcalidrawElement[]) => elements.map((e) => e.id + e.version + e.isDeleted).join();
 const blank = (e: ExcalidrawElement) => e.isDeleted || (e.type === "text" && !e.text.trim());
 
 export type EditorProps = {
@@ -50,6 +58,13 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
         }
         await keep.flush();
       },
+      scene: keep.scene,
+      seen: keep.seen,
+      ready: keep.ready,
+      idle: keep.idle,
+      put: keep.put,
+      teachers: keep.teachers,
+      look: keep.look,
     });
     return () => setLive();
   }, [padKey]);
@@ -70,6 +85,7 @@ export default function Editor({ padKey, draft, covers }: EditorProps) {
     return () => {
       window.removeEventListener("pagehide", leave);
       leave();
+      pad.current?.leave();
     };
   }, []);
 
@@ -110,13 +126,18 @@ const START = "Write, sketch or work it out here";
 function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: string) => void) {
   let api: ExcalidrawImperativeAPI | undefined;
   let seen: string | undefined;
+  /** The same, of what the teacher didn't make. */
+  let own = "";
   let dirty = false;
+  /** The person changed it since the last draft, not only the teacher. */
+  let theirs = false;
   let due = 0;
   /** Counts drawings put here from outside: a picture of the one before is out of date. */
   let turn = 0;
   let rendering: Promise<void> = Promise.resolve();
   let after = START;
   let options: string | undefined;
+  let gone = false;
 
   function draw() {
     clearTimeout(due);
@@ -124,43 +145,143 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
     if (!api || !dirty) return rendering;
     dirty = false;
     const mine = turn;
+    const byThem = theirs;
+    theirs = false;
     // Copies, as the engine changes its elements in place.
     const scene = api.getSceneElements().filter((e) => !blank(e)).map((e) => ({ ...e })) as unknown as Mark[];
     rendering = rendering
       .then(() => render(scene))
       .then(
-        (next) => void (mine === turn && setDraft(key(), next)),
+        (next) => {
+          if (mine !== turn) return;
+          drawings.drawn(key(), next, byThem);
+          // Drawn on meanwhile.
+          if (dirty) setMarked(key(), true);
+        },
         (e) => console.error("drawing", e),
       );
     return rendering;
   }
+  const cover = () => {
+    const { width, height } = api!.getAppState();
+    return covered(layout({ width, height, touch: matchMedia("(pointer: coarse)").matches }));
+  };
+  const all = () => api?.getSceneElementsIncludingDeleted() ?? [];
+  const scene = () => (api?.getSceneElements() ?? []).filter((e) => !blank(e)) as unknown as readonly Mark[];
+  function inSight(): Box {
+    const { width, height, scrollX, scrollY, zoom } = api!.getAppState();
+    const { left, top, right, bottom } = cover();
+    const z = zoom.value;
+    return { x: left / z - scrollX, y: top / z - scrollY, w: Math.max(1, width - left - right) / z, h: Math.max(1, height - top - bottom) / z };
+  }
+  /** What is on it now is no news. */
+  function remember() {
+    seen = signature(all());
+    own = signature(all().filter((e) => !isTeachers(e)));
+  }
+  /** Shows the scene as the next step to undo, and not as something the person did. */
+  function commit(next: readonly ExcalidrawElement[], drawn = false) {
+    const now = all();
+    const wanted = new Set(next.map((e) => e.id));
+    const there = new Set(now.map((e) => e.id));
+    api!.updateScene({
+      elements: [...now.map((e) => (wanted.has(e.id) || e.isDeleted ? e : newElementWith(e, { isDeleted: true }))), ...next.filter((e) => !there.has(e.id))],
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    remember();
+    onHint(next.length ? "" : after);
+    if (drawn) return;
+    dirty = true;
+    clearTimeout(due);
+    due = window.setTimeout(draw, SETTLE_MS);
+  }
+  /** What the teacher did while this was closed can be undone here, step by step. */
+  function replay() {
+    const made = madeBefore(key(), scene());
+    if (!made.length) return;
+    api!.updateScene({ elements: restored(made[0]), captureUpdate: CaptureUpdateAction.NEVER });
+    api!.history.clear();
+    for (const step of made.slice(1)) commit(restored(step), true);
+  }
+  function glide(of: readonly ExcalidrawElement[], box: Box, close: boolean) {
+    const { width, height, zoom } = api!.getAppState();
+    const { left, top, right, bottom } = cover();
+    const fits = Math.min((width - left - right) / Math.max(box.w, 1), (height - top - bottom) / Math.max(box.h, 1));
+    // As near as it was if all of it fits, and nearer only when that is what was asked for.
+    const to = Math.max(0.1, close ? Math.min(fits * 0.75, Math.max(zoom.value, 1.4)) : Math.min(fits, zoom.value));
+    api!.scrollToContent(of, { fitToViewport: true, minZoom: to, maxZoom: to, canvasOffsets: cover(), animate: !calm.matches, duration: 450 });
+  }
+  let offered: Box | undefined;
   return {
+    scene,
+    seen: inSight,
+    ready: () => !!api && seen !== undefined,
+    async idle() {
+      while (api && !gone && busy(api.getAppState())) await new Promise((r) => setTimeout(r, 60));
+    },
+    leave: () => void (gone = true),
+    put(add: readonly TeachersMark[], away: readonly string[]) {
+      commit([...api!.getSceneElements().filter((e) => !away.includes(e.id)), ...restored(add)]);
+    },
+    teachers(what: "hide" | "show" | "remove") {
+      api?.updateScene({
+        elements: all().map((e) => {
+          const next = e.isDeleted || !isTeachers(e) ? undefined : what === "remove" ? { isDeleted: true } : hide(e as unknown as Mark, what === "hide");
+          return next ? newElementWith(e, next as object) : e;
+        }),
+        appState: { selectedElementIds: {}, selectedGroupIds: {} },
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+    },
+    look(ids: readonly string[], go: boolean, asked = false) {
+      const of = api!.getSceneElements().filter((e) => ids.includes(e.id));
+      const box = around(of.map((e) => thingOf(e as unknown as Mark)));
+      if (!box) return;
+      const view = inSight();
+      const visible = holds(view, box, 4);
+      if (visible && !go) return;
+      const move = () => {
+        offered = undefined;
+        glide(of, box, go && of.length < scene().length);
+      };
+      if (asked || !handsOn()) return move();
+      if (visible) return;
+      const [dx, dy] = [box.x + box.w / 2 - view.x - view.w / 2, box.y + box.h / 2 - view.y - view.h / 2];
+      offered = box;
+      setOffer({ key: key(), to: Math.abs(dx) * view.h > Math.abs(dy) * view.w ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up", go: move });
+    },
     connect(next: ExcalidrawImperativeAPI) {
       api = next;
     },
-    covered() {
-      const { width, height } = api!.getAppState();
-      return covered(layout({ width, height, touch: matchMedia("(pointer: coarse)").matches }));
-    },
+    covered: cover,
     change(elements: readonly ExcalidrawElement[], state: AppState) {
       if (!busy(state)) {
         const next = optionsOf(state);
         if (options !== undefined && next !== options) keepOptions(next);
         options = next;
       }
-      const now = elements.map((e) => e.id + e.version + e.isDeleted).join();
+      if (offered && holds(inSight(), offered, 4)) {
+        offered = undefined;
+        setOffer();
+      }
+      const now = signature(elements);
       if (now !== seen) {
         const something = elements.some((e) => !blank(e));
         // The first call only reports what was loaded.
         if (seen === undefined) {
           if (something) api?.scrollToContent(undefined, { fitToContent: true });
+          setTimeout(replay);
         } else dirty = true;
+        const theirsNow = signature(elements.filter((e) => !isTeachers(e)));
+        const byThem = dirty && theirsNow !== own;
+        theirs ||= byThem;
+        own = theirsNow;
         seen = now;
         if (elements.some((e) => !e.isDeleted)) {
           onHint("");
           after = START;
         } else onHint(after);
-        setMarked(key(), something);
+        if (byThem) setMarked(key(), something);
         clearTimeout(due);
         due = 0;
       }
@@ -186,6 +307,13 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
       due = 0;
       api?.updateScene({ elements: restored(next?.scene ?? []), captureUpdate: CaptureUpdateAction.NEVER });
       api?.history.clear();
+      if (seen !== undefined) {
+        // Whether it goes with the next message is for whoever put it here to say.
+        dirty = theirs = false;
+        after = START;
+        remember();
+        onHint(next ? "" : after);
+      }
       if (next) api?.scrollToContent(undefined, { fitToContent: true });
     },
   };

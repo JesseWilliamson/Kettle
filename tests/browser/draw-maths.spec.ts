@@ -127,8 +127,7 @@ test("undo and copies keep it", async ({ open }) => {
   const both = await m.sent();
   expect(both.map(formulas)).toEqual([1, 1]);
   expect(both[1].width).toBeCloseTo(both[0].width, 3);
-  // The last drawing comes back, then the copy goes, then the text.
-  for (let i = 0; i < 2; i++) await m.pad.tool("Undo").click();
+  await m.pad.tool("Undo").click();
   expect((await m.sent()).map(formulas)).toEqual([1]);
 });
 

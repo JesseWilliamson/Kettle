@@ -10,7 +10,7 @@ import { GoingOut, padRest, padRow } from "@/components/draw/picture";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
 import { chatAvailable } from "@/lib/account";
-import { chatPad, clearDraft, goesAlong, usePad } from "@/lib/draw/pads";
+import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
 import { openPad } from "@/lib/draw/panel";
 import { plots, takeAlong } from "@/lib/plot/drafts";
 import type { Session, SessionView } from "@/lib/sessions";
@@ -117,7 +117,6 @@ export function Composer({
     if (!canSend) return;
     const along = more ? await takeAlong(pad) : {};
     if (!session.send(undefined, undefined, along)) return;
-    if (along.drawn) clearDraft(pad);
     box.current?.focus();
   };
   return (

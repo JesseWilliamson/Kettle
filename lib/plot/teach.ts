@@ -2,9 +2,9 @@
 // goes onto the chat's calculator. Open, each is one step to undo there. Closed,
 // it is put with the chat's plot, and is a step to undo once it opens.
 import { currentAppearance } from "@/lib/appearance";
-import { chatPad, drawings } from "@/lib/draw/pads";
-import { openPad, panelNow } from "@/lib/draw/panel";
-import { getRoute } from "@/lib/route";
+import { bringUp, handsOn, setOffer } from "@/lib/draw/hands";
+import { chatPad } from "@/lib/draw/pads";
+import { openPad } from "@/lib/draw/panel";
 import { plots } from "./drafts";
 import { HIGH, isBare, join, MOST_PLOT, viewWith, withoutPictures, withPicture, type CalculatorRef, type CalculatorTurn, type Patch } from "./hand";
 import type { Pad } from "./pad";
@@ -21,8 +21,6 @@ type Lesson = {
   missed: Set<string>;
   /** Changes made while it was closed, from before the first to after the last. */
   made: Plot[];
-  /** It was brought up once; whoever closes it then wants it closed. */
-  opened?: boolean;
 };
 const lessons = new Map<string, Lesson>();
 const placeOf = ({ view, box }: Place) => JSON.stringify([view.x, view.y, view.ratio, box.x, box.y, box.z]);
@@ -63,13 +61,24 @@ const measured = () => {
   return graph?.clientWidth && graph.clientHeight ? graph.clientHeight / graph.clientWidth : HIGH;
 };
 /** Where the patch wants the person to look, unless they are looking around themselves. */
-function look(now: Lesson, plot: Plot, { view, box }: Patch, high: number): Partial<Place> {
+function look(key: string, now: Lesson, plot: Plot, { view, box }: Patch, high: number): Partial<Place> {
   if (!view && !box) return {};
-  if (now.place !== placeOf(plot)) {
+  const to = { ...(view ? { view: viewWith(plot.view, view, high) } : {}), ...(box ? { box: { ...plot.box, ...box } } : {}) };
+  if (now.place !== placeOf(plot) || (padOf(key) && handsOn())) {
     now.missed.add("view");
+    const pad = padOf(key);
+    if (pad)
+      setOffer({
+        key,
+        to: "plot",
+        go() {
+          now.missed.delete("view");
+          if (to.box) pad.look({ box: to.box });
+          if (to.view) pad.glide(to.view);
+        },
+      });
     return {};
   }
-  const to = { ...(view ? { view: viewWith(plot.view, view, high) } : {}), ...(box ? { box: { ...plot.box, ...box } } : {}) };
   now.place = placeOf({ ...plot, ...to });
   return to;
 }
@@ -90,7 +99,7 @@ async function apply(key: string, patch: Patch) {
   const now = lesson(key, plot);
   const { rows, space, missed, put } = join(plot, patch);
   missed.forEach((id) => now.missed.add(id));
-  const to = look(now, plot, patch, measured());
+  const to = look(key, now, plot, patch, measured());
   patch.gone.forEach((r) => pad.play(r.id, false));
   plots.quietly(GLIDE_MS, key);
   if (put.length || rows.length !== plot.rows.length || space !== plot.space) {
@@ -100,7 +109,7 @@ async function apply(key: string, patch: Patch) {
   }
   if (to.box) pad.look({ box: to.box });
   if (to.view) pad.glide(to.view);
-  bringUp(key, now);
+  bringUp(key, "plot");
   if (to.view) await new Promise((done) => setTimeout(done, GLIDE_MS));
 }
 
@@ -109,7 +118,7 @@ async function applyClosed(key: string, patch: Patch) {
   const now = lesson(key, plot);
   const { rows, space, missed } = join(plot, patch);
   missed.forEach((id) => now.missed.add(id));
-  const next: Plot = { ...plot, rows, space, ...look(now, plot, patch, HIGH) };
+  const next: Plot = { ...plot, rows, space, ...look(key, now, plot, patch, HIGH) };
   // What was done before by the person starts it anew.
   now.made = now.made.at(-1) === plot ? [...now.made, next] : [plot, next];
   plots.quietly(GLIDE_MS, key);
@@ -121,7 +130,7 @@ async function applyClosed(key: string, patch: Patch) {
       (draft) => plots.made(from, next, draft),
       (e) => console.error("plot", e),
     );
-  bringUp(key, now);
+  bringUp(key, "plot");
 }
 
 /** It opened with what was done while it was closed: that can be undone now, step by step. */
@@ -142,18 +151,6 @@ plots.onOpen((key) => {
   const { view, box } = made.at(-1)!;
   pad.look({ view, box });
 });
-
-/** Shows the calculator beside the chat, once in a reply. It takes no focus, and nothing that is in use makes way for it. */
-function bringUp(key: string, now: Lesson) {
-  if (now.opened) return;
-  now.opened = true;
-  const { side, open, tool } = panelNow();
-  const route = getRoute();
-  if (!side || (open && tool === "plot") || route.view !== "chat" || chatPad(route.chatId) !== key) return;
-  const drawing = drawings.state(key);
-  if (open && (drawing.draft || drawing.marked)) return;
-  openPad("plot", false);
-}
 
 /** The calculator as a reply left it. Its pictures aren't stored there: those that are gone since are left out. */
 export async function taughtPlot(chatId: string | undefined, ref: CalculatorRef): Promise<Plot> {

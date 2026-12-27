@@ -23,8 +23,10 @@ import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { CoveredVoice } from "@/components/voice/talk";
+import { Offered } from "./offered";
 import { goesAlong, leaveOut, usePad } from "@/lib/draw/pads";
 import { closePad, leavePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel, type Tool } from "@/lib/draw/panel";
+import { touched } from "@/lib/draw/hands";
 import { usePaint } from "@/lib/draw/theme";
 import { plots } from "@/lib/plot/drafts";
 
@@ -92,6 +94,9 @@ export function PadLayout({ padKey, uid, shown, off, cover, children }: { padKey
           )}
           style={side ? { width } : undefined}
           aria-label={plotting ? "Plot" : "Drawing"}
+          onPointerDownCapture={() => touched(true)}
+          onWheelCapture={() => touched()}
+          onKeyDownCapture={() => touched()}
         >
           {side ? (
             <Edge width={width} most={most} name={plotting ? "Width of the plot" : "Width of the drawing"} />
@@ -110,6 +115,7 @@ export function PadLayout({ padKey, uid, shown, off, cover, children }: { padKey
           )}
           <div className="relative min-h-0 flex-1">
             <Pad key={tool + uid} tool={tool} padKey={padKey} shown={shown || !side} />
+            <Offered padKey={padKey} />
           </div>
         </section>
       )}
@@ -142,7 +148,7 @@ export function OverPad({ children }: { children: ReactNode }) {
 
 function DrawingGoes({ padKey }: { padKey: string }) {
   const pad = usePad(padKey);
-  return <Goes something={!!(pad.draft || pad.marked)} goes={goesAlong(pad)} out={pad.out} leaveOut={(out) => leaveOut(padKey, out)} />;
+  return <Goes something={!!(pad.draft || pad.marked) && !pad.sent} goes={goesAlong(pad)} out={pad.out} leaveOut={(out) => leaveOut(padKey, out)} />;
 }
 function PlotGoes({ padKey }: { padKey: string }) {
   const plot = plots.use(padKey);

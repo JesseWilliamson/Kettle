@@ -8,7 +8,7 @@ import { QuestionCard } from "@/components/questions/question-card";
 import { OverPad } from "@/components/draw/panel";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
-import { chatPad, clearDraft } from "@/lib/draw/pads";
+import { chatPad } from "@/lib/draw/pads";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 import { Message, MessageDrawing, MessagePlot } from "./message";
@@ -136,9 +136,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                     said={next?.spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer, along) => {
-                      if (session.answer(answer, along) && along.drawn) clearDraft(chatPad(view.chatId));
-                    }}
+                    onSubmit={(answer, along) => void session.answer(answer, along)}
                   />
                 )}
                 {m.question && !next && (

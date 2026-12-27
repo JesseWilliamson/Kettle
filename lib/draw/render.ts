@@ -1,10 +1,12 @@
 // Turns what is on the canvas into what is sent: a small PNG, the text typed
 // on it, and the drawing itself so it can be opened again.
 import { exportToCanvas, restore } from "@excalidraw/excalidraw";
+import { getCommonBounds } from "@excalidraw/excalidraw/element/bounds";
 import { currentAppearance } from "@/lib/appearance";
 import { MAX_CUSTOM } from "@/lib/schema/chat";
 import { pack, unpack } from "./pack";
 import { colors, isCustom, LIGHT_SURFACE } from "./palette";
+import type { Frame } from "./board";
 import type { Mark, PadDraft } from "./pads";
 
 // Handwriting stays legible at the size it was drawn. Claude pays by area:
@@ -17,7 +19,8 @@ const MAX_IMAGE_CHARS = 800_000;
 type Elements = Parameters<typeof exportToCanvas>[0];
 
 /** Dark ink on white paper whatever the theme: what a model reads best. */
-async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise<PadDraft["picture"]> {
+async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise<{ picture: PadDraft["picture"]; frame: Frame }> {
+  let zoom = 1;
   const canvas = await exportToCanvas(
     scene as unknown as Elements,
     { exportScale: 1 },
@@ -29,7 +32,7 @@ async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise
     },
     (w, h) => {
       const long = Math.max(w, h);
-      const scale = shrink * Math.min(LONGEST / long, 2, Math.max(1, SMALLEST / long));
+      const scale = (zoom = shrink * Math.min(LONGEST / long, 2, Math.max(1, SMALLEST / long)));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
@@ -38,7 +41,8 @@ async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise
   );
   const src = canvas.toDataURL("image/png");
   if (src.length > MAX_IMAGE_CHARS && shrink > 0.25) return draw(scene, accent, shrink / 2);
-  return { src, w: canvas.width, h: canvas.height };
+  const [x, y] = getCommonBounds(scene as unknown as Elements);
+  return { picture: { src, w: canvas.width, h: canvas.height }, frame: [Math.round(x - PADDING), Math.round(y - PADDING), zoom] };
 }
 
 const words = (m: Mark) => m.originalText ?? m.text ?? "";
@@ -63,9 +67,9 @@ const customOf = (scene: readonly Mark[]) =>
 export async function render(scene: readonly Mark[]): Promise<PadDraft | undefined> {
   if (!scene.length) return;
   const { accent } = currentAppearance();
-  const [picture, packed] = await Promise.all([draw(scene, accent), pack(scene)]);
+  const [{ picture, frame }, packed] = await Promise.all([draw(scene, accent), pack(scene)]);
   const custom = customOf(scene);
-  return { scene, picture, text: typedText(scene), ...(packed ? { packed } : {}), accent, ...(custom.length ? { custom } : {}) };
+  return { scene, picture, frame, text: typedText(scene), ...(packed ? { packed } : {}), accent, ...(custom.length ? { custom } : {}) };
 }
 
 /** Elements stored at any time, as the editor has them now. */

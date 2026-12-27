@@ -16,7 +16,7 @@ Steps, with row numbers as in the list you were given; in one call they stay the
 - change: a row's formula, looks and so on. A slider's value is its formula: a=3.
 - remove: a row of yours, or "mine" for all of them.
 - mark: a point with a few words beside it. With row, at is only about where: it goes to the place on that curve where it turns or meets an axis or another curve, if one is near. Or row with from and to: that stretch of a graph.
-- view: what x and y (and z) run over, in ordinary numbers on a logarithmic axis too; space true for 3D, false for 2D.
+- view: what x and y (and z) run over, in ordinary numbers on a logarithmic axis too; space true for 3D, false for 2D. Alone, with nothing else, it only brings the calculator up.
 
 Formulas are LaTeX, one to a row: y=a\\sin(x) · a=2 (a slider) · f(x)=x^2 · y=f'(x) · x^2+y^2=25 · y<2x · r=\\sin(3\\theta) · (\\cos t,\\sin t) · A=(1,2) · y=x^2\\{0<x<2\\} · \\int_0^2 x^2dx · \\operatorname{segment}((0,0),(1,2)), also polygon, vector, circle · \\operatorname{histogram}(L), also dotplot, boxplot · \\operatorname{normaldist}(0,1) · y_1\\sim mx_1+b fits a table · a\\to a+1, a button that does this. Every other letter needs a row that gives it a value.`,
   inputSchema: {

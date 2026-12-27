@@ -322,8 +322,9 @@ the pad always opens with the pen.
 
 - **What is sent.** There is one pad for each chat: what is on it goes with the next message or answer, whichever
   comes first, unless the person leaves it out. The message box and the question
-  card show it as a thumbnail. Sending empties the pad, and Undo brings the
-  drawing back. An empty pad sends nothing. A question with `sketch: true` says
+  card show it as a thumbnail. The drawing stays when it was sent, because the
+  teacher works on it too, and goes again once the person has changed it. Only a
+  practice session and a note start each time with an empty pad. An empty pad sends nothing. A question with `sketch: true` says
   a drawing would help; it never requires one.
 - **Request**: the turn's `drawing: { images: [{ data }], text?, scene?, accent?, custom? }`,
   base64: one PNG of the drawing as it is, the text typed on it, and the drawing
@@ -348,6 +349,34 @@ the pad always opens with the pen.
   (`custom`), so that `recolor.ts` can follow them to the other theme.
 - **Drafts** stay in the browser (IndexedDB), one per chat, until sent or cleared
   (`lib/draw/pads.ts`).
+
+## The whiteboard
+
+The teacher works on the same pad, with one tool, `use_whiteboard`
+(`lib/server/whiteboard.ts`): `circle`, `underline`, `cross_out`, `arrow`,
+`write`, `draw`, `remove` and `view`.
+
+- **A list of what is on it** goes with each message in the turn's `board`, and
+  into its context when it has changed (`lib/draw/board.ts`). `b1`, `b2`… are the things
+  in the order they were made. Strokes of handwriting are put together into lines
+  and those into symbols, which are named `b3.2`; what they mean only the picture
+  says, and places are in its pixels. A board that was left out sends only `out`.
+- **Code works out where**: `perform` finds the thing, its size and free room
+  (`lib/draw/place.ts`), and makes the marks (`whiteboard-marks.ts`). As with the
+  calculator, either all steps are done or none, and the teacher is told why.
+- **A `board` event** carries the `ref`, which is stored on the reply (the drawing
+  under it, all marks of the teacher's, which of them are new, what it `shows`),
+  and a `patch`. The browser (`lib/draw/teach.ts`) joins it with what is there now:
+  a mark moves with what it is about, isn't made when that is gone, and gives way
+  to what was written meanwhile. One call is one step to undo.
+- **Whose a mark is** shows in its id, as on the calculator. The teacher can't
+  change the person's. The menu hides, shows or removes all of the teacher's.
+- **LaTeX** between `$` signs is set by the whiteboard itself, whoever writes it.
+  The reply keeps the LaTeX and not how it was set (`lib/draw/set.ts`).
+- **The view** (`lib/draw/hands.ts`): the pad opens, changes to the tool that is
+  used and moves to the marks. While the person is at work there, or within 2.5 s
+  of it, a button at the edge offers it instead. A pad they closed since their
+  message stays closed, and on a phone the card in the reply opens it.
 
 ## Plots
 

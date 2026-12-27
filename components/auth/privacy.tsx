@@ -19,7 +19,7 @@ const parts = (others: boolean) => [
     (others
       ? "Where your messages go depends on the model. With Claude it is Anthropic. With Kimi or GPT it is OpenRouter, which passes them on to a company that runs the model. Fillament asks for one that doesn’t collect them."
       : "Your messages go to Anthropic, the maker of Claude, which answers them.") +
-      " The chat so far goes along each time, and parts of your notes and graph can." +
+      " The chat so far goes along each time, with what is on the whiteboard and the calculator beside it, unless you leave that out. Parts of your notes and graph can too." +
       (others ? " Claude always makes the interactive pages, and puts formulas into words when a reply is read aloud." : ""),
   ],
   [
@@ -32,7 +32,7 @@ const parts = (others: boolean) => [
     "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Fillament never keeps the sound.",
   ],
   ["Signing in", "Neon Auth signs you in and has your email address. A cookie keeps you signed in."],
-  ["In this browser", "Your display settings, unsaved changes to notes, and drawings you haven’t sent stay in this browser, even after you sign out."],
+  ["In this browser", "Your display settings, unsaved changes to notes, and what is on each chat’s whiteboard and calculator stay in this browser, even after you sign out."],
 ];
 
 export const Privacy = ({ others, className }: { others: boolean; className?: string }) => (

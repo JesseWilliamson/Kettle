@@ -148,3 +148,29 @@ export function storageRequest(
   s3.objects.set(key, { body, etag: '"' + randomBytes(6).toString("hex") + '"', checksum, metadata: {} });
   return { status: 200 };
 }
+
+/** What a model that isn’t there says next, one after the other. */
+export type Script = { content: any[]; stop_reason?: string };
+/** Answers with these, and keeps what it was sent. */
+export function claude(replies: Script[]) {
+  const sent: any[] = [];
+  const stream = (params: any) => {
+    sent.push(structuredClone(params));
+    const { content } = replies.shift()!;
+    const heard: Record<string, ((x: any) => void)[]> = {};
+    return {
+      on(event: string, listener: (x: any) => void) {
+        (heard[event] ??= []).push(listener);
+        return this;
+      },
+      async finalMessage() {
+        for (const block of content) {
+          heard.streamEvent?.forEach((l) => l({ type: "content_block_start", content_block: block }));
+          if (block.type === "text") heard.text?.forEach((l) => l(block.text));
+        }
+        return { content, stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", usage: { input_tokens: 10, output_tokens: 10 } };
+      },
+    };
+  };
+  return { sent, client: { beta: { messages: { stream } } } as any };
+}

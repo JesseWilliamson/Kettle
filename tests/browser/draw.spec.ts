@@ -67,7 +67,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   await ui.send.click();
   await pad.sent.waitFor();
   await expect(pad.going).toHaveCount(0);
-  await expect(pad.surface.getByText("Sent. Undo brings it back.")).toBeVisible();
+  await expect(pad.hint, "it stays on the whiteboard").toHaveCount(0);
 
   await expect.poll(() => db.turns.length).toBe(1);
   const { text, drawing: sent } = db.turns[0];
@@ -90,7 +90,7 @@ test("draw beside the chat, see what goes, send it, and open it large", async ({
   expect(elsewhere(urls, page)).toEqual([]);
 });
 
-test("nothing drawn since the last send means nothing is sent, and Undo brings the last drawing back", async ({ open }) => {
+test("what was sent stays, and goes again once something on it has changed", async ({ open }) => {
   const { page, ui, db } = await open(primes);
   const pad = drawing(page);
   await pad.ready();
@@ -110,7 +110,7 @@ test("nothing drawn since the last send means nothing is sent, and Undo brings t
   await ui.message.fill("Three");
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(3);
-  expect(marks(db.turns[2].drawing).length).toBe(2);
+  expect(marks(db.turns[2].drawing).length).toBe(1);
 });
 
 test("what is drawn can be left out, and stays on the pad", async ({ open }) => {
@@ -360,12 +360,12 @@ test("each option changes the shape and the picture that is sent, and is there t
 
   await pad.sent.locator("img").first().waitFor();
   await page.reload();
-  await pad.ready();
+  await pad.ready(false);
   await expect(pad.tool("Pen"), "it always opens with the pen").toHaveAttribute("aria-pressed", "true");
   await pad.stroke([[0.45, 0.2], [0.75, 0.2]]);
   await pad.tool("Rectangle").click();
   await pad.stroke([[0.45, 0.3], [0.75, 0.5]]);
-  const [line, again] = await sent(opened);
+  const [, line, again] = await sent(opened);
   expect(line).toMatchObject({ type: "freedraw", strokeWidth: 1.9, opacity: 70 });
   expect(again).toMatchObject({ backgroundColor: "$grape-strong", fillStyle: "cross-hatch", strokeWidth: 4, strokeStyle: "dashed", roughness: 0, roundness: null });
 });
@@ -420,7 +420,7 @@ test("any colour can be typed, and dragged onto the five at hand", async ({ open
   expect(shown[2] - shown[0], String(shown)).toBeGreaterThan(60);
   expect(Math.max(...shown), String(shown)).toBeLessThan(170);
   await page.reload();
-  await pad.ready();
+  await pad.ready(false);
   await pad.tool("Rectangle").click();
   expect(await at()).toEqual(["Orange, soft", "Transparent", "Teal, soft", "Red, soft", "Green, soft"]);
 });

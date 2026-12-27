@@ -1,5 +1,5 @@
 // A chat as the other side of a conversation (conversation.ts).
-import { chatPad, clearDraft } from "@/lib/draw/pads";
+import { chatPad } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
 import { takeAlong } from "@/lib/plot/drafts";
 import type { Session } from "@/lib/sessions";
@@ -47,7 +47,6 @@ export function partnerOf(session: Session): Partner {
       const pad = chatPad(session.view.chatId);
       const along = await takeAlong(pad);
       const sent = session.send(text, undefined, { ...along, spoken: true });
-      if (sent && along.drawn) clearDraft(pad);
       // Nothing that was said is lost.
       if (!sent) session.setDraft((session.view.draft + " " + text).trim());
       return sent;
