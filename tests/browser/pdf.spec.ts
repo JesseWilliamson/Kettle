@@ -49,7 +49,7 @@ test("a PDF is read page by page, and what it says leads to its page", async ({ 
   await choose(page, { name: "Notes.md", mimeType: "", buffer: Buffer.from("- Water is wet.") });
   await page.getByRole("heading", { name: "1 file imported" }).waitFor();
   expect(asked.filter((p) => p.includes("pdf")), "nothing of it is loaded before the first PDF").toEqual([]);
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
 
   await choose(page, pdf("Rivers.pdf", [plain("Rivers"), formulas(), plain("Deltas", 1), scan]));
   const queue = page.getByRole("region", { name: "Importing 1 of 1" });
@@ -105,7 +105,7 @@ for (const phone of [false, true])
     await expect(pages, "no keyboard before somebody wants to write").not.toBeFocused();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("heading", { name: "0 files imported, 1 cancelled" }).waitFor();
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
 
     await choose(page, pdf("Water.pdf", book()));
     await pages.fill("2-");
@@ -120,14 +120,14 @@ for (const phone of [false, true])
     await page.getByRole("heading", { name: "1 file imported" }).waitFor();
     expect(here(db)).toEqual(Array.from({ length: 20 }, (_, i) => 21 + i));
     expect(db.imports[0].text).toContain("<!-- page 21 -->\n\n# Section 21");
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
 
     // The rest can follow later, and is added to what is here.
     await choose(page, pdf("Water (1).pdf", book()));
     await page.getByRole("heading", { name: "1 file imported" }).waitFor();
     expect(db.imports.at(-1).path).toBe("Water.pdf");
     expect(here(db)).toEqual(Array.from({ length: 60 }, (_, i) => 1 + i));
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await choose(page, pdf("Water.pdf", book()));
     await page.getByRole("heading", { name: "Nothing new to import" }).waitFor();
     await page.getByText("Already in your Library").waitFor();
@@ -165,7 +165,7 @@ test("a password opens a protected PDF and stays in the browser", async ({ open 
   expect(sent.join("\n")).not.toMatch(/sandstone|mudstone/);
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("stone");
   // Without the password it is left alone.
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await choose(page, { ...secret, buffer: makePdf({ pages: [plain("Other")], password: "sandstone" }) });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("heading", { name: "0 files imported, 1 cancelled" }).waitFor();
@@ -215,7 +215,7 @@ test("what was written down before the connection went, or the tab was closed, i
   expect(db.imports[0].pdf.lost).toHaveLength(1);
   const before = asked.length;
   working = 9;
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await choose(page, paper);
   await page.getByRole("heading", { name: "1 file imported" }).waitFor();
   expect(asked.length - before, "only the missing one").toBe(1);

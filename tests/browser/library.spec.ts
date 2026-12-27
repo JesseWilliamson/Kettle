@@ -54,7 +54,7 @@ test("two files are imported one at a time and followed into the graph", async (
   // It asked with a small request, and loaded the graph again when something had been read.
   expect(db.jobCalls).toBeGreaterThanOrEqual(1);
   expect(db.graphCalls).toBeLessThanOrEqual(3);
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   // It goes like any other note, after a chance to undo.
   await alpha.getByRole("button", { name: "Options for Alpha" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -118,7 +118,7 @@ test("an import can be stopped, and what failed retried", async ({ open }) => {
   await page.getByRole("button", { name: "Retry failed" }).click();
   await page.getByRole("heading", { name: "2 files imported" }).waitFor();
   expect(db.imports.map((i: any) => i.path)).toEqual(["Good.md", "Bad.md"]);
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await files.setInputFiles([file("Slow.md", "slow"), file("Later.md", "later")]);
   await page.getByRole("heading", { name: "Importing 1 of 2" }).waitFor();
   await page.getByRole("button", { name: "Stop" }).click();
@@ -274,7 +274,7 @@ test("a file imported again asks before it replaces what was edited here", async
   const files = page.getByLabel("Choose files to import");
   await files.setInputFiles([file("Alpha.md", "First words.")]);
   await page.getByRole("heading", { name: "1 file imported" }).waitFor();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await ui.row("Alpha").click();
   await expect(ui.noteText).toHaveText("First words.");
   await ui.noteText.fill("Mine now.");
@@ -286,6 +286,6 @@ test("a file imported again asks before it replaces what was edited here", async
     await page.getByRole("button", { name: button }).click();
     await expect(page.getByRole("button", { name: button })).toHaveCount(0);
     await expect.poll(now).toBe(text);
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
   }
 });

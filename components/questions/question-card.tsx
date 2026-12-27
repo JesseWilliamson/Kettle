@@ -93,9 +93,15 @@ function Asked({
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
-  // A reply often ends right after its question. Chromium leaves a box that nobody
-  // can type in when it is disabled and enabled before its style was worked out.
-  useLayoutEffect(() => void box.current?.offsetHeight, [disabled]);
+  // Chromium (seen in 138) can leave the box in a state where it has the cursor but
+  // takes no typing, until it is laid out anew. So that is done whenever it opens.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || disabled) return;
+    el.style.setProperty("field-sizing", "fixed");
+    void el.offsetHeight;
+    el.style.removeProperty("field-sizing");
+  }, [disabled]);
 
   // A second Enter before the chat has taken the answer is ignored; once the
   // card is answered, reopened or re-enabled, sending works again.

@@ -79,3 +79,14 @@ test("a question card fits a phone", async ({ open }) => {
   const [card, view] = [await page.getByRole("form", { name: "Question" }).boundingBox(), await ui.scroller.boundingBox()];
   expect(card.y, "the question starts in view").toBeGreaterThanOrEqual(view.y);
 });
+
+test("the answer can be typed when the reply ends right after its question", async ({ open }) => {
+  const question = { id: "q_TypeRightAway", kind: "open", question: "What does it leave?", confidence: false };
+  const { page, ui } = await open({ pad: "closed", reply: () => [{ type: "text", text: "So." }, { type: "question", question }, { type: "done", messageId: "m_TypeRightAw1", usd: 0 }] });
+  await ui.message.fill("hello");
+  await ui.send.click();
+  const answer = page.getByRole("form", { name: "Question" }).getByRole("textbox");
+  await answer.click();
+  await page.keyboard.type("It leaves one.");
+  await expect(answer).toHaveValue("It leaves one.");
+});

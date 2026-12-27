@@ -36,7 +36,11 @@ export async function openGraph(open: Open, graph: any, { settings, realTime, in
   const canvas = page.locator("canvas[data-nodes]");
   await canvas.waitFor();
   const box = (await canvas.boundingBox())!;
-  const trace = () => canvas.evaluate((el: any) => el.trace);
+  // After a reload its frame comes first, and that goes only when time passes.
+  const trace = async () => {
+    for (let i = 0; !realTime && i < 40 && !(await canvas.count()); i++) await page.clock.runFor(50);
+    return canvas.evaluate((el: any) => el.trace);
+  };
   const run = (ms: number) => (realTime ? page.waitForTimeout(ms) : page.clock.runFor(ms));
   return {
     ...opened,

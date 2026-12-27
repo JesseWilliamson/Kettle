@@ -64,16 +64,16 @@ test("a reply that fails out of sight says so, until its chat is opened", async 
   await go(page, "/library");
   await page.getByRole("button", { name: "Hide sidebar" }).click();
   const show = page.getByRole("button", { name: "Show sidebar" });
-  await expect(show).toHaveAccessibleDescription("Work is going on");
+  await expect(show).toHaveAccessibleDescription(/^Work is going on/);
   await stream(page, { type: "error", message: "Replies are busy right now." }, { type: "done", messageId: null }, null);
-  await expect(show).toHaveAccessibleDescription("Something stopped before it was done");
+  await expect(show).toHaveAccessibleDescription(/^Something stopped before it was done/);
   await expect(page.locator("[aria-live=polite]").filter({ hasText: "Teacher couldn’t reply: Prime numbers. Replies are busy right now." })).toHaveCount(1);
   await show.click();
   const row = ui.working.getByRole("listitem");
   await expect(row).toHaveText(["Teacher couldn’t reply Prime numbersReplies are busy right now."]);
   // Once it was seen, the button doesn't ask for attention again.
   await page.getByRole("button", { name: "Hide sidebar" }).click();
-  await expect(show, "only its tooltip").toHaveAccessibleDescription(/^Show sidebar/);
+  await expect(show, "only what there is to review").toHaveAccessibleDescription("There is something to review today");
   await show.click();
   await row.getByRole("link").click();
   await at(page, "/c/c_PrimeSeed001");
@@ -259,7 +259,7 @@ test("on a phone a dot on the menu tells of work, and a row closes the menu behi
   const db = busy([job("job_1", "source", rings.id, "running"), job("job_2", "chat", "c_GraphTheory1", "running")], [rings]);
   db.chats[1].title = long;
   const { page, ui } = await open({ db, phone: true });
-  await expect(ui.openMenu).toHaveAccessibleDescription("Work is going on");
+  await expect(ui.openMenu).toHaveAccessibleDescription(/^Work is going on/);
   await ui.openMenu.click();
   await expect(ui.menu.getByRole("region", { name: "Activity" }).getByRole("listitem")).toHaveText(["Graph builder reading answers " + long, "Graph builder reading Rings.md"]);
   await noOverflow(page);

@@ -118,7 +118,7 @@ test("without the sidebar its buttons and the account are where the other views 
   await go(page, "/graph");
   await ui.graph.waitFor();
   expect(await where()).toEqual(before);
-  await expect(page.getByRole("button", { name: "Show sidebar" }), "the agents' dot too").toHaveAccessibleDescription("Work is going on");
+  await expect(page.getByRole("button", { name: "Show sidebar" }), "the agents' dot too").toHaveAccessibleDescription(/^Work is going on/);
   const top = (await floating(page)).filter((b) => b.y < 50).sort((a, b) => a.x - b.x);
   expect(top.map((b) => b.name)).toEqual([
     "Show sidebar", "New chat", "7 propositions · 3 chains · 2 notes · Adding more…",

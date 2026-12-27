@@ -272,7 +272,7 @@ state("drawing", async ({ open, options, shot, phone }) => {
   await page.keyboard.press("Escape");
   await pad.stroke([[0.6, 0.5], [0.9, 0.5], [0.85, 0.46]]);
   await pad.stroke([[0.35, 0.5], [0.1, 0.5], [0.15, 0.46]]);
-  if (phone) await pad.surface.getByRole("button", { name: "Done" }).click();
+  if (phone) await pad.surface.getByRole("button", { name: "Done", exact: true }).click();
   await settle(() => expect(pad.going.locator("img")).toBeVisible({ timeout: 100 }));
   await slider.fill("70");
   await page.mouse.move(1, 1);
@@ -509,6 +509,7 @@ state("sidebar", async ({ open, shot, phone }) => {
   await shot(page, "sidebar-folded");
   if (phone) return;
   await go(page, "/library");
+  await page.clock.runFor(500); // a view that is still on its way is shown a moment later
   await ui.row("Reading list").waitFor();
   await page.getByRole("button", { name: "Hide sidebar" }).click();
   await page.mouse.move(700, 1);
@@ -580,7 +581,7 @@ state("PDF", async ({ open, shot, phone }) => {
   await page.mouse.move(1, 1);
   await shot(page, "pdf-pages");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   const formula = [..."vQAλ"].map((text, i) => ({ text, x: 200 + i * 14, y: 180, font: "CMMI10" }));
   await files(page).setInputFiles([pdf("Flow.pdf", makePdf({ pages: [sheet(0), { marks: [...lines(prose, 60, 60), ...formula, ...formula.map((m) => ({ ...m, y: 210 })), ...formula.map((m) => ({ ...m, y: 240 }))] }] }))]);
   await seen(page.getByText("Formulas and pictures, 1 of 1"));
@@ -753,6 +754,7 @@ state("knowledge", async ({ open, options, shot, phone }) => {
   await ui.details("Every number has a prime factor").getByText("82 % likely to recall").waitFor();
   await shot(page, "graph-tested");
   const note = await open({ db: data, at: "/note/" + noteId });
+  await note.page.clock.runFor(500); // the editor may still be on its way
   await note.ui.noteText.locator(".ne-claim").first().click();
   await expect(async () => {
     await note.page.clock.runFor(200);
