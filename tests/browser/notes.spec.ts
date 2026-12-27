@@ -69,8 +69,9 @@ test("a failed save is shown, kept through a reload, and made good", async ({ op
   await stored(db, "Written on a train.");
   await expect(problem).toHaveCount(0);
   expect(db.notes[0].rev).toBe(4);
-  const left = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("note-draft")));
-  expect(left, "no draft stays behind").toEqual([]);
+  // The message goes when saving starts, the draft when the answer is there.
+  const left = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("note-draft")));
+  await expect.poll(left, "no draft stays behind").toEqual([]);
 });
 
 test("a save whose answer was lost isn't taken for someone else's", async ({ open }) => {

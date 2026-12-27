@@ -4,6 +4,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
+import { Peek } from "@/components/database/peek";
 import { ChatView } from "@/components/chat/chat-view";
 import { Toaster } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { VoiceAnnouncer } from "@/components/voice/talk";
 import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
+import { recoverChanges } from "@/lib/databases";
 import { loadNotes, renewFresh, useNotes } from "@/lib/notes";
 import { usePdf } from "@/lib/pdf/status";
 import { followOldLink, useRoute, type Route } from "@/lib/route";
@@ -40,6 +42,7 @@ export default function App() {
     void loadGraph();
     void loadNotes();
     void loadUsage();
+    recoverChanges();
   }, []);
   return (
     // The frame is as tall as the window; only what is inside it scrolls.
@@ -71,6 +74,7 @@ export default function App() {
         <SignedOutBanner />
         <CurrentView />
       </main>
+      <Peek />
       <Toaster />
       <VoiceAnnouncer />
       <AtWorkAnnouncer />

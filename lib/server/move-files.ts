@@ -302,9 +302,9 @@ export function withOldFiles({
       const { file } = waiting(source);
       return { id, title: source.name.slice(0, 200), text, createdAt: source.importedAt, updatedAt: source.importedAt, rev: 1, file: { ...file!, hash: fingerprint(text) } };
     },
-    async save(account, input) {
+    async save(account, input, options) {
       await settle(account, (input as { id?: unknown })?.id);
-      return notes.save(account, input);
+      return notes.save(account, input, options);
     },
     async importAll(account, files) {
       for (const { id } of files) await settle(account, id);

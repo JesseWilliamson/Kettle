@@ -540,7 +540,8 @@
 
 /* Colours, of words and behind them */
 .ne,
-.ne-swatch {
+.ne-swatch,
+.db-tone {
   --gray: #9b9b9b;
   --brown: #bf9a83;
   --orange: #d9904f;
@@ -551,7 +552,7 @@
   --pink: #d67ca8;
   --red: #e67470;
 }
-:root[data-theme="light"] :is(.ne, .ne-swatch) {
+:root[data-theme="light"] :is(.ne, .ne-swatch, .db-tone) {
   --gray: #73726e;
   --brown: #8f6552;
   --orange: #c2660f;
@@ -562,15 +563,15 @@
   --pink: #b34585;
   --red: #c4483f;
 }
-:is(.ne, .ne-swatch):is(.gray), .ne .gray, .ne-callout[data-color="gray"] { --tone: var(--gray); }
-.ne-swatch.brown, .ne .brown { --tone: var(--brown); }
-.ne-swatch.orange, .ne .orange, .ne-callout[data-color="orange"] { --tone: var(--orange); }
-.ne-swatch.yellow, .ne .yellow, .ne-callout[data-color="yellow"] { --tone: var(--yellow); }
-.ne-swatch.green, .ne .green, .ne-callout[data-color="green"] { --tone: var(--green); }
-.ne-swatch.blue, .ne .blue, .ne-callout[data-color="blue"] { --tone: var(--blue); }
-.ne-swatch.purple, .ne .purple, .ne-callout[data-color="purple"] { --tone: var(--purple); }
-.ne-swatch.pink, .ne .pink { --tone: var(--pink); }
-.ne-swatch.red, .ne .red, .ne-callout[data-color="red"] { --tone: var(--red); }
+.db-tone[data-tone="gray"], :is(.ne, .ne-swatch):is(.gray), .ne .gray, .ne-callout[data-color="gray"] { --tone: var(--gray); }
+.db-tone[data-tone="brown"], .ne-swatch.brown, .ne .brown { --tone: var(--brown); }
+.db-tone[data-tone="orange"], .ne-swatch.orange, .ne .orange, .ne-callout[data-color="orange"] { --tone: var(--orange); }
+.db-tone[data-tone="yellow"], .ne-swatch.yellow, .ne .yellow, .ne-callout[data-color="yellow"] { --tone: var(--yellow); }
+.db-tone[data-tone="green"], .ne-swatch.green, .ne .green, .ne-callout[data-color="green"] { --tone: var(--green); }
+.db-tone[data-tone="blue"], .ne-swatch.blue, .ne .blue, .ne-callout[data-color="blue"] { --tone: var(--blue); }
+.db-tone[data-tone="purple"], .ne-swatch.purple, .ne .purple, .ne-callout[data-color="purple"] { --tone: var(--purple); }
+.db-tone[data-tone="pink"], .ne-swatch.pink, .ne .pink { --tone: var(--pink); }
+.db-tone[data-tone="red"], .ne-swatch.red, .ne .red, .ne-callout[data-color="red"] { --tone: var(--red); }
 .ne span:is(.gray, .brown, .orange, .yellow, .green, .blue, .purple, .pink, .red) {
   color: var(--tone);
 }
@@ -798,5 +799,36 @@
   }
   .ne-toggle > .ne-body > * {
     display: block !important;
+  }
+}
+
+/* Databases (components/database) */
+.db-ghost {
+  position: fixed;
+  z-index: 90;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+  opacity: 0.92;
+  pointer-events: none;
+}
+.db-dragging,
+.db-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* Databases reach a little into the margin, where the grips of their rows are. */
+.db-area {
+  margin-inline: -24px;
+  padding-inline: 24px;
+  scroll-padding-inline: 24px;
+}
+@media (pointer: coarse) {
+  .db-grip {
+    display: none;
   }
 }

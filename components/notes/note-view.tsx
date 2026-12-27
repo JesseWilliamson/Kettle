@@ -5,7 +5,9 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { AlertTriangle, Check, CloudOff, Copy, CopyPlus, Ellipsis, FileText, Maximize2, PanelRight, Printer, RotateCw, Smile, Tag, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronsRight, CloudOff, Copy, CopyPlus, Ellipsis, FileText, Maximize2, PanelRight, Printer, RotateCw, Smile, Tag, Trash2 } from "lucide-react";
+import { duplicateRow } from "@/components/database/peek";
+import { Crumb, RowProperties } from "@/components/database/row";
 import { EmptyState } from "@/components/empty-state";
 import { useMedia } from "@/components/graph/use-media";
 import { ViewHeader } from "@/components/shell/view-header";
@@ -15,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { NoteVersion } from "@/lib/api";
+import { change, useDatabases } from "@/lib/databases";
 import { propertyOf, setProperty, splitFront } from "@/lib/editor/front";
 import { showTag } from "@/lib/library";
 import { deleteNote, duplicateNote, edit, keepBoth, keepMine, noteNow, openNote, saveAsNew, saveNow, settle, useNotes, type Doc } from "@/lib/notes";
@@ -33,7 +36,9 @@ const Editor = dynamic(loadEditor, { ssr: false, loading: () => <Loading /> });
 const ClaimCard = dynamic(() => import("./editor/claim-card"), { ssr: false });
 const leave = () => navigate({ view: "library" }, { replace: true });
 
-export default function NoteView({ id }: { id: string }) {
+/** Beside another page, a row has its own small bar. */
+type Beside = { close: () => void; open: () => void };
+export default function NoteView({ id, peek }: { id: string; peek?: Beside }) {
   const doc = useNotes((s) => s.docs[id]);
   // The graph says how reading and checking go.
   useEffect(() => {
@@ -52,10 +57,10 @@ export default function NoteView({ id }: { id: string }) {
       void saveNow(id).then(() => settle(id));
     };
   }, [id]);
-  if (doc?.load === "ready") return <Page doc={doc} />;
+  if (doc?.load === "ready") return <Page doc={doc} peek={peek} />;
   return (
     <section className="flex min-h-0 flex-col" aria-label="Note">
-      <ViewHeader />
+      {peek ? <PeekBar {...peek} /> : <ViewHeader />}
       {doc?.load === "missing" ? <Missing /> : doc?.load === "failed" ? <Failed error={doc.error!} retry={() => openNote(id)} /> : <Loading />}
     </section>
   );
@@ -87,8 +92,20 @@ const Failed = ({ error, retry }: { error: string; retry: () => void }) => (
   </p>
 );
 
-function Page({ doc }: { doc: Doc }) {
-  const { id } = doc;
+const PeekBar = ({ close, open, children }: Beside & { children?: ReactNode }) => (
+  <header className="flex h-[52px] flex-none items-center gap-0.5 px-3">
+    <Button variant="ghost" size="icon" aria-label="Close" title="Close" onClick={close}><ChevronsRight /></Button>
+    <Button variant="ghost" size="icon" aria-label="Open as a page" title="Open as a page" onClick={open}><Maximize2 /></Button>
+    <div className="ml-auto flex items-center gap-1.5">{children}</div>
+  </header>
+);
+
+function Page({ doc, peek }: { doc: Doc; peek?: Beside }) {
+  const { id, database } = doc;
+  // The title of a row belongs to its database.
+  const table = useDatabases((s) => (database ? s.held[database] : undefined));
+  const row = !!database && table?.load !== "missing";
+  const name = (title: string) => (row ? change(database, [{ do: "set", row: id, title }]) : edit(id, { title }));
   const [editor, setEditor] = useState<NoteEditor | null>(null);
   const [panel, setPanel] = useState(false);
   const [version, setVersion] = useState<NoteVersion>();
@@ -109,7 +126,8 @@ function Page({ doc }: { doc: Doc }) {
     [id],
   );
   useEffect(() => {
-    if (!doc.rev && !doc.title && !doc.text) title.current?.focus();
+    // Also of a database's own page, which begins without a name.
+    if (!doc.title && (!doc.text || /^!\[\[db_\w+\]\]$/.test(splitFront(doc.text).body.trim()))) title.current?.focus();
   }, []);
   // Marks what is disputed.
   const marked = JSON.stringify(checks.disputed.map(({ id, quote }) => ({ id, quote })));
@@ -138,10 +156,11 @@ function Page({ doc }: { doc: Doc }) {
     onShow: (claim) => (beside || setPanel(false), editor?.showClaim(claim)),
     onVersion: setVersion,
   };
+  const menu = <Menu doc={doc} wide={wide} peek={!!peek} onWide={() => set("wide", wide ? undefined : "true")} onIcon={() => setIcons(true)} onTag={() => setTagging(true)} onLeave={peek?.close ?? leave} />;
   return (
     <section className="flex min-h-0 max-w-full" aria-label="Note">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ViewHeader>
+        {peek ? <PeekBar {...peek}><SaveState doc={doc} />{menu}</PeekBar> : <ViewHeader title={row && <Crumb database={database} />}>
           <SaveState doc={doc} />
           {!empty && (
             <>
@@ -149,14 +168,15 @@ function Page({ doc }: { doc: Doc }) {
                 <PanelRight />
                 {checks.disputed.length > 0 && !panel && <span className="absolute top-1.5 right-1.5 size-[7px] rounded-full bg-warn" aria-hidden="true" />}
               </Button>
-              <Menu doc={doc} wide={wide} onWide={() => set("wide", wide ? undefined : "true")} onIcon={() => setIcons(true)} onTag={() => setTagging(true)} />
+              {menu}
             </>
           )}
-        </ViewHeader>
+        </ViewHeader>}
         <div
           className={cn(
             "note-page flex min-h-0 flex-1 flex-col overflow-y-auto px-16 pt-6 [scrollbar-gutter:stable] *:mx-auto *:w-full max-sm:px-4 max-sm:pt-2 pointer-coarse:px-5",
             wide ? "*:max-w-[1600px]" : "*:max-w-[720px]",
+            peek && "px-14 pt-0",
           )}
         >
           <Trouble doc={doc} />
@@ -180,7 +200,8 @@ function Page({ doc }: { doc: Doc }) {
               placeholder="Untitled"
               maxLength={titleLimit}
               value={doc.title}
-              onChange={(e) => edit(id, { title: e.target.value.replace(/\s*\n\s*/g, " ") })}
+              readOnly={row && !table?.db}
+              onChange={(e) => name(e.target.value.replace(/\s*\n\s*/g, " "))}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || !editor) return;
                 const { selectionStart, value } = e.currentTarget;
@@ -191,6 +212,7 @@ function Page({ doc }: { doc: Doc }) {
               }}
             />
             <TagRow front={front} editing={tagging} onEditing={setTagging} onChange={(tags) => set("tags", tags)} onOpen={showTag} />
+            {row && <RowProperties id={id} database={database} />}
           </header>
           <div className="mt-3 flex min-h-[40dvh] flex-none flex-col">
             <Editor
@@ -242,7 +264,7 @@ function Page({ doc }: { doc: Doc }) {
   );
 }
 
-function Menu({ doc, wide, onWide, onIcon, onTag }: { doc: Doc; wide: boolean; onWide: () => void; onIcon: () => void; onTag: () => void }) {
+function Menu({ doc, wide, peek, onWide, onIcon, onTag, onLeave }: { doc: Doc; wide: boolean; peek: boolean; onWide: () => void; onIcon: () => void; onTag: () => void; onLeave: () => void }) {
   const copy = () => {
     const now = noteNow(doc.id)!;
     const { body } = splitFront(now.text);
@@ -265,21 +287,21 @@ function Menu({ doc, wide, onWide, onIcon, onTag }: { doc: Doc; wide: boolean; o
         <DropdownMenuItem onSelect={onTag}>
           <Tag /> Tags
         </DropdownMenuItem>
-        <DropdownMenuItem role="menuitemcheckbox" aria-checked={wide} className="max-sm:hidden" onSelect={onWide}>
+        <DropdownMenuItem role="menuitemcheckbox" aria-checked={wide} className={cn("max-sm:hidden", peek && "hidden")} onSelect={onWide}>
           <Maximize2 /> Full width {wide && <Check className="ml-auto" />}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => duplicateNote(doc.id)}>
+        <DropdownMenuItem onSelect={() => (doc.database ? void duplicateRow(doc.database, doc.id) : duplicateNote(doc.id))}>
           <CopyPlus /> Duplicate
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={copy}>
           <Copy /> Copy as Markdown
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setTimeout(() => window.print(), 150)}>
+        <DropdownMenuItem className={cn(peek && "hidden")} onSelect={() => setTimeout(() => window.print(), 150)}>
           <Printer /> Print
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => deleteNote(doc.id, leave)}>
+        <DropdownMenuItem variant="destructive" onSelect={() => deleteNote(doc.id, onLeave)}>
           <Trash2 /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

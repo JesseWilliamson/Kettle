@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  SquareKanban,
   SearchCheck,
   SquarePen,
   Trash2,
@@ -41,7 +42,8 @@ import { failure } from "@/lib/api";
 import { isImported } from "@/lib/schema/notes";
 import { plural, when } from "@/lib/format";
 import { readAgain } from "@/lib/imports";
-import { hasTag, linkTo, mixed, useChatItems, useNoteItems, useTag, type Item } from "@/lib/library";
+import { newDatabase } from "@/components/database/make";
+import { hasTag, isRow, linkTo, mixed, useChatItems, useNoteItems, useTag, type Item } from "@/lib/library";
 import { deleteNote, loadNotes, newNote, useNotes } from "@/lib/notes";
 import { navigate, type Tab } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
@@ -110,10 +112,10 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
   );
   const query = filter.trim().toLowerCase();
   const rows = useMemo(() => {
-    const found = items.filter((i) => !query || i.name.toLowerCase().includes(query) || tags(i).some((t) => t.toLowerCase().includes(query.replace(/^#/, ""))) || (i.kind === "note" && i.note.path?.toLowerCase().includes(query)));
+    const found = items.filter((i) => !query ? tagged || !isRow(i) : i.name.toLowerCase().includes(query) || tags(i).some((t) => t.toLowerCase().includes(query.replace(/^#/, ""))) || (i.kind === "note" && i.note.path?.toLowerCase().includes(query)));
     // Equal rows stay newest first either way.
     return found.sort((a, b) => (sort.down ? -1 : 1) * compare[sort.by](a, b));
-  }, [items, query, sort]);
+  }, [items, query, sort, tagged]);
   const problems = [
     ...(tab !== "notes" && chatsError && !chats ? [{ error: chatsError, retry: loadChats }] : []),
     ...(tab !== "chats" && listError ? [{ error: listError, retry: loadNotes }] : []),
@@ -145,6 +147,9 @@ export default function LibraryView({ tab }: { tab?: Tab }) {
             Library
           </h1>
           <ImportButton importer={importer} />
+          <Button variant="outline" className="max-sm:px-3" aria-label="New database" onClick={newDatabase}>
+            <SquareKanban /> <span className="max-sm:hidden">New database</span>
+          </Button>
           <Button onClick={newNote}>
             <Plus /> New note
           </Button>

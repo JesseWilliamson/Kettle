@@ -5,7 +5,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Node } from "prosemirror-model";
-import { AppWindow, ChartSpline, Link2, MessageSquare, PenTool, RectangleHorizontal, Shapes } from "lucide-react";
+import { AppWindow, ChartSpline, Link2, MessageSquare, PenTool, RectangleHorizontal, Shapes, SquareKanban } from "lucide-react";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { clearDraft, latestDraft, type PadDraft } from "@/lib/draw/pads";
 import { safeHref, schema } from "@/lib/editor/schema";
 import { useNotes } from "@/lib/notes";
+import { loadDatabases, useDatabases } from "@/lib/databases";
 import { ensureGraph, useApp } from "@/lib/store";
 import { madeIn, readChat } from "./embeds";
 import type { NoteEditor } from "./engine";
@@ -49,14 +50,16 @@ export function put(editor: NoteEditor, all: Node[], pos: number | null = null) 
 }
 const close = (editor: NoteEditor) => editor.ui.setState({ insert: null });
 
-function Find({ editor, what }: { editor: NoteEditor; what: "note" | "graph" | "chat" }) {
+function Find({ editor, what }: { editor: NoteEditor; what: "note" | "graph" | "chat" | "database" }) {
   const notes = useNotes((s) => s.list);
   const graph = useApp((s) => s.graph);
   const chats = useApp((s) => s.chats);
+  const databases = useDatabases((s) => s.list);
   const [chat, setChat] = useState<{ id: string; title: string }>();
   const [made, setMade] = useState<ReturnType<typeof madeIn>>();
   const [from] = useState(() => editor.view.state.selection.from);
   useEffect(() => void (what === "graph" && ensureGraph()), [what]);
+  useEffect(() => void (what === "database" && loadDatabases().catch((e) => toast(failure(e), { tone: "error" }))), [what]);
   useEffect(() => {
     if (!chat) return;
     readChat(chat.id).then((c) => setMade(madeIn(c)), () => setMade({ diagrams: [], sketches: [], pages: [] }));
@@ -69,13 +72,14 @@ function Find({ editor, what }: { editor: NoteEditor; what: "note" | "graph" | "
   };
   const choices = useMemo((): Choice[] => {
     if (what === "note") return (notes ?? []).filter((n) => n.id !== editor.id).map((n) => ({ id: n.id, label: n.name, icon: n.icon ?? <Link2 />, words: n.also?.join(" "), run: add(n.id) }));
+    if (what === "database") return (databases ?? []).map((d) => ({ id: d.id, label: d.name || notes?.find((n) => n.links?.includes(d.id))?.name || "Untitled", icon: <SquareKanban />, run: add(d.id) }));
     if (what === "graph") return (graph?.nodes ?? []).map((n) => ({ id: n.id, label: n.name, icon: <span className="size-2 rounded-full bg-brand" />, words: n.statement, run: add(n.id) }));
     if (!chat) return (chats ?? []).map((c) => ({ id: c.id, label: c.title || "New chat", icon: <MessageSquare />, run: () => setChat({ id: c.id, title: c.title }) }));
     const one = <T extends { id: string; title?: string }>(all: T[], icon: React.ReactNode, name: string) =>
       [...new Map(all.map((a) => [a.id, a])).values()].map((a): Choice => ({ id: a.id, label: a.title || name, icon, run: add(chat.id + "/" + a.id) }));
     return [{ id: chat.id, label: "The chat itself", icon: <MessageSquare />, run: add(chat.id) }, ...(made ? [...one(made.diagrams, <ChartSpline />, "Diagram"), ...one(made.pages, <AppWindow />, "Interactive page"), ...one(made.sketches, <Shapes />, "Sketch")] : [])];
-  }, [what, notes, graph, chats, chat, made]);
-  const label = what === "note" ? "Notes" : what === "graph" ? "Your graph" : chat ? "From this chat" : "Chats";
+  }, [what, notes, graph, chats, chat, made, databases]);
+  const label = what === "note" ? "Notes" : what === "database" ? "Databases" : what === "graph" ? "Your graph" : chat ? "From this chat" : "Chats";
   // Choosing a chat goes on to what is in it.
   const step = what === "chat" && !chat;
   return <PickerBox key={label} at={at} label={label} choices={choices} stays={step} onLeave={leave} />;

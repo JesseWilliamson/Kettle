@@ -3,7 +3,7 @@ import { services } from "@/lib/server/services";
 
 export const POST = signedIn(
   async ({ account, input }) => {
-    const saved = await services().notes.save(account, input);
+    const saved = await services().saveNote(account, input);
     if ("gone" in saved) return message(404, "This note was deleted.");
     // With the note as it is now, so the page can offer both versions.
     if ("conflict" in saved) return json(409, { error: "This note was changed somewhere else.", note: saved.conflict });

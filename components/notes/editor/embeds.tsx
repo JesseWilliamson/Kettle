@@ -19,6 +19,7 @@ import { hostOf } from "@/lib/editor/text";
 import { when } from "@/lib/format";
 import { interactiveUrl } from "@/lib/account";
 import { useNotes } from "@/lib/notes";
+import { isDatabaseId } from "@/lib/schema/database";
 import { noteAt } from "@/lib/schema/notes";
 import { lookup, requestNodes, useApp } from "@/lib/store";
 import { allow, embedPage, framed, isAllowed } from "./frames";
@@ -29,6 +30,7 @@ const { nodes } = schema;
 const Still = dynamic(() => import("./still").then((m) => m.Still), { ssr: false });
 const DiagramCard = dynamic(() => import("@/components/diagram/diagram").then((m) => m.DiagramCard), { ssr: false });
 const SketchFigure = dynamic(() => import("@/components/sketch/sketch").then((m) => m.SketchFigure), { ssr: false });
+const DatabaseBlock = dynamic(() => import("@/components/database/database"), { ssr: false });
 const Interactive = dynamic(() => import("@/components/interactive/interactive").then((m) => m.Page), { ssr: false });
 
 type Props = { node: Node; change: (attrs: object) => void; setting: Setting };
@@ -45,6 +47,7 @@ const show: Setting["embed"] = (node, change, setting) => {
   if (node.type === nodes.frame) return node.attrs.look === "card" ? <Card {...props} /> : <Frame {...props} />;
   const { target } = node.attrs as { target: string };
   if (isPicture(target) || isDrawing(target)) return <Picture {...props} />;
+  if (isDatabaseId(target) as boolean) return <DatabaseBlock id={target} noteId={setting.noteId} still={setting.still} />;
   const made = /^(c_[0-9A-Za-z]{12})\/([dis]_[0-9A-Za-z]{12})$/.exec(target);
   if (made) return <FromChat chatId={made[1]} id={made[2]} />;
   if (/^c_[0-9A-Za-z]{12}$/.test(target)) return <ChatCard id={target} />;

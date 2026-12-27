@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { pageAt } from "../../lib/pdf/pages";
 import { aliasesOf, propertyOf, splitFront } from "../../lib/editor/front";
 import { retag, scan } from "../../lib/editor/scan";
+import { apply } from "../../lib/database/change";
 import { isImported, noteName } from "../../lib/schema/notes";
 import { practice, practiceRoutes, practiceTurn } from "./practice";
 
@@ -176,6 +177,8 @@ export function seed({ empty = false } = {}) {
     notes: [],
     /** The text of earlier versions: { [id]: { [rev]: { title, text } } }. */
     versions: {},
+    /** `Database` in lib/schema/database.ts, by id. */
+    databases: {},
     /** Pictures and drawings in notes, as they were sent, by id. */
     pictures: {},
     /** What is known: `Recall` by proposition, `NoteChecks` by note, the switches in Settings (lib/schema/knowledge.ts). */
@@ -393,6 +396,7 @@ function noteSummary(n) {
     ...some("links", links),
     ...some("also", aliasesOf(front)),
     ...(n.file && { path: n.file.path }),
+    ...(n.database && { database: n.database }),
   };
 }
 const noteList = (db) =>
@@ -567,7 +571,10 @@ const routes = {
   ],
   "/v2/notes/get": (db, { id }) => {
     const note = noteOf(db, id);
-    return note ? [200, note] : [404, { error: "No such note." }];
+    if (note) return [200, note];
+    const table: any = Object.values(db.databases).find((d: any) => d.rows.some((r) => r.id === id));
+    const row = table?.rows.find((r) => r.id === id);
+    return row ? [200, { ...row, values: undefined, text: "", rev: 0, database: table.id }] : [404, { error: "No such note." }];
   },
   "/v2/notes/version": (db, { id, rev }) => {
     const version = db.versions[id]?.[rev];
@@ -587,16 +594,30 @@ const routes = {
     if (!kept || (scene && !kept.drawing)) return [404, { error: "No such picture." }];
     return [200, scene ? kept.drawing : Buffer.from(kept.data, "base64")];
   },
-  "/v2/notes/save": (db, { id, title, text, rev, keep }) => {
+  "/v2/notes/save": (db, { id, title, text, rev, keep, database }) => {
     const note = noteOf(db, id);
     if (!note) {
       if (rev) return [404, { error: "This note was deleted." }];
-      db.notes.push({ id, title, text, createdAt: iso(), updatedAt: iso(), rev: 1, versions: [] });
+      const row = db.databases[database]?.rows.find((r) => r.id === id);
+      db.notes.push({ id, title: row?.title ?? title, text, createdAt: iso(), updatedAt: iso(), rev: 1, versions: [], ...(row && { database }) });
       return [200, db.notes.at(-1)];
     }
     if (note.title === title && note.text === text) return [200, note];
     if (note.rev !== rev) return [409, { error: "This note was changed somewhere else.", note }];
     return [200, changeNote(db, note, { title, text }, keep)];
+  },
+  // As lib/server/services.ts does.
+  "/v2/databases": (db) => [200, { databases: Object.values(db.databases).map(({ id, name, rows, updatedAt }: any) => ({ id, name, rows: rows.length, updatedAt })) }],
+  "/v2/databases/get": (db, { id }) => (db.databases[id] ? [200, db.databases[id]] : [404, { error: "No such database." }]),
+  "/v2/databases/change": (db, batch) => {
+    const before = db.databases[batch.database];
+    const after: any = apply(before, batch);
+    if (!after) return [404, { error: "This database was deleted." }];
+    db.databases[batch.database] = after;
+    const left = new Map(after.rows.map((r) => [r.id, r]));
+    db.notes = db.notes.filter((n) => n.database !== after.id || left.has(n.id));
+    for (const n of db.notes) if (left.has(n.id)) n.title = (left.get(n.id) as any).title;
+    return [200, { rev: after.rev, ...((before?.rev ?? 0) === batch.rev && before !== after ? {} : { database: after }) }];
   },
   "/v2/notes/delete": (db, { id }) => {
     if (!noteOf(db, id)) return [404, { error: "No such note." }];

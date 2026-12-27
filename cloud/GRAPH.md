@@ -129,6 +129,8 @@ All JSON documents are written with compare-and-swap (`IfMatch` / `IfNoneMatch:
 | `sources/<sourceId>.md` | the text of a file from before notes were of one kind; kept until its note is deleted |
 | `notes/<noteId>.json` | `Note` |
 | `notes/<noteId>/<rev>.json` | `{ title, text }` of an earlier version |
+| `databases/<databaseId>.json` | `Database` (`NOTES.md`) |
+| `databases/index.json` | `{ databases: DatabaseSummary[], removed: string[] }` |
 | `pictures/pic_….png`, `draw_….png`, `draw_….json` | pictures and drawings in notes (`NOTES.md`) |
 | `notes/index.json` | `{ notes: IndexEntry[], removed?: string[], moved?, renewed? }` newest `updatedAt` first |
 | `chats/<chatId>.json` | `Chat` |
@@ -430,7 +432,7 @@ reply never does, however long.
 Chat tools: `search_graph(query)`, `get_proposition(id)`, `list_fading()` (for a
 review that names no topic: what they are least likely to recall, and what they
 have yet to show, out of the whole graph), `list_sources(tag?)`,
-`read_source(id, offset?)`, `add_proposition` (`TEACHER.md`; not over MCP). `list_sources` and `read_source` also cover the user's own notes. Claude cites propositions as `[[n_…]]`.
+`read_source(id, offset?)`, `add_proposition` (`TEACHER.md`; not over MCP). `list_sources` and `read_source` also cover the user's own notes and databases. Claude cites propositions as `[[n_…]]`.
 `read_source` also says which claims in that part are disputed: one known to be
 false is left out of the graph, so nothing else would tell the teacher.
 
@@ -489,7 +491,10 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/notes/version` | `{ id, rev }` | `{ title, text }` |
 | `/v2/notes/tag` | `{ from, to }` | `{ notes: NoteSummary[] }` that changed. `to: null` takes the tag away |
 | `/v2/notes/picture` | `{ id, data, drawing? }` or `{ id, scene? }` | `{ ok: true }`, or the picture's bytes (`scene`: JSON) |
-| `/v2/notes/save` | `{ id, title, text, rev, keep? }` | `Note`. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
+| `/v2/notes/save` | `{ id, title, text, rev, keep?, database? }` | `Note`. `database` with the first text of a row. `rev` is the version changed from, 0 to create. 409 `{ error, note }` when it has changed since, 404 when it was deleted |
+| `/v2/databases` | `{}` | `{ databases: DatabaseSummary[] }` |
+| `/v2/databases/get` | `{ id }` | `Database` |
+| `/v2/databases/change` | `Batch`: `{ database, id, at, rev, changes }` | `{ rev, database? }`, with the database when it isn’t what the page made of it. 404 when it was deleted |
 | `/v2/notes/delete` | `{ id }` | `{ ok: true }` |
 | `/v2/notes/read` | `{ id, all? }` | `{ job }`: reads and checks what changed; `all`: also what was left at the import |
 | `/v2/notes/checks` | `{ id }` | `NoteChecks` |

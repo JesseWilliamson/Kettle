@@ -6,7 +6,12 @@ import type { Claim } from "@/lib/schema/knowledge";
 import { facts } from "./knowledge";
 import { isNodeId, type createGraph } from "./graph";
 import { isNoteId, type Notes } from "./notes";
+import { tableText } from "../database/csv";
+import { wordsOf } from "../database/values";
+import { scan } from "../editor/scan";
+import { isDatabaseId, type Database } from "../schema/database";
 import { isImported, noteName } from "../schema/notes";
+import type { Databases } from "./databases";
 import type { createUsage } from "./usage";
 
 type Scope = "read" | "write";
@@ -66,6 +71,7 @@ function partOf(text: string, offset: number) {
 export function graphTools({
   graph,
   notes,
+  databases,
   sources,
   knowledge = async () => ({ recall: {}, disputes: {} }),
   claims = async () => [],
@@ -73,6 +79,7 @@ export function graphTools({
 }: {
   graph: Pick<ReturnType<typeof createGraph>, "find" | "read">;
   notes: Pick<Notes, "list" | "get">;
+  databases: Pick<Databases, "list" | "read" | "names">;
   /** The imported ones, with how far reading them is. */
   sources: (account: string) => Promise<Source[]>;
   knowledge?: (account: string) => Promise<Known>;
@@ -92,6 +99,18 @@ export function graphTools({
       ...(disputed.length
         ? { disputed: disputed.map(({ quote, reason, correction }) => ({ claim: quote, reason, ...(correction ? { suggested_wording: correction } : {}) })) }
         : {}),
+    };
+  }
+  const called = async (account: string, db: Database) => db.name || (await notes.list(account)).find((n) => n.links?.includes(db.id))?.name || "Untitled";
+  /** What the properties of a row say, and which databases its text or another note's shows. */
+  async function around(account: string, note: { id: string; text: string; database?: string }) {
+    const own = await databases.read(account, note.database);
+    const row = own?.rows.find((r) => r.id === note.id);
+    const nameOf = own && (await databases.names(account, own));
+    const shown = await Promise.all(scan(note.text).files.filter(isDatabaseId).slice(0, 20).map((id) => databases.read(account, id)));
+    return {
+      ...(own && row ? { row_of: own.id, properties: Object.fromEntries(own.properties.flatMap((p) => { const words = wordsOf(row, p, nameOf); return words ? [[p.name, words]] : []; })) } : {}),
+      ...(shown.some(Boolean) ? { databases: shown.flatMap((d) => (d ? [{ id: d.id, ...(d.name ? { name: d.name } : {}), rows: d.rows.length, columns: [d.label, ...d.properties.map((p) => p.name)] }] : [])) } : {}),
     };
   }
   return [
@@ -183,21 +202,22 @@ export function graphTools({
     {
       name: "list_sources",
       description:
-        "List the user's notes: those they imported (sources), with ids, paths, sizes and extraction status, and those they wrote in Fillament (notes), newest first, each with its tags. The graph holds what both say.",
+        "List the user's notes: those they imported (sources), with ids, paths, sizes and extraction status, and those they wrote in Fillament (notes), newest first, each with its tags. The graph holds what both say. databases are their tables, such as reading lists or plans, whose rows are notes, too.",
       inputSchema: { type: "object", properties: { tag: { type: "string", description: "Only notes with this tag, or with one below it, such as maths or maths/algebra" } } },
       annotations: { readOnlyHint: true },
       scope: "read",
       label: (input) => ({ label: "Listed sources", ...(input.tag ? { detail: "#" + String(input.tag).replace(/^#/, "") } : {}) }),
       async run(input, { account }) {
         const tag = input.tag === undefined || input.tag === null ? "" : str(input.tag, "tag", 60).trim().replace(/^#/, "").toLowerCase();
-        const [imported, all] = await Promise.all([sources(account), notes.list(account)]);
+        const [imported, all, tables] = await Promise.all([sources(account), notes.list(account), tag ? [] : databases.list(account)]);
         const wanted = new Map(all.filter((n) => !tag || n.tags?.some((t) => (t.toLowerCase() + "/").startsWith(tag + "/"))).map((n) => [n.id, n]));
         const tagged = (id: string) => (wanted.get(id)?.tags ? { tags: wanted.get(id)!.tags } : {});
         return {
           notes: [...wanted.values()]
             .filter((n) => !isImported(n.id))
             .slice(0, 200)
-            .map(({ id, name, chars, updatedAt }) => ({ id, name, chars, updatedAt, ...tagged(id) })),
+            .map(({ id, name, chars, updatedAt, database }) => ({ id, name, chars, updatedAt, ...tagged(id), ...(database ? { row_of: database } : {}) })),
+          ...(tables.length ? { databases: tables.slice(0, 200).map(({ id, name, rows, updatedAt }) => ({ id, name: name || all.find((n) => n.links?.includes(id))?.name || "Untitled", rows, updatedAt })) } : {}),
           sources: imported
             .filter((s) => wanted.has(s.id))
             .sort((a, b) => a.path.localeCompare(b.path))
@@ -218,11 +238,11 @@ export function graphTools({
     {
       name: "read_source",
       description:
-        "Read an imported document, or a note the user wrote, by id. Long ones come in parts of 12,000 characters; pass next_offset to continue. disputed lists the claims in that part that a fact check found a problem with.",
+        "Read an imported document, a note the user wrote, or a database, by id. A note says which databases it shows, and of a row its properties; a database comes as a Markdown table. Long ones come in parts of 12,000 characters; pass next_offset to continue. disputed lists the claims in that part that a fact check found a problem with.",
       inputSchema: {
         type: "object",
         properties: {
-          id: { type: "string", description: "A source id such as src_0123456789abcdef, or a note id such as note_8fK2pQ1xZ0aB" },
+          id: { type: "string", description: "A source id such as src_0123456789abcdef, a note id such as note_8fK2pQ1xZ0aB, or a database id such as db_8fK2pQ1xZ0aB" },
           offset: { type: "integer", minimum: 0, default: 0 },
         },
         required: ["id"],
@@ -232,10 +252,15 @@ export function graphTools({
       label: (input, output) => ({ label: "Read a source", detail: output?.name ?? input.id }),
       async run(input, { account }) {
         const offset = int(input.offset, "offset", 0, Number.MAX_SAFE_INTEGER, 0);
+        if (isDatabaseId(input.id)) {
+          const db = await databases.read(account, input.id);
+          if (!db) throw new Invalid("No database has the id " + input.id);
+          return { id: db.id, name: await called(account, db), rows: db.rows.length, ...partOf(tableText(db, await databases.names(account, db)), offset) };
+        }
         if (!isNoteId(input.id)) throw new Invalid("id must be a source id such as src_0123456789abcdef, or a note id");
         const note = await notes.get(account, input.id);
         if (!note) throw new Invalid("No note has the id " + input.id);
-        return { id: note.id, name: noteName(note), ...(note.file ? { path: note.file.path } : {}), ...(await part(account, note.id, note.text, offset)) };
+        return { id: note.id, name: noteName(note), ...(note.file ? { path: note.file.path } : {}), ...(await around(account, note)), ...(await part(account, note.id, note.text, offset)) };
       },
     },
     {

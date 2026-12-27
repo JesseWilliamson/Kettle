@@ -6,6 +6,7 @@ import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
 import { elevenService } from "../support/elevenlabs";
+import { listNote, readingList, rowNote } from "../support/databases";
 import { graph } from "../support/graph";
 import { grouped } from "../support/groups";
 import { drawn, withDiagrams } from "../support/diagram";
@@ -654,6 +655,53 @@ state("notes", async ({ open, shot }) => {
   const fresh = await open({ at: "/note" });
   await expect(fresh.ui.noteTitle).toBeFocused();
   await shot(fresh.page, "note-new");
+});
+
+state("databases", async ({ open, shot, phone }) => {
+  const db = seed();
+  db.databases.db_ReadingList1 = readingList("2026-12-26");
+  db.notes.push(structuredClone(rowNote), structuredClone(listNote));
+  const { page } = await open({ db, at: "/note/" + listNote.id });
+  const seen = (what: Locator) =>
+    expect(async () => {
+      await page.clock.runFor(50);
+      expect(await what.isVisible()).toBe(true);
+    }).toPass({ timeout: 15_000 });
+  await seen(page.getByRole("grid"));
+  await shot(page, "database-table");
+  for (const [view, name, ready] of [
+    ["By status", "board", "Finished"],
+    ["To do", "list", "Abstract Algebra"],
+    ["Calendar", "calendar", "December 2026"],
+    ["Gallery", "gallery", "Chapter 7 proves"],
+  ]) {
+    await page.getByRole("tab", { name: view }).click();
+    await seen(page.getByText(ready).last());
+    await page.mouse.move(700, 1);
+    await shot(page, "database-" + name);
+  }
+  await page.getByRole("tab", { name: "To do" }).click();
+  await page.getByRole("button", { name: "1 filter" }).click();
+  await seen(page.getByRole("button", { name: "Add a filter" }));
+  await shot(page, "database-filter");
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(400);
+  await page.getByRole("tab", { name: "To do" }).click();
+  await seen(page.getByRole("button", { name: "Delete view" }));
+  await shot(page, "database-view");
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(400);
+  await page.locator("[data-row] button").filter({ hasText: "A Friendly" }).first().click();
+  await seen(page.getByRole("checkbox", { name: "Owned" }));
+  await seen(page.locator(".ne .katex-display"));
+  await page.mouse.move(700, 1);
+  await shot(page, "database-row");
+  if (phone) return;
+  await page.getByRole("tab", { name: "Table" }).click();
+  await seen(page.getByRole("grid"));
+  await page.locator("[data-row] [data-field]").nth(2).click();
+  await seen(page.getByRole("option", { name: "Algebra" }));
+  await shot(page, "database-options");
 });
 
 state("knowledge", async ({ open, options, shot, phone }) => {

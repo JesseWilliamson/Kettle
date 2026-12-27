@@ -13,10 +13,12 @@ import { createMcp, graphTools } from "./graph-tools";
 import { createGroups } from "./groups";
 import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
+import { letters } from "@/lib/database/ids";
+import { isDatabaseId, type Batch, type Database } from "@/lib/schema/database";
 import { createNoteReader } from "./note-reader";
 import { withOldFiles } from "./move-files";
 import { createTags } from "./note-tags";
-import { asImported, createNotes, publicSummary } from "./notes";
+import { asImported, createNotes, isNoteId, publicSummary } from "./notes";
 import { withOtherModels } from "./openrouter";
 import { sayFeature } from "./say-feature";
 import { createSearch } from "./search";
@@ -27,10 +29,11 @@ import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import { pagesOf } from "@/lib/pdf/pages";
 import { atWork, type Job, type Proposition, type Source } from "@/lib/schema/graph";
-import { isImported, noteName, titleLimit } from "@/lib/schema/notes";
+import { isImported, noteName, titleLimit, type Note } from "@/lib/schema/notes";
 import { createAi, type ChatFeature } from "./ai";
 import { calculatorFeature } from "./calculator";
 import { createChats, isChatId } from "./chats";
+import { createDatabases } from "./databases";
 import { productionClients, type Clients } from "./clients";
 import { createDiagrams } from "./diagrams";
 import { drawingFeature } from "./drawing-feature";
@@ -110,6 +113,7 @@ function build(clients: Clients) {
   });
   const notes = withOldFiles({ notes: createNotes({ s3, bucket }), graph, checks, extraction });
   const pictures = createPictures({ s3, bucket });
+  const databases = createDatabases({ s3, bucket });
   const tags = createTags({ notes, graph, checks, extraction });
   const reader = createNoteReader({ client, model, graph, notes, checks, extraction, usage });
   const checker = createFactChecker({ client, model, graph, notes, checks, usage });
@@ -186,12 +190,59 @@ function build(clients: Clients) {
     // The text it had before notes were of one kind.
     if (isImported(id)) await graph.deleteSource(account, id);
     if (files.length) await pictures.remove(account, files);
+    // A database goes with the last note that has it, and its rows with it.
+    for (const db of files.filter(isDatabaseId)) {
+      const gone = await databases.remove(account, db);
+      await deleteRows(account, gone?.rows.map((r) => r.id) ?? []);
+    }
   }
-  /** Deletes a note and all that came only from it. False when there is none. */
-  async function deleteNote(account: string, id: unknown) {
+  /** Deletes the notes of rows that are gone. */
+  async function deleteRows(account: string, rows: string[]) {
+    if (!rows.length) return;
+    const written = new Set((await notes.index(account)).map((n) => n.id));
+    for (const id of rows) if (written.has(id)) await deleteNote(account, id, { row: false });
+  }
+  /** Deletes a note and all that came only from it, also its row in a database. False when there is none. */
+  async function deleteNote(account: string, id: unknown, { row = true } = {}) {
+    const note = row ? await notes.get(account, id) : null;
     const files = await notes.remove(account, id);
     if (files) await forgetNote(account, id as string, files);
+    if (note?.database) await databases.change(account, { database: note.database, id: letters(12), at: new Date().toISOString(), rev: 0, changes: [{ do: "remove", rows: [note.id] }] });
     return Boolean(files);
+  }
+  /** Changes a database, and the notes of its rows with it. Null when it is gone. */
+  async function changeDatabase(account: string, input: unknown): Promise<{ rev: number; database?: Database } | null> {
+    const done = await databases.change(account, input);
+    if (!done) return null;
+    const { before, after } = done;
+    const now = new Map(after.rows.map((r) => [r.id, r]));
+    await deleteRows(account, before?.rows.flatMap((r) => (now.has(r.id) ? [] : [r.id])) ?? []);
+    const titles = new Map(before?.rows.flatMap((r) => (now.has(r.id) && now.get(r.id)!.title !== r.title ? [[r.id, now.get(r.id)!.title] as const] : [])));
+    if (titles.size) await notes.retitle(account, titles);
+    // The page has done the same itself, unless somebody else was faster.
+    const known = (before?.rev ?? 0) === (input as Batch).rev && before !== after;
+    return { rev: after.rev, ...(known ? {} : { database: after }) };
+  }
+  /** Saves a note. The first text of a row makes its document. */
+  async function saveNote(account: string, input: Record<string, unknown>) {
+    if (input.rev || !input.database) return notes.save(account, input);
+    const db = await databases.read(account, input.database);
+    // Its database is gone: the words stay, as a note of their own.
+    if (!db) return notes.save(account, { ...input, database: undefined });
+    const row = [...db.rows, ...(db.removed?.rows ?? [])].find((r) => r.id === input.id);
+    if (!row) return notes.save(account, { ...input, database: undefined });
+    const saved = await notes.save(account, { ...input, title: row.title }, { again: true });
+    // Removed elsewhere while this was written, it comes back.
+    if (!db.rows.includes(row)) await databases.change(account, { database: db.id, id: letters(12), at: new Date().toISOString(), rev: 0, changes: [{ do: "set", row: row.id }] });
+    return saved;
+  }
+  /** A note, or a row without text, which has no document yet. */
+  async function openNote(account: string, id: unknown): Promise<Note | null> {
+    const note = await notes.get(account, id);
+    if (note || !isNoteId(id) || isImported(id)) return note;
+    const db = await databases.withRow(account, id);
+    const row = db?.rows.find((r) => r.id === id);
+    return row ? { id, title: row.title, text: "", createdAt: row.createdAt, updatedAt: row.updatedAt, rev: 0, database: db!.id } : null;
   }
   /** The graph with its notes: `sources` are the imported ones, `notes` those written here. */
   async function overview(account: string) {
@@ -242,7 +293,7 @@ function build(clients: Clients) {
     if (!backfilled && may("memory") && (await chats.list(account)).length) await startJob(account, "memory", "answers", { reuse: true });
   }
   // Tools for agents over MCP. The chat gets the ones that only read.
-  const tools = graphTools({ graph, notes, sources, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
+  const tools = graphTools({ graph, notes, databases, sources, knowledge: knowledge.read, claims: async (account, id) => (await checks.detail(account, id)).claims, importSource });
   const pathways = createPathways({ chats, graph, recall: async (account) => (await knowledge.recall(account)).recall });
   const chatModel = process.env.AI_MODEL || "claude-opus-5-6";
   const { verify } = clients;
@@ -275,6 +326,10 @@ function build(clients: Clients) {
     drawings,
     notes,
     pictures,
+    databases,
+    changeDatabase,
+    saveNote,
+    openNote,
     tags,
     pathways,
     practice,

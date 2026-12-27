@@ -43,7 +43,7 @@ import { ViewLink } from "@/components/view-link";
 import { preferences } from "@/lib/account";
 import type { ChatSummary } from "@/lib/api";
 import { mod } from "@/lib/keys";
-import { mixed, useChatItems, useNoteItems, type Item } from "@/lib/library";
+import { isRow, mixed, useChatItems, useNoteItems, type Item } from "@/lib/library";
 import { loadNotes, newNote, useNotes } from "@/lib/notes";
 import { navigate, useRoute, type Target } from "@/lib/route";
 import { startChat } from "@/lib/sessions";
@@ -112,7 +112,8 @@ function Lists() {
   const { closeDrawer } = useSidebar();
   const graph = useApp((s) => s.graph);
   const chats = useChatItems();
-  const notes = useNoteItems();
+  const all = useNoteItems();
+  const notes = useMemo(() => all?.filter((n) => !isRow(n)), [all]);
   const chatsError = useApp((s) => s.chatsError);
   const graphError = useApp((s) => s.graphError);
   const listError = useNotes((s) => s.listError);

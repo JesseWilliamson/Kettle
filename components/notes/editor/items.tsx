@@ -1,11 +1,12 @@
 // What "/" and "+" offer. A new kind of block is one more line here, and its
 // look in views.ts or embeds.tsx.
 import {
-  AppWindow, AtSign, ChevronRight, Code, Columns2, Columns3, GitFork, Heading1, Heading2, Heading3, Image, Lightbulb, Link2, List, ListOrdered, ListTodo, ListTree, MessageSquare, Minus, NotebookPen, PenTool, Quote, Radical, Sigma, Smile, Superscript, Table, Type,
+  AppWindow, AtSign, ChevronRight, Code, Columns2, Columns3, GitFork, Heading1, Heading2, Heading3, Image, Lightbulb, Link2, List, ListOrdered, ListTodo, ListTree, MessageSquare, Minus, SquareKanban, NotebookPen, PenTool, Quote, Radical, Sigma, Smile, Superscript, Table, Type,
 } from "lucide-react";
 import { lineBeside, toColumns, toggleLook, turnInto, type Look } from "@/lib/editor/commands";
 import { schema } from "@/lib/editor/schema";
 import { TextSelection } from "prosemirror-state";
+import { putDatabase } from "@/components/database/make";
 import type { NoteEditor } from "./engine";
 import type { Choice } from "./ui";
 
@@ -39,7 +40,7 @@ export function blockItems(editor: NoteEditor, more: More): Choice[] {
       editor.run(look.to === "text" ? turnInto(look) : toggleLook(look));
     },
   }));
-  const ask = (insert: "chat" | "graph" | "note" | "link") => () => {
+  const ask = (insert: "chat" | "graph" | "note" | "database" | "link") => () => {
     editor.clear();
     editor.ui.setState({ insert });
   };
@@ -55,6 +56,7 @@ export function blockItems(editor: NoteEditor, more: More): Choice[] {
       return at < tr.doc.content.size ? tr.setSelection(TextSelection.near(tr.doc.resolve(at))) : tr;
     }) },
     { id: "table", label: "Table", icon: <Table />, words: "grid cells rows columns", group: "Basic", run: () => editor.putIn([table(3, 3)]) },
+    { id: "database", label: "Database", icon: <SquareKanban />, words: "table board calendar gallery list kanban tracker properties", group: "Basic", run: () => putDatabase(editor) },
     { id: "columns2", label: "2 columns", icon: <Columns2 />, words: "layout side by side", group: "Basic", run: () => (editor.clear(), editor.run(toColumns(2))) },
     { id: "columns3", label: "3 columns", icon: <Columns3 />, words: "layout side by side", group: "Basic", run: () => (editor.clear(), editor.run(toColumns(3))) },
     { id: "math", label: "Formula", icon: <Radical />, hint: "$$", words: "equation latex math maths tex block", group: "Maths", run: () => editor.putIn([nodes.math.create()], (tr) => tr.setMeta("edit", tr.selection.from)) },
@@ -63,6 +65,7 @@ export function blockItems(editor: NoteEditor, more: More): Choice[] {
     { id: "draw", label: "Drawing", icon: <PenTool />, words: "sketch whiteboard excalidraw draw", group: "Media", run: () => (editor.clear(), more.draw()) },
     { id: "frame", label: "Video or page", icon: <AppWindow />, words: "embed youtube vimeo web link bookmark card iframe", group: "Media", run: ask("link") },
     { id: "note", label: "Another note", icon: <NotebookPen />, words: "embed transclude page", group: "Fillament", run: ask("note") },
+    { id: "shown", label: "Existing database", icon: <SquareKanban />, words: "linked view table board", group: "Fillament", run: ask("database") },
     { id: "graph", label: "Piece of your graph", icon: <GitFork />, words: "proposition knowledge embed", group: "Fillament", run: ask("graph") },
     { id: "chat", label: "From a chat", icon: <MessageSquare />, words: "diagram interactive sketch embed conversation", group: "Fillament", run: ask("chat") },
     { id: "mention", label: "Link to a note", icon: <Link2 />, hint: "[[", words: "mention page reference", group: "In the line", run: inline("[[") },

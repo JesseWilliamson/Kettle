@@ -101,8 +101,8 @@ export function ImportButton({ importer }: { importer: Importer }) {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" disabled={importer.reading}>
-            {importer.reading ? <Spinner /> : <Upload />} Import
+          <Button variant="outline" className="max-sm:px-3" aria-label="Import" disabled={importer.reading}>
+            {importer.reading ? <Spinner /> : <Upload />} <span className="max-sm:hidden">Import</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={8} className="w-[264px]">

@@ -25,6 +25,8 @@ export type Doc = Words & {
   file?: NoteFile;
   /** Earlier versions that are kept, newest first. */
   versions?: NoteVersion[];
+  /** It is a row of this database (lib/databases.ts), which has its title. */
+  database?: string;
   load: "loading" | "ready" | "missing" | "failed";
   save: "saved" | "unsaved" | "saving" | "failed" | "conflict" | "gone";
   error?: string;
@@ -93,13 +95,13 @@ function factsOf(text: string) {
 function listed(doc: Doc, updatedAt: string, facts = false) {
   set((s) => {
     const old = s.list?.find((n) => n.id === doc.id);
-    const row: NoteSummary = { ...old, id: doc.id, name: noteName(doc), createdAt: old?.createdAt ?? updatedAt, updatedAt, chars: doc.text.length, ...(facts ? factsOf(doc.text) : {}) };
+    const row: NoteSummary = { ...old, id: doc.id, name: noteName(doc), createdAt: old?.createdAt ?? updatedAt, updatedAt, chars: doc.text.length, ...(doc.database ? { database: doc.database } : {}), ...(facts ? factsOf(doc.text) : {}) };
     return { list: [row, ...(s.list ?? []).filter((n) => n.id !== doc.id)].sort(newest) };
   });
 }
 
 // Drafts ---------------------------------------------------------------------
-type Draft = Words & { rev: number; at: number; sent: string[] };
+type Draft = Words & { database?: string; rev: number; at: number; sent: string[] };
 const draftKeys = "fillament:note-drafts";
 const draftKey = (id: string) => "fillament:note-draft:" + id;
 /** Ids with a draft, so they can be found again after the page closed. */
@@ -122,9 +124,9 @@ function readDraft(id: string): Draft | undefined {
 function writeDraft(id: string) {
   const doc = get().docs[id];
   if (!dirty(doc)) return true;
-  const { title, text, rev } = doc;
+  const { title, text, rev, database } = doc;
   try {
-    preferences.setItem(draftKey(id), JSON.stringify({ title, text, rev, at: Date.now(), sent: job(id).sent } satisfies Draft));
+    preferences.setItem(draftKey(id), JSON.stringify({ title, text, rev, database, at: Date.now(), sent: job(id).sent } satisfies Draft));
     const ids = draftIds();
     if (!ids.includes(id)) preferences.setItem(draftKeys, JSON.stringify([...ids, id]));
     return true;
@@ -235,7 +237,9 @@ export function saveNow(id: string): Promise<void> {
   j.sent = [...j.sent.filter((h) => h !== hash(words)), hash(words)].slice(-30);
   patch(id, { save: "saving" });
   writeDraft(id);
-  j.sending = api.saveNote({ id, ...words, rev: doc.rev, ...(j.keep ? { keep: true } : {}) }).then(
+  // A row's text goes after the row itself, which its database has to know.
+  const first = !doc.rev && doc.database ? import("./databases").then(({ allSent }) => allSent(doc.database!)) : Promise.resolve();
+  j.sending = first.then(() => api.saveNote({ id, ...words, rev: doc.rev, ...(j.keep ? { keep: true } : {}), ...(!doc.rev && doc.database ? { database: doc.database } : {}) })).then(
     (note) => {
       j.sending = j.keep = undefined;
       accepted(id, note, words);
@@ -253,7 +257,7 @@ function accepted(id: string, note: Note, words: Words) {
   const j = job(id);
   const done = same(doc, words);
   j.tries = 0;
-  patch(id, { rev: note.rev, createdAt: note.createdAt, updatedAt: note.updatedAt, file: note.file, versions: note.versions, save: done ? "saved" : "unsaved", error: undefined });
+  patch(id, { rev: note.rev, createdAt: note.createdAt, updatedAt: note.updatedAt, file: note.file, versions: note.versions, database: note.database, save: done ? "saved" : "unsaved", error: undefined });
   if (done) {
     window.clearTimeout(j.keeping);
     clearDraft(id, words);
@@ -287,7 +291,8 @@ function refused(id: string, e: unknown) {
   const j = job(id);
   const { status, data } = e instanceof ApiError ? e : { status: 0, data: undefined };
   if (status === 409 && data?.note) {
-    const theirs: Note = data.note;
+    // What a row is called is no part of a conflict: that is changed in its database.
+    const theirs: Note = data.note.database ? { ...data.note, title: doc.title } : data.note;
     if (!j.sent.includes(hash(theirs))) return patch(id, { save: "conflict", theirs, error: undefined });
     // An earlier save of ours arrived after all.
     patch(id, { rev: theirs.rev, save: "unsaved" });
@@ -320,10 +325,10 @@ window.addEventListener("pagehide", () => {
   }
   pendingDeletes.clear();
   for (const doc of Object.values(get().docs)) {
-    const { id, title, text, rev, save } = doc;
+    const { id, title, text, rev, save, database } = doc;
     if (job(id).unread && !dirty(doc) && !job(id).deleted) api.leaving("/v2/notes/read", { id });
     if (!dirty(doc) || job(id).deleted) continue;
-    if (save === "unsaved" && !job(id).sending && text.length < 20000) {
+    if (save === "unsaved" && !job(id).sending && text.length < 20000 && (rev || !database)) {
       job(id).sent.push(hash(doc));
       api.leaving("/v2/notes/save", { id, title, text, rev });
     }
@@ -352,28 +357,59 @@ export function openNote(id: string) {
   const draft = docs[id] ? undefined : readDraft(id);
   if (draft) {
     // Saving finds out whether the note has changed since.
-    const { title, text, rev, sent } = draft;
+    const { title, text, rev, sent, database } = draft;
     job(id).sent = sent;
-    set({ docs: { ...docs, [id]: { ...blank(id), title, text, rev, save: "unsaved" } } });
+    set({ docs: { ...docs, [id]: { ...blank(id), title, text, rev, database, save: "unsaved" } } });
     listed(get().docs[id], new Date(draft.at || Date.now()).toISOString());
     return void saveNow(id);
   }
   if (docs[id]?.load !== "ready") set({ docs: { ...docs, [id]: { ...blank(id), load: "loading" } } });
-  api.note(id).then(
-    ({ title, text, rev, createdAt, updatedAt, file, versions }) => {
+  // The server doesn't know a row that was added a moment ago.
+  const row = docs[id]?.load === "ready" && !docs[id].rev && docs[id].database;
+  (row ? import("./databases").then(({ allSent }) => allSent(row)) : Promise.resolve()).then(() => api.note(id)).then(
+    ({ title, text, rev, createdAt, updatedAt, file, versions, database }) => {
       const doc = noteNow(id);
       // Not over words typed, or typed and saved, since we asked.
-      if (doc && !dirty(doc) && rev >= doc.rev) patch(id, { title, text, rev, createdAt, updatedAt, file, versions, load: "ready", error: undefined });
+      if (doc && !dirty(doc) && rev >= doc.rev) patch(id, { title, text, rev, createdAt, updatedAt, file, versions, database, load: "ready", error: undefined });
     },
     (e) => {
       const doc = get().docs[id];
       if (dirty(doc)) return;
+      // A row that was added just now.
+      if (e instanceof ApiError && e.status === 404 && doc?.load === "ready" && doc.database && !doc.rev) return;
       if (e instanceof ApiError && e.status === 404) {
         patch(id, { load: "missing" });
         set((s) => ({ list: s.list?.filter((n) => n.id !== id) }));
       } else if (doc?.load === "loading") patch(id, { load: "failed", error: failure(e, "Couldn’t open this note.") });
     },
   );
+}
+/** A row of a database, before it is opened: without text there is nothing to wait for. */
+export function readyRow(id: string, title: string, database: string) {
+  if (get().docs[id] || readDraft(id) || get().list?.some((n) => n.id === id)) return;
+  set((s) => ({ docs: { ...s.docs, [id]: { ...blank(id), title, database } } }));
+}
+/** Puts text into a row that has none. */
+export function writeRow(id: string, title: string, database: string, text: string) {
+  set((s) => ({ docs: { ...s.docs, [id]: { ...blank(id), title, text, database, save: "unsaved" } } }));
+  listed(get().docs[id], new Date().toISOString());
+  void saveNow(id);
+}
+/** What rows are called now, which their database says. */
+export function titled(titles: Map<string, string>) {
+  set((s) => ({
+    docs: Object.values(s.docs).some((d) => titles.has(d.id) && d.title !== titles.get(d.id)) ? Object.fromEntries(Object.entries(s.docs).map(([id, d]) => [id, titles.has(id) ? { ...d, title: titles.get(id)! } : d])) : s.docs,
+    list: s.list?.some((n) => titles.has(n.id)) ? s.list.map((n) => (titles.has(n.id) ? { ...n, name: noteName({ title: titles.get(n.id)!, text: s.docs[n.id]?.text ?? "" }) } : n)) : s.list,
+  }));
+}
+/** Rows that were deleted with their notes. */
+export function forgetRows(ids: string[]) {
+  for (const id of ids) {
+    settled(id);
+    drop(id);
+    jobs.delete(id);
+  }
+  set((s) => ({ list: s.list?.filter((n) => !ids.includes(n.id)) }));
 }
 /** Goes to an empty note; it is only stored once it has words. */
 export function newNote() {
@@ -420,6 +456,8 @@ export function saveAsNew(id: string) {
   drop(id);
   set((s) => ({ list: s.list?.filter((n) => n.id !== id) }));
 }
+/** A new note with something in it, and its id. */
+export const writeNote = (title: string, text: string) => copyOf({ title, text }, title);
 function copyOf({ text }: Words, title: string) {
   const id = newId();
   set((s) => ({ docs: { ...s.docs, [id]: { ...blank(id), title: title.slice(0, titleLimit), text, save: "unsaved" } } }));
@@ -441,6 +479,11 @@ function settled(id: string) {
 const pendingDeletes = new Map<string, number>();
 export function deleteNote(id: string, onDeleted?: () => void) {
   if (pendingDeletes.has(id)) return;
+  const database = get().docs[id]?.database ?? get().list?.find((n) => n.id === id)?.database;
+  if (database) {
+    void import("./databases").then(({ deleteRows }) => deleteRows(database, [id]));
+    return onDeleted?.();
+  }
   noteNow(id);
   const j = job(id);
   j.deleted = true;

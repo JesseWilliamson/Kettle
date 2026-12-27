@@ -40,6 +40,8 @@ export const Note = z.object({
   file: NoteFile.optional(),
   /** Earlier versions that are kept, newest first. */
   versions: z.array(NoteVersion).optional(),
+  /** It is a row of this database, which has its title and its properties. */
+  database: z.string().optional(),
 });
 export type Note = z.infer<typeof Note>;
 
@@ -60,6 +62,8 @@ export const NoteSummary = z.object({
   also: z.array(z.string()).optional(),
   /** Where it was imported from. */
   path: z.string().optional(),
+  /** The database it is a row of. */
+  database: z.string().optional(),
 });
 export type NoteSummary = z.infer<typeof NoteSummary>;
 
@@ -87,6 +91,8 @@ export const NoteSave = z.object({
   rev: z.number().int().nonnegative(),
   /** Keeps the version that this replaces, however short it lasted. */
   keep: z.boolean().optional(),
+  /** With a new note: the database it is a row of. Its title is changed there from then on. */
+  database: z.string().regex(/^db_[0-9A-Za-z]{12}$/).optional(),
 });
 export type NoteSave = z.infer<typeof NoteSave>;
 

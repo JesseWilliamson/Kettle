@@ -30,7 +30,7 @@ export type UI = {
   /** A disputed claim that was pressed, by its id. */
   claim: { id: string; at: Anchor } | null;
   /** Something from Fillament or elsewhere is being looked for. */
-  insert: "chat" | "graph" | "note" | "link" | null;
+  insert: "chat" | "graph" | "note" | "database" | "link" | null;
   /** The whiteboard is open: with a drawing of the note, or empty. */
   drawing: { id?: string; pos: number } | null;
   /** An address was pasted alone on a line, and could be more than a link. */

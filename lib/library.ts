@@ -38,6 +38,9 @@ export const linkToNote = (id: string) => ({ view: "note", noteId: id }) as cons
 export const linkTo = (item: Item) =>
   item.kind === "chat" ? ({ view: "chat", chatId: item.id } as const) : ({ view: "note", noteId: item.id } as const);
 
+/** Rows of databases are found by their names, and are no part of the list otherwise. */
+export const isRow = (item: Item) => item.kind === "note" && !!item.note.database;
+
 /** The tag that the Library shows notes of. "maths" also has "maths/algebra" in it. */
 export const useTag = create<{ tag?: string }>()(() => ({}));
 export const hasTag = (note: NoteSummary, tag: string) => {

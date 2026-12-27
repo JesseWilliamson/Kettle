@@ -4,10 +4,11 @@
 // and a "+" at the right and below. Shown where the pointer is, or the cursor.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eraser, GripHorizontal, GripVertical, PanelTop, Plus, Trash2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eraser, GripHorizontal, GripVertical, PanelTop, Plus, SquareKanban, Trash2 } from "lucide-react";
 import { TextSelection, type Command } from "prosemirror-state";
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, CellSelection, deleteCellSelection, deleteColumn, deleteRow, deleteTable, isInTable, moveTableColumn, moveTableRow, selectedRect, TableMap, toggleHeaderRow } from "prosemirror-tables";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { tableToDatabase } from "@/components/database/make";
 import { schema } from "@/lib/editor/schema";
 import { cn } from "cn";
 import type { NoteEditor } from "./engine";
@@ -41,7 +42,7 @@ export function TableTools({ editor }: { editor: NoteEditor }) {
       const target = e.target as HTMLElement;
       if (target.closest(".ne-table-tool")) return;
       const cell = target.closest<HTMLElement>(".ne-table td, .ne-table th");
-      if (cell) {
+      if (cell && view.dom.contains(cell) && !cell.closest(".ne-still")) {
         const at = placeOf(cell);
         setOver((was) => (was && at && was.pos === at.pos && was.row === at.row && was.col === at.col ? was : at));
       } else if (!target.closest(".ne-table")) setOver(null);
@@ -178,6 +179,7 @@ export function TableTools({ editor }: { editor: NoteEditor }) {
           {at.row === 0 && <DropdownMenuItem onSelect={() => run(toggleHeaderRow)}><PanelTop /> Header row {header && <Check className="ml-auto" />}</DropdownMenuItem>}
           {(at.row > 0 || !header) && <DropdownMenuItem onSelect={() => run(addRowBefore)}><ArrowUp /> Insert above</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => run(addRowAfter)}><ArrowDown /> Insert below</DropdownMenuItem>
+          {at.row === 0 && <DropdownMenuItem onSelect={() => { setOver(null); tableToDatabase(editor, at.pos); }}><SquareKanban /> Turn into a database</DropdownMenuItem>}
           <DropdownMenuSeparator />
           {at.row > 0 && <DropdownMenuItem onSelect={() => run(moveRow(at.pos + 1, at.row, at.row - 1))}><ArrowUp /> Move up</DropdownMenuItem>}
           {at.row < map.height - 1 && <DropdownMenuItem onSelect={() => run(moveRow(at.pos + 1, at.row, at.row + 1))}><ArrowDown /> Move down</DropdownMenuItem>}

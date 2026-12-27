@@ -15,7 +15,7 @@ export type IndexEntry = Omit<NoteSummary, "also" | "path"> & {
   aliases?: string[];
   /** What it was called when others linked to it. */
   was?: string[];
-  /** Its pictures and drawings, also those that only an earlier version shows. */
+  /** Its pictures, drawings and databases, also those that only an earlier version shows. */
   files?: string[];
   file?: Omit<NoteFile, "hash">;
   /** Never stored: a file from before notes were of one kind, which can't be moved yet. */
@@ -77,6 +77,7 @@ export function entryOf(note: Note): IndexEntry {
     // All of them: one that isn't here would be deleted with another note that has it.
     ...(files.length ? { files } : {}),
     ...(note.file ? { file: { path: note.file.path, importedAt: note.file.importedAt, ...(note.file.pdf ? { pdf: note.file.pdf } : {}) } } : {}),
+    ...(note.database ? { database: note.database } : {}),
     rev: note.rev,
   };
 }
@@ -211,8 +212,9 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
     if (!isNoteId(id)) return null;
     return (await load<Note>(noteKey(account, id))).doc ?? null;
   }
-  /** Creates the note (rev 0) or replaces the version the change was made from. */
-  async function save(account: string, input: unknown): Promise<Saved> {
+  /** Creates the note (rev 0) or replaces the version the change was made from.
+      `again`: also one that was deleted, because its row is there. */
+  async function save(account: string, input: unknown, { again = false }: { again?: boolean } = {}): Promise<Saved> {
     const checked = NoteSave.safeParse(input);
     if (!checked.success) {
       const field = checked.error.issues[0]?.path[0];
@@ -224,11 +226,11 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
             : "Send a note’s id, title, text and rev.",
       );
     }
-    const { id, title, text, rev, keep } = checked.data;
+    const { id, text, rev, keep, database } = checked.data;
     if (!rev) {
       if (isImported(id)) throw new Invalid("An imported note begins with its file.");
       const { notes, removed } = await readIndex(account);
-      if (removed.includes(id)) return { gone: true };
+      if (removed.includes(id) && !again) return { gone: true };
       if (notes.filter((n) => !n.file).length >= MAX_NOTES) throw new Invalid("You have 5,000 notes. Delete some to add more.");
     }
     const at = iso();
@@ -237,9 +239,11 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
       before = doc;
       if (!doc) {
         if (rev) return [undefined, { gone: true }];
-        const note: Note = { id, title, text, createdAt: at, updatedAt: at, rev: 1, versions: [] };
+        const note: Note = { id, title: checked.data.title, text, createdAt: at, updatedAt: at, rev: 1, versions: [], ...(database ? { database } : {}) };
         return [note, { note }];
       }
+      // A row's title is changed in its database.
+      const title = doc.database ? doc.title : checked.data.title;
       // Also a save that arrived before, whose answer got lost.
       if (doc.title === title && doc.text === text) return [undefined, { note: doc }];
       if (doc.rev !== rev) return [undefined, { conflict: doc }];
@@ -247,7 +251,7 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
       return [note, { note }];
     });
     if (!("note" in saved)) return saved;
-    await enter(account, [entryOf(saved.note)]);
+    await enter(account, [entryOf(saved.note)], again ? { again } : {});
     await forgetVersions(account, id, before?.versions, saved.note.versions);
     return saved;
   }
@@ -297,6 +301,18 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
     });
     return all.flatMap(({ before, after }) => (before && before.rev !== after.rev ? [{ before, after }] : []));
   }
+  /** Tells the notes of rows what they are called now. That is no change of the note, so it stays the version it is. */
+  async function retitle(account: string, titles: Map<string, string>) {
+    const changed: Note[] = [];
+    await inLanes([...titles], async ([id, title]) => {
+      const note = await cas<Note, Note | undefined>(noteKey(account, id), (doc) => {
+        const next = doc && doc.title !== title ? { ...doc, title } : undefined;
+        return [next, next];
+      });
+      if (note) changed.push(note);
+    });
+    if (changed.length) await enter(account, changed.map(entryOf), { same: true });
+  }
   /** Deletes a note with its versions. Resolves to the pictures that no other note has, or null when there was none. */
   async function removeNote(account: string, id: unknown): Promise<string[] | null> {
     if (!isNoteId(id)) return null;
@@ -318,6 +334,6 @@ export function createNotes({ s3, bucket, now = () => new Date() }: { s3: Storag
     }
     return doc ? files : null;
   }
-  return { index, list, get, save, version, importAll, changeAll, remove: removeNote, readIndex, enter };
+  return { index, list, get, save, version, importAll, changeAll, retitle, remove: removeNote, readIndex, enter };
 }
 export type Notes = ReturnType<typeof createNotes>;

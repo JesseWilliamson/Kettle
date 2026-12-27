@@ -41,6 +41,7 @@ line is an empty block.
 | Picture | `![[pic_….png\|caption\|320]]` on a line of its own (width in pixels) |
 | Drawing | `![[draw_…\|caption\|320]]` |
 | Note, piece of the graph, chat | `![[Note]]`, `![[Note#Heading]]`, `![[n_…]]`, `![[c_…]]` |
+| Database | `![[db_…]]` |
 | Diagram, page, sketch from a chat | `![[c_…/d_…]]`, `![[c_…/i_…]]`, `![[c_…/s_…]]` |
 | Another site | `![title](https://…)` in a frame, `[title](https://… "card")` as a card |
 | Page of a PDF | `<!-- page 12 -->` |
@@ -111,6 +112,40 @@ graph links to it (`src:<id>`) stay. `file` says where it came from.
   each, 2 GB in all, private to the account. The page chooses the id; what is
   stored under one never changes. They go when the last note that has or had them
   is deleted. A drawing is a picture with what the whiteboard needs to go on.
+
+## Databases (`lib/database`, `components/database`)
+
+A database is one JSON document (`lib/schema/database.ts`): properties, views and
+rows with their values. A note shows it by `![[db_…]]`, and several notes can. A
+page that is all database is a note with nothing else in it, so its address, icon,
+tags and place in the Library are a note's, and its title is the database's name.
+A database goes when the last note that has it is deleted, and its rows with it.
+
+- **A row is a note**: its id is a note's id. There is a document for it only once
+  it has text. Its title is the database's; the server puts it into the note
+  without a new `rev`, so whoever writes there isn't disturbed. The Library lists
+  such notes only when one looks for a name.
+- **Changes** are small ("set this value of that row") and go in batches, with an
+  id each. `change.ts` applies them, in the browser at once and on the server with
+  compare-and-swap, so what two devices do at the same time all counts. For the
+  same value of the same row the later one counts. A batch that arrives twice
+  counts once. A row or property that was removed on one device and changed on
+  another comes back.
+- **In the browser** (`lib/databases.ts`) one sees the server's version with the
+  changes on top that it hasn't heard of. These stay in the browser's storage
+  until it has, so closing the page or losing the connection loses nothing. A row's
+  first text waits until the server knows the row.
+- **Another kind of property** is a new property with what the old values become.
+  The old one is kept with what was removed, and Undo brings it back as it was.
+- **Views** keep their filters, order, grouping, shown properties and widths. Which
+  one is chosen stays on the device.
+- **CSV and tables** (`csv.ts`): the first row names the properties, whose kinds are
+  guessed from the cells. A cell that begins like a formula is written with a `'`
+  in front, because a spreadsheet would run it.
+- The graph reads the text of rows as that of any note, and not their values. The
+  teacher reads a database as a Markdown table, and with a row its properties.
+
+At most 5,000 rows, 60 properties and 30 views, 4 MB in all.
 
 ## Files from before (`lib/server/move-files.ts`)
 

@@ -44,10 +44,10 @@ export function mask(text: string): string {
 }
 
 const LINK = /(!?)\[\[([^[\]\n]+)\]\]/g;
-const FILE = /^(?:pic_[0-9A-Za-z]{12}\.[a-z]{3,4}|draw_[0-9A-Za-z]{12})$/;
+const FILE = /^(?:pic_[0-9A-Za-z]{12}\.[a-z]{3,4}|draw_[0-9A-Za-z]{12}|db_[0-9A-Za-z]{12})$/;
 export type Scan = { tags: string[]; links: string[]; files: string[] };
 /** The tags as they are first written, what is linked to or embedded (without
-    the heading or the words), and the pictures and drawings. */
+    the heading or the words), and the pictures, drawings and databases. */
 export function scan(text: string): Scan {
   const seen = mask(text);
   const links = new Set<string>();
@@ -56,7 +56,8 @@ export function scan(text: string): Scan {
     const target = inside.split("|")[0].trim();
     const to = target.split("#")[0].trim();
     if (FILE.test(target)) files.add(target);
-    else if (to) links.add(to);
+    // Which note a database is in says what it is called.
+    if (target.startsWith("db_") || (to && !FILE.test(target))) links.add(to);
   }
   const tags = [...seen.replace(LINK, (all) => "\0".repeat(all.length)).matchAll(TAG)].map((m) => tidy(m[1])).filter(Boolean);
   return { tags: distinct([...tagsOfFront(splitFront(text).front), ...tags]), links: [...links], files: [...files] };

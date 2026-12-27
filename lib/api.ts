@@ -11,6 +11,7 @@ import type { Mark, Pathway } from "./schema/pathway";
 import type { PracticeHome, PracticeSession, PracticeStart } from "./schema/practice";
 import type { Place } from "./practice/forms";
 import type { Agent } from "./schema/agents";
+import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
 import type { Learning, Phrase } from "./schema/speech";
@@ -222,6 +223,12 @@ export const api = {
   picture: (id: string) => notePicture(id).then((r) => r.blob()),
   /** `/v2/notes/picture` — what the whiteboard needs to go on with a drawing. */
   noteDrawing: (id: string) => notePicture(id, true).then((r) => r.json() as Promise<NoteDrawing>),
+  /** `/v2/databases` — last changed first. */
+  databases: () => call<{ databases: DatabaseSummary[] }>("/v2/databases").then((r) => list<DatabaseSummary>(r.databases)),
+  /** `/v2/databases/get` */
+  database: (id: string) => call<Database>("/v2/databases/get", { id }, 60000),
+  /** `/v2/databases/change` — resolves to the version it is now, with the whole of it when somebody else changed it, too. */
+  changeDatabase: (batch: Batch) => call<{ rev: number; database?: Database }>("/v2/databases/change", batch, 60000),
   /** `/v2/notes/read` — editing is over: reads the note's changes into the graph
       and checks them. `all`: also what was left when it was imported
       (`NoteChecks.left`), because the person asks for it. */
@@ -234,7 +241,7 @@ export const api = {
   /** `/v2/notes/settings` — reads them, after changing any that are given. */
   noteSettings: (change: Partial<CheckSettings> = {}) => call<CheckSettings>("/v2/notes/settings", change),
   /** Sent while the page closes. Browsers allow 64 KB for these. */
-  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read" | "/v2/graph/groups" | "/v2/voice/used", body: object) =>
+  leaving: (path: "/v2/notes/save" | "/v2/notes/delete" | "/v2/notes/read" | "/v2/databases/change" | "/v2/graph/groups" | "/v2/voice/used", body: object) =>
     void accountFetch(path, {
       method: "POST",
       keepalive: true,
