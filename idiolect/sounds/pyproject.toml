@@ -1,0 +1,24 @@
+[project]
+name = "idiolect-sounds"
+version = "0"
+description = "The sounds of a phrase, for judging how it was said (SPEECH.md)"
+requires-python = ">=3.12"
+# The same version as the npm package in ../../package.json: the rules here and
+# the judge there go together. tests/server/sounds.test.ts checks.
+dependencies = ["pronunciada==1.6.0", "numpy==2.5.5"]
+
+[project.optional-dependencies]
+zh = ["pypinyin==0.55.0", "jieba==0.42.1", "opencc-python-reimplemented==0.1.7"]
+ja = ["pyopenjtalk-plus==0.4.1.post10"]
+
+[tool.uv]
+package = false
+# What only judging needs, which happens in the browser, and 200 MB that
+# Pronunciada never loads: these are left out.
+override-dependencies = [
+  "onnxruntime; python_version < '0'",
+  "kaldi-native-fbank; python_version < '0'",
+  "soundfile; python_version < '0'",
+  "sudachipy; python_version < '0'",
+  "sudachidict-core; python_version < '0'",
+]

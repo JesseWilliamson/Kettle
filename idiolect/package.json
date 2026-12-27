@@ -1,0 +1,39 @@
+{
+  "name": "idiolect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Idiolect: learn a language from the words you know",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port ${PORT:-8790}",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port ${PORT:-8790}",
+    "check": "next typegen && tsc --noEmit",
+    "test": "npm run check && vitest run && npm run build && playwright test",
+    "test:unit": "vitest run",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "pronunciada": "1.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ts-fsrs": "^6.0.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

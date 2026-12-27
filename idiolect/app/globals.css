@@ -1,0 +1,153 @@
+@import "tailwindcss";
+@import "@fontsource/be-vietnam-pro/200.css";
+@import "@fontsource/be-vietnam-pro/300.css";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+/* Idiolect's look comes from how linguists set examples: numbered lines, each
+   word over its gloss, much paper, hairlines, one red pencil. Colour otherwise
+   means one thing only: a word's class. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbfbf8, #121310);
+  --sheet: light-dark(#ffffff, #1a1b18);
+  --ink: light-dark(#141511, #efeee7);
+  --soft: light-dark(#55574f, #b1b2a8);
+  --faint: light-dark(#74766c, #8b8d82);
+  --rule: light-dark(rgb(20 21 17 / 0.12), rgb(239 238 231 / 0.15));
+  --wash: light-dark(#f1f1ea, #23241f);
+  --red: light-dark(#c03a16, #f0805c);
+  --good: light-dark(#2c6e49, #7cc498);
+  /* The sheet recordings are shown on, dark in both. */
+  --slate: light-dark(#17231f, #0c1512);
+  --phrase: light-dark(#a13a68, #e58fb4);
+  --pronoun: light-dark(#6b469c, #bb9be6);
+  --noun: light-dark(#2857a4, #8db4f0);
+  --verb: light-dark(#b0441f, #ee9670);
+  --adjective: light-dark(#34704a, #84c79b);
+  --adverb: light-dark(#4b6f1d, #a9cc76);
+  --number: light-dark(#835f06, #ddb85b);
+  --classifier: light-dark(#1c6f78, #72c4cd);
+  --question: light-dark(#8a4b12, #e2a46a);
+  --connector: light-dark(#565b69, #aab0c0);
+  --particle: light-dark(#6e5a4a, #c9b19c);
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-rule: var(--rule);
+  --color-wash: var(--wash);
+  --color-red: var(--red);
+  --color-good: var(--good);
+  --color-slate: var(--slate);
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@layer base {
+  * {
+    border-color: var(--rule);
+  }
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2 {
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: 2px;
+  }
+  dialog {
+    color: inherit;
+  }
+}
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: 9999px;
+    border: 1px solid var(--rule);
+    font-weight: 500;
+    text-align: center;
+    transition: background-color 0.12s, border-color 0.12s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--wash);
+  }
+  .btn-main {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+  .btn-main:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 84%, var(--paper));
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-round {
+    width: 44px;
+    padding: 0;
+    flex: none;
+  }
+  /* A small heading over a figure or a list. */
+  .label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--faint);
+  }
+  .field {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--ink) 34%, transparent);
+    border-radius: 6px;
+    background: var(--sheet);
+    /* Phones zoom into anything smaller. */
+    font-size: 16px;
+  }
+  .figure {
+    font-weight: 200;
+    letter-spacing: -0.05em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .link {
+    text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 4px;
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
