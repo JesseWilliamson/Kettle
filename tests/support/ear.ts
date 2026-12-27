@@ -188,8 +188,9 @@ export const still = (page: any) =>
           const h = Math.max(0.5, 35 * Math.abs(Math.sin(at * 9.4)) * (0.55 + 0.45 * Math.sin(i * 1.7)) * Math.min(1, at * 9, (1 - at) * 9));
           (mine.getAttribute("d") && at > 0.36 && at < 0.62 ? own : d).push(`M${i * 5 + 1.5} ${((38 - h) / 2).toFixed(1)}v${h.toFixed(1)}`);
         }
-        rest.setAttribute("d", d.join(""));
-        mine.setAttribute("d", own.join(""));
+        // Called twice on a page, two of these watch: writing the same again would wake the other for ever.
+        if (rest.getAttribute("d") !== d.join("")) rest.setAttribute("d", d.join(""));
+        if (mine.getAttribute("d") !== own.join("")) mine.setAttribute("d", own.join(""));
         box.nextElementSibling!.textContent = "2.3 s";
         redrawn.takeRecords();
       };
