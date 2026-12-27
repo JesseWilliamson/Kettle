@@ -45,6 +45,10 @@ export type QuestionCardProps = {
   drawing?: ReactNode;
   /** The plot sent with it. */
   plot?: ReactNode;
+  /** The files sent with it. */
+  files?: ReactNode;
+  /** How many files wait in the message box to go with the answer. */
+  waiting?: number;
   /** What was said aloud with the answer (older chats). */
   said?: string;
   /** Read-only, e.g. while a reply streams. */
@@ -88,6 +92,8 @@ function Asked({
   answered,
   drawing,
   plot,
+  files,
+  waiting = 0,
   said,
   disabled = false,
   skipped = false,
@@ -215,7 +221,7 @@ function Asked({
   }
 
   if (answered || skipped)
-    return <QuestionSummary question={question} answer={answered} drawing={drawing} plot={plot} said={said} root={root} />;
+    return <QuestionSummary question={question} answer={answered} drawing={drawing} plot={plot} files={files} said={said} root={root} />;
 
   const questionId = id + "question";
   const textId = id + "text";
@@ -226,7 +232,8 @@ function Asked({
       ? "What do you know so far?"
       : "How did you get there?";
 
-  const goes = drawn && plotted ? "Both go with it." : drawn ? "Your drawing goes with it." : plotted ? "Your plot goes with it." : "";
+  const going = [...(drawn ? ["drawing"] : []), ...(plotted ? ["plot"] : []), ...(waiting ? [waiting === 1 ? "file" : "files"] : [])];
+  const goes = !going.length ? "" : drawn && plotted && !waiting ? "Both go with it." : `Your ${going.join(" and ")} ${going.length > 1 || waiting > 1 ? "go" : "goes"} with it.`;
   const label = "text-[13px] leading-[1.4] font-semibold";
   const quiet = disabled && "opacity-50";
   const textBox = (

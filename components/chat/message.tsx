@@ -18,6 +18,7 @@ import { TaughtBoard } from "@/components/draw/taught";
 import { continueDrawing, continuePlot } from "@/lib/draw/reopen";
 import { partsOf } from "@/lib/schema/chat";
 import { SaidAloud } from "@/components/voice/said-aloud";
+import { SentFiles } from "./attachments";
 import { AddedToGraph } from "./added";
 import { Markdown } from "./markdown";
 import { Sources } from "./sources";
@@ -121,6 +122,7 @@ export function Message({
     return (
       <article className={cn(frame, "flex max-w-[min(85%,620px)] flex-col items-end gap-1.5 self-end max-sm:max-w-[90%]")} id={"m-" + message.id} aria-label="You" data-highlight={highlight || undefined}>
         {!!message.attachments?.length && <Attached ids={message.attachments} known={message.attached} />}
+        {!!message.files?.length && <SentFiles files={message.files} chatId={session.view.chatId} className="justify-end" />}
         {(!!message.text.trim() || message.drawing) && (
           <div className="max-w-full overflow-hidden rounded-[20px_20px_6px_20px] bg-secondary text-[15px] leading-[1.55]">
             <MessageDrawing message={message} chatId={session.view.chatId} />

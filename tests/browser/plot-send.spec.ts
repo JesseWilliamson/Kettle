@@ -298,14 +298,28 @@ test("it goes with what is said in a conversation, once", async ({ open }) => {
   await v.stop.click();
 });
 
-test("Plot is in the attach menu once a chat has begun", async ({ open }) => {
-  const { page, ui } = await open({ ...primes, pad: "closed" });
-  await ui.button("Attach").click();
-  await expect(page.getByRole("option")).toHaveText(["Propositions", "Drawing", "Plot"]);
-  await page.getByRole("option", { name: "Plot" }).click();
-  await expect(page.getByRole("option")).toHaveCount(0);
-  await expect(page.getByRole("separator", { name: "Width of the plot" }), "the pad is open").toBeVisible();
-});
+for (const phone of [false, true])
+  test(`Draw and Plot stand beside the attach menu, which leaves them out${phone ? ", on a phone" : ""}`, async ({ open }) => {
+    const { page, ui } = await open({ ...primes, pad: "closed", ...(phone ? { phone, width: 320 } : {}) });
+    const both = async (when: string) => {
+      for (const name of ["Draw", "Plot"]) await expect(ui.composer.getByRole("button", { name, exact: true }), when).toBeInViewport({ ratio: 1 });
+      await noOverflow(page);
+    };
+    await both("in a chat");
+    await ui.button("Attach").click();
+    await expect(page.getByRole("option")).toHaveText(["Files and images", ...(phone ? ["Take a photo"] : []), "Propositions"]);
+    await page.keyboard.press("Escape");
+    await ui.message.fill("Quiz me");
+    await ui.send.click();
+    await ui.replies.getByText("Quick check first.").waitFor();
+    await both("with a question open");
+    await ui.message.fill("slow");
+    await ui.send.click();
+    await ui.button("Stop reply").waitFor();
+    await both("while a reply is on its way");
+    await ui.composer.getByRole("button", { name: "Plot", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Plot" }), "the pad is open").toBeVisible();
+  });
 
 test("an older chat with pictures that are gone still loads", async ({ open }) => {
   const db = seed();

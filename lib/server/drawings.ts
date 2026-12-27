@@ -34,7 +34,7 @@ const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 export const isDrawingId = (id: unknown): id is string => typeof id === "string" && DRAWING.test(id);
 const newId = () => "d_" + Array.from({ length: 12 }, () => BASE62[randomInt(62)]).join("");
 
-function base64(value: unknown, max: number, what: string): Buffer {
+export function base64(value: unknown, max: number, what: string): Buffer {
   if (typeof value !== "string" || !value) throw new Invalid(what + " couldn’t be read.");
   if (value.length > Math.ceil(max / 3) * 4) throw new Invalid(what + " is too large to send.");
   if (value.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw new Invalid(what + " couldn’t be read.");
@@ -87,7 +87,8 @@ function checkOne(input: unknown, as?: "plot"): Checked {
   return { ...(kind ? { kind } : {}), images: [picture], ...(typed ? { text: typed } : {}), ...(packed ? { scene: packed } : {}), ...(accent ? { accent } : {}), ...(custom?.length ? { custom } : {}), ...(photo === true ? { photo } : {}) };
 }
 
-export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) {
+/** Where a chat's drawings and attached files are kept, by account and chat. */
+export function createShelf({ s3, bucket }: { s3: Storage; bucket: string }) {
   const put = (Key: string, Body: Buffer, ContentType: string) =>
     s3.send(new PutObjectCommand({ Bucket: bucket, Key, Body, ContentType }));
   async function get(Key: string) {
@@ -99,11 +100,24 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       throw e;
     }
   }
-  const folder = (account: string, chatId: string) => {
+  const root = (account: string) => {
     if (!ACCOUNT.test(account)) throw Error("Invalid account");
-    if (!CHAT.test(chatId)) throw Error("Invalid chat");
-    return `v2/${account}/drawings/${chatId}/`;
+    return `v2/${account}/drawings/`;
   };
+  const folder = (account: string, chatId: string) => {
+    const at = root(account);
+    if (!CHAT.test(chatId)) throw Error("Invalid chat");
+    return at + chatId + "/";
+  };
+  async function list(Prefix: string) {
+    const all: { key: string; bytes: number; at: number }[] = [];
+    for (let ContinuationToken: string | undefined; ; ) {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix, ContinuationToken }));
+      for (const { Key, Size = 0, LastModified } of page.Contents ?? []) all.push({ key: Key!, bytes: Size, at: LastModified?.getTime() ?? 0 });
+      if (!page.IsTruncated) return all;
+      ContinuationToken = page.NextContinuationToken;
+    }
+  }
   async function remove(Prefix: string) {
     for (;;) {
       const { Contents = [], IsTruncated } = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix }));
@@ -118,6 +132,11 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       if (!IsTruncated) return;
     }
   }
+  return { put, get, root, folder, list, remove };
+}
+
+export function createDrawings(clients: { s3: Storage; bucket: string }) {
+  const { put, get, folder, remove } = createShelf(clients);
   async function saveOne(account: string, chatId: string, drawing: Checked): Promise<Drawing> {
     const id = newId();
     const at = folder(account, chatId) + id + "/";
@@ -161,7 +180,7 @@ export function createDrawings({ s3, bucket }: { s3: Storage; bucket: string }) 
       if (!isDrawingId(id)) throw Error("Invalid drawing");
       return remove(folder(account, chatId) + id + "/");
     },
-    /** Every drawing of a deleted chat, including any no message refers to. */
+    /** Every drawing and attached file of a deleted chat, including any no message refers to. */
     removeChat: (account: string, chatId: string) => remove(folder(account, chatId)),
   };
 }

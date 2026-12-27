@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
 type Command = { constructor: { name: string }; input: any };
-type Stored = { body: Buffer; etag: string; checksum: string; metadata: Record<string, string> };
+type Stored = { at?: Date; body: Buffer; etag: string; checksum: string; metadata: Record<string, string> };
 type Index = { config: any; vectors: Map<string, any> };
 export const hashOf = (text: string) => createHash("sha256").update(text, "utf8").digest("base64url");
 const precondition = () => Object.assign(Error("PreconditionFailed"), { $metadata: { httpStatusCode: 412 } });
@@ -42,12 +42,12 @@ export function fakeS3() {
         const body = Buffer.isBuffer(i.Body) ? i.Body : Buffer.from(i.Body, "utf8");
         const checksum = createHash("sha256").update(body).digest("base64");
         if (i.ChecksumSHA256 && i.ChecksumSHA256 !== checksum) throw Error("BadDigest");
-        objects.set(i.Key, { body, etag: tag(), checksum, metadata: i.Metadata || {} });
+        objects.set(i.Key, { at: new Date(), body, etag: tag(), checksum, metadata: i.Metadata || {} });
         return { ETag: objects.get(i.Key)!.etag };
       }
       if (name === "ListObjectsV2Command") {
         const keys = [...objects.keys()].filter((key) => key.startsWith(i.Prefix)).sort();
-        return { Contents: keys.map((Key) => ({ Key, Size: objects.get(Key)!.body.length })), IsTruncated: false };
+        return { Contents: keys.map((Key) => ({ Key, Size: objects.get(Key)!.body.length, LastModified: objects.get(Key)!.at })), IsTruncated: false };
       }
       if (name === "DeleteObjectCommand") {
         objects.delete(i.Key);

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 const parts = (others: boolean) => [
   [
     "What Fillament keeps",
-    "Your chats, notes, imported files, drawings, graph and usage are stored with Amazon in Sydney. They are encrypted there, but Fillament itself can read them. It has to, to search your notes and answer you. A chat or note that you delete is gone from storage about 30 days later. What a chat added to your graph stays in it until you delete it there. Fillament remembers the ideas you deleted from your graph, so that it doesn’t list them as still to learn again.",
+    "Your chats, notes, imported files, drawings, files you attach, graph and usage are stored with Amazon in Sydney. They are encrypted there, but Fillament itself can read them. It has to, to search your notes and answer you. A file you attach to a message is uploaded as soon as you attach it: its text, or its pictures made smaller, without where and with what they were taken. It is deleted with its chat. A chat or note that you delete is gone from storage about 30 days later. What a chat added to your graph stays in it until you delete it there. Fillament remembers the ideas you deleted from your graph, so that it doesn’t list them as still to learn again.",
   ],
   [
     "Who answers",

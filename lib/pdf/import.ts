@@ -2,6 +2,7 @@
 // is here already, taking the text out in the browser, and having the pages
 // written down whose text says too little (lib/server/page-reader.ts).
 import { api, ApiError, importLimit, type Source } from "@/lib/api";
+import { base64 } from "@/lib/base64";
 import { dropPages, keepPage, keptPage } from "./kept";
 import type { RawPage } from "./layout";
 import { openPdf, PdfError, type Pdf } from "./open";
@@ -37,12 +38,12 @@ export type Plan = {
 const nameOf = (path: string) => path.split("/").at(-1)!;
 const doing = (path: string, doing: string) => usePdf.setState({ reading: { name: nameOf(path), doing } });
 
-async function hashOf(bytes: Uint8Array) {
+export async function hashOf(bytes: Uint8Array) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 /** Opens the file, asking for its password as often as it takes. Null when the person gives up. */
-async function unlock(bytes: Uint8Array, path: string, signal: AbortSignal, known?: string): Promise<{ pdf: Pdf; password?: string } | null> {
+export async function unlock(bytes: Uint8Array, path: string, signal: AbortSignal, known?: string): Promise<{ pdf: Pdf; password?: string } | null> {
   let password = known;
   for (;;) {
     try {
@@ -56,7 +57,7 @@ async function unlock(bytes: Uint8Array, path: string, signal: AbortSignal, know
   }
 }
 /** A page's letters. One that can't be read doesn't stop the others: its picture may do. */
-const lettersOf = (pdf: Pdf, page: number): Promise<RawPage> => pdf.read(page).catch(() => ({ page, width: 1, height: 1, runs: [], images: [{ x: 0, y: 0, width: 1, height: 1 }], outlines: 0, paths: 0, hidden: 0 }));
+export const lettersOf = (pdf: Pdf, page: number): Promise<RawPage> => pdf.read(page).catch(() => ({ page, width: 1, height: 1, runs: [], images: [{ x: 0, y: 0, width: 1, height: 1 }], outlines: 0, paths: 0, hidden: 0 }));
 
 /** Looks at a file without reading it all. Null when it stays closed. */
 export async function look(bytes: Uint8Array, path: string, sources: Source[], signal: AbortSignal, askFrom: number): Promise<Plan | null> {
@@ -99,13 +100,6 @@ function missing(e: unknown) {
   throw e;
 }
 
-const base64 = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve((reader.result as string).split(",")[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
 const words = (text: string) => new Set(text.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
 /** Whether what was written down is this page: most of the file's own words are in it. */
 export function faithful(written: string, letters: string) {

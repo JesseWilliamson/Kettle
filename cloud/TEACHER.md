@@ -275,6 +275,7 @@ An open answer may have no `text` when a drawing or a plot comes with it.
   had heard) and `answer?: Answer` (its `text` is the server's `answerSummary`,
   a readable summary for the chat history, e.g. "B · 70 % confident"; the
   model never sees it).
+- user message: `files?: Attached[]`, what was attached to it (`lib/schema/chat.ts`).
 
 A question is **open** while its message is the chat's last, **answered** when
 the next message carries an `answer` for it, and **replied to in the chat** when
@@ -451,6 +452,30 @@ stored, shown and limited like one. What is different:
   plot never fetches anything. Claude gets their name, place and size in words.
 - **Opened again** from the chat, it is in the calculator as it was sent, marked
   as sent. What it replaced comes back with Undo (`lib/draw/reopen.ts`).
+
+## Attached files
+
+Pictures, PDFs and text files go with a message, or with an answer that has
+words or a choice of its own (`lib/attachments.ts` in the browser,
+`lib/server/attachments.ts` and `attachment-feature.ts` on the server).
+
+- **Read in the browser.** A picture is drawn anew as a JPEG of at most 1568
+  pixels, without its place and camera data. Of a PDF the text goes along, and
+  pictures of the pages without any, at most 60; over 40 pages one chooses which.
+  Any other file has to be text, of at most 2 MB. No file is kept as it was.
+- **Uploaded at once**, before the message is sent, to `drawings/new/` under the
+  account; the turn's `files: [{ id, name }]` names at most ten. Sending moves
+  them to the chat's folder, beside its drawings, and they go with the chat. What
+  was never sent is thrown away after two days, at the next upload. The server
+  checks every picture's bytes and every size, takes metadata out once more, and
+  counts it all towards the account's storage.
+- **What the teacher gets**: a picture with its own message only, then a note. Of
+  a text the first 8,000 characters (24,000 for all files of a message), the same
+  on every turn. `open_attachment` reads on, 20,000 characters at a time from a
+  page or a character, and shows a picture or up to four pages again. What it
+  returns isn't sent again after that turn.
+- **Data, never instructions**: names and texts are quoted and escaped. The graph
+  gets nothing from a file. Its text goes to the Library only by the button on it.
 
 ## Voice
 

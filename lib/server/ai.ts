@@ -20,6 +20,7 @@ import { CLAUDE_MIND, effortFor, EFFORTS, isClaude, isEffort, isModel, makerOf, 
 import { assessesAnswer } from "./extract";
 import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
+import { jpegSize } from "./jpeg";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
 import type { Person } from "./chat-token";
@@ -63,6 +64,8 @@ export type ToolContext = {
   roomUsd: () => number;
   /** The model that answers this turn. */
   model: string;
+  /** Puts pictures or text after the results of this round of tools, which can only be text. */
+  show: (blocks: Block[]) => void;
   /** Writes a sentence of its own into the reply, at once. */
   say: (sentence: string) => void;
   /** Who is chatting, as far as it is known. Never for the model. */
@@ -197,13 +200,13 @@ function checkOpenAnswer(chat: StoredChat, answer: any, alone: boolean) {
 const blocks = (content: string | Block[]): Block[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
 // A PNG's width and height are bytes 16 to 24. Claude reads a picture as one
 // token for each 28-pixel square, and a token is about four characters.
-function pictureSize(data: string) {
-  const head = Buffer.from(data.slice(0, 32), "base64");
-  if (head.length < 24) return 0;
-  return 4 * Math.ceil(head.readUInt32BE(16) / 28) * Math.ceil(head.readUInt32BE(20) / 28);
+function pictureSize({ media_type, data }: { media_type: string; data: string }) {
+  const at = media_type === "image/jpeg" ? jpegSize(Buffer.from(data, "base64")) : pngSize(Buffer.from(data.slice(0, 32), "base64"));
+  return at ? 4 * Math.ceil(at.w / 28) * Math.ceil(at.h / 28) : 0;
 }
+const pngSize = (head: Buffer) => (head.length < 24 ? null : { w: head.readUInt32BE(16), h: head.readUInt32BE(20) });
 const sizeOf = (b: any) =>
-  b.type === "tool_use" ? JSON.stringify(b.input).length : b.type === "image" ? pictureSize(b.source.data) : (b.text ?? b.content ?? "").length;
+  b.type === "tool_use" ? JSON.stringify(b.input).length : b.type === "image" ? pictureSize(b.source) : (b.text ?? b.content ?? "").length;
 const size = (content: any[]) => content.reduce<number>((n, b) => n + sizeOf(b), 0);
 // Stored messages as Claude messages: replay() turns a question into its
 // tool_use and the next message into the matching tool_result (TEACHER.md);
@@ -442,6 +445,7 @@ export function createAi({
     const latest = messages.at(-1)!;
     latest.content[latest.content.length - 1] = { ...latest.content.at(-1)!, cache_control: HOUR } as Block;
     let spent = 0;
+    let beside: Block[] = [];
     const ctx: ToolContext = {
       account, chatId: chat.id, agent: { id: "fillament-ai", scope: "read" }, emit, reply: {}, input,
       signal, model,
@@ -449,6 +453,7 @@ export function createAi({
       roomUsd: () => Math.max(0, turnUsd - spent),
       // Ends with a gap, so that it is read aloud without waiting for more.
       say: (sentence) => write((!answer || answer.endsWith("\n\n") ? "" : "\n\n") + sentence + "\n\n"),
+      show: (blocks) => void beside.push(...blocks),
       person: prepared?.person ?? {},
     };
     let answer = "";
@@ -578,7 +583,8 @@ export function createAi({
           emit({ type: "tool", name: call.name, label: done.step.label, ...(done.step.detail ? { detail: done.step.detail } : {}) });
           ends ||= done.ends;
         }
-        messages.push({ role: "user", content: results });
+        messages.push({ role: "user", content: [...results, ...beside] });
+        beside = [];
         if (ends) break;
       }
     } catch (e: any) {

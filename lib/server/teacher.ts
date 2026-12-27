@@ -440,6 +440,8 @@ export type Exchange = {
   answer: Answer | null;
   typed?: string;
   drawing?: Drawing;
+  /** Files were sent with it. Only that they were: what is in them isn't the user's own. */
+  files?: true;
   /** What they said aloud along with it. */
   spoken?: string;
   before: StoredMessage | null;
@@ -458,6 +460,7 @@ export function answeredExchanges(messages: StoredMessage[]) {
       answer,
       ...(answer ? {} : { typed: message.text }),
       ...(message.drawing ? { drawing: message.drawing } : {}),
+      ...(message.files?.length ? { files: true as const } : {}),
       ...(message.spoken ? { spoken: message.spoken } : {}),
       before: before?.role === "user" && !before.answer ? before : null,
       reply: messages.slice(i + 1).find((m) => m.role === "assistant" && !m.error && (m.text?.trim() || m.question)) ?? null,

@@ -35,6 +35,8 @@ import { isImported, noteName, titleLimit, type Note } from "@/lib/schema/notes"
 import { createAi, type ChatFeature } from "./ai";
 import { calculatorFeature } from "./calculator";
 import { whiteboardFeature } from "./whiteboard";
+import { attachmentFeature } from "./attachment-feature";
+import { createAttachments } from "./attachments";
 import { createChats, isChatId } from "./chats";
 import { createDatabases } from "./databases";
 import { productionClients, type Clients } from "./clients";
@@ -99,6 +101,8 @@ function build(clients: Clients) {
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
   const drawings = createDrawings({ s3, bucket });
+  const synced = async (account: string) => Object.values((await store.loadManifest(account)).manifest.files).reduce((n, f) => n + f.s, 0);
+  const attachments = createAttachments({ s3, bucket, maxBytes: limits.storageBytes, used: synced });
   const memory = createMemory({ s3, bucket });
   const checks = createChecks({ s3, bucket });
   const knowledge = createKnowledge({ graph, memory, checks });
@@ -314,11 +318,14 @@ function build(clients: Clients) {
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
+  // Remembered, so that what is in a file isn't sent out when something is looked up.
+  const files = attachmentFeature(attachments);
+  files.tools = files.tools!.map(lookups.watched);
   const readPage = createPageReader({ client, usage });
   const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
   // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : []), sayFeature({ voices, sounds })];
   return {
     store,
     search,
@@ -327,6 +334,7 @@ function build(clients: Clients) {
     groups,
     chats,
     drawings,
+    attachments,
     notes,
     pictures,
     databases,

@@ -502,6 +502,8 @@ the chat and adds nothing to the graph itself. See [PATHWAYS.md](PATHWAYS.md).
 | `/v2/notes/settings` | `{ facts?, web?, lookups? }` | `{ facts, web, lookups }`; `lookups` is for chats (TEACHER.md) |
 | `/v2/graph/extract` | `{ chatId }` | `{ job }` or `{ job: null }` when no assessed answer is uncovered |
 | `/v2/graph/delete` | `{ nodeId }` or `{ sourceId }` | `{ ok: true }` |
+| `/v2/chats/attach` | `{ name, kind, … }`: `picture` (JPEG in base64), or `text`, with `pdf` for a PDF; `{ to, page, picture }` adds a page as a picture; `{ drop }` takes one off | what the message will keep of it (`Attached`) |
+| `/v2/chats/attachment` | `{ id, file, part }`, part `"picture"`, `"text"` or a page | the JPEG or plain text; 404 unless it is this account's and in this chat |
 | `/v2/usage` | `{}` | as today; extraction spend counts in `ai.usd` |
 | `/v2/ai` | `{}` | as today: `{ url, token, expires }` for the chat stream |
 

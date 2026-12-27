@@ -44,6 +44,25 @@ export type Drawing = z.infer<typeof Drawing>;
 /** What was drawn and what was plotted, of what a message was sent with. */
 export const partsOf = (sent?: Drawing): { drawing?: Drawing; plot?: Drawing } => (sent?.kind === "plot" ? { plot: sent } : { drawing: sent, plot: sent?.plot });
 
+/** A file or a picture sent with a message. What is in it is fetched apart. */
+export const Attached = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["picture", "text", "pdf"]),
+  /** A picture's size. */
+  w: z.number().optional(),
+  h: z.number().optional(),
+  /** How long the text is. */
+  chars: z.number().optional(),
+  /** Which PDF it is, as a source in the Library has it. */
+  pdf: z.object({ hash: z.string(), pages: z.number(), lost: z.array(z.number()).optional() }).optional(),
+  /** The pages of a PDF without text, which are kept as pictures. */
+  scans: z.array(z.number()).optional(),
+});
+export type Attached = z.infer<typeof Attached>;
+/** The most files that go with one message. */
+export const MAX_FILES = 10;
+
 /** Whether a question invites the user to draw the answer. */
 const Sketch = z.boolean().optional();
 
@@ -119,6 +138,8 @@ export const ChatMessage = z.object({
   answer: Answer.optional(),
   /** User messages: a drawing or a plot, as or with the answer or text. */
   drawing: Drawing.optional(),
+  /** User messages: files and pictures sent with the answer or text. */
+  files: z.array(Attached).optional(),
   /** User messages, older ones only: what a microphone left on had heard since the one before. */
   spoken: z.string().optional(),
   /** Replies: the pathway piece the question is about. */
@@ -210,6 +231,8 @@ export type ChatTurn = {
   board?: BoardTurn;
   /** What was changed on the two since the last message, and what was said meanwhile. */
   timeline?: Timeline;
+  /** Files that were uploaded before (app/v2/chats/attach). The name is for a new chat's title. */
+  files?: { id: string; name: string }[];
   /** How the interactive pages used since the last turn were left. */
   interactives?: UsedInteractive[];
 } & Partial<Mind> & (

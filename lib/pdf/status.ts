@@ -6,8 +6,9 @@ import type { Chapter } from "./text";
 
 export type Ask =
   | { kind: "password"; name: string; wrong: boolean; answer: (password: string | null) => void }
-  /** A long file. `todo`: its pages that aren't here yet. */
-  | { kind: "pages"; name: string; pages: number; todo: number[]; outline: Chapter[]; cost: (pages: number) => number; answer: (pages: number[] | null) => void }
+  /** A long file. `todo`: its pages that aren't here yet. Without a `cost` it is
+      attached to a message, and costs only what is read of it. */
+  | { kind: "pages"; name: string; pages: number; todo: number[]; outline: Chapter[]; cost?: (pages: number) => number; answer: (pages: number[] | null) => void }
   /** Several files that are long together. */
   | { kind: "files"; files: { key: number; name: string; pages: number; cost: number }[]; answer: (keys: number[] | null) => void };
 type Status = {

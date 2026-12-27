@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "cn";
-import { ChartSpline, ChevronDown, CircleDot, CirclePlus, FileText, Globe, History, Library, PenLine, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { ChartSpline, ChevronDown, CircleDot, CirclePlus, FileText, Globe, History, Library, Paperclip, PenLine, Search, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { Step } from "@/lib/schema/chat";
 
 // How a tool shows in a reply. A tool that isn't listed gets a wrench.
@@ -18,6 +18,7 @@ const icons: Record<string, LucideIcon> = {
   look_up: Globe,
   use_calculator: ChartSpline,
   use_whiteboard: PenLine,
+  open_attachment: Paperclip,
 };
 const stepIcon = (tool: string) => icons[tool] ?? Wrench;
 
@@ -36,6 +37,7 @@ export function summarise(steps: Step[]) {
   if (count("list_sources")) phrases.push("listed your sources");
   const read = new Set(steps.filter((s) => s.tool === "read_source").map((s) => s.detail || s.label)).size;
   if (read) phrases.push("read " + (read === 1 ? "a source" : read + " sources"));
+  if (count("open_attachment")) phrases.push("looked at what you attached");
   if (count("look_up")) phrases.push((steps.some((s) => s.tool === "look_up" && !s.label.startsWith("Couldn")) ? "searched" : "couldn’t search") + " the web");
   for (const [tool, name] of [["use_whiteboard", "whiteboard"], ["use_calculator", "calculator"]] as const)
     if (count(tool)) phrases.push(`${steps.some((s) => s.tool === tool && s.label.startsWith("Used")) ? "used" : "tried"} the ${name}`);

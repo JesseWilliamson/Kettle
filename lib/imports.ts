@@ -194,15 +194,20 @@ export async function readAgain(source: Source) {
   const again = await api.importSource(source.path, text, undefined, source.pdf);
   received(again.source, again.job);
 }
-const wasEdited = (e: unknown) => e instanceof ApiError && e.status === 409 && !!e.data?.edited;
+export const wasEdited = (e: unknown) => e instanceof ApiError && e.status === 409 && !!e.data?.edited;
+/** Makes one text a note. `replace`: also in the place of one that was edited here. */
+export async function importText(path: string, text: string, pdf: Source["pdf"], replace: boolean): Promise<Source> {
+  const { source, job } = await api.importSource(path, text, undefined, pdf, replace);
+  received(source, job);
+  if (replace && useNotes.getState().docs[source.id]) openNote(source.id);
+  return source;
+}
 /** The file takes the place of what was edited here, which stays as an earlier version. */
 export async function replaceEdited({ key, path, text, pdf }: Item) {
   update(key, { state: "uploading" });
   try {
-    const { source, job } = await api.importSource(path, text!, undefined, pdf, true);
-    update(key, { state: "updated", text: undefined, sourceId: source.id });
-    received(source, job);
-    if (useNotes.getState().docs[source.id]) openNote(source.id);
+    const { id } = await importText(path, text!, pdf, true);
+    update(key, { state: "updated", text: undefined, sourceId: id });
   } catch (e) {
     update(key, { state: "edited", error: failure(e) });
   }

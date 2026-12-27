@@ -10,6 +10,8 @@ import { chatPad } from "@/lib/draw/pads";
 import { sessionFor, startChat, useSession } from "@/lib/sessions";
 import { PadLayout } from "@/components/draw/panel";
 import { voice } from "@/lib/voice";
+import { chatAvailable } from "@/lib/account";
+import { useDrop } from "./attachments";
 import { ChatMenu, ChatTitle } from "./chat-header";
 import { Conversation } from "./conversation";
 import { Start } from "./start";
@@ -20,8 +22,9 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
   // Nobody listens in a chat that isn't on screen. A reply under way goes on.
   useEffect(() => () => voice.leave(session.uid), [session]);
   const empty = view.status !== "loading" && view.status !== "missing" && view.status !== "error" && !view.messages.length;
+  const { over, ...drop } = useDrop(chatAvailable && (view.status === "new" || view.status === "ready") ? session : undefined);
   return (
-    <section className="relative flex flex-col" aria-label={view.title || "New chat"}>
+    <section className="relative flex flex-col" aria-label={view.title || "New chat"} {...drop}>
       <ViewHeader title={view.chatId && <ChatTitle id={view.chatId} title={view.title || "New chat"} />}>
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
@@ -66,6 +69,7 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
           )}
         </PadLayout>
       </ChatPathway>
+      {over}
     </section>
   );
 }

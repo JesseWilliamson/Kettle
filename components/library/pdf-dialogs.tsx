@@ -137,13 +137,13 @@ function Pages({ ask }: { ask: Of<"pages"> }) {
   const here = last - todo.length;
   return (
     <Frame
-      title={`Read “${name}”?`}
+      title={`${cost ? "Read" : "Attach"} “${name}”?`}
       line={
-        chosen.length && !many
+        cost && chosen.length && !many
           ? `Reading ${chosen.length === last ? "all " + plural(last, "page") : chosen.length.toLocaleString() + " of " + plural(last, "page")} costs ${about(cost(chosen.length))}.`
-          : `It has ${plural(last, "page")}. Choose ${last > MOST_PAGES ? `up to ${MOST_PAGES} at a time` : "which to read"}. You can add others later.`
+          : `It has ${plural(last, "page")}. Choose ${last > MOST_PAGES ? `up to ${MOST_PAGES} at a time` : cost ? "which to read" : "which to attach"}.${cost ? " You can add others later." : ""}`
       }
-      action={chosen.length && !many ? "Read " + plural(chosen.length, "page") : "Read"}
+      action={(cost ? "Read" : "Attach") + (chosen.length && !many ? " " + plural(chosen.length, "page") : "")}
       ready={!!chosen.length && !many}
       submit={() => ask.answer(chosen)}
       leave={() => ask.answer(null)}

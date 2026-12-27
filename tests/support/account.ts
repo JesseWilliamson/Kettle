@@ -401,6 +401,9 @@ function noteSummary(n) {
     ...(n.database && { database: n.database }),
   };
 }
+/** The files a message was sent with; `db.files` has what is in them. */
+const attached = (db, files) => (files?.length ? { files: files.map(({ id }) => db.files[id].file) } : {});
+
 const noteList = (db) =>
   [...new Set([...db.notes.map((n) => n.id), ...db.sources.map((s) => s.id)])]
     .map((id) => noteSummary(noteOf(db, id)))
@@ -426,6 +429,20 @@ const routes = {
   "/v2/chats/drawing": (db, { drawing, part }) => {
     const data = part === "scene" ? db.drawings?.[drawing]?.scene : db.drawings?.[drawing]?.images[part]?.data;
     return data ? [200, Buffer.from(data, "base64")] : [404, { error: "No such drawing." }];
+  },
+  "/v2/chats/attach": async (db, { drop, to, page, ...input }) => {
+    const files = (db.files ??= {});
+    if (drop) return delete files[drop], [200, { ok: true }];
+    if (to) return (files[to][page] = input.picture), ((files[to].file.scans ??= []).push(page)), [200, { ok: true }];
+    await sleep(db.slowUploads ?? 0);
+    const { name, kind, text, picture, pdf } = input;
+    const file = { id: "a_" + ("Test" + ++db.seq).padEnd(12, "0"), name, kind, ...(kind === "picture" ? { w: 4, h: 3 } : { chars: text.length }), ...(pdf ? { pdf } : {}) };
+    files[file.id] = { file, text, picture };
+    return [200, file];
+  },
+  "/v2/chats/attachment": (db, { file, part }) => {
+    const found = db.files?.[file]?.[part];
+    return found ? [200, part === "text" ? Buffer.from(found) : Buffer.from(found, "base64")] : [404, { error: "No such file." }];
   },
   "/v2/chats": (db) => [
     200,
@@ -739,7 +756,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     const id = "c_" + ("Test" + ++db.seq).padEnd(12, "0");
     chat = {
       id,
-      title: (input.text || input.spoken || "Drawing").replace(/[?.!]+$/, "").slice(0, 60),
+      title: (input.text || input.spoken || input.files?.[0].name || "Drawing").replace(/[?.!]+$/, "").slice(0, 60),
       createdAt: iso(),
       updatedAt: iso(),
       messages: [],
@@ -754,6 +771,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
     at: iso(),
     ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     ...drawn(db, input.drawing),
+    ...attached(db, input.files),
     ...(input.spoken ? { spoken: input.spoken } : {}),
   });
   const events: any[] = [
@@ -821,7 +839,7 @@ async function chatStream(route, db, { closed, reply: custom }) {
 }
 
 // An answer is stored before the reply, and only while its question is open.
-function answerStream(send, db, { chatId, answer, spoken, drawing }) {
+function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
   const chat = db.chats.find((c) => c.id === chatId);
   if (chat?.messages.at(-1)?.question?.id !== answer.questionId)
     return send(400, [{ type: "error", message: "That question is no longer open." }]);
@@ -841,6 +859,7 @@ function answerStream(send, db, { chatId, answer, spoken, drawing }) {
     at: iso(),
     answer,
     ...drawn(db, drawing),
+    ...attached(db, files),
     ...(spoken ? { spoken } : {}),
   });
   const messageId = "m_a" + ++db.seq;

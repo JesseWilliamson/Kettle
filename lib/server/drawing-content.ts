@@ -5,7 +5,7 @@ import type { Drawings } from "./drawings";
 import { quote } from "./teacher";
 
 export type TextBlock = { type: "text"; text: string };
-export type ImageBlock = { type: "image"; source: { type: "base64"; media_type: "image/png"; data: string } };
+export type ImageBlock = { type: "image"; source: { type: "base64"; media_type: "image/png" | "image/jpeg"; data: string } };
 export type Block = TextBlock | ImageBlock;
 
 // Pictures stay for the two to seven newest drawings. Every change to earlier

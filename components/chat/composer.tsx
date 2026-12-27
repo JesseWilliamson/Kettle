@@ -9,14 +9,15 @@ import { DrawButton, PlotButton } from "@/components/draw/panel";
 import { GoingOut, padRest, padRow } from "@/components/draw/picture";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
+import { onTheirWay } from "@/lib/attachments";
 import { chatAvailable } from "@/lib/account";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
-import { openPad } from "@/lib/draw/panel";
 import { plots, takeAlong } from "@/lib/plot/drafts";
 import type { Session, SessionView } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
 import { useVoice, voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
+import { GoingFiles } from "./attachments";
 import { AttachMenu, mentionAt, offers, type MenuKeys } from "./attach-menu";
 import { ModelMenu } from "./model-menu";
 
@@ -70,7 +71,13 @@ export function Composer({
   const drawn = goesAlong(usePad(pad));
   const plotted = plots.goesAlong(plots.use(pad));
   const more = (drawn || plotted) && draws;
-  const canSend = !!(view.draft.trim() || more) && !view.busy && !disabled;
+  const canSend = !!(view.draft.trim() || more || view.files.length) && !onTheirWay(view.files) && !view.busy && !disabled;
+  const chooser = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const choose = (input: HTMLInputElement | null) => {
+    closeMenu();
+    input?.click();
+  };
   useLayoutEffect(() => {
     if (place.current === undefined) return;
     box.current?.setSelectionRange(place.current, place.current);
@@ -139,6 +146,27 @@ export function Composer({
             void send();
           }}
         >
+          {[chooser, camera].map((input, i) => (
+            <input
+              key={i}
+              ref={input}
+              type="file"
+              hidden
+              {...(i ? { accept: "image/*", capture: "environment", "aria-label": "Take a photo" } : { multiple: true, "aria-label": "Files and images" })}
+              onChange={(e) => {
+                session.addFiles([...(e.target.files ?? [])]);
+                // The same file can be chosen again.
+                e.target.value = "";
+              }}
+            />
+          ))}
+          <GoingFiles
+            files={view.files}
+            onRemove={(key) => {
+              session.removeFile(key);
+              box.current?.focus();
+            }}
+          />
           {!!view.attachments.length && (
             <ul className="my-0.5 -ml-1 flex flex-wrap gap-1.5" aria-label="Attached propositions">
               {view.attachments.map((a) => (
@@ -182,6 +210,13 @@ export function Composer({
             onChange={(e) => {
               setCaret(e.target.selectionStart);
               session.setDraft(e.target.value);
+            }}
+            onPaste={(e) => {
+              const { files, types } = e.clipboardData;
+              // Copied from a document, words come with a picture of themselves.
+              if (!files.length || (types.includes("text/plain") && types.includes("text/html"))) return;
+              e.preventDefault();
+              session.addFiles([...files]);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onMouseDown={(e) => {
@@ -244,7 +279,7 @@ export function Composer({
                 <Recording key="recording" id={dictation.id} className="[--words-behind:var(--raised)]" />
               ) : status && !canSend ? (
                 <TalkPill key="talking" />
-              ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() ? (
+              ) : !status && !view.busy && voice.canTalk && !canSend && !view.draft.trim() && !view.files.length ? (
                 <TalkButton key="talk" session={session} disabled={disabled} className={sendButton} focus={() => box.current} />
               ) : !status && view.busy ? (
                 <button
@@ -301,14 +336,9 @@ export function Composer({
             session.attach(node);
             closeMenu();
           }}
-          onPad={
-            draws
-              ? (tool) => {
-                  closeMenu();
-                  openPad(tool);
-                }
-              : undefined
-          }
+          onFiles={() => choose(chooser.current)}
+          onPhoto={onTouch() ? () => choose(camera.current) : undefined}
+          onClose={closeMenu}
         />
       </PopoverContent>
     </Popover>

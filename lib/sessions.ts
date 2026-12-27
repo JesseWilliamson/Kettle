@@ -3,7 +3,9 @@
 // chat) and notifies its subscribers on every change.
 import { useSyncExternalStore } from "react";
 import { chatAvailable } from "./account";
-import { api, failure, type Answer, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
+import { againGoing, attachFile, dropGoing, readyFiles, type Going } from "./attachments";
+import { MAX_FILES } from "./schema/chat";
+import { api, failure, type Answer, type Attached, type ChatEvent, type ChatMessage, type ChatTurn, type Proposition } from "./api";
 import { askChat } from "./chat-stream";
 import { currentMind } from "./mind";
 import { withEvent, type Entry } from "./interactive/split";
@@ -52,6 +54,8 @@ export type SessionView = {
   loadError?: string;
   draft: string;
   attachments: Proposition[];
+  /** Files for the next message or answer, some still on their way up. */
+  files: Going[];
   busy: boolean;
 };
 
@@ -79,6 +83,7 @@ export class Session {
       status: chatId ? "loading" : "new",
       draft: "",
       attachments: [],
+      files: [],
       busy: false,
     };
     if (chatId) void this.load();
@@ -122,6 +127,19 @@ export class Session {
   detach(id: string) {
     this.set({ attachments: this.view.attachments.filter((a) => a.id !== id) });
   }
+  addFiles(files: File[]) {
+    const room = MAX_FILES - this.view.files.length;
+    if (files.length > room) toast(`A message can take ${MAX_FILES} files.`, { tone: "error" });
+    for (const file of files.slice(0, room)) {
+      const going = attachFile(file, (key, patch) => this.set({ files: this.view.files.flatMap((f) => (f.key !== key ? [f] : patch ? [{ ...f, ...patch }] : [])) }));
+      this.set({ files: [...this.view.files, going] });
+    }
+  }
+  removeFile(key: string) {
+    const going = this.view.files.find((f) => f.key === key);
+    if (going) dropGoing(going);
+    this.set({ files: this.view.files.filter((f) => f.key !== key) });
+  }
   setTitle(title: string) {
     this.set({ title });
   }
@@ -131,10 +149,10 @@ export class Session {
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, plotted, spoken = false, words, keepDraft = !!jump }: { jump?: string; spoken?: boolean; words?: Word[]; keepDraft?: boolean } & Along = {},
+    { jump, drawn, plotted, spoken = false, words, keepDraft = !!jump, files = keepDraft ? [] : readyFiles(this.view.files) }: { jump?: string; spoken?: boolean; words?: Word[]; keepDraft?: boolean; files?: Attached[] } & Along = {},
   ) {
     const message = text.trim();
-    if (!(message || drawn || plotted) || this.view.busy || !chatAvailable) return false;
+    if (!(message || drawn || plotted || files.length) || this.view.busy || !chatAvailable) return false;
     const now = new Date().toISOString();
     const userId = localId("m_");
     const user: LocalMessage = {
@@ -145,13 +163,15 @@ export class Session {
       at: now,
       ...(attachments.length ? { attachments: attachments.map((a) => a.id), attached: attachments } : {}),
       ...(jump ? { jump } : {}),
+      ...(files.length ? { files } : {}),
       ...sentDrawing({ drawn, plotted }),
     };
-    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnDrawing({ drawn, plotted }) };
+    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnFiles(files), ...turnDrawing({ drawn, plotted }) };
     // Choosing a piece leaves what is being written alone, and so does speech.
-    this.begin(user, turn, keepDraft ? {} : spoken ? { attachments: [] } : { draft: "", attachments: [] }, spoken, words);
+    this.begin(user, turn, keepDraft ? {} : { ...(spoken ? {} : { draft: "" }), attachments: [], files: this.without(files) }, spoken, words);
     return true;
   }
+  private without = (sent: Attached[]) => this.view.files.filter((f) => !sent.some((s) => s.id === f.file?.id));
   /** Sends a sentence of the app's own. */
   ask(text: string) {
     return this.send(text, [], { keepDraft: true });
@@ -180,9 +200,11 @@ export class Session {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
+    // Files don't go with something said aloud: they wait for the next message.
+    const files = messages.at(-1)?.question?.kind === "say" ? [] : readyFiles(this.view.files);
     // The answered card shows this message, so it needs no text of its own.
-    const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...sentDrawing(along) };
-    this.begin(user, { chatId, answer, ...turnDrawing(along) });
+    const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...(files.length ? { files } : {}), ...sentDrawing(along) };
+    this.begin(user, { chatId, answer, ...turnFiles(files), ...turnDrawing(along) }, { files: this.without(files) });
     return true;
   }
 
@@ -401,7 +423,8 @@ export class Session {
   private reopen(replyId: string) {
     const reply = this.view.messages.find((m) => m.id === replyId);
     if (!reply?.state) return;
-    this.takeBack(replyId);
+    const sent = this.takeBack(replyId);
+    if (sent?.files) this.set({ files: [...sent.files.map(againGoing), ...this.view.files] });
     if (reply.state !== "error") return;
     toast(reply.error || "Couldn’t send your answer. Try again.", { tone: "error" });
     // Answered elsewhere: show the chat as it is now.
@@ -414,15 +437,15 @@ export class Session {
     const i = this.view.messages.findIndex((m) => m.id === replyId);
     // A drawing sent before this page opened is there too, and not here.
     const sent = this.view.messages[i - 1];
-    if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", []);
+    if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", [], { files: [] });
     const question = this.takeBack(replyId);
-    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted });
+    if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, files: question.files ?? [] });
   }
   edit(replyId: string) {
     if (this.view.busy) return;
     const question = this.takeBack(replyId);
     if (!question) return;
-    this.set({ draft: question.text, attachments: attachedTo(question) });
+    this.set({ draft: question.text, attachments: attachedTo(question), files: [...(question.files ?? []).map(againGoing), ...this.view.files] });
     if (question.drawn) giveBack(chatPad(this.view.chatId), question.drawn);
     if (question.plotted) plots.giveBack(chatPad(this.view.chatId), question.plotted);
     if (!question.drawn && !question.plotted && question.drawing) void bringBack(this.view.chatId, question.drawing);
@@ -434,6 +457,7 @@ export class Session {
   }
 }
 
+const turnFiles = (files: Attached[]): Pick<ChatTurn, "files"> => (files.length ? { files: files.map(({ id, name }) => ({ id, name })) } : {});
 /** A plot goes beside the drawing, or in its place when there is none. */
 export function turnDrawing({ drawn, plotted }: Along): Pick<ChatTurn, "drawing"> {
   const plot = plotted && { ...drawingTurn(plotted), kind: "plot" as const };
@@ -476,7 +500,7 @@ export function sessionFor(chatId?: string): Session {
 export function startChat(attachments: Proposition[] = []) {
   // Words not sent yet are kept, and what is attached joins them. Without any,
   // what an earlier click attached makes way.
-  const unsent = fresh && !fresh.view.messages.length && (!attachments.length || fresh.view.draft.trim());
+  const unsent = fresh && !fresh.view.messages.length && (!attachments.length || fresh.view.draft.trim() || fresh.view.files.length);
   if (!fresh || !unsent) fresh = new Session();
   for (const a of attachments) fresh.attach(a);
   navigate({ view: "chat" });

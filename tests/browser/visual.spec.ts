@@ -19,6 +19,7 @@ import { claim, id as noteId, known, learning } from "../support/knowledge";
 import { cites, question, sources } from "../support/lookups";
 import { trigonometry, wide } from "../support/pathway";
 import { lines, makePdf } from "../support/pdf";
+import { square } from "../support/png";
 import * as P from "../support/practice";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
@@ -157,6 +158,26 @@ state("attaching propositions", async ({ open, shot }) => {
   await page.getByRole("option", { name: /Twin primes/ }).click();
   await ui.message.fill("Tell me more");
   await shot(page, "attached");
+});
+
+state("attached files", async ({ open, shot }) => {
+  const { page, ui } = await open();
+  const sheets = [["The river carries sand from the hills", "to the wide flat coast."], ["Every spring the banks move a little", "and the fields are wet."]].map((text) => ({ marks: lines(text, 60, 90) }));
+  await page.getByLabel("Files and images", { exact: true }).setInputFiles([
+    { name: "A photo of the whiteboard.png", mimeType: "image/png", buffer: square("#cc3311") },
+    { name: "Rivers.pdf", mimeType: "application/pdf", buffer: makePdf({ pages: sheets }) },
+  ]);
+  await expect(async () => {
+    await page.clock.runFor(50);
+    expect(await ui.composer.getByText("PDF · 2 pages").isVisible()).toBe(true);
+  }).toPass({ timeout: 15_000 });
+  await ui.message.fill("What do these say?");
+  await shot(page, "files");
+  await ui.send.click();
+  await page.clock.runFor(1000);
+  await ui.replies.getByText("Euclid proved").waitFor();
+  await page.mouse.move(1, 1);
+  await shot(page, "files-sent");
 });
 
 state("questions", async ({ open, options, shot }) => {

@@ -619,12 +619,13 @@ function documentPrompt(source: Source, part: Part): Block[] {
 
 // The facts about an answer, from the server's record. Options are named by
 // letter only, so nothing quoted elsewhere can pose as one of these lines.
-function resultLines({ asked, answer, typed, spoken, drawing }: Evidence) {
+function resultLines({ asked, answer, typed, spoken, drawing, files }: Evidence) {
   const { question } = asked;
   const drew = drawing ? ["They sent a drawing with it."] : [];
+  const attached = files ? ["They attached a file with it, which you don't see. What is in it is no evidence."] : [];
   if (!answer) {
     const how = typed?.trim() ? "Typed a message" : spoken ? "Replied aloud" : "Sent a drawing";
-    return [how + " in the chat instead of using the question's card, so it may not be an answer.", ...drew].join("\n");
+    return [how + " in the chat instead of using the question's card, so it may not be an answer.", ...drew, ...attached].join("\n");
   }
   const lines: string[] = [];
   if (question.kind === "choice") {
@@ -642,6 +643,7 @@ function resultLines({ asked, answer, typed, spoken, drawing }: Evidence) {
   if (answer.confidence !== undefined) lines.push("Confidence: " + answer.confidence + " %.");
   if (answer.dictated) lines.push("Some of the words were dictated, so expect filler and misheard words.");
   if (question.kind === "choice" || answer.text) lines.push(...drew);
+  lines.push(...attached);
   return lines.join("\n");
 }
 // Whether an answer could show understanding at all. "I don't know", a wrong

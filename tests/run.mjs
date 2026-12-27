@@ -11,9 +11,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 
 const areas = {
   chat: {
-    files: /^(components\/chat|lib\/(sessions|chat-stream|markdown|schema\/(chat|lookup)|server\/lookup))/,
-    tests: ["chat", "chat-history", "knowledge", "at-work", "lookups"],
-    pictures: ["start", "chat", "reply on its way", "attaching propositions", "looking something up"],
+    files: /^(components\/chat|lib\/(sessions|attachments|server\/(attachment|jpeg)|chat-stream|markdown|schema\/(chat|lookup)|server\/lookup))/,
+    tests: ["chat", "attachments", "chat-history", "knowledge", "at-work", "lookups"],
+    pictures: ["start", "chat", "reply on its way", "attaching propositions", "attached files", "looking something up"],
   },
   graph: {
     files: /^(components\/graph|lib\/(graph|groups|schema\/(graph|groups|knowledge)))/,

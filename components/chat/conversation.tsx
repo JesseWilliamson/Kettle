@@ -8,7 +8,10 @@ import { QuestionCard } from "@/components/questions/question-card";
 import { OverPad } from "@/components/draw/panel";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
+import { toast } from "@/components/toaster";
+import { onTheirWay } from "@/lib/attachments";
 import { chatPad } from "@/lib/draw/pads";
+import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 import { Message, MessageDrawing, MessagePlot } from "./message";
@@ -133,10 +136,15 @@ export function Conversation({ session, messageId }: { session: Session; message
                     answered={next?.answer}
                     drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                     plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
+                    files={next?.answer && !!next.files?.length && <SentFiles files={next.files} chatId={view.chatId} />}
+                    waiting={view.files.length}
                     said={next?.spoken}
                     skipped={!!next && !next.answer}
                     disabled={view.busy}
-                    onSubmit={(answer, along) => void session.answer(answer, along)}
+                    onSubmit={(answer, along) => {
+                      if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
+                      session.answer(answer, along);
+                    }}
                   />
                 )}
                 {m.question && !next && (

@@ -2,7 +2,7 @@
 // same-origin POST with a JSON body, signed in with the session cookie: a call
 // here and a file in app/v2/ belong together.
 import { accountFetch } from "./account";
-import type { Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
+import type { Attached, Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
 import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
@@ -102,6 +102,8 @@ async function notePicture(id: string, scene?: boolean) {
   return r;
 }
 
+/** What the browser has read of a file. Pictures are JPEG, in base64. */
+type Attaching = { name: string } & ({ kind: "picture"; picture: string } | { kind: "text"; text: string } | { kind: "pdf"; text: string; pdf: Source["pdf"] });
 /** One version of an interactive page. */
 type PageRef = { id: string; version: number };
 
@@ -117,6 +119,21 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: chatId, drawing, part }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) throw new ApiError(fallback(r.status), r.status);
+    return r.blob();
+  },
+  /** `/v2/chats/attach` — a file for a message that isn't sent yet, or a page of it as a picture; `drop` takes one off. */
+  attach: (file: Attaching, signal?: AbortSignal) => call<Attached>("/v2/chats/attach", file, 60000, signal),
+  attachPage: (to: string, page: number, picture: string, signal?: AbortSignal) => call<{ ok: true }>("/v2/chats/attach", { to, page, picture }, 60000, signal),
+  dropAttached: (drop: string) => call<{ ok: true }>("/v2/chats/attach", { drop }),
+  /** `/v2/chats/attachment` — what is in a file that was sent: its picture, its text, or a page by its number. */
+  attachment: async (chatId: string, file: string, part: "picture" | "text" | number) => {
+    const r = await accountFetch("/v2/chats/attachment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: chatId, file, part }),
       signal: AbortSignal.timeout(30000),
     });
     if (!r.ok) throw new ApiError(fallback(r.status), r.status);
