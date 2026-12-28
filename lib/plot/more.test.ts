@@ -5,7 +5,7 @@ import { law } from "./chance";
 import { end, start, type Path, type View } from "./curves";
 import { describe } from "./describe";
 import { Engine, type Drawn } from "./engine";
-import { axisStep, marks, roundestOn, stepFrom, told } from "./numbers";
+import { axisStep, marks, partOfPi, roundestOn, stepFrom, told } from "./numbers";
 import { layersOf, thingsOf } from "./paint";
 import { emptyPlot, readPlot, SETTINGS, type Maths, type Row, type Settings, type Table } from "./state";
 import { homeOf, isHome, logsOf, rescaled } from "./view";
@@ -66,6 +66,9 @@ group("the numbers along an axis", () => {
     expect(texts([0, 30], 5, { log: true })).toEqual(["1", "10⁵", "10¹⁰", "10¹⁵", "10²⁰", "10²⁵", "10³⁰"]);
     expect(texts([Math.log10(20), Math.log10(30)], 0.05, { log: true })).toEqual(["20", "25", "30"]);
     expect(told(0, 1, { pi: true })).toBe("0");
+    expect([Math.PI / 2, -Math.PI, (-7 * Math.PI) / 12, (3 * Math.PI) / 8, 0].map((v) => partOfPi(v))).toEqual(["π/2", "−π", "−7π/12", "3π/8", "0"]);
+    // Only what is one: not what comes close, and no part that nobody writes.
+    expect([1.5708, 3.14159265, 2, Math.PI / 24, Math.sqrt(3), NaN, Infinity].map((v) => partOfPi(v))).toEqual(Array(7).fill(undefined));
     expect(10 ** roundestOn(true, Math.log10(2.0004), 0.001)).toBeCloseTo(2, 9);
   });
 });

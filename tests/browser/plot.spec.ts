@@ -88,6 +88,46 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
   }).toPass();
 });
 
+test("places worth knowing are told exactly, and stay open until another click", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=sin(x)", "(a,-2)", "a=-5");
+  await plot.shows(DARK.accent);
+  await plot.click(1, Math.sin(1));
+  await plot.move(Math.PI, 0);
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  const near = await plot.at(Math.PI, 0);
+  await page.mouse.move(near.x + 40, near.y + 40);
+  await expect(plot.labels).toHaveCount(0);
+  await page.mouse.move(near.x, near.y + 11.5);
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  await page.mouse.click(near.x, near.y);
+  await plot.click(Math.PI / 2, 1);
+  await plot.move(-8, 6);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  // Looking closer leaves them open.
+  await page.mouse.wheel(0, 100);
+  await plot.wait(100);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  await plot.button("Back to the start view").click();
+  await plot.wait(400);
+  // A second click closes one, also while the pointer rests there. What else is open isn't said again.
+  await plot.click(Math.PI / 2, 1);
+  await plot.wait(100);
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  await expect(plot.readout).toBeHidden();
+  await plot.move(-8, 6);
+  await plot.move(Math.PI / 2, 1);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  // They belong to the curve in hand. That of a point goes where the point goes.
+  await plot.click(-5, -2);
+  await plot.move(-8, 6);
+  await expect(plot.labels).toHaveText(["(−5, −2)"]);
+  await plot.row(2).getByRole("slider").press("End");
+  await expect(plot.labels).toHaveText(["(10, −2)"]);
+  await plot.click(-8, 6);
+  await expect(plot.labels).toHaveCount(0);
+});
+
 test("a point that runs on a curve says where it is, not where the pointer is", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(a,a^2)", "a=1");

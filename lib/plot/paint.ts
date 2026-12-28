@@ -23,8 +23,8 @@ export type Scene = {
   lead?: string;
   /** Points of the lead worth knowing. */
   spots?: readonly { x: number; y: number }[];
-  /** The one that is read off, in the colour of its row. */
-  mark?: { x: number; y: number; color: string };
+  /** Those that are read off, in the colour of their row. */
+  marks?: readonly { x: number; y: number; color: string }[];
   /** Rows whose point can be dragged, and columns of tables, as "row column". */
   loose?: ReadonlySet<string>;
   /** The picture in hand has an edge. */
@@ -155,7 +155,7 @@ export const radiusOf = (look: Look) => [3.25, 4.5, 6.5][look.width ?? 1];
 const dashes = (line: Look["line"], w: number) => (line === "dashed" ? [w * 2 + 5, w * 1.5 + 4] : line === "dotted" ? [0.01, w * 1.6 + 2.5] : []);
 
 export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
-  const { shown: s, layers, lead, settings, spots = [], mark, loose } = scene;
+  const { shown: s, layers, lead, settings, spots = [], marks = [], loose } = scene;
   c.fillStyle = paint("$surface");
   c.fillRect(0, 0, s.w, s.h);
   c.lineCap = "butt";
@@ -224,13 +224,13 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
     c.stroke();
     c.fill();
   }
-  if (mark) {
+  for (const { x, y, color } of marks) {
     c.beginPath();
-    c.arc(across(s, mark.x), down(s, mark.y), 5, 0, TURN);
+    c.arc(across(s, x), down(s, y), 5, 0, TURN);
     c.lineWidth = 4;
     c.strokeStyle = paint("$surface");
     c.stroke();
-    c.fillStyle = paint(mark.color);
+    c.fillStyle = paint(color);
     c.fill();
   }
   // Of a row with many curves the first has its name, unless each has one of its own.

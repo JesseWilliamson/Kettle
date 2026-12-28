@@ -15,8 +15,10 @@ export function plotting(page: Page, { paused = false } = {}) {
     row: (n: number) => surface.locator("[data-row]").nth(n),
     /** What a row says is wrong or missing. The field has a status of its own, for screen readers. */
     message: (n: number) => plot.row(n).locator("p[role=status]"),
-    /** What is read off the plot. */
+    /** What was read off the plot last. */
     readout: surface.locator("[data-graph] + [role=status]"),
+    /** All that is read off it: the last one, and then those that are open besides, the oldest first. */
+    labels: surface.locator("[data-graph] + [role=status]:visible, [role=note]:visible"),
     keypad: surface.getByRole("group", { name: "Keys for maths" }),
     button: (name: string) => surface.getByRole("button", { name, exact: true }),
     async open(from = plot.opener.first()) {
@@ -53,6 +55,10 @@ export function plotting(page: Page, { paused = false } = {}) {
     async move(x: number, y: number, steps = 1) {
       const to = await plot.at(x, y);
       await page.mouse.move(to.x, to.y, { steps });
+    },
+    async click(x: number, y: number) {
+      const at = await plot.at(x, y);
+      await page.mouse.click(at.x, at.y);
     },
     async drag(from: [number, number], to: [number, number]) {
       await plot.move(...from);

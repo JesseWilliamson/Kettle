@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answer, type Answer, type Ask } from "./ask";
+import type { View } from "./curves";
 import { Engine } from "./engine";
 import { emptyPlot, maths, type Plot, type Row } from "./state";
 import { Work, type Wanted } from "./work";
@@ -50,6 +51,26 @@ describe("what the worker is asked", () => {
     expect(spots).toContainEqual([-2, 0]);
     expect(spots).toContainEqual([0, -4]);
     expect(spots).toHaveLength(5);
+  });
+  it("finds what is worth knowing of another row at once, and in a view that moves once it rests", async () => {
+    vi.useFakeTimers();
+    const { work: w, asked, clear } = work();
+    const rows = [row("a", "y=x^2-4"), row("b", "y=x")];
+    /** The stage makes a new one each time. */
+    const anew = (by = 0): View => ({ ...view, x: [-10 + by, 10 + by], y: [...view.y] });
+    w.want(wanted(rows, { view: anew() }));
+    await vi.advanceTimersByTimeAsync(1000);
+    clear();
+    w.want(wanted(rows, { view: anew(), lead: "b" }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dos(asked)).toEqual(["spots b"]);
+    clear();
+    w.want(wanted(rows, { view: anew(9), lead: "b" }));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(dos(asked)).toEqual(["flat a", "flat b"]);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(dos(asked)).toEqual(["flat a", "flat b", "spots b"]);
+    vi.useRealTimers();
   });
   it("draws only what has changed, also through a slider", async () => {
     const { work: w, asked, clear } = work();

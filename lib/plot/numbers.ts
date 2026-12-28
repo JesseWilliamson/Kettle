@@ -56,17 +56,21 @@ export function axisStep(least: number, axis: Axis = {}): { step: number; minor:
   while (step / 2 >= times) [step, minor] = [step / 2, 2];
   return { step: step * Math.PI, minor };
 }
+/** What π is divided by in an answer. */
+const PARTED = [1, 2, 3, 4, 6, 8, 12];
+/** π/2 or −3π/4, if it is one: `off` by no more than this share. Nothing else that is worked out comes as close. */
+export function partOfPi(v: number, unders: readonly number[] = PARTED, off = 1e-10): string | undefined {
+  const times = v / Math.PI;
+  for (const under of unders) {
+    const n = Math.round(times * under);
+    if (Math.abs(times * under - n) > off * Math.max(1, Math.abs(n))) continue;
+    return n ? `${n < 0 ? "−" : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${under > 1 ? "/" + under : ""}` : "0";
+  }
+}
 /** Enough digits to tell a number from the next one, or as a part of π: 3π/4. */
 export function told(v: number, step: number, axis: Axis = {}) {
-  if (axis.pi) {
-    const times = v / Math.PI;
-    for (const under of [1, 2, 3, 4, 6, 8, 12, 24, 48, 96]) {
-      const n = Math.round(times * under);
-      if (Math.abs(times * under - n) > 1e-7 * Math.max(1, Math.abs(n))) continue;
-      return n ? `${n < 0 ? "−" : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${under > 1 ? "/" + under : ""}` : "0";
-    }
-  }
-  return written(v, Math.min(12, Math.max(1, Math.floor(Math.log10(Math.abs(v) || step) + 1e-9) - Math.floor(Math.log10(step) + 1e-9) + (axis.step ? 3 : 1))));
+  const part = axis.pi && partOfPi(v, [...PARTED, 24, 48, 96], 1e-7);
+  return part || written(v, Math.min(12, Math.max(1, Math.floor(Math.log10(Math.abs(v) || step) + 1e-9) - Math.floor(Math.log10(step) + 1e-9) + (axis.step ? 3 : 1))));
 }
 /** The lines and numbers of one axis of the flat plot: with `log`, `span` and all places are powers of ten. `least` is how far apart numbers should be. */
 export type Marks = { bold: number[]; fine: number[]; named: { at: number; text: string; /** Which one it is, for leaving some out. */ n: number }[] };

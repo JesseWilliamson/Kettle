@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { end, graph, start, type Path, type View } from "./curves";
 import { Engine, type Built, type Drawn } from "./engine";
+import { partOfPi } from "./numbers";
 import { SETTINGS, type Row, type Span } from "./state";
 import type { Mesh } from "./solids";
 
@@ -193,6 +194,19 @@ describe("points worth knowing", () => {
     expect(spots(["y=\\sin x"]).filter(([kind, , y]) => kind === "axis" && y === 0)).toHaveLength(7);
     expect(spots(["y=\\frac{1}{x}"])).toEqual([]);
     expect(spots(["y=\\tan x"]).filter(([kind]) => kind === "turn")).toEqual([]);
+  });
+  test("a turn at a part of π is exactly there, and a number like one is that number", () => {
+    const turns = (latex: string, up = 0) => {
+      const made = engine([latex]);
+      made.flat("r0", view([-10, 10], [up - 10, up + 10]));
+      return made.spots("r0", new Set(["r0"])).filter((s) => s.kind === "turn").sort((a, b) => a.x - b.x);
+    };
+    const named = (latex: string, up?: number) => turns(latex, up).map((s) => partOfPi(s.x));
+    expect(named("y=\\sin x")).toEqual(["−5π/2", "−3π/2", "−π/2", "π/2", "3π/2", "5π/2"]);
+    // Also far up, where numbers say less about which is higher.
+    expect(named("y=1000+\\sin x", 1000)).toEqual(["−5π/2", "−3π/2", "−π/2", "π/2", "3π/2", "5π/2"]);
+    expect(named("y=\\cos\\left(4x-\\frac{\\pi}{2}\\right)").slice(-3)).toEqual(["21π/8", "23π/8", "25π/8"]);
+    expect(turns("y=\\left(x-1.5708\\right)^2").map((s) => [s.x, partOfPi(s.x)])).toEqual([[1.5708, undefined]]);
   });
   test("a flat line has no turns, and what is out of view isn't named", () => {
     expect(spots(["y=2"]).filter(([kind]) => kind === "turn")).toEqual([]);
