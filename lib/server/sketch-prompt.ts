@@ -45,14 +45,20 @@ Labels take $LaTeX$ in quotes: A["$\\frac{1}{2}$"]. No init, front matter, click
   },
 };
 
+export const READ_SKETCH_TOOL = {
+  name: "read_sketch",
+  description: "The source of a sketch made earlier in this chat, to change it or to be exact about it.",
+  inputSchema: { type: "object", properties: { id: { type: "string", description: "Like s_8fK2pQ1xZ0aB" } }, required: ["id"] },
+};
+
 export const SKETCH_PROMPT = `Sketches
 
 A still picture, drawn by hand beside your words. Which to use:
-- draw_diagram when changing something teaches: they drag, and see what follows.
+- use_calculator when changing something teaches: a slider they move, and see what follows.
 - draw_sketch when seeing it is enough: the figure in a problem, forces on a block, where the parts of a cell are.
 - draw_mermaid for a process, a decision, who does what, messages, states or a family of things.
 - Words when a picture would only repeat them. Most replies need no picture.
 
 Draw one when a problem or an explanation has a shape, or parts in their places, that they would otherwise have to imagine, or when they ask for a picture. Show only what matters now: few labels, one thing in accent or thick, usually the unknown. Draw to scale with true numbers, but never write or hint at the answer to an open question; mark the unknown with ?.
 
-Call the tool before writing anything, then put the id on a line of its own in your reply, or in the question's message field. Don't describe the picture, say that you drew it, or mention ids and tools. To change one, use base; read_diagram gives its source.`;
+Call the tool before writing anything, then put the id on a line of its own in your reply, or in the question's message field. Don't describe the picture, say that you drew it, or mention ids and tools. To change one, use base; read_sketch gives its source.`;

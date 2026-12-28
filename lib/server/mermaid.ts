@@ -18,7 +18,7 @@ import { framed, roomOf, wordMarks } from "@/lib/sketch/lay";
 import { typeset } from "@/lib/sketch/text";
 
 export const LIMITS = Object.freeze({ source: 5000, maxNodes: 40, maxEdges: 60, maxDepth: 4 });
-/** Kinds that come out well in the hand; the others are charts, which draw_diagram and draw_sketch are for. */
+/** Kinds that come out well in the hand; the others are charts, which draw_sketch and the calculator are for. */
 const KINDS = /^(flowchart|graph|swimlane|swimlane-beta|sequenceDiagram|stateDiagram|stateDiagram-v2|classDiagram|classDiagram-v2|erDiagram|mindmap|timeline)$/;
 const NAMES = "flowchart, swimlane, sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram, mindmap or timeline";
 

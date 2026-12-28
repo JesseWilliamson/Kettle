@@ -1,5 +1,9 @@
 # Interactive diagrams
 
+**Since 28 December 2026 the teacher makes no more of these.** It shows things with
+sketches, the whiteboard and the graphing calculator. What is described here still
+shows those in older chats.
+
 The teacher's normal way to show something the learner can change. It describes
 the diagram as data in one `draw_diagram` call and the app draws it. There is no
 second AI call, no generated code, no frame and no extra domain, so it shows

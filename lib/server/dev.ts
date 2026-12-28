@@ -20,9 +20,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
 import { sha256 } from "./auth";
 import type { Clients } from "./clients";
-import { examples } from "@/lib/diagram/examples";
 import { mermaids, sketches } from "@/lib/sketch/examples";
-import { demo } from "./interactive/demo";
 import { EMBED_HTML, EMBED_PATH, embedHeaders } from "./interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
@@ -64,18 +62,6 @@ function claude() {
     },
   });
   return { ai: { beta: { messages } } as Clients["ai"], connect, isConnected: () => !!connected };
-}
-
-/** "Show me a diagram" gives a sample; "circle", "tangent", "similar" and "market" others. */
-function diagram(content: string | any[]): { text: string } | { name: string; input: object } | undefined {
-  const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content || [];
-  const result = blocks.find((b) => b.type === "tool_result")?.content;
-  const place = typeof result === "string" && /"place":"(\[\[d_\w+\]\])"/.exec(result)?.[1];
-  if (place) return { text: `Before you move it: what will happen to the other number?\n\n${place}\n\nTry it, and tell me what you saw.` };
-  const said = blocks.map((b) => b.text ?? "").join("\n");
-  if (!/\bdiagram\b/i.test(said) || result) return;
-  const name = Object.keys(examples).find((name) => said.includes(name)) as keyof typeof examples | undefined;
-  return { name: "draw_diagram", input: examples[name ?? "mast"] };
 }
 
 /** "Show me a sketch" gives one of a triangle; "steps", "lanes" and others in lib/sketch/examples.ts by their names. */
@@ -132,13 +118,11 @@ function standIn(): Clients["ai"] {
     const { messages } = params;
     // A review. What the teacher is told with it would set off the others.
     if (messages.length === 1 && JSON.stringify(messages[0].content).includes("open the lesson")) return ask();
-    const page = demo(params);
-    if (page) return "text" in page ? say(page.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...page }] };
     const looked = lookup(params);
     if (looked)
       return { stop_reason: looked.some((b) => !b.type) ? "tool_use" : "end_turn", usage, content: looked.map((b) => (b.type ? b : { type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...b })) };
     const last = messages.at(-1)?.content;
-    const drawn = sketch(last) ?? diagram(last);
+    const drawn = sketch(last);
     if (drawn) return "text" in drawn ? say(drawn.text) : { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "toolu_dev" + randomBytes(6).toString("hex"), ...drawn }] };
     const blocks = typeof last === "string" ? [{ type: "text", text: last }] : last || [];
     const result = blocks[0]?.type === "tool_result" ? blocks[0] : null;

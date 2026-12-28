@@ -12,7 +12,7 @@ import type { ChatFeature, ToolContext } from "./ai";
 import { newId } from "./chats";
 import { Invalid } from "./errors";
 import { drawMermaid } from "./mermaid";
-import { MERMAID_TOOL, SKETCH_PROMPT, SKETCH_TOOL } from "./sketch-prompt";
+import { MERMAID_TOOL, READ_SKETCH_TOOL, SKETCH_PROMPT, SKETCH_TOOL } from "./sketch-prompt";
 
 type Chat = { messages: { sketches?: SketchRef[] }[] };
 export const newestSketch = (chat: Chat | null, reply: SketchRef[] = [], id: unknown) =>
@@ -72,6 +72,15 @@ export function createSketches({ chats }: { chats: { get(account: string, id: st
     tools: [
       { ...SKETCH_TOOL, run: draw("sketch", drawSketch), ...step },
       { ...MERMAID_TOOL, run: draw("mermaid", drawMermaid), ...step },
+      {
+        ...READ_SKETCH_TOOL,
+        run: async ({ id }: Record<string, unknown>, ctx: ToolContext) => {
+          const sketch = newestSketch(await chats.get(ctx.account, ctx.chatId), ctx.reply.sketches, id);
+          if (!sketch) throw new Invalid("There is no sketch with that id in this chat.");
+          return { alt: sketch.alt, source: sketch.source };
+        },
+        label: () => ({ label: "Looked at a sketch" }),
+      },
     ],
   };
   return { feature };

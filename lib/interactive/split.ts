@@ -8,7 +8,12 @@ import type { InteractiveEvent, InteractiveRef, Stage } from "@/lib/schema/inter
 export type Entry = { id: string; title: string; state: Stage; version?: number };
 export type Piece = { type: "text"; key: string; text: string } | { type: "page"; key: string; entry: Entry } | { type: "diagram"; key: string; diagram: DiagramRef } | { type: "sketch"; key: string; sketch: SketchRef };
 
-const TOKEN = /\[\[([ids]_[A-Za-z0-9]{12})\]\]/g;
+const TOKEN = /\[\[([ids]_[A-Za-z0-9]{6,20})\]\]/g;
+/** What a token stands for. The teacher copies ids, and now and then drops or
+    swaps a letter: then it is the one that begins alike. */
+function find<T extends { id: string }>(list: T[], id: string): T | undefined {
+  return list.find((x) => x.id === id) ?? list.find((x) => x.id.slice(0, 6) === id.slice(0, 6));
+}
 /** A token whose end hasn't arrived. */
 const ARRIVING = /\[\[(?:[ids](?:_[A-Za-z0-9]*\]?)?)?$/;
 
@@ -35,13 +40,14 @@ export function split(text: string, entries: Entry[], streaming = false, diagram
   for (const m of text.matchAll(TOKEN)) {
     plain += text.slice(from, m.index);
     from = m.index + m[0].length;
-    const entry = entries.find((e) => e.id === m[1] && e.state === "ready");
-    const diagram = diagrams.find((d) => d.id === m[1]);
-    const sketch = sketches.find((s) => s.id === m[1]);
-    if (!(entry || diagram || sketch) || placed.has(m[1]) || (plain.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0) % 2) continue;
+    const entry = find(entries.filter((e) => e.state === "ready"), m[1]);
+    const diagram = find(diagrams, m[1]);
+    const sketch = find(sketches, m[1]);
+    const id = (sketch ?? diagram ?? entry)?.id;
+    if (!id || placed.has(id) || (plain.match(/^ {0,3}(```|~~~)/gm)?.length ?? 0) % 2) continue;
     say(plain);
     plain = "";
-    placed.add(m[1]);
+    placed.add(id);
     pieces.push(sketch ? { type: "sketch", key: sketch.id, sketch } : diagram ? { type: "diagram", key: diagram.id, diagram } : { type: "page", key: entry!.id, entry: entry! });
   }
   say(plain + text.slice(from));
@@ -56,9 +62,9 @@ export function split(text: string, entries: Entry[], streaming = false, diagram
 /** For copying a reply. */
 export const withoutTokens = (text: string, entries: Entry[], diagrams: DiagramRef[] = [], sketches: SketchRef[] = []) =>
   text.replace(TOKEN, (_, id: string) => {
-    const title = entries.find((e) => e.id === id)?.title;
-    const drawn = diagrams.find((d) => d.id === id)?.title;
-    const alt = sketches.find((s) => s.id === id)?.alt;
+    const title = find(entries, id)?.title;
+    const drawn = find(diagrams, id)?.title;
+    const alt = find(sketches, id)?.alt;
     if (alt) return `(Sketch: ${alt})`;
     return title ? `(Interactive page: ${title})` : drawn ? `(Diagram: ${drawn})` : "";
   });

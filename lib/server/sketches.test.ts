@@ -89,7 +89,7 @@ describe("drawing", () => {
     const events = await turn({ text: "A ladder" });
     id = refs(events)[0].id;
     const chatId = events.find((e) => e.type === "chat").id;
-    next = teacher(["read_diagram", { id }], (params) => ["draw_sketch", { alt: "Again", sketch: JSON.parse(result(params).content).source + "\ndot (0, 12)", base: id }]);
+    next = teacher(["read_sketch", { id }], (params) => ["draw_sketch", { alt: "Again", sketch: JSON.parse(result(params).content).source + "\ndot (0, 12)", base: id }]);
     const [ref] = refs(await turn({ chatId, text: "A dot at the top" }));
     assert.deepEqual([ref.id, ref.version], [id, 2]);
     const chat = await chats.get(ACCOUNT, chatId);

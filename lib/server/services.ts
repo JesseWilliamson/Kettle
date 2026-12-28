@@ -38,7 +38,6 @@ import { createAttachments } from "./attachments";
 import { createChats, isChatId } from "./chats";
 import { createDatabases } from "./databases";
 import { productionClients, type Clients } from "./clients";
-import { createDiagrams } from "./diagrams";
 import { drawingFeature } from "./drawing-feature";
 import { createDrawings } from "./drawings";
 import { Conflict, Invalid } from "./errors";
@@ -324,9 +323,10 @@ function build(clients: Clients) {
   const files = attachmentFeature(attachments);
   files.tools = files.tools!.map(lookups.watched);
   const readPage = createPageReader({ client, usage });
-  // What the chat can do beyond that: see ChatFeature in ai.ts. No page is made
-  // without a domain to show it on and something to check it with.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createDiagrams({ chats }).feature, createSketches({ chats }).feature, ...(interactiveUrl() && verify ? [interactives.feature] : [])];
+  // What the chat can do beyond that: see ChatFeature in ai.ts. The teacher shows
+  // things with sketches, the whiteboard and the calculator. The diagrams and pages
+  // it used to make can still be seen and used in the chats that have them.
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createSketches({ chats }).feature];
   return {
     store,
     search,

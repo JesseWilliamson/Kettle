@@ -1,5 +1,9 @@
 # Interactive pages
 
+**Since 28 December 2026 the teacher makes no more of these.** It shows things with
+sketches, the whiteboard and the graphing calculator. What is described here still
+shows those in older chats.
+
 For what a diagram ([DIAGRAMS.md](DIAGRAMS.md)) can't express, the teacher can put
 a page in its reply that the learner plays with. A builder
 writes the page, a verifier runs it, and only a page that passes is shown. The

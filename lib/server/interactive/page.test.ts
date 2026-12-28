@@ -221,6 +221,12 @@ describe("splitting a reply", () => {
     assert.deepEqual(show(`[[${id}]] a [[${id}]]`, ready), [`<${id}>`, " a "]);
     assert.deepEqual(show("```\n[[" + id + "]]\n```", ready), ["```\n\n```", `<${id}>`]);
   });
+  test("a token with a slip in its id is still in its place", () => {
+    const sketch = { id: "s_DxKbB4dZt7mQ", version: 1, alt: "A wave" };
+    const at = (token) => split(`See:\n\n[[${token}]]\n\nWell?`, [], false, [], [sketch]).map((p) => p.key);
+    for (const token of [sketch.id, "s_DxKbB4dZt7m", "s_DxKbB4dZt7mQQ", "s_DxKbB4dzt7mQ"]) assert.deepEqual(at(token), ["text-0", sketch.id, "text-1"], token);
+    assert.deepEqual(at("s_QQKbB4dZt7mQ"), ["text-0", sketch.id], "another one goes, and the sketch stands at the end");
+  });
   test("a page being made shows at the end; a failed one leaves nothing in a stored reply", () => {
     const event = { type: "interactive", id, title: "T", state: "building" };
     const making = withEvent([], event);
