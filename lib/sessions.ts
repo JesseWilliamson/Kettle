@@ -16,14 +16,16 @@ import { checkJobs, countSent, loadGraph, loadReview, loadUsage, lookup, setBusy
 import { toast } from "@/components/toaster";
 import { chatPad, drawings, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
-import { plots, type Along, type PlotDraft } from "./plot/drafts";
+import { leftOut, plots, type Along, type PlotDraft } from "./plot/drafts";
 import { calculatorNow, moveLesson, teach } from "./plot/teach";
 import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
 import { newTurn } from "./draw/hands";
+import type { Moment } from "./schema/moments";
 import type { Word } from "./schema/timeline";
 import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
 import { pointedAway } from "./timeline/pointer";
 import { messageSent } from "./timeline/reader";
+import { forgetStates, giveStatesBack, moveStates, statesSent } from "./timeline/states";
 import { voice } from "./voice";
 
 export type LocalMessage = ChatMessage & {
@@ -71,6 +73,8 @@ export class Session {
   private unassessed = false;
   private pendingText = "";
   private frame = 0;
+  /** What was told of the work before the last message sent from here, in case it is sent again. */
+  private told?: { id: string; words?: Word[] } & Pick<ChatTurn, "timeline" | "moments">;
   /** A voice conversation is on: the replies are read aloud (lib/voice/partner.ts). */
   aloud = false;
   /** Runs something when that voice comes to it. */
@@ -151,11 +155,12 @@ export class Session {
   }
 
   /** Sends a message. Returns false when nothing could be sent. `spoken`: it
-      was said in a conversation, with the times of its `words`. */
+      was said in a conversation, with the times of its `words` and pictures of
+      what stood there meanwhile. */
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, plotted, spoken = false, words, keepDraft = !!jump, files = keepDraft ? [] : readyFiles(this.view.files) }: { jump?: string; spoken?: boolean; words?: Word[]; keepDraft?: boolean; files?: Attached[] } & Along = {},
+    { jump, drawn, plotted, spoken = false, words, moments, keepDraft = !!jump, files = keepDraft ? [] : readyFiles(this.view.files) }: { jump?: string; spoken?: boolean; words?: Word[]; moments?: Moment[]; keepDraft?: boolean; files?: Attached[] } & Along = {},
   ) {
     const message = text.trim();
     if (!(message || drawn || plotted || files.length) || this.view.busy || !chatAvailable) return false;
@@ -172,7 +177,7 @@ export class Session {
       ...(files.length ? { files } : {}),
       ...sentDrawing({ drawn, plotted }),
     };
-    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnFiles(files), ...turnDrawing({ drawn, plotted }) };
+    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnFiles(files), ...turnDrawing({ drawn, plotted }), ...(moments ? { moments } : {}) };
     // Choosing a piece leaves what is being written alone, and so does speech.
     this.begin(user, turn, keepDraft ? {} : { ...(spoken ? {} : { draft: "" }), attachments: [], files: this.without(files) }, spoken, words);
     return true;
@@ -226,8 +231,10 @@ export class Session {
     const pad = chatPad(this.view.chatId);
     newTurn();
     pointedAway();
-    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, { board: drawings.state(pad).out, plot: plots.state(pad).out }) };
+    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, leftOut(pad)) };
     messageSent();
+    statesSent(pad);
+    this.told = { id: user.id, words, timeline: turn.timeline, moments: turn.moments };
     if (!user.opens) countSent(!!user.answer);
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
@@ -379,7 +386,11 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
-    if (!taken) giveTimelineBack(chatPad(this.view.chatId), turn.timeline);
+    if (!taken) {
+      giveTimelineBack(chatPad(this.view.chatId), turn.timeline);
+      giveStatesBack(chatPad(this.view.chatId));
+      this.told = { ...this.told!, timeline: undefined };
+    }
     const unseen = taken ? undefined : this.sentWith(replyId);
     if (unseen?.plotted) plots.giveBack(chatPad(this.view.chatId), unseen.plotted);
     if (unseen?.drawn) giveBack(chatPad(this.view.chatId), unseen.drawn);
@@ -415,6 +426,7 @@ export class Session {
       moveLesson(chatPad(), chatPad(id));
       moveBoardLesson(chatPad(), chatPad(id));
       moveTimeline(chatPad(), chatPad(id));
+      moveStates(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
@@ -457,7 +469,12 @@ export class Session {
     if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", [], { files: [] });
     const question = this.takeBack(replyId);
     if (question?.opens) this.open();
-    else if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, files: question.files ?? [] });
+    else if (question) {
+      // The pictures aren't kept on the server, and stand on the clock of that list.
+      const told = this.told?.id === question.id ? this.told : undefined;
+      giveTimelineBack(chatPad(this.view.chatId), told?.timeline);
+      this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, words: told?.words, moments: told?.moments, files: question.files ?? [] });
+    }
   }
   edit(replyId: string) {
     if (this.view.busy) return;
@@ -540,6 +557,7 @@ export function forgetSession(chatId: string) {
   forgetDrafts(chatId);
   plots.forget(chatId);
   forgetTimeline(chatId);
+  forgetStates(chatId);
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
 

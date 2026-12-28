@@ -16,7 +16,7 @@ function parse(line: string) {
   } catch {}
 }
 
-export async function askChat(turn: ChatTurn, onEvent: (event: ChatEvent) => void, signal: AbortSignal) {
+export async function askChat(turn: ChatTurn, onEvent: (event: ChatEvent) => void, signal: AbortSignal): Promise<void> {
   let response: Response | undefined;
   // A rejected token never reaches the model, so one retry with a fresh grant is safe.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -30,6 +30,11 @@ export async function askChat(turn: ChatTurn, onEvent: (event: ChatEvent) => voi
     if (response.status !== 401) break;
     grant = undefined;
     if (attempt === 0) await response.body?.cancel().catch(() => {});
+  }
+  // Refused before it was read. If that is for its pictures, the message goes without them.
+  if (response && turn.moments && [400, 413].includes(response.status)) {
+    await response.body?.cancel().catch(() => {});
+    return askChat({ ...turn, moments: undefined }, onEvent, signal);
   }
   if (!response?.body) throw Error("AI chat failed. Try again.");
   let ended = false;

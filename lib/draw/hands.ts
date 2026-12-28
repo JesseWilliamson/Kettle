@@ -23,6 +23,8 @@ export function touched(pressed = false) {
   for (const kind of ["pointerup", "pointercancel"]) window.addEventListener(kind, lifted, true);
 }
 export const handsOn = () => down || performance.now() - last < BUSY_MS;
+/** For how long, in milliseconds. Less than nothing while the pen is down. */
+export const handsOff = () => (down ? -1 : performance.now() - last);
 
 export type Offer = {
   key: string;

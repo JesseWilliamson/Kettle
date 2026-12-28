@@ -214,6 +214,10 @@ A turn from a conversation has `aloud: "spoken" | "typed"`. The `ChatFeature` in
 read aloud, so keep it short and speakable, and spoken words may be misheard. It
 is not stored with the message or shown.
 
+Who works on the whiteboard or the calculator while they talk sends more: what they did
+and when, between their words, and pictures of what stood there meanwhile, also of what they
+have erased since. See "What happened when" in TEACHER.md.
+
 ## Older messages
 
 Until 26 December 2026 a microphone could be left on, and what it heard went with

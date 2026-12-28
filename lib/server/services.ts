@@ -14,6 +14,7 @@ import { createGroups } from "./groups";
 import { createHandwriting } from "./handwriting";
 import { createKnowledge, facts } from "./knowledge";
 import { createMemory } from "./memory";
+import { createMoments, momentsFeature } from "./moments";
 import { letters } from "@/lib/database/ids";
 import { isDatabaseId, type Batch, type Database } from "@/lib/schema/database";
 import { createNoteReader } from "./note-reader";
@@ -326,7 +327,7 @@ function build(clients: Clients) {
   // What the chat can do beyond that: see ChatFeature in ai.ts. The teacher shows
   // things with sketches, the whiteboard and the calculator. The diagrams and pages
   // it used to make can still be seen and used in the chats that have them.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createSketches({ chats }).feature];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, momentsFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createSketches({ chats }).feature];
   return {
     store,
     search,
@@ -363,6 +364,7 @@ function build(clients: Clients) {
     },
     spokenMaths,
     handwriting: createHandwriting({ client, usage, s3, bucket }),
+    moments: createMoments({ s3, bucket }),
     readPage,
     overview,
     deleteNote,

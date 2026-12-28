@@ -3,8 +3,9 @@
 // exploring: it stays on the pad, marked as sent, and goes again once it has changed.
 import { preferences } from "@/lib/account";
 import { note } from "@/lib/timeline/log";
-import { plotChanges } from "@/lib/timeline/plot";
-import { createPads, takeDrawing, type LivePad, type PadDraft, type PadState, type Sendable } from "@/lib/draw/pads";
+import { plotChanges, rowsGone } from "@/lib/timeline/plot";
+import { looksLike, showsAnother, stepped } from "@/lib/timeline/states";
+import { createPads, drawings, takeDrawing, type LivePad, type PadDraft, type PadState, type Sendable } from "@/lib/draw/pads";
 import type { Pad } from "./pad";
 import { isEmpty, readPlot, type Plot } from "./state";
 
@@ -56,7 +57,11 @@ export const plots = {
     const { sent, draft, marked } = pads.state(key);
     const before = ahead.get(key);
     const byTeacher = teaching?.key === key && performance.now() < teaching.until;
-    if (!byTeacher) plotChanges(before?.plot ?? draft?.plot, plot).forEach((change) => note(key, change));
+    const was = before?.plot ?? draft?.plot;
+    const changes = byTeacher ? [] : plotChanges(was, plot);
+    changes.forEach((change) => note(key, change));
+    if (changes.length) stepped(key, "plot", { plot }, { at: changes[0].at, to: changes[0].at, gone: rowsGone(was, plot, changes), altered: changes.flatMap((c) => c.ids) });
+    else looksLike(key, "plot", { plot });
     const now = before ?? { key, plot };
     now.plot = plot;
     now.quiet = byTeacher && (before ? before.quiet : sent || !(draft || marked));
@@ -102,6 +107,7 @@ export const plots = {
   replace(key: string, draft?: PlotDraft) {
     settle(key);
     pads.replace(key, draft);
+    showsAnother(key, "plot", { plot: draft?.plot });
   },
   async latest(key: string) {
     if (pads.live()?.key !== key) await ahead.get(key)?.making;
@@ -137,6 +143,8 @@ export const plots = {
   },
 };
 
+/** Which of the two pads of a chat are kept back. */
+export const leftOut = (key: string) => ({ board: drawings.state(key).out, plot: plots.state(key).out });
 /** What goes with a message or an answer from the two pads of a chat. */
 export type Along = { drawn?: PadDraft; plotted?: PlotDraft };
 /** Both as they are now. Once they are sent, the session marks them. */

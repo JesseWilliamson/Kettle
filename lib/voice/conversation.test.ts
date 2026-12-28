@@ -25,6 +25,8 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     sent: [] as string[],
     /** The words of the last message with their times. */
     timed: [] as { text: string; at: number }[],
+    /** Each time they had probably finished: what they had said. */
+    ready: [] as string[],
     show: (_: () => void) => {},
     stopped: 0,
     muted: false,
@@ -74,6 +76,7 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     reply: () => t.reply,
     busy: () => t.busy,
     subscribe: (changed, show) => ((t.changed = changed), (t.show = show), () => (t.changed = () => {})),
+    soon: (words) => void t.ready.push(words.map((w) => w.text).join(" ")),
     async send(text, words) {
       t.sent.push(text);
       t.timed = words;
@@ -584,6 +587,29 @@ test("a message has the times of its words, over all its pieces", async () => {
   expect(t.timed.every((w, i) => !i || w.at >= t.timed[i - 1].at)).toBe(true);
   // From when they came, so only nearly.
   expect(Math.abs(t.timed[3].at - begun)).toBeLessThan(1200);
+});
+
+test("what goes along is made ready once they have probably finished, and again if they go on", async () => {
+  const own = setUp({ live: true });
+  await own.pass(500);
+  own.t.words("yes it");
+  await own.pass(400);
+  own.t.words("yes it does");
+  await own.pass(500);
+  expect(own.t.ready, "the next word may still come").toEqual([]);
+  await own.pass(500);
+  own.t.words("yes it does because it");
+  await own.pass(1500);
+  expect(own.t.ready).toEqual(["yes it does", "yes it does because it"]);
+  expect(own.t.sent, "well before it goes").toEqual([]);
+  const { t, pass } = setUp({ service: streamingService(["why is that", "I mean here"]).transcriber });
+  await pass(1000);
+  await pass(1000, VOICE);
+  await pass(1300);
+  expect([t.ready, t.sent], "the service says so").toEqual([["why is that"], []]);
+  await pass(1000);
+  expect(t.sent).toEqual(["why is that"]);
+  expect(t.ready).toHaveLength(1);
 });
 
 test("what the reply shows waits for the voice to come to the sentence before it", async () => {

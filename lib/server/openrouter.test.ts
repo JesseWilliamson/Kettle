@@ -3,9 +3,13 @@ import type { AddressInfo } from "node:net";
 import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { afterEach, expect, test, vi } from "vitest";
 import { effortFor } from "@/lib/schema/models";
-import { createAi } from "./ai";
+import { png } from "@/tests/support/png";
+import { createAi, type ChatFeature } from "./ai";
 import { createChats } from "./chats";
+import { drawingFeature } from "./drawing-feature";
+import { createDrawings } from "./drawings";
 import { fakeS3 } from "./fakes";
+import { momentsFeature } from "./moments";
 import { openRouter, withOtherModels } from "./openrouter";
 import { keyOf } from "./secret";
 import { cost, createUsage } from "./usage";
@@ -14,7 +18,7 @@ const account = "ab".repeat(32);
 afterEach(() => vi.unstubAllEnvs());
 
 /** OpenRouter, streaming one reply in the shape of Anthropic's API. */
-async function router(answer: { status?: number; usd?: number } = {}) {
+async function router(answer: { status?: number; usd?: number } = {}, featuresOn: (s3: any) => ChatFeature[] = () => []) {
   const sent: any[] = [];
   const server = createServer(async (request, response) => {
     let body = "";
@@ -39,7 +43,7 @@ async function router(answer: { status?: number; usd?: number } = {}) {
   const usage = createUsage({ s3, bucket: "b" });
   const asked: any[] = [];
   const claude = { beta: { messages: { stream: (params: any) => (asked.push(params), { on() {}, finalMessage: async () => ({ stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: "Hi." }] }) }) } } } as any;
-  const ai = createAi({ client: withOtherModels(claude, () => client), chats, graph: {} as any, usage });
+  const ai = createAi({ client: withOtherModels(claude, () => client), chats, graph: {} as any, usage, features: featuresOn(s3) });
   const run = async (input: object) => {
     const events: any[] = [];
     await ai.run(account, input, (e) => events.push(e));
@@ -66,6 +70,22 @@ test("Kimi answers through OpenRouter, which says what it cost", async () => {
   expect(events.filter((e) => e.type === "text").map((e) => e.text).join("")).toBe("Hello there.");
   expect(events.at(-1)).toMatchObject({ type: "done", usd: 0.0123, model: "moonshotai/kimi-k3.1-pro" });
   expect((await usage.load(account)).doc.ai.usd).toBeCloseTo(0.0123);
+});
+
+test("Pictures of what was there before go to other makers' models the same way", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "secret");
+  const { sent, asked, run, close } = await router({}, (s3) => [drawingFeature(createDrawings({ s3, bucket: "b" })), momentsFeature]);
+  const picture = (w: number) => png(w, 30).toString("base64");
+  const turn = { text: "This side", drawing: { images: [{ data: picture(40) }] }, moments: [{ at: 1, on: "board", lost: true, image: picture(31) }, { at: 2, on: "plot", image: picture(32) }] };
+  for (const model of ["moonshotai/kimi-k3.1-pro", "openai/gpt-6.2-sol", "claude-opus-5-6"]) await run({ ...turn, model });
+  close();
+  const [kimi, gpt] = sent.map((r) => r.messages);
+  const { content } = kimi[0];
+  // Text and pictures by turns, as a drawing and what a tool shows already do.
+  expect(content.map((b: any) => (b.type === "image" ? b.source.data : b.type))).toEqual(["text", picture(40), "text", "text", "text", "text", picture(31), "text", picture(32), "text"]);
+  expect(content.map((b: any) => b.cache_control?.ttl ?? b.cache_control?.type).filter(Boolean)).toEqual(["1h", "ephemeral"]);
+  expect(gpt).toEqual(kimi);
+  expect(asked[0].messages[0], "and the same as to Claude").toEqual(kimi[0]);
 });
 
 test("Online the key comes from AWS, once, and is asked for again after a failure", async () => {
