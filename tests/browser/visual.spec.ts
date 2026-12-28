@@ -20,7 +20,7 @@ import { cites, question, sources } from "../support/lookups";
 import { trigonometry, wide } from "../support/pathway";
 import { lines, makePdf } from "../support/pdf";
 import { square } from "../support/png";
-import { review } from "../support/review";
+import { nothing, review } from "../support/review";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
@@ -77,7 +77,14 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
 
 state("start", async ({ open, shot, phone }) => {
   const { page, ui } = await open();
+  await page.getByRole("region", { name: "Today’s review" }).waitFor();
   await shot(page, "start");
+  const done = await open({ db: { ...seed(), review: review(now, { done: 10 }) } });
+  await done.page.getByText("Done for today").last().waitFor();
+  await shot(done.page, "start-done");
+  const fresh = await open({ db: { ...seed({ empty: true }), review: nothing(now) } });
+  await fresh.page.getByText("Your review for each day will be here").waitFor();
+  await shot(fresh.page, "start-new");
   if (!phone) return;
   await ui.openMenu.click();
   await ui.menu.getByRole("link", { name: "Prime numbers" }).first().waitFor();

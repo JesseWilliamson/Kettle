@@ -2,8 +2,8 @@
 
 The app asks people about what they are least sure to know. A ring in the sidebar
 shows how much of today's is done, and pressing it opens a chat with a learning
-plan made for it. The heatmap on the start page shows on which days questions
-were answered. Code decides what is asked about and what an answer proves. The
+plan made for it. The start page, where a new chat begins, shows the same ring large
+over the heatmap of the days on which questions were answered. Code decides what is asked about and what an answer proves. The
 teacher asks, judges and explains, as in every chat.
 
 This page gives the rules, what each rests on and how far that can be trusted.
@@ -108,7 +108,7 @@ hour, and a break more than undid it [42]. Going on after that is always possibl
 Seeing one's own progress helps to reach goals (d = 0.40) [43], hence the ring and
 the heatmap. Both count every answer that tested something, wherever it was given.
 There are no points or reminders. A broken streak makes people do less afterwards
-[44], so days in a row are only mentioned in the ring's hover text, a day with
+[44], so days in a row are only mentioned in the rings' hover text, a day with
 nothing due doesn't break them, and a missed one isn't mentioned at all. Rewards
 that are expected undermine interest [45], and a missed day doesn't hurt a habit
 [46]. Habits took 18 to 254 days to form, not 21.
@@ -202,7 +202,7 @@ too many, not a false "you know this".
 | `lib/review/days.ts` | The days of the heatmap |
 | `lib/server/review.ts` | The ring, starting a review, and what the teacher is told about it |
 | `lib/practice/`, `lib/server/memory.ts` | What an answer proves, and the memory it leaves |
-| `components/review/` | The ring and the year |
+| `components/review/` | The ring, in the sidebar and large on the start page, and the year |
 
 **The ring.** The first look of a day fixes its goal: up to ten propositions that
 are due before the day ends, by the person's own clock. While nothing is due, each

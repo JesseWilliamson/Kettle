@@ -66,11 +66,9 @@ export function Composer({
   const disabled = !chatAvailable || view.status === "loading";
   // Drawings and plots are sent too, also on their own.
   const pad = chatPad(view.chatId);
-  // A new chat starts with words: its pad comes with the first message.
-  const draws = view.messages.length > 0;
   const drawn = goesAlong(usePad(pad));
   const plotted = plots.goesAlong(plots.use(pad));
-  const more = (drawn || plotted) && draws;
+  const more = drawn || plotted;
   const canSend = !!(view.draft.trim() || more || view.files.length) && !onTheirWay(view.files) && !view.busy && !disabled;
   const chooser = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -256,19 +254,15 @@ export function Composer({
                 <Plus className="size-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
-            {draws && (
-              <>
-                <DrawButton
-                  disabled={disabled}
-                  className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
-                />
-                <PlotButton
-                  disabled={disabled}
-                  className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
-                />
-                <GoingOut padKey={pad} />
-              </>
-            )}
+            <DrawButton
+              disabled={disabled}
+              className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
+            />
+            <PlotButton
+              disabled={disabled}
+              className="size-[34px] text-muted-foreground hover:not-disabled:bg-accent hover:not-disabled:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground max-sm:size-[38px]"
+            />
+            <GoingOut padKey={pad} />
             <div className={padRest}>
               {!dictating && <i className="flex-1" />}
               {!dictating && !status && <ModelMenu disabled={disabled} onClosed={() => !onTouch() && box.current?.focus()} />}

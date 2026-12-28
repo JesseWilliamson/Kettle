@@ -813,24 +813,40 @@ test("a drawing stays through closing, other chats and a reload", async ({ open 
   await expect(pad.going).toHaveCount(0);
 });
 
-test("a new chat has no pad until its first message", async ({ open }) => {
-  const { page, ui, db } = await open(primes);
+test("a new chat begins without the pad, and stays so until it is opened", async ({ open }) => {
+  const { page, ui } = await open(primes);
   const pad = drawing(page);
   await pad.ready();
   await go(page, "/");
-  await ui.message.fill("Teach me about slopes");
   await expect(pad.surface).toHaveCount(0);
-  await expect(pad.opener).toHaveCount(0);
+  const before = await ui.message.boundingBox();
+  await ui.message.fill("Teach me about slopes");
   await ui.send.click();
-  await pad.ready();
-  await pad.block();
   await at(page, /^\/c\//);
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
-  await expect(pad.going).toBeVisible();
-  await ui.send.click();
-  await expect.poll(() => db.turns.length).toBe(2);
-  expect(db.turns[1].drawing.images.length).toBe(1);
+  await ui.replies.first().waitFor();
+  await expect(pad.surface).toHaveCount(0);
+  expect(await ui.message.boundingBox(), "the message box stays where it is").toEqual(before);
+  // Other chats have it as it was left.
+  await go(page, primes.at);
+  await pad.ready();
 });
+
+for (const phone of [false, true])
+  test("what is drawn before the first message goes with it" + (phone ? ", on a phone" : ""), async ({ open }) => {
+    const { page, ui, db } = await open({ phone });
+    const pad = drawing(page, { touch: phone });
+    await pad.open();
+    await pad.block();
+    if (phone) await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(pad.going).toBeVisible();
+    await ui.message.fill("Is this right?");
+    await expect(ui.message).toHaveValue("Is this right?");
+    await ui.send.click();
+    await at(page, /^\/c\//);
+    await expect(pad.sent.locator("img")).toBeVisible();
+    expect(db.turns[0]).toMatchObject({ text: "Is this right?", drawing: { images: [expect.anything()] } });
+    await expect(pad.surface).toHaveCount(phone ? 0 : 1);
+  });
 
 test("a failed send gives the drawing back", async ({ open }) => {
   const { page, ui, db } = await open(primes);

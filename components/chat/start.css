@@ -1,0 +1,107 @@
+/* What a new chat has above its composer, by the height that is left there: the
+   ring over its words and the year; in a short window the ring beside its words;
+   and where that isn't enough for both, no year. */
+.start {
+  container-type: size;
+  display: flex;
+  height: 100%;
+  padding-bottom: var(--over, 36px);
+}
+.start-group {
+  --ring: clamp(148px, 27cqh, 300px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(28px, 6cqh, 72px);
+  /* As wide as the composer. Taller than its room, it begins at the top and scrolls. */
+  width: min(760px, 100% - 32px);
+  margin: auto;
+}
+.start-year {
+  width: 100%;
+}
+.start-empty {
+  opacity: 0.6;
+}
+.start-words {
+  display: grid;
+  gap: 10px;
+  max-width: 60ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--muted-foreground);
+}
+.today {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(16px, 2.6cqh, 32px);
+}
+.today-ring {
+  position: relative;
+  flex: none;
+  width: var(--ring);
+  height: var(--ring);
+}
+.today-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--ring) * 0.085);
+  line-height: 1.2;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.today-count strong {
+  font-size: calc(var(--ring) * 0.3);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+}
+.today-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.today-line {
+  font-size: clamp(18px, 2.2cqh, 24px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+@media (width < 640px) {
+  .start-group {
+    width: calc(100% - 28px);
+  }
+}
+@container (height < 470px) {
+  .start-empty {
+    display: none;
+  }
+  .start-group {
+    --ring: 116px;
+    gap: 28px;
+  }
+  .today {
+    flex-direction: row;
+    gap: 24px;
+  }
+  .today-words {
+    align-items: flex-start;
+    gap: 10px;
+  }
+}
+@container (height < 270px) {
+  .start-year {
+    display: none;
+  }
+}
+@container (height < 130px) {
+  .start-group {
+    --ring: 84px;
+  }
+}

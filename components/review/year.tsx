@@ -89,7 +89,8 @@ export function Year({ answers: times, closed, now = Date.now() }: { answers: nu
   }
 
   return (
-    <div ref={root} className="relative">
+    <div className="@container w-full">
+      <div ref={root} className="review-year relative">
         <div className="flex justify-center">
           <div
             role="grid"
@@ -153,6 +154,7 @@ export function Year({ answers: times, closed, now = Date.now() }: { answers: nu
             {done.has(day.date) && " · review done"}
           </div>
         )}
+      </div>
     </div>
   );
 }

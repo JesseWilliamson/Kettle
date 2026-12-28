@@ -1,4 +1,4 @@
-// The sign-in page: the greeting of the app's start page, over the form.
+// The sign-in page: a greeting over the form.
 import { Button } from "@/components/ui/button";
 import { otherModels } from "@/lib/server/site";
 import { FrontHeader, frontMetadata, FrontTheme } from "./front";

@@ -1,6 +1,7 @@
 // Whether the pad is open, what is in it (the whiteboard or the plot) and how
 // wide it is. Beside the chat it is open until the person closes it, and all of
-// this is remembered for the account. Where there is no room for both it covers
+// this is remembered for the account. A new chat begins without it, and it stays
+// away there until somebody opens it. Where there is no room for both it covers
 // the chat instead, and starts closed.
 import { useSyncExternalStore } from "react";
 import { preferences } from "@/lib/account";
@@ -23,6 +24,8 @@ export function widthIn(room: number, asked?: number) {
 
 let room = 0;
 let covering = false;
+/** In a chat that began without the pad, until it is opened. */
+let away = false;
 /** While its edge is being dragged. */
 let dragged: number | undefined;
 let from: Element | null = null;
@@ -32,7 +35,7 @@ function now(): Panel {
   const side = room >= CHAT_MIN + PAD_MIN;
   return {
     side,
-    open: side ? preferences.getItem(OPEN) !== "off" : covering,
+    open: side ? !away && preferences.getItem(OPEN) !== "off" : covering,
     tool: preferences.getItem(TOOL) === "plot" ? "plot" : "draw",
     width: widthIn(room, dragged ?? asked()),
     most: Math.max(PAD_MIN, room - CHAT_MIN),
@@ -78,6 +81,7 @@ export function openPad(tool: Tool = "draw", hand = true) {
   byHand = hand;
   if (tool !== panel.tool) preferences.setItem(TOOL, tool);
   if (panel.open) return changed();
+  away = false;
   if (panel.side) preferences.setItem(OPEN, "on");
   else {
     covering = true;
@@ -99,9 +103,15 @@ export function closePad() {
     if (lost && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
   });
 }
-/** The page has no pad any more: one over the chat doesn't come back by itself. */
-export function leavePad() {
+/** A new chat begins: the pad waits until somebody opens it. */
+export function beginWithoutPad() {
   covering = false;
+  away = true;
+  changed();
+}
+/** That chat isn't on the screen any more: in the next one the pad is as it was left. */
+export function endWithoutPad() {
+  away = false;
   changed();
 }
 /** For the tool's own button: closes the pad if it is this tool that shows. */

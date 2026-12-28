@@ -1,9 +1,10 @@
 import { seed } from "../support/account";
 import { at, expect, fitsWindow, go, graphLink, noOverflow, place, test } from "../support/app";
 
-test("start state is a blank composer under a greeting", async ({ open }) => {
+test("start state is a blank composer under today's review", async ({ open }) => {
   const { page, ui } = await open({ speech: "ok" });
-  await page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ada$/ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "New chat" }).waitFor();
+  await page.getByRole("region", { name: "Today’s review" }).waitFor();
   const box = ui.message;
   await expect(box).toHaveValue("");
   await expect(box, "the composer has focus").toBeFocused();

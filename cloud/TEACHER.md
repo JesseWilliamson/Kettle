@@ -248,7 +248,7 @@ something else; the app doesn't guess which, and no flag is stored.
 ## Drawing
 
 A pad at the right of the chat (`components/draw`, `lib/draw`), open until the
-person closes it. A new chat has none until its first message. The pen in the
+person closes it. A new chat begins without it, until somebody or the teacher opens it. The pen in the
 message box and on question cards shows and hides it. Its width and whether it is open are remembered for the account. It
 starts closed, and covers the chat, where there isn't room for both: under
 840 px for the two. The engine is our copy of parts of Excalidraw

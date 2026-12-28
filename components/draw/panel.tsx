@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { CoveredVoice } from "@/components/voice/talk";
 import { Offered } from "./offered";
 import { goesAlong, leaveOut, usePad } from "@/lib/draw/pads";
-import { closePad, leavePad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel, type Tool } from "@/lib/draw/panel";
+import { beginWithoutPad, closePad, endWithoutPad, PAD_MIN, resetWidth, resizePad, setRoom, togglePad, usePanel, type Tool } from "@/lib/draw/panel";
 import { touched } from "@/lib/draw/hands";
 import { usePaint } from "@/lib/draw/theme";
 import { plots } from "@/lib/plot/drafts";
@@ -58,16 +58,18 @@ function ToolButton({ tool, name, icon: Icon, className, disabled }: ButtonProps
 
 const Slot = createContext<HTMLElement | null>(null);
 
-/** The chat, with the pad beside or over it. `off` is for a chat that has nothing in it yet. */
-export function PadLayout({ padKey, uid, shown, off, children }: { padKey: string; uid: number; shown: boolean; off: boolean; children: ReactNode }) {
+/** The chat, with the pad beside or over it. `fresh` is for a chat that has nothing in it yet. */
+export function PadLayout({ padKey, uid, shown, fresh, children }: { padKey: string; uid: number; shown: boolean; fresh: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const { open: wanted, tool, side, width, most } = usePanel();
-  const open = wanted && !off;
+  const { open, tool, side, width, most } = usePanel();
   const plotting = tool === "plot";
-  useEffect(() => {
-    if (off) leavePad();
-  }, [off]);
+  // Only as it begins: the first message changes nothing beside the chat.
+  useLayoutEffect(() => {
+    if (!fresh) return;
+    beginWithoutPad();
+    return endWithoutPad;
+  }, []);
   useLayoutEffect(() => {
     const el = root.current!;
     const measure = () => setRoom(el.clientWidth);
@@ -80,7 +82,8 @@ export function PadLayout({ padKey, uid, shown, off, children }: { padKey: strin
   return (
     <div className="relative isolate flex min-h-0 flex-1" ref={root}>
       <Slot.Provider value={slot}>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col" inert={open && !side}>
+        {/* Out of reach once the pad lies over it. Not inert: in older Chromes, a text box that was takes no text any more. */}
+        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", open && !side && "invisible transition-[visibility] duration-220")}>
           {children}
         </div>
       </Slot.Provider>

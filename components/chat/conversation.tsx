@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
+import { cn } from "cn";
 import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
@@ -15,9 +16,11 @@ import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 import { Message, MessageDrawing, MessagePlot } from "./message";
+import { Start } from "./start";
 import { partsOf } from "@/lib/schema/chat";
 
-/** The messages and the composer. Replies stream in at the bottom. */
+/** The messages and the composer. Replies stream in at the bottom. While there are none, today's review is in their
+    place, so that the composer stays where it is when the first is sent. */
 export function Conversation({ session, messageId }: { session: Session; messageId?: string }) {
   const view = useSession(session);
   const scroller = useRef<HTMLDivElement>(null);
@@ -32,7 +35,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   const toEnd = useRef(() => {});
   toEnd.current = () => {
     const el = scroller.current;
-    if (!el || !pinned.current) return;
+    if (!el || !count || !pinned.current) return;
     el.scrollTop = el.scrollHeight;
     // A question taller than the window starts at its first line instead.
     const card = last?.question && document.getElementById("m-" + last.id)?.querySelector("[data-question-card]");
@@ -42,7 +45,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   useLayoutEffect(() => {
     pinned.current = true;
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && count) el.scrollTop = el.scrollHeight;
   }, [session, count && last?.role === "user" ? count : 0]);
   // What voice says lies over the end of the messages, so that nothing moves.
   // When that is more than a line, leave room to scroll past it.
@@ -51,9 +54,9 @@ export function Conversation({ session, messageId }: { session: Session; message
     if (!over.current || !el) return;
     const watch = new ResizeObserver(([entry]) => {
       const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14) + "px";
-      if (!list.current || list.current.style.paddingBottom === room) return;
-      list.current.style.paddingBottom = room;
-      if (pinned.current) el.scrollTop = el.scrollHeight;
+      if (el.style.getPropertyValue("--over") === room) return;
+      el.style.setProperty("--over", room);
+      if (pinned.current && list.current) el.scrollTop = el.scrollHeight;
     });
     watch.observe(over.current);
     return () => watch.disconnect();
@@ -72,7 +75,7 @@ export function Conversation({ session, messageId }: { session: Session; message
       width = el.clientWidth;
       if (!pinned.current) return;
       if (wrapped) toEnd.current();
-      else if (shrunk > 0) el.scrollTop += shrunk;
+      else if (shrunk > 0 && list.current) el.scrollTop += shrunk;
     });
     watch.observe(el);
     return () => watch.disconnect();
@@ -96,7 +99,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   return (
     <>
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]"
+        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", count && "[scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]")}
         ref={scroller}
         data-scroller
         onScroll={(e) => {
@@ -106,58 +109,62 @@ export function Conversation({ session, messageId }: { session: Session; message
           setBelow(gap > 240);
         }}
       >
-        <div
-          ref={list}
-          className="mx-auto flex w-[min(760px,calc(100%-40px))] flex-col gap-5 pt-2 pb-9 max-sm:w-[calc(100%-28px)] max-sm:gap-6"
-          role="log"
-          aria-label="Conversation"
-        >
-          {view.messages.map((m, i) => {
-            // The answered card above already shows this message.
-            if (m.answer) return null;
-            // The teacher opened this review: the person wrote nothing, and the plan stands first.
-            if (m.opens) return m.map && <MessageMap key={m.key ?? m.id} message={m} session={session} />;
-            const next = view.messages[i + 1];
-            const sent = next?.answer ? partsOf(next.drawing) : {};
-            return (
-              <Message
-                key={m.key ?? m.id}
-                message={m}
-                session={session}
-                highlight={flash === m.id}
-                latest={i === count - 1}
-                answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
-              >
-                {m.map && <MessageMap message={m} session={session} />}
-                {m.question && (
-                  <QuestionCard
-                    key={m.question.id}
-                    question={m.question}
-                    padKey={chatPad(view.chatId)}
-                    chatId={view.chatId}
-                    answered={next?.answer}
-                    drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
-                    plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
-                    files={next?.answer && !!next.files?.length && <SentFiles files={next.files} chatId={view.chatId} />}
-                    waiting={view.files.length}
-                    said={next?.spoken}
-                    skipped={!!next && !next.answer}
-                    disabled={view.busy}
-                    onSubmit={(answer, along) => {
-                      if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
-                      session.answer(answer, along);
-                    }}
-                  />
-                )}
-                {m.question && !next && (
-                  <OverPad>
-                    <QuestionText text={m.question.question} />
-                  </OverPad>
-                )}
-              </Message>
-            );
-          })}
-        </div>
+        {!count ? (
+          <Start />
+        ) : (
+          <div
+            ref={list}
+            className="mx-auto flex w-[min(760px,calc(100%-40px))] flex-col gap-5 pt-2 pb-(--over,36px) max-sm:w-[calc(100%-28px)] max-sm:gap-6"
+            role="log"
+            aria-label="Conversation"
+          >
+            {view.messages.map((m, i) => {
+              // The answered card above already shows this message.
+              if (m.answer) return null;
+              // The teacher opened this review: the person wrote nothing, and the plan stands first.
+              if (m.opens) return m.map && <MessageMap key={m.key ?? m.id} message={m} session={session} />;
+              const next = view.messages[i + 1];
+              const sent = next?.answer ? partsOf(next.drawing) : {};
+              return (
+                <Message
+                  key={m.key ?? m.id}
+                  message={m}
+                  session={session}
+                  highlight={flash === m.id}
+                  latest={i === count - 1}
+                  answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
+                >
+                  {m.map && <MessageMap message={m} session={session} />}
+                  {m.question && (
+                    <QuestionCard
+                      key={m.question.id}
+                      question={m.question}
+                      padKey={chatPad(view.chatId)}
+                      chatId={view.chatId}
+                      answered={next?.answer}
+                      drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
+                      plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
+                      files={next?.answer && !!next.files?.length && <SentFiles files={next.files} chatId={view.chatId} />}
+                      waiting={view.files.length}
+                      said={next?.spoken}
+                      skipped={!!next && !next.answer}
+                      disabled={view.busy}
+                      onSubmit={(answer, along) => {
+                        if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
+                        session.answer(answer, along);
+                      }}
+                    />
+                  )}
+                  {m.question && !next && (
+                    <OverPad>
+                      <QuestionText text={m.question.question} />
+                    </OverPad>
+                  )}
+                </Message>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
         <div className="absolute inset-x-0 bottom-full bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent before:to-background">
@@ -177,7 +184,7 @@ export function Conversation({ session, messageId }: { session: Session; message
         <Composer
           session={session}
           view={view}
-          placeholder={last?.question && !view.busy ? "Answer above or here" : "Reply"}
+          placeholder={!count ? "Ask anything" : last?.question && !view.busy ? "Answer above or here" : "Reply"}
           autoFocus
         />
         <LimitNotice className="text-center" />

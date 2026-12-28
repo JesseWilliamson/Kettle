@@ -526,8 +526,9 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   programs that use the account.
 - Under a reply, what the graph got with it: propositions Claude added, and gaps
   the answer before it showed (from the graph's provenance), each with Remove.
-- Main window: a chat. A new chat is a greeting over a blank composer. Its +
-  button, or typing @, attaches propositions, a drawing or a plot.
+- Main window: a chat. A new chat has today's review and the year of
+  days (`cloud/PRACTICE.md`) where its messages will be, and begins without the
+  pad. The composer's + button, or typing @, attaches propositions and files.
 - Graph: canvas of propositions and chains (each premise has its own arrow to
   the conclusion) and search. The proposition under the pointer, or the selected
   one, has a small card with its statement and how well it is known. A click on

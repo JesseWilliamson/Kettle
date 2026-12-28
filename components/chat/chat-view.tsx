@@ -14,7 +14,6 @@ import { chatAvailable } from "@/lib/account";
 import { useDrop } from "./attachments";
 import { ChatMenu, ChatTitle } from "./chat-header";
 import { Conversation } from "./conversation";
-import { Start } from "./start";
 
 export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: string }) {
   const session = sessionFor(chatId);
@@ -29,7 +28,7 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
         {view.chatId && <ChatMenu id={view.chatId} session={session} />}
       </ViewHeader>
       <ChatPathway session={session}>
-        <PadLayout padKey={chatPad(view.chatId)} uid={session.uid} shown={view.status !== "loading"} off={empty}>
+        <PadLayout padKey={chatPad(view.chatId)} uid={session.uid} shown={view.status !== "loading"} fresh={empty}>
           {view.status === "loading" ? (
             <div
               className="mx-auto my-6 grid w-[min(760px,calc(100%-40px))] gap-3.5 px-2.5 py-2 *:h-3 *:animate-pulse *:rounded-sm *:bg-secondary"
@@ -62,10 +61,8 @@ export function ChatView({ chatId, messageId }: { chatId?: string; messageId?: s
             >
               {view.loadError || "Check your connection and try again."}
             </EmptyState>
-          ) : view.messages.length ? (
-            <Conversation session={session} messageId={messageId} />
           ) : (
-            <Start session={session} />
+            <Conversation session={session} messageId={messageId} />
           )}
         </PadLayout>
       </ChatPathway>

@@ -1,6 +1,6 @@
 // Review (cloud/PRACTICE.md): the ring in the sidebar, the chat it is done in,
-// and the year on the start page. What is due and what counts is the server's
-// work (tests/server/review.test.ts).
+// and the start page, which has the ring large and the year. What is due and
+// what counts is the server's work (tests/server/review.test.ts).
 import type { Page } from "@playwright/test";
 import { seed } from "../support/account";
 import { at, expect, go, stream, test, type OpenOptions } from "../support/app";
@@ -18,7 +18,8 @@ function having(more: Parameters<typeof review>[1] = {}, options: OpenOptions = 
   db.review = review(now, more);
   return { clock: "flow", now, ...options, db };
 }
-const ring = (page: Page) => page.getByRole("button", { name: /^Review/ });
+const ring = (page: Page) => page.getByRole("button", { name: /^Review(:|$)/ });
+const today = (page: Page) => page.getByRole("region", { name: "Today’s review" });
 const year = (page: Page) => page.getByRole("grid", { name: "Answers on each day of the last year" });
 const day = (page: Page, name: string | RegExp) => page.getByRole("gridcell", { name });
 
@@ -142,9 +143,59 @@ test("addresses of the practice page there used to be lead to the start page", a
   await expect(ui.message).toBeVisible();
 });
 
+test.describe("today's review on the start page", () => {
+  test("says how far it is, as the sidebar does", async ({ open }) => {
+    for (const [more, count, line, action, side] of [
+      [{ goal: 0, done: 0 }, 0, "Nothing due today", "Review anyway", "ReviewNothing due"],
+      [{ done: 0 }, "0 of 10", "10 to review today", "Start review", "Review10 left"],
+      [{}, "6 of 10", "4 left today", "Continue review", "Review4 left"],
+      [{ done: 9 }, "9 of 10", "One left today", "Continue review", "Review1 left"],
+      [{ done: 10 }, 0, "Done for today", "Keep reviewing", "ReviewDone for today"],
+    ] as const) {
+      const { page } = await open(having(more));
+      await expect(today(page).getByText(line, { exact: true })).toBeVisible();
+      await expect(today(page).getByRole("button")).toHaveText(action);
+      await expect(ring(page)).toHaveText(side);
+      if (count) await expect(today(page)).toContainText(count);
+      else await expect(today(page)).not.toContainText(" of ");
+    }
+  });
+
+  test("its button opens the review", async ({ open }) => {
+    const { page, db } = await open(having());
+    await today(page).getByRole("button", { name: "Continue review" }).click();
+    await at(page, "/c/" + reviewId);
+    await expect(page.getByRole("form", { name: "Question" })).toBeVisible();
+    expect(db.reviews).toEqual([{}]);
+  });
+
+  test("its ring closes in front of them with the last one", async ({ open }) => {
+    const { page, db } = await open(having({ done: 9 }));
+    await expect(today(page)).toContainText("One left today");
+    db.review = review(now, { done: 10, row: 4 });
+    await page.clock.fastForward(301_000);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    // Hook: the moment of closing is only for the eye.
+    const closing = today(page).locator("[data-closing]");
+    await expect(closing).toHaveCount(1);
+    await expect(today(page)).toContainText("Done for today");
+    await expect(closing).toHaveCount(0);
+  });
+
+  test("can be asked for again when it didn't load", async ({ open }) => {
+    const o = having({}, { allowErrors: [/503/] });
+    o.db.fail["/v2/graph"] = { status: 503, error: "Away." };
+    const { page, db } = await open(o);
+    await expect(page.getByText("Couldn’t load your review.")).toBeVisible();
+    delete db.fail["/v2/graph"];
+    await page.getByRole("main").getByRole("button", { name: "Try again" }).click();
+    await expect(today(page)).toContainText("4 left today");
+  });
+});
+
 test.describe("the year on the start page", () => {
   test("shows answers by the person's own days, for the pointer, the keyboard and a screen reader", async ({ open }) => {
-    const { page } = await open(
+    const { page, ui } = await open(
       having({
         // Sydney is 11 hours ahead: the first two are on the 25th there, though not yet in Greenwich.
         answers: ["2026-12-24T13:05Z", "2026-12-24T13:40Z", "2026-12-25T12:59Z", "2026-12-25T13:00Z", "2026-03-02T04:00Z"].map(minutes),
@@ -153,18 +204,19 @@ test.describe("the year on the start page", () => {
     );
     await expect(day(page, "3 answers on Friday 25 December, review done")).toHaveCount(1);
     await expect(day(page, "1 answer on Saturday 26 December")).toHaveCount(1);
-    await expect(page.getByRole("gridcell"), "53 weeks, up to today").toHaveCount(371 - 1);
+    await expect(page.getByRole("gridcell"), "52 weeks, up to today").toHaveCount(52 * 7 - 1);
     await expect(page.getByText("5 answers in the last year, on 3 days, most of them on Friday 25 December: 3.")).toHaveCount(1);
 
     // Hook: the figures above a day are for the eye, a screen reader has the day's name.
     const figures = page.locator("[aria-hidden=true]", { hasText: /^(\d+|No) answers?/ });
     await day(page, /^3 answers on Friday 25/).hover();
     await expect(figures).toHaveText("3 answers · Friday 25 December · review done");
-    await page.getByRole("heading", { level: 1 }).hover();
+    await ui.message.hover();
     await expect(figures).toHaveCount(0);
 
-    // Today is the one stop for Tab, and the arrows go on from there.
-    for (let i = 0; i < 30 && !(await day(page, /^1 answer on Saturday 26/).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    // Today is the one stop for Tab, right before the message box, and the arrows go on from there.
+    await ui.message.focus();
+    await page.keyboard.press("Shift+Tab");
     await expect(day(page, /^1 answer on Saturday 26/)).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(day(page, /^3 answers on Friday 25/)).toBeFocused();
@@ -192,6 +244,21 @@ test.describe("the year on the start page", () => {
     await ui.send.click();
     await ui.replies.getByText("Euclid proved").waitFor();
     await expect(year(page)).toHaveCount(0);
+    expect(await ui.message.boundingBox()).toEqual(before);
+  });
+
+  test("is as wide as the message box, and gives way to the ring in a short window", async ({ open }) => {
+    const { page, ui } = await open(having({}, { width: 1440, height: 900 }));
+    const [box, grid] = [(await ui.composer.boundingBox())!, (await year(page).boundingBox())!];
+    expect(Math.abs(grid.width - box.width), "the width").toBeLessThan(3);
+    expect(Math.abs(grid.x - box.x), "the left edge").toBeLessThan(3);
+    for (const [height, shown] of [[700, true], [480, true], [420, false], [300, false]] as const) {
+      await page.setViewportSize({ width: 1440, height });
+      await expect(year(page), "at " + height).toHaveCount(shown ? 1 : 0);
+      await expect(today(page).getByRole("button")).toBeInViewport({ ratio: 1 });
+      await expect(ui.composer).toBeInViewport({ ratio: 1 });
+      if (shown) await expect(year(page)).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test("shows whole weeks as far as they fit on a phone, and nothing to a new account", async ({ open }) => {
@@ -209,5 +276,7 @@ test.describe("the year on the start page", () => {
     const fresh = await open({ db, clock: "flow", now });
     await expect(ring(fresh.page)).toHaveText("ReviewNothing due");
     await expect(year(fresh.page)).toHaveCount(0);
+    await expect(today(fresh.page)).toHaveCount(0);
+    await expect(fresh.page.getByText(/^Your review for each day will be here/)).toBeVisible();
   });
 });
