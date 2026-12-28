@@ -1,8 +1,8 @@
-// What stood on the whiteboard and the calculator of a chat while somebody talked,
+// What stood on the whiteboard and the calculator of a chat since its last message,
 // from one change to the next. States are kept and not pictures: what didn't change
-// is the same object in all of them, so one costs next to nothing. The teacher sees
-// some of them with the next message (moments.ts, shoot.ts). Until then they are
-// only in this page's memory.
+// is the same object in all of them, so one costs next to nothing. If the next message
+// is said aloud, the teacher sees some of them (moments.ts, shoot.ts). Until then they
+// are only in this page's memory.
 import type { Mark } from "@/lib/draw/pads";
 import type { Box } from "@/lib/draw/place";
 import type { Plot } from "@/lib/plot/state";
@@ -58,10 +58,10 @@ export function createStates(on: Pad) {
     thingsOn(look).forEach((e) => since.set(e.id, 0));
   }
   /** It looks like this now, and not by a step of theirs: with marks of the teacher's, or seen from elsewhere. */
-  function is(look: Look) {
+  function is(look: Look, seen = false) {
     const last = states.at(-1);
     if (last) states[states.length - 1] = { ...last, ...shared(look, last), picture: undefined };
-    else begin(look, true);
+    else begin(look, seen);
   }
   function step(look: Look, { at, to, gone, altered = [] }: Step) {
     const last = states.at(-1);
@@ -96,26 +96,34 @@ export function createStates(on: Pad) {
 export type States = ReturnType<typeof createStates>;
 
 // By chat ------------------------------------------------------------------------
+/** Nobody works in more at once. */
+const MOST_CHATS = 3;
 type Kept = Record<Pad, States> & { sent?: Record<Pad, readonly State[]> };
 const chats = new Map<string, Kept>();
-export const statesOf = (key: string, on: Pad): readonly State[] => chats.get(key)?.[on].all() ?? [];
-
-/** Somebody begins to talk in a chat, with this on its pads. `sent`: the teacher has it. */
-export function keepStates(key: string, board: Look & { sent?: boolean }, plot: Look & { sent?: boolean }) {
-  const kept: Kept = { board: createStates("board"), plot: createStates("plot") };
-  if (board.scene) kept.board.begin({ scene: board.scene }, board.sent);
-  if (plot.plot) kept.plot.begin({ plot: plot.plot }, plot.sent);
-  chats.clear();
-  chats.set(key, kept);
+let on = true;
+/** Turned off in Settings, there is nothing to keep them for. */
+export function keepStates(keep: boolean) {
+  on = keep;
+  if (!on) chats.clear();
 }
-export const keepNoStates = () => chats.clear();
+export const statesOf = (key: string, pad: Pad): readonly State[] => chats.get(key)?.[pad].all() ?? [];
 
+/** The ones of a chat, from when one of its pads is open. A note's drawing is nobody's to see. */
+function kept(key: string): Kept | undefined {
+  if (!on || !/^(c_|new\/)/.test(key)) return;
+  const mine: Kept = chats.get(key) ?? { board: createStates("board"), plot: createStates("plot") };
+  // The one that was worked in last is at the end.
+  chats.delete(key);
+  chats.set(key, mine);
+  if (chats.size > MOST_CHATS) chats.delete(chats.keys().next().value!);
+  return mine;
+}
 /** The person has changed something. */
-export const stepped = (key: string, on: Pad, look: Look, step: Step) => chats.get(key)?.[on].step(look, step);
-/** A pad looks like this now, and not by a step of theirs. */
-export const looksLike = (key: string, on: Pad, look: Look) => chats.get(key)?.[on].is(look);
+export const stepped = (key: string, pad: Pad, look: Look, step: Step) => kept(key)?.[pad].step(look, step);
+/** A pad looks like this now, and not by a step of theirs. `sent`: the teacher has it. */
+export const looksLike = (key: string, pad: Pad, look: Look, sent?: boolean) => kept(key)?.[pad].is(look, sent);
 /** Something else was put on a pad. */
-export const showsAnother = (key: string, on: Pad, look: Look) => chats.get(key)?.[on].begin(look);
+export const showsAnother = (key: string, pad: Pad, look: Look) => kept(key)?.[pad].begin(look);
 
 /** A message is being sent, with how the pads look now. */
 export function statesSent(key: string) {

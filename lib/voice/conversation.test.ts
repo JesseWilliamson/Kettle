@@ -418,6 +418,7 @@ test("dictation with a streaming service: its turns end nothing, and a failure c
   ends[0].again();
   await vi.advanceTimersByTimeAsync(200);
   expect(ends[1].text).toBe("two words more");
+  expect(ends[1].said.map((w: { text: string }) => w.text)).toEqual(["two", "words", "more"]);
   expect(state).toMatchObject({ broken: [], open: 0 });
 });
 
@@ -463,6 +464,43 @@ test("dictation: words, none, a failure that can be tried again, and cancelling"
   cancelled.dictation.finish();
   await vi.advanceTimersByTimeAsync(10);
   expect(cancelled.ends).toEqual([{}]);
+});
+
+test("dictation: when each word was said, as far as that is known", async () => {
+  const begun = Date.now();
+  const dictate = (when?: () => { text: string; at: number }[]) => {
+    const ends: any[] = [];
+    let words!: (text: string) => void;
+    const dictation = createDictation(
+      {
+        shares: false,
+        openMic: async () => ({ level: () => 0, mute() {}, close() {} }),
+        transcriber: { ownMic: true, turns: false, start: (on) => ((words = on.words!), { hear() {}, cancel() {}, finish: async () => "this bit is wrong", when }) },
+      },
+      { phase() {}, over: (end) => ends.push(end) },
+    );
+    return { dictation, ends, words: (text: string) => words(text) };
+  };
+  const live = dictate();
+  await vi.advanceTimersByTimeAsync(3000);
+  live.words("this bit");
+  await vi.advanceTimersByTimeAsync(5000);
+  live.words("this bit is wrong");
+  live.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  const { said } = live.ends[0];
+  expect(said.map((w: any) => w.text)).toEqual(["this", "bit", "is", "wrong"]);
+  for (const [i, [from, to]] of [[2, 3], [2, 3], [7, 8], [7, 8]].entries()) expect(said[i].at - begun, said[i].text).toSatisfy((ms: number) => ms >= from * 1000 && ms <= to * 1000);
+  const exact = ["this", "bit", "is", "wrong"].map((text, i) => ({ text, at: begun + i * 1000 }));
+  const service = dictate(() => exact);
+  service.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(service.ends[0].said).toEqual(exact);
+  const silent = dictate();
+  await vi.advanceTimersByTimeAsync(3000);
+  silent.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(silent.ends[0], "only the text at the end: it would be a guess").toEqual({ text: "this bit is wrong", trouble: undefined });
 });
 
 test("maths is put in better words while something else is read, and nobody waits for them for long", async () => {

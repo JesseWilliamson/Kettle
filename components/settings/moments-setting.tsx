@@ -19,7 +19,7 @@ const means: Record<Fidelity, string> = {
   detailed: `Up to ${LEVELS.detailed.most} sharper pictures with a message, one every few seconds while you work.`,
 };
 
-/** How much the teacher sees of what stood on the whiteboard and the calculator while somebody talked. */
+/** How much the teacher sees of what stood on the whiteboard and the calculator before something was said. */
 export function MomentsSetting() {
   const [level, setLevel] = useState<Fidelity>();
   /** What the server has, what is chosen, and the save that is under way. */
@@ -48,7 +48,7 @@ export function MomentsSetting() {
             Pictures while you talk
           </span>
           <p id="about-moments" className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
-            When you talk as you work on the whiteboard or the calculator, the teacher also sees what was there just then, even if you have erased it since. More pictures use more of your AI budget.
+            When you talk or dictate, the teacher also sees what was on the whiteboard and the calculator while you worked, even if you have erased it since. More pictures use more of your AI budget.
           </p>
         </div>
         <Segments wide aria-labelledby="moments-label" aria-describedby="about-moments" options={levels} value={level ?? ""} disabled={!level} onValueChange={change} />

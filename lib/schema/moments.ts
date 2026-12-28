@@ -1,5 +1,5 @@
-// Pictures of what stood on the whiteboard and the calculator while somebody
-// talked. The page makes them (lib/timeline/shoot.ts), and they go with one
+// Pictures of what stood on the whiteboard and the calculator before something was
+// said aloud. The page makes them (lib/timeline/shoot.ts), and they go with one
 // message, for its reply alone (lib/server/moments.ts).
 import { z } from "zod";
 import { At } from "./timeline";
