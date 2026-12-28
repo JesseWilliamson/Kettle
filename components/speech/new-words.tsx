@@ -10,7 +10,8 @@ import { failure } from "@/lib/api";
 import type { Fresh, WordsChange } from "@/lib/schema/words";
 import { sayByItself } from "@/lib/speech/by-itself";
 import { playPhrase, useSpeaks } from "@/lib/speech/player";
-import { changeWords, spokenOf, useWords } from "@/lib/speech/words";
+import { spokenOf } from "@/lib/speech/text";
+import { changeWords, useWords } from "@/lib/speech/words";
 import { dirOf, ListenButton } from "./parts";
 import { usePhrases } from "./phrase";
 

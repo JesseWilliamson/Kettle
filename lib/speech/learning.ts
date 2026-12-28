@@ -53,6 +53,11 @@ export function useLearningOf(lang: string): Learning | null | undefined {
   useEffect(() => void loadLearning().catch(() => {}), []);
   return store((s) => s.learning && (s.learning.find((l) => l.lang === lang) ?? null));
 }
+/** Those of "vi es" that they learn. Asks only when there are some. */
+export function useLearnt(langs: string): string {
+  useEffect(() => void (langs && loadLearning().catch(() => {})), [langs]);
+  return store((s) => (langs ? langs.split(" ").filter((lang) => s.learning?.some((l) => l.lang === lang)).join(" ") : ""));
+}
 /** Whether it is one of them, as far as that is known by now. */
 export const isLearning = (lang: string): boolean => !!store.getState().learning?.some((l) => l.lang === lang);
 /** Tells when any of it changes. */
