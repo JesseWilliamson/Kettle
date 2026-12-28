@@ -309,6 +309,7 @@ const groups: [string, [string, ...string[]][]][] = [
     ["Read off a curve", "Press on it"],
     ["Follow it", "←", "→"],
     ["Keep a label open", "Click the point"],
+    ["Delete the row", "Delete", "Backspace"],
   ]],
   ["Anywhere", [
     ["Undo", "Ctrl+Z"],

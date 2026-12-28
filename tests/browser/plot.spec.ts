@@ -66,6 +66,41 @@ test("a letter without a value becomes a slider, which moves the curve and plays
   expect((await plot.rows())[1]).toBe(stopped);
 });
 
+test("a point that is taken stops the slider that moves it, and stays with the hand", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,2)", "a=1");
+  await plot.shows(DARK.accent);
+  await plot.row(1).getByRole("button", { name: "Play" }).click();
+  await expect.poll(async () => (await plot.rows())[1]).not.toBe("a=1");
+  // It comes to a finger's width of the pointer sooner or later.
+  await expect(async () => {
+    await plot.move(Number((await plot.rows())[1]!.slice(2)) + 0.1, 2);
+    await page.mouse.down();
+    await expect(plot.row(1).getByRole("button", { name: "Play" })).toBeVisible({ timeout: 200 }).finally(() => page.mouse.up());
+  }).toPass();
+  const stopped = (await plot.rows())[1];
+  await plot.wait(300);
+  expect((await plot.rows())[1]).toBe(stopped);
+});
+
+test("a slider goes out to a value beyond its ends, which a touch doesn't lose", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("a=25");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  await page.mouse.move(x + width - 8, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 4, y + height / 2);
+  expect(await plot.rows()).toEqual(["a=25"]);
+  await page.mouse.move(x + width - 28, y + height / 2);
+  await page.mouse.up();
+  const value = Number((await plot.rows())[0]!.slice(2));
+  expect(value).toBeGreaterThan(15);
+  expect(value).toBeLessThan(25);
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+});
+
 test("drag points, trace a curve and read off where curves meet", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(2,3)", "(a,-2)", "a=1", "y=x^2-4");
@@ -93,7 +128,7 @@ test("places worth knowing are told exactly, and stay open until another click",
   await plot.type("y=sin(x)", "(a,-2)", "a=-5");
   await plot.shows(DARK.accent);
   await plot.click(1, Math.sin(1));
-  await plot.move(Math.PI, 0);
+  await plot.finds(Math.PI, 0, "(π, 0)");
   await expect(plot.labels).toHaveText(["(π, 0)"]);
   const near = await plot.at(Math.PI, 0);
   await page.mouse.move(near.x + 40, near.y + 40);
@@ -118,14 +153,54 @@ test("places worth knowing are told exactly, and stay open until another click",
   await plot.move(-8, 6);
   await plot.move(Math.PI / 2, 1);
   await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
-  // They belong to the curve in hand. That of a point goes where the point goes.
+  // They stay when something else is taken, until what is typed changes. That of a point goes where the point goes.
   await plot.click(-5, -2);
   await plot.move(-8, 6);
-  await expect(plot.labels).toHaveText(["(−5, −2)"]);
+  await expect(plot.labels).toHaveText(["(−5, −2)", "(π, 0)"]);
   await plot.row(2).getByRole("slider").press("End");
   await expect(plot.labels).toHaveText(["(10, −2)"]);
   await plot.click(-8, 6);
   await expect(plot.labels).toHaveCount(0);
+});
+
+test("what is open on one curve stays while another is read off", async ({ open }) => {
+  const { plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // What is worth knowing on a curve is worked out once it is in hand.
+  await plot.click(2.5, 2.25);
+  await plot.finds(2, 0, "(2, 0)");
+  await plot.click(2, 0);
+  await plot.click(-6, 6);
+  await plot.finds(0, 0, "(0, 0)");
+  await plot.click(0, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)", "(2, 0)"]);
+  // A click closes one, though its curve isn't in hand any more.
+  await plot.click(2, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)"]);
+  await plot.click(2, 0);
+  await plot.click(-8, -6);
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("a curve that was clicked goes with Delete, and Undo brings it back", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // Nothing is in hand after a click on the paper.
+  await plot.click(-8, -6);
+  await page.keyboard.press("Delete");
+  expect(await plot.rows()).toHaveLength(2);
+  for (const key of ["Delete", "Backspace"]) {
+    await plot.click(2.5, 2.25);
+    await page.keyboard.press(key);
+    expect(await plot.rows()).toEqual(["y=-x"]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(plot.rows).toEqual(["y=x^2-4", "y=-x"]);
+    await plot.shows(DARK.accent);
+  }
 });
 
 test("a point that runs on a curve says where it is, not where the pointer is", async ({ open }) => {
@@ -206,6 +281,7 @@ test("labels that are near each other don't cover each other", async ({ open }) 
   await plot.type("y=x(x-1)(x-2)");
   await plot.shows(DARK.accent);
   await plot.click(2.5, 1.875);
+  await plot.finds(0, 0, "(0, 0)");
   for (const x of [0, 1, 2]) await plot.click(x, 0);
   await plot.move(-5, 5);
   await expect(plot.labels).toHaveText(["(2, 0)", "(0, 0)", "(1, 0)"]);
@@ -214,6 +290,27 @@ test("labels that are near each other don't cover each other", async ({ open }) 
   expect(boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => covers(a, b)))).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(plot.labels).toHaveCount(0);
+});
+
+test("what is read off isn't under the buttons", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,b)", "a=1", "b=2");
+  await plot.shows(DARK.accent);
+  const zoom = (await plot.surface.getByRole("group", { name: "Zoom" }).boundingBox())!;
+  const menu = (await plot.button("Plot in 3D").boundingBox())!;
+  await plot.move(1, 2);
+  await page.mouse.down();
+  // Beside them, under them, and up to the group above.
+  for (const [dx, dy] of [[-4, 0.5], [0.5, 0.2], [0.5, 0.8], [0.5, -0.1]]) {
+    await page.mouse.move(zoom.x + (dx < 0 ? dx : dx * zoom.width), zoom.y + dy * zoom.height, { steps: 4 });
+    await expect
+      .poll(async () => {
+        const { x, y, width, height } = (await plot.readout.boundingBox())!;
+        return [zoom, menu].some((b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height);
+      })
+      .toBe(false);
+  }
+  await page.mouse.up();
 });
 
 test("what is read off keeps off the curve, whose row comes into sight", async ({ open }) => {
@@ -244,12 +341,21 @@ test("from near, two places that differ read differently", async ({ open }) => {
   const axes = page.getByRole("dialog", { name: "Axes" });
   await axes.getByRole("textbox", { name: "x to" }).fill("1234.51");
   await axes.getByRole("textbox", { name: "x from" }).fill("1234.5");
+  // As it is, but said: y would go along with x.
+  for (const end of ["y from", "y to"]) {
+    const box = axes.getByRole("textbox", { name: end });
+    const value = await box.inputValue();
+    await box.fill("");
+    await box.fill(value);
+  }
   await axes.getByRole("button", { name: "Done" }).click();
   await plot.shows(DARK.accent);
   const read: string[] = [];
   for (const along of [2, 2.2]) {
     await plot.move(along, along);
     await page.mouse.down();
+    // The one before is still written there for a moment.
+    if (read.length) await expect(plot.readout).not.toHaveText(read[0]);
     await expect(plot.readout).toHaveText(/^\(1234\.506\d*, 2(\.\d+)?\)$/);
     read.push((await plot.readout.textContent())!);
     await page.mouse.up();
@@ -752,6 +858,48 @@ test("zoom, move, the axes in detail and the way back", async ({ open }) => {
   await plot.menu("Polar grid");
 });
 
+test("each drag of the paper and each turn of the wheel is a step to undo, and a click isn't", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x");
+  await plot.shows(DARK.accent);
+  const home = plot.button("Back to the start view");
+  const near = async (x: number) => expect.poll(async () => (await plot.ends()).x[0]).toBeCloseTo(x, 1);
+  const undo = () => plot.canvas.press("Control+z");
+  await plot.drag([-6, 4], [-4, 4]);
+  await near(-12);
+  await plot.drag([-6, 4], [-3, 4]);
+  await near(-15);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+  await undo();
+  await near(-15);
+  await undo();
+  await near(-12);
+  // The button does the same.
+  await plot.button("Undo").click();
+  await expect(home).toBeDisabled();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  // A press that shakes by a pixel or two leaves neither a trace nor a step.
+  const { x, y } = await plot.at(-6, 4);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y + 1);
+  await page.mouse.up();
+  await expect(home).toBeDisabled();
+  await expect(plot.button("Redo")).toBeEnabled();
+  await undo();
+  expect(await plot.rows()).not.toEqual(["y=x"]);
+  await plot.button("Redo").click();
+  await plot.button("Redo").click();
+  await near(-12);
+  // Nor does undoing a formula move the view.
+  await plot.row(0).locator("math-field").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("+1");
+  await plot.button("Undo").click();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  await near(-12);
+});
+
 test("axes in parts of π and in powers of ten, with the same numbers in view", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("y=x^2");
@@ -907,6 +1055,28 @@ test("copy the plot as an image", async ({ open }) => {
     return [image.width, image.height];
   });
   expect(Math.min(...size)).toBeGreaterThan(400);
+});
+
+test("a finger that scrolls the list from a slider leaves its value, and one along it moves it", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  await plot.type("a=1", "y=ax", "b=2", "c=3", "d=4", "k=5");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (dx: number, dy: number) => {
+    const [x, y] = [box.x + box.width * 0.2, box.y + box.height / 2];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(0, -60);
+  await expect.poll(async () => (await slider.boundingBox())!.y).toBeLessThan(box.y - 20);
+  expect((await plot.rows())[0]).toBe("a=1");
+  await slider.scrollIntoViewIfNeeded();
+  Object.assign(box, await slider.boundingBox());
+  await swipe(box.width * 0.6, 0);
+  await expect.poll(async () => Number((await plot.rows())[0]!.slice(2))).toBeGreaterThan(4);
 });
 
 test("on a phone: typed with its own keys, over the chat, and done", async ({ open }) => {
