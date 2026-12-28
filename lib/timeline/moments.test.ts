@@ -103,6 +103,27 @@ test("a long time at work stays within the limits, and what was taken back wins"
   }
 });
 
+test("undo pressed again and again is one act, and shows how it was before", () => {
+  const work = atWork(handwritten("3x + 5 = 14", 0, 0));
+  const strokes = work.write(handwritten("3x = 9", 0, 90));
+  work.wait(2500);
+  const begun = work.now();
+  for (const stroke of [...strokes].reverse()) {
+    work.erase([stroke]);
+    work.wait(150);
+  }
+  work.wait(2000);
+  const again = work.now();
+  work.erase(work.states.all().at(-1)!.scene!.slice(0, 1));
+  work.wait(2000);
+  expect(work.states.all().filter((s) => s.lost).map((s) => s.till), "and later on another one").toEqual([begun, again]);
+  for (const level of levels) {
+    const list = choose(work.states.all(), [], LEVELS[level]);
+    expect(list.map((s) => s.till), level).toEqual([begun, again]);
+    expect(has(list[0], strokes)).toBe(true);
+  }
+});
+
 test("what was dragged or nudged is shown where it was, once, and gives way to what was erased", () => {
   const box = (x: number, version: number) => ({ ...shape("rectangle", x, 150, 80, 60), id: "box", version });
   const states = createStates("board");

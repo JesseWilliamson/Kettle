@@ -565,11 +565,13 @@ The teacher works on the same pad, with one tool, `use_whiteboard`
 
 What the person changes on the whiteboard and the calculator is noted in the page as
 it happens (`lib/timeline`): when, what, in which order, and what it was before.
-Strokes that follow each other are one change. A slider or formula says what it was and what it became: "changed
+Strokes that follow each other are one change, and so are deletions within a second, such
+as undo pressed ten times. A slider or formula says what it was and what it became: "changed
 row 2 from $c=1$ to $c=4$". When it stood for a second it stopped there, and the next move is
 a line of its own; so is the way back of a slider that turns, up to three times on end. The
 part of the calculator that is shown and its settings (degrees, axes, grid, 3D) are told the
-same way, and of a thing that was moved, where it was. All of it is only in memory, so it is lost
+same way, and of a thing that was moved, where it was. What was said has the time of its first
+and its last word. All of it is only in memory, so it is lost
 when the page is reloaded before a message is sent. It goes with the next message as `timeline`,
 and `lib/server/timeline.ts` makes at most 60 lines of it, with the names of the
 lists. That text is stored with the message and deleted with the chat. A pad that
@@ -596,8 +598,8 @@ is left out isn't told of.
   the states to show (`moments.ts`): what they took back or altered after it had stood for a
   second, as it was just before, then the same for what they moved and for another view of the
   calculator, then what was there when a sentence began and where they
-  stopped, never two alike and never the newest.
-  While a slider is dragged a state stays every quarter
+  stopped, never two alike and never the newest. Changes less than a second apart are one act,
+  with a picture from before the first. While a slider is dragged a state stays every quarter
   of a second, so there is one for what is said meanwhile. A picture has only the part that was
   worked on, in a size in which the writing can be read (`shots`). They are painted one at a
   time while the pen is up (`shoot.ts`), and a message waits 250 ms for them at most: what

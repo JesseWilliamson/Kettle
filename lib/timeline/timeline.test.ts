@@ -27,6 +27,14 @@ test("strokes that follow each other are one change, and what is typed or dragge
   expect(takeTimeline(key), "once").toEqual({});
 });
 
+test("undo pressed again and again is one deletion, whatever is said meanwhile", () => {
+  const gone = (at: number, id: string, was = "handwriting"): Change => ({ at, on: "board", do: "remove", ids: [id], was, to: at + 20 });
+  ["a", "b", "c"].forEach((id, i) => note(key, gone(1000 + i * 150, id)));
+  note(key, gone(1500, "t", "“x = 3”"));
+  note(key, gone(4000, "d"));
+  expect(takeTimeline(key).timeline?.changes).toEqual([{ at: 1000, on: "board", do: "remove", ids: ["a", "b", "c", "t"], was: "handwriting, “x = 3”", to: 1520 }, gone(4000, "d")]);
+});
+
 test("it moves with a new chat, comes back from a message that failed, and leaves out what is left out", () => {
   note("new/message", add(1, "a"));
   moveTimeline("new/message", key);

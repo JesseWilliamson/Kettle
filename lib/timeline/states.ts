@@ -23,7 +23,7 @@ export type State = Look & {
   /** When it had come to look like this, and when the next change began. */
   at: number;
   till: number;
-  /** That change took away or altered something that had stood. */
+  /** That change took away or altered something that had stood, and wasn't part of taking back what went just before. */
   lost?: boolean;
   /** Or else it moved something that had stood, or the calculator's view. */
   moved?: boolean;
@@ -53,6 +53,8 @@ export function createStates(on: Pad) {
   let states: State[] = [];
   /** Since when each thing is there as it is. */
   const since = new Map<string, number>();
+  /** The last step took something back. */
+  let taking = false;
 
   function begin(look: Look, seen = false, at = Date.now()) {
     states = [{ on, at, till: Infinity, ...shared(look), ...(seen ? { seen } : {}) }];
@@ -71,8 +73,10 @@ export function createStates(on: Pad) {
     const stood = (ids: readonly string[]) => ids.some((id) => at - (since.get(id) ?? 0) >= STOOD_MS);
     const takes = stood(gone);
     last.till = at;
-    last.lost = takes;
+    // Undo pressed ten times is one act, and what counts is how it was before the first.
+    last.lost = takes && !(taking && at - last.at < STOOD_MS);
     last.moved = !takes && stood(moved);
+    taking = takes;
     for (const { id } of thingsOn(look)) if (!since.has(id)) since.set(id, to);
     // Anew from now on: else each step of a slider would count, and each letter of a formula.
     for (const id of [...gone, ...moved, ...altered]) since.set(id, to);

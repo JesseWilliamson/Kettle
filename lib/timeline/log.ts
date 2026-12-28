@@ -56,6 +56,11 @@ export function note(key: string, change: Change, anew = false) {
   if (last && change.on === "board" && change.do === "add" && last.do === "add" && gap(last) < PART_MS) {
     last.to = till;
     last.ids = [...last.ids, ...change.ids].slice(0, 400);
+  } else if (last && change.on === "board" && change.do === "remove" && last.do === "remove" && gap(last) < STOOD_MS) {
+    // Undo pressed ten times, or the eraser going on.
+    last.to = till;
+    last.ids = [...last.ids, ...change.ids].slice(0, 400);
+    if (change.was && !last.was?.includes(change.was)) last.was = [last.was, change.was].filter(Boolean).join(", ").slice(0, 400);
   } else if (before && gap(before) < (anew ? STOOD_MS : CHANGING_MS) && (change.do === before.do || (before.do === "add" && change.do === "change"))) {
     const next = goOn(before, change, till);
     if (next) log.push(next);

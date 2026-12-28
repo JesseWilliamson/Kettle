@@ -43,7 +43,7 @@ test("where a slider went, what the calculator showed, and from where a thing wa
   expect(lines).toEqual([
     "0:00 said “it”",
     "0:00–0:02 changed row 2 from $c=1$ to $c=4$",
-    "0:00 said “goes up and up and now it touches the axis”",
+    "0:00–0:03 said “goes up and up and now it touches the axis”",
     "0:03–0:05 changed the view from x −10 to 10, y −8 to 8 to x −20 to 20, y −16 to 16",
     "0:06–0:08 changed the settings from radians to degrees",
     "0:09 moved b1, which was at (100, 50)",

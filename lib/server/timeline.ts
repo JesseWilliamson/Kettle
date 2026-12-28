@@ -119,7 +119,7 @@ function linesOf({ changes = [], said = [] }: Timeline, input: Input) {
   const lines: { at: number; to?: number; text: string }[] = [];
   let words: Word[] = [];
   const speak = () => {
-    if (words.length) lines.push({ at: words[0].at, text: `said “${words.map((w) => w.text).join(" ")}”` });
+    if (words.length) lines.push({ at: words[0].at, to: words.at(-1)!.at, text: `said “${words.map((w) => w.text).join(" ")}”` });
     words = [];
   };
   const rest = [...said];
