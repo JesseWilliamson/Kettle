@@ -117,6 +117,8 @@ function fakeEar() {
   } as any;
 }
 
+export { listenIn, played } from "./speech";
+
 /** An account that has chosen its Vietnamese voice. */
 export function learner(voice = "v_hien") {
   const db = seed();

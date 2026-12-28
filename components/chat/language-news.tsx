@@ -13,7 +13,7 @@ import { useLearningOf } from "@/lib/speech/learning";
 
 const SAYS: Record<LearningNews["did"], (name: string) => string> = {
   saved: (name) => `${name} is in your languages now.`,
-  changed: (name) => `${name} is changed in your languages.`,
+  changed: (name) => `Your ${name} settings were changed.`,
   stopped: (name) => `${name} isn’t in your languages any more. Your words are kept.`,
   declined: (name) => `You won’t be offered ${name} lessons again.`,
 };
@@ -32,9 +32,9 @@ function News({ lang, did, accent }: LearningNews) {
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Languages className="size-[15px] flex-none text-brand" aria-hidden="true" />
-      <span className="min-w-0 text-pretty">{SAYS[did](languageName(lang) + (learns && accent ? ` (${accent})` : ""))}</span>
+      <span className="min-w-0 text-pretty">{SAYS[did](languageName(lang) + (did === "saved" && accent ? ` (${accent})` : ""))}</span>
       <Button asChild variant="link" size="text" className="text-[13px] pointer-coarse:min-h-10">
-        <ViewLink to={{ view: "settings", section: "languages" }}>{learns && voiceHost && now && !now.voice ? "Choose its voice" : learns ? "See its settings" : "Your languages"}</ViewLink>
+        <ViewLink to={{ view: "settings", section: "languages" }}>{learns && voiceHost && now && !now.voice ? "Choose a voice" : did === "saved" ? "See its settings" : did === "changed" ? "See them" : "Your languages"}</ViewLink>
       </Button>
     </li>
   );

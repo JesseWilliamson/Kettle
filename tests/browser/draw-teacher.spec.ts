@@ -31,7 +31,7 @@ const teaching = (steps: Steps, shows = "Where to look again") => (input: any, {
 };
 const ring: Steps = [{ do: "circle", on: ["b1"] }, { do: "write", text: "Try $\\frac{a}{b}$", place: "below", of: "b1" }];
 const card = (page: Page) => page.getByRole("figure", { name: /^On the whiteboard:/ });
-const over = (page: Page) => page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+const over = (page: Page) => page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
 const own = (things: any[]) => things.filter((t) => !t.id.startsWith("teacher"));
 const theirs = (things: any[] = []) => things.filter((t) => t.id.startsWith("teacher"));
 

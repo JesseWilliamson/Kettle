@@ -2,6 +2,7 @@
 // shows, in the ranges the server accepts.
 import type { SentenceScore, WordScore } from "pronunciada";
 import type { Reading, SpokenWord } from "@/lib/schema/speech";
+import { settle } from "./doubt";
 import { heard } from "./scores";
 
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -23,7 +24,8 @@ function toneOf(word: WordScore, lang: string): SpokenWord["tone"] {
   return { prob: chance(word.tone_prob), ...(expected && { expected }) };
 }
 
-export function readingOf(score: SentenceScore, { seconds, judge, lang }: { seconds: number; judge: string; lang: string }): Reading {
+export function readingOf(judged: SentenceScore, { seconds, judge, lang }: { seconds: number; judge: string; lang: string }): Reading {
+  const score = settle(judged);
   // Notes for programs, such as "no_pron:…", have no spaces after their name.
   const warnings = score.warnings.filter((w) => /^[a-z']+ /i.test(w)).map((w) => w.slice(0, 200));
   return {
