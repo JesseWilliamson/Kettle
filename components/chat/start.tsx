@@ -1,5 +1,7 @@
 "use client";
 
+import { Logo } from "@/components/logo";
+import { Stats } from "@/components/review/stats";
 import { Today } from "@/components/review/today";
 import { Year } from "@/components/review/year";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,14 @@ import { ViewLink } from "@/components/view-link";
 import { chatAvailable } from "@/lib/account";
 import { loadGraph, useApp } from "@/lib/store";
 import "./start.css";
+
+/** What stands over the composer of a new chat. */
+export const Ask = () => (
+  <h1 className="mt-auto flex items-center justify-center gap-3 px-4 pt-4 pb-6 text-center text-[27px] leading-tight font-semibold tracking-[-0.02em] text-balance max-sm:gap-2.5 max-sm:pb-5 max-sm:text-[22px]">
+    <Logo className="size-[30px] flex-none max-sm:size-[25px]" />
+    What do you want to learn?
+  </h1>
+);
 
 /** What a new chat has under its composer: the year, and under it today's review. Where there isn't room for both, the review. */
 export function Start() {
@@ -16,7 +26,6 @@ export function Start() {
   const fresh = !!graph && !graph.nodes.length && !review?.answers.length;
   return (
     <div className="start">
-      <h1 className="sr-only">New chat</h1>
       {review && graph ? (
         <div className="start-group">
           {!!review.answers.length && (
@@ -25,6 +34,7 @@ export function Start() {
             </div>
           )}
           {fresh ? <Beginning imported={!!graph.sources.length} /> : <Today />}
+          <Stats />
         </div>
       ) : (
         failed && (

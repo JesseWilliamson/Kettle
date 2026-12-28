@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ReplyWithPages } from "@/components/interactive/interactive";
 import { modelName } from "@/lib/schema/models";
 import { entriesOf, withoutTokens } from "@/lib/interactive/split";
+import { moment, wholeDate } from "@/lib/format";
 import { plain } from "@/lib/markdown";
 import { navigate } from "@/lib/route";
 import type { LocalMessage, Session } from "@/lib/sessions";
@@ -28,7 +29,14 @@ const frame =
   "group/message scroll-m-20 rounded-xl data-highlight:animate-flash data-highlight:outline-6 data-highlight:outline-transparent";
 /** Shown on hover, and always under the latest reply and on touch screens. */
 const actions =
-  "-mt-0.5 flex min-h-[30px] flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100";
+  "flex flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100";
+const footer = "-mt-0.5 flex min-h-[30px] flex-wrap items-center gap-x-2";
+/** When it was sent. The whole date is there when one points at it. */
+const Sent = ({ at }: { at: string }) => (
+  <time dateTime={at} title={wholeDate(at)} className="text-xs text-faint tabular-nums">
+    {moment(at)}
+  </time>
+);
 const smallIcon = "size-[30px] max-sm:size-[30px] [&_svg]:size-[15px]!";
 
 function useCopy() {
@@ -80,14 +88,14 @@ function Attached({ ids, known }: { ids: string[]; known?: { id: string; name: s
   );
 }
 
-type Sent = { message: LocalMessage; chatId?: string };
-export function MessageDrawing({ message, chatId }: Sent) {
+type SentWith = { message: LocalMessage; chatId?: string };
+export function MessageDrawing({ message, chatId }: SentWith) {
   const { drawing } = partsOf(message.drawing);
   if (!drawing) return null;
   const { drawn } = message;
   return <SentDrawing drawing={drawing} sent={drawn} chatId={chatId} onContinue={drawing.scene ? () => void continueDrawing(chatId, drawing, drawn) : undefined} />;
 }
-export function MessagePlot({ message, chatId }: Sent) {
+export function MessagePlot({ message, chatId }: SentWith) {
   const { plot } = partsOf(message.drawing);
   if (!plot) return null;
   const { plotted: sent } = message;
@@ -131,17 +139,20 @@ export function Message({
           </div>
         )}
         {!!message.spoken && <SaidAloud text={message.spoken} alone={!message.text.trim()} />}
-        <div className={cn(actions, !(message.text || message.spoken) && "hidden")}>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={smallIcon}
-            aria-label="Copy message"
-            title="Copy"
-            onClick={() => copy(message.text.trim() ? message.text : (message.spoken ?? ""))}
-          >
-            {copied ? <Check /> : <Copy />}
-          </Button>
+        <div className={cn(footer, "justify-end")}>
+          <div className={cn(actions, !(message.text || message.spoken) && "hidden")}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={smallIcon}
+              aria-label="Copy message"
+              title="Copy"
+              onClick={() => copy(message.text.trim() ? message.text : (message.spoken ?? ""))}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          </div>
+          <Sent at={message.at} />
         </div>
       </article>
     );
@@ -182,35 +193,38 @@ export function Message({
       {/* Last, because it can come while a question above it is being answered. */}
       {!streaming && <AddedToGraph message={message} session={session} />}
       {!streaming && (
-        <div className={cn(actions, "-ml-[7px] group-last/message:opacity-100", message.state && "opacity-100")}>
-          {latest && !!message.state && (
-            <>
-              <Button variant="chip" size="chip" onClick={() => session.retry(message.id)}>
-                <RotateCcw /> Retry
-              </Button>
-              {!answering && (
-                <Button variant="chip" size="chip" className="mr-1" onClick={() => session.edit(message.id)}>
-                  <Pencil /> Edit message
+        <div className={footer}>
+          <div className={cn(actions, "-ml-[7px] empty:hidden group-last/message:opacity-100", message.state && "opacity-100")}>
+            {latest && !!message.state && (
+              <>
+                <Button variant="chip" size="chip" onClick={() => session.retry(message.id)}>
+                  <RotateCcw /> Retry
                 </Button>
-              )}
-            </>
-          )}
-          {!!message.text && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className={smallIcon}
-              aria-label="Copy reply"
-              title="Copy"
-              onClick={() => copy(plain(withoutTokens(message.text, pages, message.diagrams, message.sketches), lookup, { listed: message.sources, earlier }))}
-            >
-              {copied ? <Check /> : <Copy />}
-            </Button>
-          )}
-          {message.usd !== undefined && message.usd > 0 && (
-            <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
-              {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>
-          )}
+                {!answering && (
+                  <Button variant="chip" size="chip" className="mr-1" onClick={() => session.edit(message.id)}>
+                    <Pencil /> Edit message
+                  </Button>
+                )}
+              </>
+            )}
+            {!!message.text && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className={smallIcon}
+                aria-label="Copy reply"
+                title="Copy"
+                onClick={() => copy(plain(withoutTokens(message.text, pages, message.diagrams, message.sketches), lookup, { listed: message.sources, earlier }))}
+              >
+                {copied ? <Check /> : <Copy />}
+              </Button>
+            )}
+            {message.usd !== undefined && message.usd > 0 && (
+              <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
+                {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>
+            )}
+          </div>
+          <Sent at={message.at} />
         </div>
       )}
     </article>

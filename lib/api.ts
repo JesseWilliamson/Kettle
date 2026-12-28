@@ -2,7 +2,7 @@
 // same-origin POST with a JSON body, signed in with the session cookie: a call
 // here and a file in app/v2/ belong together.
 import { accountFetch } from "./account";
-import type { Attached, Chat, ChatGrant, ChatMessage, ChatSummary } from "./schema/chat";
+import type { Attached, Chat, ChatGrant, ChatMessage, ChatSummary, Totals } from "./schema/chat";
 import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from "./schema/graph";
 import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
@@ -106,7 +106,7 @@ type PageRef = { id: string; version: number };
 
 export const api = {
   /** `/v2/chats` — summaries, newest first. */
-  chats: () => call<{ chats: ChatSummary[] }>("/v2/chats").then((r) => list<ChatSummary>(r.chats)),
+  chats: () => call<{ chats: ChatSummary[]; totals?: Totals }>("/v2/chats").then((r) => ({ chats: list<ChatSummary>(r.chats), totals: r.totals })),
   /** `/v2/chats/get` */
   chat: (id: string) =>
     call<Chat>("/v2/chats/get", { id }).then((c) => ({ ...c, messages: list<ChatMessage>(c.messages) })),

@@ -289,3 +289,18 @@ test.describe("the year on the start page", () => {
     await expect(fresh.page.getByText(/^The days you learned on will be here/)).toBeVisible();
   });
 });
+
+test("the start page says what was done here, ever, and goes up with a message", async ({ open }) => {
+  const o = having();
+  o.db.totals = { sent: 1204, answered: 1 };
+  const { page, ui } = await open(o);
+  const all = page.getByRole("list", { name: "All time" });
+  await expect(all).toContainText("1,204 messages sent");
+  await expect(all).toContainText("1 question answered");
+  await expect(all).toContainText(/\d+ days of learning/);
+  await ui.message.fill("Why are there infinitely many primes?");
+  await ui.send.click();
+  await ui.replies.first().waitFor();
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(all).toContainText("1,205 messages sent");
+});

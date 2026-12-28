@@ -76,7 +76,7 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
 }
 
 state("start", async ({ open, shot, phone }) => {
-  const { page, ui } = await open();
+  const { page, ui } = await open({ db: { ...seed(), totals: { sent: 1204, answered: 318 } } });
   await page.getByRole("region", { name: "Today’s review" }).waitFor();
   await shot(page, "start");
   const done = await open({ db: { ...seed(), review: review(now, { done: 10 }) } });

@@ -3,7 +3,7 @@ import { at, expect, fitsWindow, go, graphLink, noOverflow, place, test } from "
 
 test("start state is a blank composer under today's review", async ({ open }) => {
   const { page, ui } = await open({ speech: "ok" });
-  await page.getByRole("heading", { level: 1, name: "New chat" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "What do you want to learn?" }).waitFor();
   await page.getByRole("region", { name: "Today’s review" }).waitFor();
   const box = ui.message;
   await expect(box).toHaveValue("");
@@ -291,4 +291,16 @@ test("a small phone has room for the model beside the other buttons", async ({ o
   await expect(ui.replies.first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Model: / })).toBeVisible();
   await noOverflow(page);
+});
+
+test("each message says when it was sent", async ({ open }) => {
+  const { page, ui } = await open({ at: "/c/c_PrimeSeed001" });
+  const times = page.getByRole("log").locator("time");
+  await expect(times.first()).toBeVisible();
+  expect(await times.count()).toBe(await page.getByRole("log").getByRole("article").count());
+  await expect(times.first(), "with the day, as it isn't today").toHaveText(/\d+ \w+, \d+:\d\d/);
+  await expect(times.first()).toHaveAttribute("title", /\w+day/);
+  await ui.message.fill("And now?");
+  await ui.send.click();
+  await expect(ui.sent.last().locator("time"), "only the time today").toHaveText(/^\d+:\d\d\s?[ap]m$/i);
 });

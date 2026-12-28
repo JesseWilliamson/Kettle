@@ -167,6 +167,8 @@ export const Chat = z.object({
   pathway: Pathway.optional(),
 });
 export type Chat = z.infer<typeof Chat>;
+/** What someone ever did in their chats, deleted ones too: messages sent, and which of them answered a question. */
+export type Totals = { sent: number; answered: number };
 export type ChatSummary = Omit<Chat, "messages" | "pathway"> & { messages: number; pathway?: PathwaySummary };
 
 /**

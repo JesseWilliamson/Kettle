@@ -12,6 +12,16 @@ export function when(iso: string) {
   if (+t >= midnight - day) return "Yesterday";
   return t.getFullYear() === now.getFullYear() ? shortDate.format(t) : longDate.format(t);
 }
+/** The same with the time: "3:41 PM" today, else "Dec 12, 3:41 PM". */
+export function moment(iso: string) {
+  const t = new Date(iso);
+  if (isNaN(+t)) return "";
+  const now = new Date();
+  if (t.toDateString() === now.toDateString()) return timeOnly.format(t);
+  return (t.getFullYear() === now.getFullYear() ? shortDate : longDate).format(t) + ", " + timeOnly.format(t);
+}
+const inFull = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+export const wholeDate = (iso: string) => (isNaN(Date.parse(iso)) ? "" : inFull.format(new Date(iso)));
 export const plural = (n: number, one: string, many = one + "s") =>
   n.toLocaleString() + " " + (n === 1 ? one : many);
 const span = new Intl.RelativeTimeFormat("en", { numeric: "auto" });

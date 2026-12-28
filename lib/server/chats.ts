@@ -4,7 +4,7 @@
 // extra fields their writer adds; only id, role, text and at are checked.
 import { randomInt } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
-import type { Chat, ChatMessage, ChatSummary } from "@/lib/schema/chat";
+import type { Chat, ChatMessage, ChatSummary, Totals } from "@/lib/schema/chat";
 import { withoutPhrases, withPhrasesKept } from "./old-phrases";
 import type { Choice } from "@/lib/review/choose";
 import type { Storage } from "./clients";
@@ -20,8 +20,9 @@ export type StoredReview = { about: Record<string, Choice[]> };
 export type StoredChat = Omit<Chat, "messages" | "pathway"> & { messages: StoredMessage[]; pathway?: StoredPathway; review?: StoredReview };
 export type NewMessage = Omit<StoredMessage, "id" | "at"> & { id?: string };
 type ChatDoc = StoredChat & { rev: number };
-type IndexEntry = ChatSummary & { rev: number };
-type IndexDoc = { chats?: IndexEntry[]; removed?: string[] };
+type IndexEntry = ChatSummary & { rev: number } & Partial<Totals>;
+/** `gone`: what deleted chats had, so that what was ever done stays counted. */
+type IndexDoc = { chats?: IndexEntry[]; removed?: string[]; gone?: Totals };
 
 const ATTEMPTS = 8;
 const TITLE_CHARS = 60;
@@ -49,18 +50,24 @@ export const titleFrom = (text: unknown) => oneLine(String(text ?? "").replace(/
 
 const missing = (e: any) => e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const none: Totals = { sent: 0, answered: 0 };
+const plus = (a: Totals, b: Partial<Totals> = none): Totals => ({ sent: a.sent + (b.sent ?? 0), answered: a.answered + (b.answered ?? 0) });
+/** What the person sent, and which of it answered a question. A review that the teacher opened is nothing they sent. */
+const countIn = (messages: StoredMessage[]): Totals =>
+  messages.reduce((sum, m) => (m.role === "user" && !m.opens ? { sent: sum.sent + 1, answered: sum.answered + (m.answer ? 1 : 0) } : sum), none);
 const summaryOf = (chat: ChatDoc): IndexEntry => ({
   id: chat.id,
   title: chat.title,
   createdAt: chat.createdAt,
   updatedAt: chat.updatedAt,
   messages: chat.messages.length,
+  ...countIn(chat.messages),
   ...(chat.pathway && !chat.review ? { pathway: pathwaySummary(chat.pathway) } : {}),
   rev: chat.rev,
 });
 // rev orders concurrent index updates; it is internal, like the tombstones.
 const publicChat = ({ rev: _rev, ...chat }: ChatDoc): StoredChat => ({ ...chat, messages: withoutPhrases(chat.messages) });
-const publicSummary = ({ rev: _rev, ...summary }: IndexEntry): ChatSummary => summary;
+const publicSummary = ({ rev: _rev, sent: _sent, answered: _answered, ...summary }: IndexEntry): ChatSummary => summary;
 const newestFirst = (a: ChatSummary, b: ChatSummary) =>
   b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
 
@@ -123,36 +130,55 @@ export function createChats({ s3, bucket, now = () => new Date() }: { s3: Storag
   }
   // Keeps the newest summary of each chat and never revives a deleted one.
   function reindex(account: string, summary: IndexEntry) {
-    return editIndex(account, (chats, removed) => {
+    return editIndex(account, (chats, removed, gone) => {
       const current = chats.find((c) => c.id === summary.id);
       if (removed.includes(summary.id) || (current && current.rev > summary.rev)) return undefined;
-      return { chats: [...chats.filter((c) => c.id !== summary.id), summary].sort(newestFirst), removed };
+      return { chats: [...chats.filter((c) => c.id !== summary.id), summary].sort(newestFirst), removed, gone };
     });
   }
-  function unindex(account: string, id: string) {
-    return editIndex(account, (chats, removed) => ({
+  function unindex(account: string, id: string, had: Totals) {
+    return editIndex(account, (chats, removed, gone) => ({
       chats: chats.filter((c) => c.id !== id),
       removed: [id, ...removed.filter((other) => other !== id)],
+      // Once, even if two tabs delete it.
+      gone: removed.includes(id) ? gone : plus(gone, had),
     }));
   }
   function editIndex(
     account: string,
-    change: (chats: IndexEntry[], removed: string[]) => Required<IndexDoc> | undefined,
+    change: (chats: IndexEntry[], removed: string[], gone: Totals) => Required<IndexDoc> | undefined,
   ) {
     return cas<IndexDoc>(indexKey(account), (doc) => {
       const next = change(
         Array.isArray(doc?.chats) ? doc.chats : [],
         Array.isArray(doc?.removed) ? doc.removed : [],
+        doc?.gone ?? none,
       );
       if (!next) return [undefined, undefined];
-      const { chats, removed } = next;
-      return [{ chats, ...(removed.length ? { removed: removed.slice(0, TOMBSTONES) } : {}) }, undefined];
+      const { chats, removed, gone } = next;
+      return [{ chats, ...(removed.length ? { removed: removed.slice(0, TOMBSTONES) } : {}), ...(gone.sent ? { gone } : {}) }, undefined];
     });
   }
 
   async function list(account: string) {
     const { doc } = await load<IndexDoc>(indexKey(account));
     return (Array.isArray(doc?.chats) ? doc.chats : []).map(publicSummary);
+  }
+  /** What the person ever sent and answered. Chats from before this was counted are counted now, and once. */
+  async function totals(account: string): Promise<Totals> {
+    const { doc } = await load<IndexDoc>(indexKey(account));
+    const chats = Array.isArray(doc?.chats) ? doc.chats : [];
+    const counted = new Map<string, Totals>();
+    const left = chats.filter((c) => c.sent === undefined);
+    for (let i = 0; i < left.length; i += 12)
+      await Promise.all(
+        left.slice(i, i + 12).map(async ({ id }) => {
+          const { doc } = await load<ChatDoc>(chatKey(account, id));
+          counted.set(id, doc ? countIn(doc.messages) : none);
+        }),
+      );
+    if (counted.size) await editIndex(account, (chats, removed, gone) => ({ chats: chats.map((c) => (c.sent === undefined ? { ...c, ...counted.get(c.id) } : c)), removed, gone }));
+    return chats.reduce((sum, c) => plus(sum, counted.get(c.id) ?? c), doc?.gone ?? none);
   }
   async function get(account: string, id: unknown) {
     if (!isChatId(id)) return null;
@@ -213,8 +239,9 @@ export function createChats({ s3, bucket, now = () => new Date() }: { s3: Storag
     if (!isChatId(id)) return false;
     const { doc } = await load<ChatDoc>(chatKey(account, id));
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: chatKey(account, id) }));
-    await unindex(account, id);
+    if (doc) await unindex(account, id, countIn(doc.messages));
+    else await unindex(account, id, none);
     return Boolean(doc);
   }
-  return { list, get, create, update, append, rename, remove };
+  return { list, totals, get, create, update, append, rename, remove };
 }

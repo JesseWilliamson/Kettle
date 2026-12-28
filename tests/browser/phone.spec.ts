@@ -3,7 +3,7 @@ import { atRest } from "../support/graph";
 
 test("on a phone the sidebar is a drawer and nothing scrolls sideways", async ({ open }) => {
   const { page, ui } = await open({ phone: true, clock: "flow" });
-  await page.getByRole("heading", { name: "New chat" }).waitFor();
+  await page.getByRole("heading", { name: "What do you want to learn?" }).waitFor();
   await expect(ui.nav, "the sidebar waits in its drawer").toHaveCount(0);
   await noOverflow(page);
   await ui.openMenu.click();

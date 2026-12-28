@@ -12,7 +12,7 @@ import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
 import { type Mark, type Pathway, type Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
-import { checkJobs, loadGraph, loadReview, loadUsage, lookup, setBusy, upsertChat } from "./store";
+import { checkJobs, countSent, loadGraph, loadReview, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
 import { chatPad, drawings, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
@@ -225,6 +225,7 @@ export class Session {
     pointedAway();
     turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, { board: drawings.state(pad).out, plot: plots.state(pad).out }) };
     messageSent();
+    if (!user.opens) countSent(!!user.answer);
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
     const used = turn.chatId ? takeUsed(turn.chatId) : [];

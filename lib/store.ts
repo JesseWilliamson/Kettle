@@ -7,7 +7,7 @@ import {
   api,
   failure,
   type Chain,
-  type ChatSummary,
+  type ChatSummary, type Totals,
   type GraphSnapshot,
   type Job,
   type Proposition,
@@ -29,6 +29,7 @@ export type GraphIndex = {
 };
 type State = {
   chats?: ChatSummary[];
+  totals?: Totals;
   chatsError?: string;
   /** Chats waiting out their undo window before the delete is sent. */
   hidden: string[];
@@ -73,7 +74,7 @@ export function loadChats() {
   chatsRequest ??= api
     .chats()
     .then(
-      (chats) => setApp({ chats, chatsError: undefined }),
+      ({ chats, totals }) => setApp({ chats, totals, chatsError: undefined }),
       (e) => setApp({ chatsError: failure(e, "Couldn’t load your chats.") }),
     )
     .finally(() => (chatsRequest = undefined));
@@ -97,6 +98,9 @@ export function upsertChat(chat: Partial<ChatSummary> & { id: string }) {
     return { chats: [next, ...list.filter((c) => c.id !== chat.id)].sort(byUpdated) };
   });
 }
+/** A message was sent: the figures go up with it, until the server's come with the next list. */
+export const countSent = (answered: boolean) =>
+  setApp(({ totals }) => ({ totals: totals && { sent: totals.sent + 1, answered: totals.answered + (answered ? 1 : 0) } }));
 export function setBusy(id: string, busy: boolean) {
   setApp((s) => ({ busy: busy ? [...new Set([...s.busy, id])] : s.busy.filter((b) => b !== id) }));
 }

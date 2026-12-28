@@ -227,6 +227,8 @@ export function seed({ empty = false } = {}) {
     failed: false,
     /** Paths that answer with an error: { "/v2/chats": { status, error } }. */
     fail: {},
+    /** What was ever sent and answered. */
+    totals: undefined,
     /** How the next answer to a question goes: undefined, "limit" or "fail". */
     answerMode: undefined,
     /** True keeps jobs where they are instead of moving them on each time they are asked about. */
@@ -472,6 +474,7 @@ const routes = {
     200,
     {
       chats: db.chats.map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      totals: db.totals,
     },
   ],
   "/v2/chats/get": (db, { id }) => {

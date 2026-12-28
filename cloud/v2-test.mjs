@@ -495,7 +495,7 @@ test("Chats are listed, read without server-only fields, renamed and deleted", a
     const r = await notesRequest(path, account, input);
     return { status: r.statusCode, ...JSON.parse(r.body) };
   };
-  assert.deepEqual(await call("/v2/chats", {}), { status: 200, chats: [] });
+  assert.deepEqual(await call("/v2/chats", {}), { status: 200, chats: [], totals: { sent: 0, answered: 0 } });
   const chat = await chats.create(account, "Quiz");
   await chats.append(account, chat.id, { role: "user", text: "Quiz me", context: "Today is 2026-12-25." });
   const question = { id: "q_1", kind: "choice", question: "Which is prime?", options: ["4", "7"] };
@@ -513,6 +513,7 @@ test("Chats are listed, read without server-only fields, renamed and deleted", a
   assert.equal((await call("/v2/chats/get", {})).status, 400);
 
   assert.deepEqual(await call("/v2/chats/rename", { id: chat.id, title: "Primes quiz" }), { status: 200, ok: true });
+  assert.deepEqual((await call("/v2/chats", {})).totals, { sent: 1, answered: 0 });
   assert.equal((await call("/v2/chats", {})).chats[0].title, "Primes quiz");
   assert.equal((await call("/v2/chats/rename", { id: chat.id, title: " " })).status, 400);
   assert.equal((await call("/v2/chats/rename", { id: "c_000000000000", title: "x" })).status, 404);

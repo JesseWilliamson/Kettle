@@ -16,7 +16,7 @@ import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
 import { Message, MessageDrawing, MessagePlot } from "./message";
-import { Start } from "./start";
+import { Ask, Start } from "./start";
 import { partsOf } from "@/lib/schema/chat";
 
 /** The messages and the composer. Replies stream in at the bottom. While there are none, today's review is in their
@@ -99,7 +99,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   return (
     <>
       <div
-        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", count && "[scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]")}
+        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !count && "flex flex-col", count && "[scrollbar-gutter:stable_both-edges] max-sm:[scrollbar-gutter:auto]")}
         ref={scroller}
         data-scroller
         onScroll={(e) => {
@@ -109,6 +109,7 @@ export function Conversation({ session, messageId }: { session: Session; message
           setBelow(gap > 240);
         }}
       >
+        {!count && <Ask />}
         {!!count && (
           <div
             ref={list}
