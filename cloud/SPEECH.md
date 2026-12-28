@@ -111,8 +111,8 @@ were chosen on half of the speakers. These are the others:
 
 - In the 33 phrases that now have a score, 136 of 144 words are clear. The exchanged
   word is in 1 of 23. In the 4 other phrases with a score, half of the words are.
-- In Dutch and Indonesian, without limits of their own, 4 of 143 phrases have no score
-  instead of 9, and none of 124 others got one.
+- In Dutch, Indonesian and Polish, without limits of their own, 7 of 238 phrases have
+  no score instead of 16, and none of 207 others got one.
 - Most phrases were cut out of longer readings that Pronunciada had matched, and only
   words that it had found clear there. Nobody was learning the language: how often a
   learner gets no score isn't known.
