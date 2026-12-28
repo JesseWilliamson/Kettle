@@ -335,11 +335,12 @@ test("in a language lesson it hears both languages, and says each in its own voi
   await stream(page, { type: "text", text: 'You say [tạm biệt](say:vi "goodbye") to ' });
   await expect.poll(() => db.said, "made while the rest of its sentence is still being written").toEqual(["vi: tạm biệt"]);
   expect(await whoReads(page)).toEqual([]);
-  await stream(page, { type: "text", text: "anyone. Now you." }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
+  await stream(page, { type: "text", text: "anyone. Or **cà phê**. Now you." }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
   await v.says(/^Speaking…/).waitFor();
   await v.says("Listening…").waitFor();
-  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual"]);
-  expect(service.state.read).toEqual([["You say", "to anyone.", "Now you."]]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
+  expect(service.state.read).toEqual([["You say", "to anyone.", "Or", "Now you."]]);
+  expect(db.said, "a word of theirs that isn't marked, too").toEqual(["vi: tạm biệt", "vi: cà phê"]);
   await page.waitForTimeout(400);
   await talk(page, true);
   await page.waitForTimeout(700);

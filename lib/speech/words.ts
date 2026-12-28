@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 import type { Question } from "@/lib/schema/chat";
 import type { WordList, WordsChange, WordView } from "@/lib/schema/words";
 import { introducing, vocabularyOf, type Vocabulary } from "./forgotten";
-import { useLearnt } from "./learning";
+import { isLearning, useLearnt } from "./learning";
 
 const store = create<Record<string, WordList>>()(() => ({}));
 const NOBODYS: WordView[] = [];
@@ -69,6 +69,14 @@ function vocabulary(lang: string, list: WordView[]): Vocabulary {
   return now.vocabulary;
 }
 const NONE: Vocabulary[] = [];
+/** With what the card of a reply introduces. */
+function withCard(known: Vocabulary[], question?: Question): Vocabulary[] {
+  const card = question?.kind === "write" ? { lang: question.lang, fresh: question.fresh } : question?.kind === "say" ? { lang: question.phrase.lang, fresh: question.fresh } : undefined;
+  return known.map((one) => (card?.fresh?.length && card.lang === one.lang ? introducing(one, card.fresh) : one));
+}
+/** What `useVocabulary` gives, by the words that are here by now. */
+export const vocabularies = (taught: string, question?: Question): Vocabulary[] =>
+  withCard(taught.split(" ").filter(isLearning).map((lang) => vocabulary(lang, store.getState()[lang]?.words ?? NOBODYS)), question);
 /** What a reply can have forgotten phrases of. `taught`: "vi" or "vi es", what its chat
     taught when it came. `question`: its card, which can introduce words. */
 export function useVocabulary(taught: string, question?: Question): Vocabulary[] {
@@ -77,9 +85,5 @@ export function useVocabulary(taught: string, question?: Question): Vocabulary[]
     if (langs) for (const lang of langs.split(" ")) void loadWords(lang).catch(() => {});
   }, [langs]);
   const known = store(useShallow((s) => (langs ? langs.split(" ").map((lang) => vocabulary(lang, s[lang]?.words ?? NOBODYS)) : NONE)));
-  return useMemo(() => {
-    if (!known.length) return NONE;
-    const card = question?.kind === "write" ? { lang: question.lang, fresh: question.fresh } : question?.kind === "say" ? { lang: question.phrase.lang, fresh: question.fresh } : undefined;
-    return known.map((one) => (card?.fresh?.length && card.lang === one.lang ? introducing(one, card.fresh) : one));
-  }, [known, question]);
+  return useMemo(() => (known.length ? withCard(known, question) : NONE), [known, question]);
 }

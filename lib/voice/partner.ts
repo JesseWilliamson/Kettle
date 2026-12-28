@@ -2,16 +2,19 @@
 // aloud of its replies.
 import { chatPad, drawings } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
+import { forgottenIn } from "@/lib/markdown";
 import type { LocalMessage, Session } from "@/lib/sessions";
+import type { Vocabulary } from "@/lib/speech/forgotten";
 import { isLearning } from "@/lib/speech/learning";
-import { taughtIn } from "@/lib/speech/lesson";
+import { taughtAt, taughtIn } from "@/lib/speech/lesson";
 import { speaks } from "@/lib/speech/voice";
+import { vocabularies } from "@/lib/speech/words";
 import { lookup } from "@/lib/store";
 import { getReady, takeSaid } from "@/lib/timeline/along";
 import { listenIn } from "@/lib/timeline/pointer";
 import { readFrom, readNoMore } from "@/lib/timeline/reader";
 import { askFidelity } from "@/lib/timeline/shoot";
-import { type Apart, type NameOf, sayReply } from "./aloud";
+import { type Apart, type Find, type NameOf, sayReply } from "./aloud";
 import type { Partner } from "./conversation";
 
 /** What a reply shows, by the names that are said. */
@@ -27,8 +30,11 @@ const readable = (reply: LocalMessage) => ({ text: reply.text, shown: shownIn(re
     language anyway, unless that is the one they learn. */
 const apart: Apart = (lang) => (isLearning(lang) || lang !== navigator.language.toLowerCase().split("-")[0]) && !!speaks(lang);
 
-/** All that is said of a finished reply. */
-export const sayMessage = (reply: LocalMessage) => sayReply(readable(reply), nameIn(reply), apart);
+const finds = (known: Vocabulary[]): Find => (line) => (known.length ? forgottenIn(line, known) : undefined);
+
+/** All that is said of a finished reply. `taught`: the languages its chat taught when it
+    came, "vi" or "vi es", as for what the page underlines. */
+export const sayMessage = (reply: LocalMessage, taught = "") => sayReply(readable(reply), nameIn(reply), apart, finds(vocabularies(taught, reply.question)));
 
 export function partnerOf(session: Session): Partner {
   /** The last reply asked for from this page. Stored ones have no key. */
@@ -80,5 +86,7 @@ export function partnerOf(session: Session): Partner {
     stop: () => session.stop(),
     nameOf: (id) => nameIn(last())(id),
     apart,
+    // The reply itself can bring words in while it is read.
+    find: (line) => finds(vocabularies(taughtAt(session.view.messages).at(-1) ?? "", last()?.question))(line),
   };
 }

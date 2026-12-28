@@ -225,7 +225,7 @@ export function Message({
                 {copied ? <Check /> : <Copy />}
               </Button>
             )}
-            <ReadAloud message={message} className={smallIcon} />
+            <ReadAloud message={message} taught={taught} className={smallIcon} />
             {message.usd !== undefined && message.usd > 0 && (
               <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
                 {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>

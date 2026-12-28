@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import katex from "katex";
 import type { Proposition } from "@/lib/schema/graph";
 import type { Source } from "@/lib/schema/lookup";
-import { forgotten, type Vocabulary } from "@/lib/speech/forgotten";
+import { forgotten, type Forgotten, type Vocabulary } from "@/lib/speech/forgotten";
 import { markAt, settled, unmarked } from "@/lib/speech/marks";
 
 export const citation = /\[\[(n_[A-Za-z0-9]{4,40})(?:\|[^\]\n]{0,200})?\]\]/g;
@@ -182,7 +182,7 @@ function finding(known: Vocabulary[]) {
       const part = text.slice(from, to);
       return part ? [{ type: "text", raw: part, text: part, escaped: false } as Tokens.Text] : [];
     };
-    return [...found.flatMap(({ phrase, from, to }, i) => [...plain(found[i - 1]?.to ?? 0, from), { type: "phrase", raw: text.slice(from, to), phrase }]), ...plain(found.at(-1)!.to)];
+    return [...found.flatMap(({ phrase, from, to }, i) => [...plain(found[i - 1]?.to ?? 0, from), { type: "phrase", raw: text.slice(from, to), phrase, unmarked: true }]), ...plain(found.at(-1)!.to)];
   };
   return (token: Token) => {
     const inside = "tokens" in token ? (token.tokens as Token[] | undefined) : undefined;
@@ -190,6 +190,25 @@ function finding(known: Vocabulary[]) {
     else if ((token.type === "strong" || token.type === "em") && inside?.length === 1 && inside[0].type === "text") token.tokens = split(inside[0].text, true) ?? inside;
     else if (token.type === "text" && !inside && !token.escaped) token.tokens = split(token.text, false);
   };
+}
+
+/** The phrases of a line that `render` finds without their marks, and where they are in it.
+    Another voice says them (lib/voice/aloud.ts), so it has to be the same ones. */
+export function forgottenIn(line: string, known: Vocabulary[]): Forgotten[] {
+  if (!known.length) return [];
+  const out: Forgotten[] = [];
+  const collect = (tokens: Token[], at: number) => {
+    for (const token of tokens) {
+      if (token.type === "phrase" && token.unmarked) out.push({ phrase: token.phrase, from: at, to: at + token.raw.length });
+      const inside = "tokens" in token && token.tokens;
+      if (inside && inside.length) collect(inside, at + Math.max(0, token.raw.indexOf(inside[0].raw)));
+      at += token.raw.length;
+    }
+  };
+  const tokens = parser.Lexer.lexInline(line, parser.defaults);
+  parser.walkTokens(tokens, finding(known));
+  collect(tokens, 0);
+  return out;
 }
 
 /** Renders a message. `streaming` hides a citation, and the marks of a phrase, that are
