@@ -473,6 +473,46 @@ test("the wheel zooms a tenth a notch in 3D, about 0, 0, 0, which stays where it
   await stays("and out again");
 });
 
+test("Shift and a drag stretches the axis that is taken, or both", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=sin(x)");
+  await plot.shows(DARK.accent);
+  await plot.click(1, Math.sin(1));
+  const cursor = () => plot.canvas.evaluate((el) => (el as HTMLElement).style.cursor);
+  const ends = async () => {
+    await plot.menu("Axes in detail…");
+    const axes = page.getByRole("dialog", { name: "Axes" });
+    const all = await Promise.all(["x from", "x to", "y to"].map((name) => axes.getByRole("textbox", { name }).inputValue()));
+    await page.keyboard.press("Escape");
+    await expect(axes).toBeHidden();
+    return all.map((v) => Number(v.replace("−", "-")));
+  };
+  const [, , high] = await ends();
+  // The cursor says what it will be, before anything is pressed, and nothing is read off meanwhile.
+  await plot.move(Math.PI, 0);
+  await expect(plot.readout).toHaveText("(π, 0)");
+  await page.keyboard.down("Shift");
+  await expect.poll(cursor).toBe("ew-resize");
+  await expect(plot.labels).toHaveCount(0);
+  await plot.move(0, 3);
+  expect(await cursor()).toBe("ns-resize");
+  await plot.move(4, 4);
+  expect(await cursor()).toBe("nesw-resize");
+  // The number that was taken stays under the pointer: 5 comes to where 8 was.
+  await plot.drag([5, 0], [8, 0]);
+  expect(await ends()).toEqual([-6.25, 6.25, high]);
+  await plot.button("Back to the start view").click();
+  await plot.wait(400);
+  await plot.drag([3, 3], [6, 6]);
+  const [left, right, top] = await ends();
+  expect([left, right]).toEqual([-5, 5]);
+  expect(top).toBeCloseTo(high / 2, 3);
+  await plot.move(4, 4);
+  expect(await cursor()).toBe("nesw-resize");
+  await page.keyboard.up("Shift");
+  await expect.poll(cursor).toBe("");
+});
+
 test("the plot goes with the mouse from the first pixel and stays where it is let go", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(-2,0)");

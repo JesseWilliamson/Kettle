@@ -11,7 +11,7 @@ import { nearLine, nearPoint, onGraph, traced, type Near } from "./near";
 import type { Pad } from "./pad";
 import type { Plot, Span } from "./state";
 import { NOTCH, wheelOf } from "./wheel";
-import { across, down, kept, logsOf, numberAt, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
+import { across, axesAt, down, kept, logsOf, numberAt, panned, shown, stretched, unitsAt, viewOf, zoomed, type Axes, type Shown, type Sides, type Size } from "./view";
 
 /** A place on the plot that is read off. */
 type Mark = {
@@ -198,12 +198,14 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Pace = Point & { time: number; vx: number; vy: number; far: number };
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; /** As it is kept, to go back to. */ view: Plot["view"]; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean; /** The row whose action a click here does. */ click?: string }
+    | { do: "pan"; from: Shown; /** As it is kept, to go back to. */ view: Plot["view"]; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
     | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; waits: boolean; /** What is read off meanwhile: not of a picture. */ mark?: Mark }
     | { do: "trace"; on: Layer }
     | { do: "hold"; from: Point; /** It was open: a click closes it. */ open?: Mark };
   let doing: Doing | undefined;
+  /** Where the mouse is on the canvas. */
+  let pointer: Point | undefined;
   /** What moves less than this is a click. What `waits` does nothing until then, and all else goes with the first pixel: a finger is never quite still, and something that a click is for shouldn't shake. */
   const CLICK = 4;
   const at = (e: { clientX: number; clientY: number }): Point => {
@@ -300,8 +302,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (down_.size > 2) return;
     const s = now();
     const touch = e.pointerType !== "mouse";
-    const pan = (more: { stretch?: boolean; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
-    if (e.shiftKey) return pan({ stretch: true });
+    const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
+    if (e.shiftKey) {
+      pan({ stretch: axesAt(s, covered, p.X, p.Y) });
+      return cursor();
+    }
     const { point, known, line } = under(p, touch);
     const click = point ? undefined : clicks(p, touch);
     const picture = point || click ? undefined : pictured(p);
@@ -332,7 +337,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   }
   function move(e: PointerEvent) {
     const p = at(e);
-    if (!down_.has(e.pointerId)) return e.pointerType === "mouse" ? hover(p) : undefined;
+    if (e.pointerType === "mouse") pointer = p;
+    if (!down_.has(e.pointerId)) return e.pointerType === "mouse" ? hover(p, e.shiftKey) : undefined;
     down_.set(e.pointerId, p);
     if (!doing) return;
     if (doing.do === "pinch") {
@@ -345,22 +351,16 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing.do === "pan") {
       const [dx, dy] = [p.X - doing.X, p.Y - doing.Y];
       const far = Math.hypot(dx, dy) >= CLICK;
-      if (!doing.moved && !far && (doing.waits || doing.stretch)) return;
+      if (!doing.moved && !far && doing.waits) return;
       if (!doing.moved && far) {
         doing.moved = true;
-        doing.only = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
         cursor();
       }
-      if (!doing.stretch) {
-        const { pace: was } = doing;
-        const [bx, by, ms] = [p.X - was.X, p.Y - was.Y, e.timeStamp - was.time];
-        doing.pace = { ...p, time: e.timeStamp, vx: speedOf(was.vx, bx, ms), vy: speedOf(was.vy, by, ms), far: was.far + Math.hypot(bx, by) };
-        return look(panned(doing.from, dx, dy));
-      }
-      // One axis, about the middle of what is seen.
-      const { from, only } = doing;
-      const [X, Y] = [covered.left + (size.w - covered.left - covered.right) / 2, covered.top + (size.h - covered.top - covered.bottom) / 2];
-      return look(zoomed(from, X, Y, Math.exp((only === "x" ? -dx : dy) / 200), only));
+      if (doing.stretch) return look(stretched(doing.from, covered, doing.stretch, [doing.X, doing.Y], [p.X, p.Y]));
+      const { pace: was } = doing;
+      const [bx, by, ms] = [p.X - was.X, p.Y - was.Y, e.timeStamp - was.time];
+      doing.pace = { ...p, time: e.timeStamp, vx: speedOf(was.vx, bx, ms), vy: speedOf(was.vy, by, ms), far: was.far + Math.hypot(bx, by) };
+      return look(panned(doing.from, dx, dy));
     }
     if (doing.do === "trace") return follow(doing.on, p.X, p.Y);
     if (doing.do === "drag") {
@@ -389,7 +389,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     // A click that shook a little leaves the paper where it was, to the last digit: at home it is still at home.
     if (doing?.do === "pan" && !doing.moved && doing.view !== plot().view) pad.look({ view: doing.view });
-    if (doing?.do === "pan" && !doing.moved && e.type === "pointerup") {
+    if (doing?.do === "pan" && !doing.moved && !doing.stretch && e.type === "pointerup") {
       if (doing.click) pad.act(doing.click, "click");
       else clear();
     }
@@ -408,10 +408,18 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       }
     }
     if (doing?.do === "drag") pad.settle();
+    // A point is still on its way here: what is under the pointer shows with its next move.
+    const resting = e.pointerType === "mouse" && doing?.do !== "drag";
     if (!down_.size) doing = undefined;
-    cursor();
+    resting ? hover(p, e.shiftKey) : cursor();
   }
-  function hover(p: Point) {
+  const RESIZE = { x: "ew-resize", y: "ns-resize", both: "nesw-resize" };
+  function hover(p: Point, shift: boolean) {
+    if (shift) {
+      // Nothing can be taken now but the axes.
+      canvas.style.cursor = RESIZE[axesAt(now(), covered, p.X, p.Y)];
+      return leave();
+    }
     const { point, known, line } = under(p, false);
     canvas.style.cursor = point ? "grab" : known || line || clicks(p, false) ? "pointer" : pictured(p) ? "grab" : "";
     const found = point ? markOf(point) : known;
@@ -420,8 +428,20 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (!passing || !mark || !alike(mark, found)) put(found, true);
   }
   const isLoose = (free: ReadonlySet<string>, { row, shape }: Layer) => free.has(row) || (shape.column !== undefined && free.has(`${row} ${shape.column}`));
-  const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.moved ? (doing.stretch ? (doing.only === "x" ? "ew-resize" : "ns-resize") : "grabbing") : "") : doing.do === "drag" ? "grabbing" : "pointer");
+  const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.stretch ? RESIZE[doing.stretch] : doing.moved ? "grabbing" : "") : doing.do === "drag" ? "grabbing" : "pointer");
   const leave = () => void (passing && put());
+  /** Shift says what a drag does, also in the middle of one: that goes on from here in the other way. */
+  function shift(e: KeyboardEvent) {
+    if (e.key !== "Shift" || e.repeat) return;
+    const held = e.type === "keydown";
+    const [p] = down_.values();
+    if (doing?.do === "pan" && !doing.click) {
+      const s = now();
+      doing = { ...doing, from: s, ...p, stretch: held ? axesAt(s, covered, p.X, p.Y) : undefined };
+      cursor();
+      // Whoever types a capital isn't thinking of the axes.
+    } else if (!doing && pointer && !(e.target instanceof HTMLElement && e.target.matches("input, textarea, math-field"))) hover(pointer, held);
+  }
   const turned = wheelOf(NOTCH.flat);
   /** At once, and all of it: whoever turns the wheel sees where to stop. */
   function wheel(e: WheelEvent) {
@@ -465,9 +485,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   pad.halt = halt;
   document.addEventListener("pointerdown", interrupt, true);
   document.addEventListener("keydown", interrupt, true);
+  document.addEventListener("keydown", shift);
+  document.addEventListener("keyup", shift);
   const watch = new ResizeObserver(measure);
   watch.observe(canvas);
-  const listeners: [string, (e: any) => void][] = [["pointerdown", begin], ["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["pointerleave", leave], ["keydown", key]];
+  const listeners: [string, (e: any) => void][] = [["pointerdown", begin], ["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["pointerleave", () => ((pointer = undefined), leave())], ["keydown", key]];
   for (const [name, run] of listeners) canvas.addEventListener(name, run);
   canvas.addEventListener("wheel", wheel, { passive: false });
   const stop = [
@@ -506,6 +528,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       pad.zoom = pad.halt = undefined;
       document.removeEventListener("pointerdown", interrupt, true);
       document.removeEventListener("keydown", interrupt, true);
+      document.removeEventListener("keydown", shift);
+      document.removeEventListener("keyup", shift);
       cancelAnimationFrame(frame);
       watch.disconnect();
       for (const [name, run] of listeners) canvas.removeEventListener(name, run);
