@@ -34,9 +34,11 @@ test("filters, colour groups, arrows, animation and reset", async ({ open }) => 
   await button("Close graph settings").click();
   await page.reload();
   await count(5, 3);
-  const clouded = await rest();
-  expect(clouded.names.map((n) => n.text), "a group is a cloud with its name").toEqual(["bee"]);
-  expect(locate(clouded, "Bee").color, "its dots keep their own colour").toBe(locate(clouded, "Ay").color);
+  const grouped = await rest();
+  expect(grouped.names.map((n) => n.text), "a group has its name").toEqual(["bee"]);
+  // Never tested, so they are outlines.
+  const outline = (name: string) => grouped.rings.find((r: any) => Math.abs(r.x - locate(grouped, name).x) < 0.1 && Math.abs(r.y - locate(grouped, name).y) < 0.1)?.color;
+  expect(outline("Bee"), "its dots have a colour of their own").not.toBe(outline("Ay"));
   await button("Graph settings").click();
   await button("Groups").click();
   await expect(page.getByRole("textbox", { name: "Group 1", exact: true })).toHaveValue("bee");

@@ -550,11 +550,13 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   - "Colour by recall": a colour for each band (`bands`).
   A small scale at the bottom right, or in the settings on phones, says which end
   is which, once something was tested. Notes are quieter than any proposition.
-- Groups are clouds behind the dots (`lib/graph-clouds.ts`), which keep their own
-  colour. The outline is a soft maximum over the dots in each direction, so it cuts
-  through none and never jumps. Clouds may overlap. A name stands above its cloud,
-  or below where that is taken, and hides when it would cover another. A first guess
-  is faint, and so are the clouds without the dot that is pointed at.
+- Groups give their colour to their dots, and to the links that lead to them
+  (`hue` in `lib/graph-engine.ts`), as on the home page. In several, a dot has the
+  colour of the smallest. With "Lightness by recall" the colour fades towards the
+  background the less something is known, and one never tested is an outline in it.
+  "Colour by recall" takes the colour's place on dots. A name stands above its dots
+  (`lib/graph-topics.ts`), or below where that is taken, and hides when it would
+  cover another.
 - Library: a table of chats and notes, filtered by name or tag. Import files or
   folders here (PDF, Markdown, text, ZIP) and follow their extraction.
 - Note: title, tags and text, in an editor (`NOTES.md`), saved as it is written.

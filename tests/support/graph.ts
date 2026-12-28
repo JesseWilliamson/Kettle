@@ -74,7 +74,7 @@ export function spy() {
             rings: [],
             lines: [],
             labels: [],
-            /** The groups' names, and the tint of each layer of their clouds. */
+            /** The groups' names, and whatever else is filled that is no dot. */
             names: [],
             tints: [],
             tips: 0,

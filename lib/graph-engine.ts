@@ -6,8 +6,8 @@
 // the graph and going to a node keep clear of them.
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, share, SHORT, speedOf, wheelZoom } from "./coast";
 import { preferences } from "./account";
-import { cloudLayer, FONT } from "./graph-clouds";
-import { defaults, matcher, type GraphItem, type Look, type Network } from "./graph-data";
+import { topicLayer, FONT } from "./graph-topics";
+import { defaults, matcher, type GraphItem, type Look, type Network, faded, hueOf } from "./graph-data";
 import { noCrowds, pageLayout, startPlaces, workerLayout, type Crowds, type Layout } from "./graph-layout";
 
 type Particle = GraphItem & {
@@ -23,6 +23,8 @@ type Particle = GraphItem & {
   growth: number;
   isolated: boolean;
   color?: string;
+  /** Its topic's colour: that of the smallest, if it is in several. Links to it have it too. */
+  hue?: string;
   /** An outline: never tested, so it has no place on the scale from dark to light. */
   hollow?: boolean;
   /** Its name's size at full zoom, for the label and text size it was measured with. */
@@ -37,6 +39,8 @@ const scaleKey = "learnbetter:graph:scale";
 /** From this many nodes, the physics runs in a worker. */
 const WORKER_FROM = 1000;
 export const narrowQuery = "(max-width:760px), (max-width:960px) and (max-height:520px)";
+/** How clearly a coloured link shows. */
+const LINE = 0.55;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
 // Rasterize once at 2x. Keeping the same texture through a zoom preserves
@@ -120,7 +124,7 @@ export function graphEngine(
     ranked: Particle[] = [],
     byKey = new Map<string, Particle>();
   let springs: Edge[] = [];
-  const clouds = cloudLayer<Particle>();
+  const topics = topicLayer<Particle>();
   let crowds: Crowds = noCrowds,
     crowded = "";
   let room: Room = { top: 0, right: 0, bottom: 0 };
@@ -246,7 +250,7 @@ export function graphEngine(
   /** A font has arrived: names measured and drawn without it are out of date. */
   function lettered() {
     labels.forget();
-    clouds.remeasure();
+    topics.remeasure();
     for (const n of nodes) n.name = undefined;
     if (fitAuto) fit();
     schedule();
@@ -278,7 +282,7 @@ export function graphEngine(
       all.top = Math.min(all.top, n.y * z - r);
       all.bottom = Math.max(all.bottom, n.y * z + low);
     }
-    clouds.around(z, all);
+    topics.around(z, all);
     return all;
   }
   /** The part of the canvas that nothing floats over, with a margin at the sides. */
@@ -534,9 +538,9 @@ export function graphEngine(
       drag = undefined;
       pointers.clear();
     }
-    clouds.set(data.clouds ?? [], byKey);
-    // A cloud without dots pulls at nothing, and a first guess moves nothing.
-    const groups = (data.clouds ?? []).filter((c) => c.sorted && c.members.length);
+    topics.set(data.topics ?? [], byKey);
+    // A topic without dots pulls at nothing, and a first guess moves nothing.
+    const groups = (data.topics ?? []).filter((c) => c.sorted && c.members.length);
     const together = JSON.stringify(groups.map((c) => [c.members, groups.map((d) => c.near[d.id])]));
     const regrouped = (crowded || "[]") !== together;
     crowded = together;
@@ -561,12 +565,16 @@ export function graphEngine(
         if (fitAuto) fit();
       }
     }
+    const hues = new Map<string, string>();
+    for (const { color, members } of [...(data.topics ?? [])].sort((a, b) => b.members.length - a.members.length)) for (const key of members) hues.set(key, hueOf(color, o.theme ?? "dark"));
     const matchers = o.groups.filter((g) => g.query.trim()).map((g) => ({ color: g.color, test: matcher(g.query) }));
     for (const item of data.items) {
       // Names, statements and sources can change without moving anything.
       const n = Object.assign(byKey.get(item.key)!, item);
       const grey = o.greys && n.known !== undefined ? o.greys[Math.round(n.known * 100)] : undefined;
-      n.color = matchers.find((g) => g.test(n))?.color ?? grey;
+      n.hue = hues.get(n.key);
+      const own = n.hue && (o.greys ? n.known !== undefined && faded(n.hue, n.known, o.theme ?? "dark") : n.hue);
+      n.color = matchers.find((g) => g.test(n))?.color ?? (own || grey);
       n.hollow = !!o.greys && !n.color;
     }
     const chronology = [...nodes].sort((a, b) => (a.time || Infinity) - (b.time || Infinity));
@@ -714,9 +722,8 @@ export function graphEngine(
     if (!layout.ready()) return;
     if (focus) nearby.add(focus);
     const spotlight = focus ? (n: Particle) => n === focus : matches ? matched : undefined;
-    const dark = style.colorScheme === "dark";
     const place = (n: Particle) => ({ x: px(n), y: py(n), r: radius(n) });
-    const fading = clouds.any() && clouds.paint(ctx, {
+    const fading = topics.any() && topics.paint(ctx, {
       z,
       at: place,
       dots: nodes.filter(visible).map(place),
@@ -725,7 +732,6 @@ export function graphEngine(
       smoothing,
       ink: token("--graph-ink"),
       surface,
-      tint: dark ? 0.13 : 0.16,
     });
     if (fading) schedule();
     const arrowOpacity = opt.arrows ? 0.5 * clamp((z - 0.3) * 2, 0, 1) : 0;
@@ -733,7 +739,7 @@ export function graphEngine(
     // Batch common line styles. Clip at circle boundaries rather than
     // allowing edge tint to bleed through dimmed nodes.
     ctx.lineWidth = opt.thickness;
-    const batches = new Map<number, { path: Path2D; tips: Path2D; alpha: number; hot: number }>();
+    const batches = new Map<string, { path: Path2D; tips: Path2D; color?: string; alpha: number; hot: number }>();
     for (const e of edges) {
       const a = e.source,
         b = e.target;
@@ -757,12 +763,15 @@ export function graphEngine(
         dy = (by - ay) / length;
       const x = bx - dx * end,
         y = by - dy * end;
-      const key = Math.round(state.bright * 100) * 101 + Math.round(state.hot * 100);
+      // A link has the colour of what follows from it, as on the home page.
+      const color = e.flat ? undefined : b.hue;
+      const key = Math.round(state.bright * 100) + " " + Math.round(state.hot * 100) + (color ?? "");
       let batch = batches.get(key);
       if (!batch) {
         batch = {
           path: new Path2D(),
           tips: new Path2D(),
+          color,
           alpha: state.bright,
           hot: state.hot,
         };
@@ -783,11 +792,11 @@ export function graphEngine(
       }
     }
     for (const b of [...batches.values()].sort((a, b) => a.hot - b.hot)) {
-      ctx.globalAlpha = b.alpha;
-      ctx.strokeStyle = blend(ordinary, accent, b.hot);
+      ctx.globalAlpha = b.alpha * (b.color ? LINE + (1 - LINE) * b.hot : 1);
+      ctx.strokeStyle = blend(b.color ?? ordinary, accent, b.hot);
       ctx.stroke(b.path);
       if (arrowOpacity) {
-        ctx.fillStyle = blend(text, accent, b.hot);
+        ctx.fillStyle = blend(b.color ?? text, accent, b.hot);
         ctx.globalAlpha = b.alpha * arrowOpacity * (1 + b.hot);
         ctx.fill(b.tips);
       }
@@ -825,7 +834,7 @@ export function graphEngine(
       ctx.fill();
       if (hollow) {
         const width = Math.min(r * 0.6, Math.max(1, r * 0.2));
-        ctx.strokeStyle = blend(fill, accent, state.hot);
+        ctx.strokeStyle = blend(n.hue ?? fill, accent, state.hot);
         ctx.lineWidth = width;
         ctx.beginPath();
         ctx.arc(u, v, r - width / 2, 0, Math.PI * 2);

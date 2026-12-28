@@ -26,7 +26,7 @@ import { api, parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
 import {
-  clouds,
+  topicsIn,
   colouring,
   defaults,
   filter,
@@ -189,8 +189,8 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
   const data = useMemo(() => filter(all, o, nodeId), [all, o.search, o.orphans, o.notes, nodeId]);
   const changes = useGroups();
   const groups = useMemo(() => groupsNow(graph.groups, changes), [graph.groups, changes]);
-  const drawnData = useMemo(() => ({ ...data, clouds: clouds(groups, data.items) }), [data, groups]);
-  const members = useMemo(() => new Map(clouds(groups, all.items).map((c) => [c.id, c.members])), [all, groups]);
+  const drawnData = useMemo(() => ({ ...data, topics: topicsIn(groups, data.items) }), [data, groups]);
+  const members = useMemo(() => new Map(topicsIn(groups, all.items).map((c) => [c.id, c.members])), [all, groups]);
   const grouping = useApp((s) => (finding(s) ? "finding" : s.jobs.some((j) => j.kind === "groups" && atWork(j)) ? "sorting" : undefined));
   const adding = useApp((s) => working(graph) && !(grouping && s.jobs.every((j) => j.kind === "groups" || !atWork(j))));
   const count = Math.ceil(data.items.length * progress);

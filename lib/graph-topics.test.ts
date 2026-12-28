@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { outline } from "./graph-clouds";
+import { outline } from "./graph-topics";
 
 const sides = 48;
 const reach = (around: ReturnType<typeof outline>) => around.map((a) => a.reach);

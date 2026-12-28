@@ -21,9 +21,9 @@ export type GraphItem = {
 /** Each premise is linked to the conclusion. A note's link to a proposition is
     a chain too, but a flat one: neither rests on the other. */
 export type GraphChain = Pick<Chain, "id" | "premises" | "conclusion"> & { flat?: true };
-/** A group as it is drawn: a cloud behind its propositions. */
-export type Cloud = Pick<Topic, "id" | "name" | "color" | "members" | "near" | "sorted">;
-export type Network = { items: GraphItem[]; chains: GraphChain[]; clouds?: Cloud[] };
+/** A group as it is drawn: the colour of its propositions, and its name over them. */
+export type DrawnTopic = Pick<Topic, "id" | "name" | "color" | "members" | "near" | "sorted">;
+export type Network = { items: GraphItem[]; chains: GraphChain[]; topics?: DrawnTopic[] };
 
 export type ColourGroup = { query: string; color: string };
 export const defaults = {
@@ -166,13 +166,20 @@ export function greys(theme: Theme) {
     return "#" + level.toString(16).padStart(2, "0").repeat(3);
   });
 }
-/** What the engine draws with: `groups` give their colour to dots. `greys` colour whatever no group does, by how well it is known. */
-export type Look = GraphSettings & { greys?: string[] };
+const mix = (a: string, b: string, share: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, "0")).join("");
+/** A group's colour on the graph: on white it is darker, as thin lines need the contrast. */
+export const hueOf = (color: string, theme: Theme) => (theme === "light" ? mix(color, "#000000", 0.28) : color.toLowerCase());
+/** The hue of something known so well, from 0 to 1: the less, the nearer to the background. */
+export const faded = (hue: string, known: number, theme: Theme) => mix(hue, theme === "light" ? "#ffffff" : "#1e1e1e", 0.5 * (1 - known));
+/** What the engine draws with: `groups` give their colour to dots, before their topics do. `greys` are for what has no
+    topic, by how well it is known; with them, topics' colours fade in the same way. */
+export type Look = GraphSettings & { greys?: string[]; theme?: Theme };
 /** The settings as the engine takes them: notes and recall as colour groups. */
 export function colouring(o: GraphSettings, theme: Theme): Look {
   const group = (name: string, color: string) => ({ query: 'source:"' + mark(name) + '"', color });
   return {
     ...o,
+    theme,
     groups: [
       group("note", noteColours[theme]),
       ...(o.recall === "colour" ? bands.map((b) => group(b.band, b.color)) : []),
@@ -208,9 +215,9 @@ export function matcher(query: string): (n: GraphItem) => boolean {
  * The groups with who belongs to them among these items. A filter finds them by
  * its words, and so does a topic, beside a first guess, until it is sorted.
  */
-export function clouds(groups: Topic[], items: GraphItem[]): Cloud[] {
+export function topicsIn(groups: Topic[], items: GraphItem[]): DrawnTopic[] {
   const propositions = items.filter((n) => !n.note);
-  return groups.flatMap(({ id, name, color, members, sorted, near }): Cloud[] => {
+  return groups.flatMap(({ id, name, color, members, sorted, near }): DrawnTopic[] => {
     if (!name.trim()) return [];
     const theirs = new Set(members);
     const words = isFilter(name) || !sorted ? matcher(name) : undefined;

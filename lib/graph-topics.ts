@@ -1,12 +1,12 @@
-// The clouds behind the groups of the graph: a soft area around a group's dots,
-// with its name. graph-engine.ts draws them under the links and dots.
-import type { Cloud } from "./graph-data";
+// The names of the graph's topics, each over the dots that have its colour.
+// graph-engine.ts draws them under the links and dots.
+import type { DrawnTopic } from "./graph-data";
 
 type Dot = { key: string; x: number; y: number };
 /** A place on the canvas, and how much room it takes. */
 type Place = { x: number; y: number; r: number };
-type Shape<N> = Cloud & {
-  /** Its dots, and how far each has come into the cloud. */
+type Shape<N> = DrawnTopic & {
+  /** Its dots, and how far each counts as one of them. */
   dots: Map<string, { n: N; in: number; stays: boolean }>;
   /** It goes once it has faded. */
   gone: boolean;
@@ -24,7 +24,7 @@ const sides = Array.from({ length: SIDES }, (_, k) => ({ x: Math.cos(k * TURN), 
 const [TOP, BOTTOM] = [(SIDES * 3) / 4, SIDES / 4];
 
 /**
- * How far a cloud reaches in each direction, and where along that side it is
+ * How far a topic reaches in each direction, and where along that side it is
  * furthest out. It is the soft maximum of its dots, so it bends round the outer
  * ones, never cuts through one, and doesn't jump while they move.
  */
@@ -46,37 +46,14 @@ export function outline(places: Place[], soft: number) {
   });
 }
 type Outline = ReturnType<typeof outline>;
-/** The outline, `air` further out. */
-function trace(ctx: CanvasRenderingContext2D, around: Outline, air: number) {
-  ctx.beginPath();
-  for (let k = 0; k <= SIDES; k++) {
-    const u = sides[k % SIDES],
-      { reach, along } = around[k % SIDES];
-    const h = reach + air;
-    if (!k) ctx.moveTo(h * u.x - along * u.y, h * u.y + along * u.x);
-    if (k === SIDES) break;
-    // The curve touches both sides; it bends where their lines meet.
-    const v = sides[(k + 1) % SIDES],
-      next = around[(k + 1) % SIDES];
-    const bend = (next.reach + air - h * Math.cos(TURN)) / Math.sin(TURN);
-    ctx.quadraticCurveTo(
-      h * u.x - bend * u.y,
-      h * u.y + bend * u.x,
-      (next.reach + air) * v.x - next.along * v.y,
-      (next.reach + air) * v.y + next.along * v.x,
-    );
-  }
-}
 
 /** Air around the dots at a zoom, in pixels. */
-const airAt = (z: number) => Math.max(9, Math.min(38, 34 * Math.sqrt(z)));
+const airAt = (z: number) => Math.max(6, Math.min(16, 14 * Math.sqrt(z)));
 const nameSize = (z: number) => Math.max(12, Math.min(17, 7 + 9 * Math.sqrt(z)));
 /** The app's font (--font in globals.css), for all names in the graph; a canvas doesn't inherit it. */
 export const FONT = 'px "Inter Variable",Inter,system-ui,-apple-system,"Segoe UI","Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Microsoft YaHei Light",sans-serif';
-/** From the inside out: layers of one tint, so that the edge is soft. */
-const LAYERS = [0.42, 0.51, 0.6, 0.69, 0.78, 0.87, 0.96, 1.05];
 
-export function cloudLayer<N extends Dot>() {
+export function topicLayer<N extends Dot>() {
   let shapes: Shape<N>[] = [];
   const widths = new Map<string, number>();
   let font: CanvasRenderingContext2D | undefined;
@@ -94,25 +71,25 @@ export function cloudLayer<N extends Dot>() {
     any: () => shapes.length > 0,
     /** A font has arrived, so names have other widths. */
     remeasure: () => widths.clear(),
-    set(clouds: Cloud[], nodes: Map<string, N>) {
+    set(topics: DrawnTopic[], nodes: Map<string, N>) {
       const old = new Map(shapes.map((s) => [s.id, s]));
-      const next = clouds.map((cloud): Shape<N> => {
-        const was = old.get(cloud.id);
-        old.delete(cloud.id);
+      const next = topics.map((topic): Shape<N> => {
+        const was = old.get(topic.id);
+        old.delete(topic.id);
         const dots: Shape<N>["dots"] = new Map();
-        const stay = new Set(cloud.members);
-        for (const key of new Set([...cloud.members, ...(was?.dots.keys() ?? [])])) {
+        const stay = new Set(topic.members);
+        for (const key of new Set([...topic.members, ...(was?.dots.keys() ?? [])])) {
           const n = nodes.get(key);
-          // Dots join a cloud that is there; a new one begins with all of its own.
+          // Dots join a topic that is there; a new one begins with all of its own.
           if (n) dots.set(key, { n, in: was?.dots.get(key)?.in ?? (was?.alpha ? 0 : 1), stays: stay.has(key) });
         }
-        return { alpha: 0, bright: 1, below: false, shown: 0, ...was, ...cloud, dots, gone: false };
+        return { alpha: 0, bright: 1, below: false, shown: 0, ...was, ...topic, dots, gone: false };
       });
       // A removed one fades where it was.
       const leaving = [...old.values()].map((s) => ({ ...s, gone: true, dots: new Map([...s.dots].flatMap(([key, d]) => (nodes.has(key) ? [[key, { ...d, n: nodes.get(key)! }] as const] : []))) }));
       shapes = [...next, ...leaving];
     },
-    /** The box around all clouds and their names at a zoom, from the graph's origin on the screen. */
+    /** The box around all topics and their names at a zoom, from the graph's origin on the screen. */
     around(z: number, all: { left: number; right: number; top: number; bottom: number }) {
       const margin = airAt(z) * 1.6,
         size = nameSize(z);
@@ -146,7 +123,6 @@ export function cloudLayer<N extends Dot>() {
         smoothing,
         ink,
         surface,
-        tint,
       }: {
         z: number;
         /** Where a dot is on the canvas. */
@@ -160,8 +136,6 @@ export function cloudLayer<N extends Dot>() {
         smoothing: number;
         ink: string;
         surface: string;
-        /** How strong the colour is where all layers lie on each other. */
-        tint: number;
       },
     ) {
       let busy = false;
@@ -198,7 +172,7 @@ export function cloudLayer<N extends Dot>() {
         // Faint, too, while nobody knows yet who belongs to it.
         shape.bright = ease(shape.bright, stands && shape.sorted ? 1 : 0.35);
         if (!shape.alpha || !places.length) continue;
-        // One that joins or leaves takes the cloud's edge along from or to its middle.
+        // One that joins or leaves takes the topic's edge along from or to its middle.
         for (const p of places) {
           const f = p.in * p.in * (3 - 2 * p.in);
           p.x = x / sum + (p.x - x / sum) * f;
@@ -206,15 +180,9 @@ export function cloudLayer<N extends Dot>() {
         }
         const around = outline(places, air * 0.4);
         drawn.push({ shape, around });
-        ctx.fillStyle = shape.color;
-        ctx.globalAlpha = 1 - (1 - tint * shape.alpha * shape.bright) ** (1 / LAYERS.length);
-        for (const layer of LAYERS) {
-          trace(ctx, around, air * layer);
-          ctx.fill();
-        }
       }
       shapes = shapes.filter((s) => !s.gone || s.alpha);
-      // Names, the largest group's first, above their cloud, or below it where
+      // Names, the largest group's first, above their dots, or below them where
       // another name or a dot is in the way. Rather on a dot than on a name:
       // with room neither above nor below, it doesn't show.
       const taken: { x: number; y: number; half: number }[] = [];
@@ -226,7 +194,7 @@ export function cloudLayer<N extends Dot>() {
         const half = (widthOf(shape.name) * size) / 2;
         const spot = (below: boolean) => {
           const { reach, along } = around[below ? BOTTOM : TOP];
-          const off = reach + air * LAYERS.at(-1)! + size * 0.75;
+          const off = reach + air + size * 0.75;
           return { x: below ? -along : along, y: below ? off : -off, half };
         };
         const free = (a: ReturnType<typeof spot>) => taken.every((b) => Math.abs(a.x - b.x) > a.half + b.half + 8 || Math.abs(a.y - b.y) > size * 1.3);
