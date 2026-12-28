@@ -2,6 +2,7 @@
 // the scripted service, with a clock that tells when each sound begins and ends.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { elevenService, fakeSocket, HOST, type Script } from "../../tests/support/elevenlabs";
+import { createKept } from "./again";
 import { sayReply } from "./aloud";
 import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
 import { LATE_MS, speakerWithPhrases } from "./phrases";
@@ -33,7 +34,7 @@ function setUp({ makes = 400, fails = [] as string[], held = false, ...script }:
     unlock() {},
     runs: () => !held,
     now,
-    play: (samples) => add("usual", samples.length / SOUND_RATE, 0.12),
+    play: (samples, ready) => add("usual", samples.length / SOUND_RATE, ready ? 0.02 : 0.12),
     whole: (buffer) => add((buffer as unknown as { text: string }).text, buffer.duration, 0.02),
     stop() {
       for (const one of heard) one.to = Math.min(one.to, now());
@@ -51,15 +52,16 @@ function setUp({ makes = 400, fails = [] as string[], held = false, ...script }:
     }
     return kept.get(key)!;
   };
-  const usual = elevenSpeaker({ host: HOST, sound, used: () => {}, pass: async () => ({ ...service.state.pass("speak"), voice: "chosen", spare: "spare" }), Socket: fakeSocket(service) });
-  const speaker = speakerWithPhrases(usual, sound, spoken);
+  const again = createKept();
+  const usual = elevenSpeaker({ host: HOST, sound, used: () => {}, made: again.put, pass: async () => ({ ...service.state.pass("speak"), voice: "chosen", spare: "spare" }), Socket: fakeSocket(service) });
+  const speaker = speakerWithPhrases(usual, sound, spoken, again);
   const over: boolean[] = [];
   const read = (text: string, by: Speaker = speaker) =>
     createReading({ speaker: by, sayMaths: async () => null }, sayReply({ text, shown: [], failed: false }), { sounds: () => {}, over: (failed) => void over.push(failed) });
-  return { state: service.state, speaker, read, heard, asked, over };
+  return { state: service.state, speaker, read, heard, asked, over, again, now };
 }
 type Heard = ReturnType<typeof setUp>["heard"];
-const order = (heard: Heard) => heard.map(({ who }) => who);
+const order = (heard: Heard) => heard.map(({ who }) => who).filter((who, i, all) => who !== "usual" || who !== all[i - 1]);
 /** The silence before each sound but the first (ms). */
 const gaps = (heard: Heard) => heard.slice(1).map(({ from }, i) => Math.round((from - heard[i].to) * 1000));
 
@@ -178,6 +180,48 @@ test("stopped in the middle of a phrase it is quiet at once, and begins with the
   reading.stop();
   await wait(5_000);
   expect([early.heard, early.state.read.flat(), early.over], "before the first word too").toEqual([[], [], [false]]);
+});
+
+test("heard again, a reply begins at once, and nothing is asked for", async () => {
+  const { state, read, heard, asked, over, now, again } = setUp();
+  read(two);
+  await wait(10_000);
+  const first = heard.splice(0);
+  const seconds = (heard: Heard) => heard.reduce((sum, { from, to }) => sum + to - from, 0);
+  const pressed = now();
+  read(two);
+  await wait(10_000);
+  expect(heard[0].from - pressed).toBeLessThan(0.05);
+  expect(order(heard)).toEqual(order(first));
+  expect(seconds(heard), "all of it").toBeCloseTo(seconds(first), 3);
+  expect(Math.max(...gaps(heard))).toBeLessThanOrEqual(80);
+  expect([state.passes, state.read.length, asked.length, over]).toEqual([1, 1, 2, [false, false]]);
+  // In another voice it is another sound.
+  again.clear();
+  read(two);
+  await wait(10_000);
+  expect(state.read).toEqual([state.read[0], state.read[0]]);
+});
+
+test("of a reply that was stopped, the rest is made when it is heard again", async () => {
+  const { state, read, heard } = setUp();
+  const text = "The first sentence. The second one. The third one. The fourth one.";
+  const reading = read(text);
+  while ((state.read[0] ?? []).length < 3) await wait(50);
+  await wait(200);
+  reading.stop();
+  heard.length = 0;
+  read(text);
+  await wait(10_000);
+  expect(state.read).toEqual([["The first sentence.", "The second one.", "The third one."], ["The fourth one."]]);
+  expect(heard.reduce((sum, { from, to }) => sum + to - from, 0), "and all of it is heard, each with the space after it").toBeCloseTo((text.length + 1) * 0.04, 3);
+  // Only the last one is kept.
+  read("Something else.");
+  await wait(3_000);
+  read(text);
+  await wait(10_000);
+  expect(state.read.slice(2)).toEqual([["Something else."], ["The first sentence.", "The second one.", "The third one.", "The fourth one."]]);
+  expect(state).toMatchObject({ broken: [], open: 0 });
 });
 
 test("when the usual voice can't read any more, the one that takes over reads the phrases too", async () => {

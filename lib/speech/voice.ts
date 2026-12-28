@@ -23,8 +23,9 @@ export function speaks(lang: string): Speaks {
 const MOST_KEPT = 200;
 /** By language, voice and words. */
 const kept = new Map<string, Promise<AudioBuffer>>();
-// A phrase said by the voice of before isn't what was chosen now.
-if (typeof window !== "undefined") onLearning(() => kept.clear());
+/** A phrase said by the voice of before isn't what was chosen now. */
+export const sayAnew = () => kept.clear();
+if (typeof window !== "undefined") onLearning(sayAnew);
 
 /** The phrase in its language's voice. Rejects with an ApiError whose message is
     for the person, such as when the month's budget is used up. */

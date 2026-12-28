@@ -59,6 +59,7 @@ export type Transcriber = {
   }): Utterance;
 };
 
+type Piece = { said: string; lang?: string };
 export type Speaker = {
   /** Lets sound play later. Call it in a tap, which phones insist on. */
   unlock(): void;
@@ -69,15 +70,16 @@ export type Speaker = {
   stop(): void;
   // For voices that are made elsewhere. They read a reply as one piece, so that
   // it sounds like one, and are paid by the letter, so they get little ahead.
-  /** A reply is coming: gets ready what takes a moment and costs nothing. */
-  prepare?(): void;
+  /** A reply is coming: gets ready what takes a moment and costs nothing. `pieces`:
+      all of it, where that is known. */
+  prepare?(pieces?: Piece[]): void;
   /** What is ready won't be used: the page closes. */
   drop?(): void;
   /** What will be read after the sentence being read now. */
   next?(text: string, lang?: string): void;
   /** All that is known of what will be read later, in its order: the phrases in it
       (`lang`) take longer to make than the sentences. */
-  soon?(pieces: { said: string; lang?: string }[]): void;
+  soon?(pieces: Piece[]): void;
   /** That was the whole reply. */
   done?(): void;
 };

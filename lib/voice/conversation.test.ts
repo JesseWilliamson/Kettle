@@ -601,6 +601,24 @@ test("a reply waits while a phrase is heard, and goes on at the sentence it stop
   expect(phase()).toBe("listening");
 });
 
+test("asked to wait just after its last sentence, it listens when that is over", async () => {
+  for (const after of [900, 1050, 1200, 1500]) {
+    const { t, pass, answer, phase, conversation } = setUp();
+    await pass(500);
+    answer({ text: "One thing.", streaming: false });
+    await pass(after);
+    const giveBack = conversation.lend(false);
+    await pass(3000);
+    giveBack();
+    await pass(3000);
+    expect(phase(), after + " ms after it began").toBe("listening");
+    t.answers = ["Go on."];
+    await pass(900, VOICE);
+    await pass(PAUSE_MS + 900);
+    expect(t.sent).toEqual(["Go on."]);
+  }
+});
+
 test("it knows which reply it still has to read, so that nobody hears that twice", async () => {
   const { t, pass, answer, phase, conversation } = setUp();
   await pass(500);

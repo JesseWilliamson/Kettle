@@ -3,13 +3,13 @@
 // voice, are tested without a browser in lib/voice/reading.test.ts.
 import type { Page } from "@playwright/test";
 import { seed, silent } from "../support/account";
-import { at, expect, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
+import { at, expect, go, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
 import { reading, voice } from "../support/controls";
 import { learner, teach } from "../support/ear";
 import { elevenService } from "../support/elevenlabs";
 import { ask, pendulum } from "../support/questions";
 import { sketched, withSketches } from "../support/sketch";
-import { listenIn, played, readAloud, running, say, tracks, whoReads } from "../support/speech";
+import { iPhone, listenIn, played, readAloud, running, say, sessions, talk, tracks, whoReads } from "../support/speech";
 
 test.skip(process.env.TEST_APP === "old", "Reading any reply aloud is the Next app's.");
 const primes = { at: "/c/c_PrimeSeed001" };
@@ -141,6 +141,24 @@ test("a conversation waits with its microphone closed, and then listens again", 
   await v.talk.click();
   await v.says("Listening…").waitFor();
   await isRead(page, false, "a conversation that begins has the word");
+});
+
+test("on an iPhone with its ringer off it is heard too, and the conversation can listen again", async ({ open }) => {
+  const { page, ui } = await open({ ...primes, speech: "ok", init: iPhone });
+  const reply = ui.replies.last();
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  expect(await sessions(page), "a conversation is a call").toEqual(["auto"]);
+  await slowly(page);
+  await reading(page).read(reply).click();
+  await isRead(page, true);
+  expect(await sessions(page)).toEqual(["auto", "playback"]);
+  await reading(page).stop(reply).click();
+  await v.says("Listening…").waitFor();
+  await expect.poll(() => running(page)).toBe(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await sessions(page)).toEqual(["auto", "playback", "auto"]);
 });
 
 test("while the conversation reads: another reply comes in between, its own is read from the start", async ({ open }) => {
@@ -289,6 +307,31 @@ const longChat = () => {
   return { ...primes, db };
 };
 
+for (const [name, size] of [["phone", { phone: true }], ["desktop", { width: 1366, height: 640 }]] as const)
+  test("the second Stop never lies over what one presses on the card that is read: " + name, async ({ open }) => {
+    const { page, ui, submit, form } = await ask(open, pendulum, { speech: "ok", ...size });
+    await slowly(page);
+    await reading(page).read(ui.replies.last()).click();
+    await reading(page).stop(ui.replies.last()).waitFor();
+    await page.getByRole("radio").nth(1).check({ force: true });
+    const { pill } = reading(page);
+    const max = await ui.scroller.evaluate((el) => el.scrollHeight - el.clientHeight);
+    let seen = 0;
+    for (let up = 0; up <= Math.min(max, 400); up += 20) {
+      await ui.scroller.evaluate((el, top) => (el.scrollTop = top), max - up);
+      await page.waitForTimeout(80);
+      const stop = (await pill.count()) ? await pill.boundingBox() : null;
+      if (!stop) continue;
+      seen++;
+      for (const control of [submit, form.getByRole("button", { name: "Dictate" })]) {
+        const box = (await control.boundingBox())!;
+        const apart = stop.x >= box.x + box.width || box.x >= stop.x + stop.width || stop.y >= box.y + box.height || box.y >= stop.y + stop.height;
+        expect(apart, `${up} px above the end`).toBe(true);
+      }
+    }
+    expect(seen, "it is there further up").toBeGreaterThan(0);
+  });
+
 test("while its button is out of sight, a long reply can be stopped above the message box", async ({ open }) => {
   const { page, ui, reply } = await whileRead(open, longChat());
   const { pill, stop, read } = reading(page);
@@ -298,11 +341,11 @@ test("while its button is out of sight, a long reply can be stopped above the me
   const down = (await page.getByRole("button", { name: "Scroll to latest message" }).boundingBox())!;
   const box = (await pill.boundingBox())!;
   expect(box.y + box.height / 2, "in line with the other button there").toBeCloseTo(down.y + down.height / 2, 0);
-  for (const short of [20, 0]) {
+  for (const short of [120, 0]) {
     await ui.scroller.evaluate((el, short) => (el.scrollTop = el.scrollHeight - el.clientHeight - short), short);
-    await expect(pill, "one is enough").toHaveCount(0);
-    await expect(stop(reply)).toBeInViewport();
+    await expect(pill, "not beside it, nor so near to it that it would lie over a card's controls").toHaveCount(0);
   }
+  await expect(stop(reply)).toBeInViewport();
   await ui.scroller.evaluate((el) => (el.scrollTop = 0));
   await pill.click();
   await isRead(page, false);
@@ -328,8 +371,8 @@ for (const width of [320, 390])
     const toEnd = (short: number) => ui.scroller.evaluate((el, short) => (el.scrollTop = el.scrollHeight - el.clientHeight - short), short);
     await toEnd(0);
     await expect(pill).toHaveCount(0);
-    await toEnd(note.height - 10);
-    await expect(pill, "the button is behind the note").toBeVisible();
+    await toEnd(note.height + 200);
+    await expect(pill).toBeVisible();
     // The pad lies over the chat.
     await page.getByRole("button", { name: "Draw", exact: true }).tap();
     const over = page.getByRole("region", { name: "Drawing" });
@@ -354,6 +397,28 @@ const four = () => {
   db.chats[0].messages[1].text = "The first sentence. The second one. The third one. The fourth one.";
   return { ...primes, db, speech: "ok" };
 };
+test("in a conversation, the two pills say what each stops", async ({ open }) => {
+  const { page, ui } = await open({ ...longChat(), speech: "ok", phone: true });
+  const v = voice(page);
+  await v.talk.tap();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await reading(page).read(ui.replies.last()).tap();
+  await v.says("Waiting while a reply is read…").waitFor();
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  const { pill } = reading(page);
+  await pill.waitFor();
+  const shown = () => pill.evaluate((el) => el.innerText.trim());
+  expect(await shown()).toBe("Stop reading");
+  await expect(v.stop).toHaveText("Stop");
+  const down = (await page.getByRole("button", { name: "Scroll to latest message" }).boundingBox())!;
+  expect((await pill.boundingBox())!.x, "beside the arrow").toBeGreaterThan(down.x + down.width);
+  await page.setViewportSize({ width: 340, height: 700 });
+  expect(await shown(), "there is no room for it").toBe("Stop");
+  await pill.tap();
+  await v.says("Listening…").waitFor();
+});
+
 test("the voice chosen in Settings reads, and is sent one sentence ahead", async ({ open }) => {
   const service = elevenService({ pace: 40 });
   const { page, ui, db } = await open({ ...four(), service });
@@ -369,7 +434,9 @@ test("the voice chosen in Settings reads, and is sent one sentence ahead", async
   await page.waitForTimeout(400);
   expect(service.state.read, "the rest isn't paid for").toEqual([["The first sentence.", "The second one."]]);
   db.voices.voice = "v_talia";
+  await page.reload();
   await read(reply).click();
+  await sounds.waitFor();
   await read(reply).waitFor({ timeout: 10_000 });
   expect(service.state.read[1]).toEqual(["The first sentence.", "The second one.", "The third one.", "The fourth one."]);
   expect(service.state.voices).toEqual(["v_adam", "v_talia"]);
@@ -401,6 +468,132 @@ test("without a connection the browser's voice reads", async ({ open }) => {
   await reading(page).read(ui.replies.last()).click();
   await page.getByRole("status").filter({ hasText: "The usual voice isn’t available, so your browser reads aloud for now." }).waitFor();
   await expect.poll(() => finished(page)).toHaveLength(4);
+});
+
+test("heard again, a reply begins at once and isn't paid for twice, until another voice is chosen", async ({ open }) => {
+  const service = elevenService({ pace: 20 });
+  const { page, ui } = await open({ ...four(), service, init: listenIn });
+  const { read, sounds } = reading(page);
+  const all = async () => {
+    await read(ui.replies.last()).click();
+    await sounds.waitFor();
+    await read(ui.replies.last()).waitFor({ timeout: 10_000 });
+    return (await played(page)).reduce((seconds, sound) => seconds + sound.length, 0);
+  };
+  const once = await all();
+  expect(await all(), "the same sound").toBeCloseTo(2 * once, 3);
+  expect(service.state).toMatchObject({ passes: 1, open: 0, read: [["The first sentence.", "The second one.", "The third one.", "The fourth one."]] });
+  await go(page, "/settings/voice");
+  await page.getByRole("button", { name: "Use Mark", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Your voice" })).toContainText("Mark");
+  await page.goBack();
+  await all();
+  expect(service.state.read).toHaveLength(2);
+  expect(service.state.voices).toEqual(["v_adam", "v_library1"]);
+});
+
+test("a connection that breaks off is replaced, and all of the reply is read", async ({ open }) => {
+  const service = elevenService({ pace: 20 });
+  const { page, ui } = await open({ ...four(), service });
+  const { read, sounds } = reading(page);
+  const reply = ui.replies.last();
+  await read(reply).click();
+  await sounds.waitFor();
+  await expect.poll(() => service.state.read[0]).toContain("The third one.");
+  service.state.cut();
+  await read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read[1]?.at(-1)).toBe("The fourth one.");
+  expect(service.state).toMatchObject({ passes: 2, open: 0, broken: [] });
+  expect(await readAloud(page), "the browser's voice wasn't needed").toEqual([]);
+  await expect(page.getByRole("note")).toHaveCount(0);
+});
+
+// A conversation and Read aloud take turns with one connection -----------------------
+/** A conversation with the service that has just heard something. */
+async function heard(open: (o?: OpenOptions) => Promise<Opened>, options: OpenOptions = {}) {
+  const service = elevenService({ sentences: ["tell me more"], pace: 60 });
+  const opened = await open({ ...four(), service, live: true, ...options });
+  const v = voice(opened.page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await opened.page.waitForTimeout(500);
+  await talk(opened.page, true);
+  await opened.page.waitForTimeout(700);
+  await talk(opened.page, false);
+  await v.says("Thinking…").waitFor({ timeout: 10_000 });
+  return { ...opened, v, service };
+}
+test("read while the teacher thinks: its reply waits, is then read, and the microphone opens", async ({ open }) => {
+  const { page, ui, v, service } = await heard(open);
+  await reading(page).read(ui.replies.first()).click();
+  await reading(page).sounds.waitFor();
+  await stream(page, { type: "text", text: "New one. New two." }, { type: "done" }, null);
+  await expect(ui.replies.last()).toContainText("New two.");
+  await v.says("Waiting while a reply is read…").waitFor();
+  await reading(page).read(ui.replies.first()).waitFor({ timeout: 10_000 });
+  await v.says(/^Speaking…/).waitFor();
+  await v.says("Listening…").waitFor();
+  expect(service.state.read.flat()).toEqual(["The first sentence.", "The second one.", "The third one.", "The fourth one.", "New one.", "New two."]);
+  await v.stop.click();
+  await expect.poll(() => service.state.open).toBe(0);
+  expect(service.state.broken).toEqual([]);
+});
+
+test("read while the teacher speaks: another reply, then its own, then all is hung up", async ({ open }) => {
+  const { page, ui, v, service } = await heard(open);
+  await stream(page, { type: "text", text: "New one is a sentence. New two is another one. New three is the last." }, { type: "done" }, null);
+  await v.says(/^Speaking…/).waitFor();
+  await expect.poll(() => service.state.read.flat()).toContain("New one is a sentence.");
+  await reading(page).read(ui.replies.first()).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).stop(ui.replies.first()).click();
+  await v.says(/^Speaking…/).waitFor();
+  await reading(page).read(ui.replies.last()).click();
+  await reading(page).sounds.waitFor();
+  expect(service.state.open, "one connection reads, and none hears").toBeLessThanOrEqual(1);
+  await v.stop.click();
+  await expect(v.talk).toBeVisible();
+  await expect(page.locator("[data-reading]")).toHaveCount(0);
+  await expect.poll(() => service.state.open).toBe(0);
+  expect(service.state.broken).toEqual([]);
+});
+
+test("hung up before the reading could begin, nothing is read", async ({ open }) => {
+  const o = four();
+  o.db.chats[0].messages[1].text = "So $x^2 = 4$ and $y^2 = 9$. Then more of it.";
+  const late = async () => (await new Promise((later) => setTimeout(later, 1_200)), [200, { said: "So x squared is four, and y squared is nine." }]);
+  const service = elevenService();
+  const { page, ui } = await open({ ...o, service, routes: { "/v2/voice/maths": late } });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await reading(page).read(ui.replies.last()).click();
+  await v.says("Waiting while a reply is read…").waitFor();
+  await v.stop.click();
+  await expect(page.locator("[data-reading]")).toHaveCount(0);
+  await page.waitForTimeout(1_800);
+  expect(service.state.read.flat()).toEqual([]);
+  expect(service.state).toMatchObject({ open: 0, broken: [] });
+});
+
+test("two replies in turn, quickly: one voice, and no connection stays", async ({ open }) => {
+  const service = elevenService({ pace: 60 });
+  const o = four();
+  const { at } = o.db.chats[0].messages[0];
+  o.db.chats[0].messages.push({ id: "m_x1", role: "user", text: "More", at }, { id: "m_x2", role: "assistant", text: "Second reply one. Second reply two. Second reply three.", at });
+  const { page, ui } = await open({ ...o, service });
+  for (const [i, wait] of [150, 150, 500, 900, 150, 900].entries()) {
+    const under = i % 2 ? ui.replies.last() : ui.replies.first();
+    await under.hover();
+    await reading(page).read(under).click();
+    await page.waitForTimeout(wait);
+    await expect(page.locator("[data-reading]")).toHaveCount(1);
+    expect(service.state.open).toBeLessThanOrEqual(1);
+  }
+  await reading(page).stop(ui.replies.last()).click();
+  await expect.poll(() => service.state.open).toBe(0);
+  expect(service.state.broken).toEqual([]);
+  expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
 });
 
 // In two languages. When each piece is heard, and how little silence there is

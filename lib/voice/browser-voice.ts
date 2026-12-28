@@ -29,6 +29,9 @@ export function browserSpeaker(synth: SpeechSynthesis, Utterance: typeof SpeechS
   let stopNow: (() => void) | undefined;
   // Kept here: Chrome drops an utterance nobody holds, and its end with it.
   let current: SpeechSynthesisUtterance | undefined;
+  // Chrome lists its voices only a moment after it is first asked: too late for the
+  // first sentence, which another voice would then read.
+  synth.getVoices();
   function one(text: string, sounds?: () => void, lang = language): Promise<boolean> {
     return new Promise((resolve, reject) => {
       const utterance = (current = new Utterance(text));

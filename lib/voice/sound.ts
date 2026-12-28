@@ -10,8 +10,9 @@ export type Sound = {
   runs(): boolean;
   /** Where it is, in seconds. */
   now(): number;
-  /** Plays a piece after the ones before. Gives when it ends. */
-  play(samples: Int16Array): number;
+  /** Plays a piece after the ones before. Gives when it ends. `ready`: what comes
+      after it is there too, so nothing has to be waited for. */
+  play(samples: Int16Array, ready?: boolean): number;
   /** Plays a sound that is complete after what plays now, about as loud as the
       pieces were, and a short pause. Gives when that ends. */
   whole(sound: AudioBuffer): number;
@@ -19,7 +20,7 @@ export type Sound = {
 };
 /** Before the first piece, so that the second is there in time. */
 const LEAD_S = 0.12;
-/** Before a sound that is complete. */
+/** Before a sound that is all there. */
 const SOON_S = 0.02;
 /** After one, as between two words that one wants to be noticed. Its own silence
     is cut off: it can be anything from nothing to half a second. */
@@ -75,13 +76,13 @@ export function openSound(): Sound {
       return context().state === "running";
     },
     now: () => context().currentTime,
-    play(samples) {
+    play(samples, ready) {
       const audio = context();
       const buffer = audio.createBuffer(1, Math.max(1, samples.length), SOUND_RATE);
       const sound = Float32Array.from(samples, (s) => s / 0x8000);
       buffer.getChannelData(0).set(sound);
       for (const power of powers(sound, SOUND_RATE)) if (power > SILENT) usual += (power - usual) * (usual ? 0.02 : 1);
-      const from = end > audio.currentTime ? end : audio.currentTime + LEAD_S;
+      const from = end > audio.currentTime ? end : audio.currentTime + (ready ? SOON_S : LEAD_S);
       start(buffer, audio.destination).start(from);
       return (end = from + buffer.duration);
     },

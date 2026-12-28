@@ -42,10 +42,18 @@ Replies in a conversation are written to be heard, others aren't, so here a smal
 
 - **The button** (`components/voice/read-aloud.tsx`): its dots pulse until the voice
   can be heard and move while it reads. A long reply is read from its top while the
-  button is at its end, so while that is scrolled out of sight a second one stands
-  above the message box, and in the header of a pad that covers the chat. There is no
-  button while a reply is still being written, for a picture on its own, and where the
-  browser has no voice.
+  button is at its end, so while that is far out of sight a second one stands above the
+  message box, and in the header of a pad that covers the chat. Nearer than 160 px it would
+  lie over what one presses on a question's card. There is no button while a reply is still
+  being written, for a picture on its own, and where the browser has no voice.
+- **Again.** The sound of the reply that was read last is kept in the page (`again.ts`, ten
+  minutes of it at most), whether a conversation or the button read it. So it begins at once
+  the next time and isn't paid for again. Another voice chosen in Settings empties it; one
+  chosen on another device is heard from the next reply on.
+- **iPhones** with their ringer off mute what a page plays, unless it says that this is what
+  people came for (`heard.ts`, Safari's Audio Session). Whoever borrows the voice to play
+  something says so, and takes it back before a microphone opens, which it would prevent.
+  Not tried on a real one.
 - **During a conversation** the conversation waits, with its microphone closed so that
   it can't hear the voice (`voice.lend`). Afterwards it goes on at the sentence it
   stopped at, or listens. The button of the very reply it is reading starts that from
@@ -108,8 +116,10 @@ note says so quietly. Where there is neither, the buttons aren't there.
   instead of 1.3 s. A line that is open and not used costs nothing and is hung up
   after a minute. One sentence is
   asked for ahead of the one being read, as every letter sent is paid. To
-  interrupt, the connection is closed. The protocol gives square brackets, slashes
-  and angle brackets meanings of their own, so they are taken out.
+  interrupt, the connection is closed. One that breaks off while it reads is replaced once in
+  a reply, from the sentence it was in; after that the browser's voice goes on. The protocol
+  gives square brackets, slashes and angle brackets meanings of their own, so they are taken
+  out.
 
 `Transcriber` and `Speaker` in `types.ts` are all the rest knows, so another service
 is one file each. `tests/support/elevenlabs.ts` is a strict script of both
@@ -147,9 +157,9 @@ and phrases of a language $0.08 (`VOICE_RATES` in `lib/server/usage.ts`). Both g
 budget is used up there is no pass: the browser listens and reads from the next
 sentence on, and a note says why. For an hour after that the page doesn't ask again. A
 connection that is open is never cut for it. Read aloud costs the same as a reply read in
-a conversation, each time: 2,000 characters are $0.08. Sentences that aren't reached
-aren't paid, except the one after the sentence it is stopped in, and up to three phrases,
-which are kept.
+a conversation: 2,000 characters are $0.08, and nothing when it is the last one again.
+Sentences that aren't reached aren't paid, except the one after the sentence it is stopped
+in, and up to three phrases, which are kept.
 
 The server doesn't see the sound or the text, so the page says what each pass was
 used for (`lib/voice/used.ts`): seconds of sound or characters sent, also when the

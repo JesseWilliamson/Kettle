@@ -58,6 +58,8 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     voices: [] as string[],
     /** Refuses the next connections that speak, with this error each. */
     mute: [] as string[],
+    /** Cuts the last connection, as when the network changes. */
+    cut: () => {},
     pass(use: string = "hear") {
       const id = "id-" + ++state.passes;
       const token = "pass-" + state.passes;
@@ -91,6 +93,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
         wire.close(code);
       },
     };
+    state.cut = () => line.close(1006);
     const id = token?.replace("pass-", "id-");
     const spend = (amount: number) => void (state.amounts[id] += amount);
     const take = speaks ? voice(query, line, spend) : ear(query, url.searchParams.getAll("secondary_languages"), line, spend);
