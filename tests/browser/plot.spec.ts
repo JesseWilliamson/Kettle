@@ -201,6 +201,21 @@ test("a point that can be moved fills under the pointer, and the cursor says whi
   await expect(plot.labels).toHaveCount(0);
 });
 
+test("labels that are near each other don't cover each other", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x(x-1)(x-2)");
+  await plot.shows(DARK.accent);
+  await plot.click(2.5, 1.875);
+  for (const x of [0, 1, 2]) await plot.click(x, 0);
+  await plot.move(-5, 5);
+  await expect(plot.labels).toHaveText(["(2, 0)", "(0, 0)", "(1, 0)"]);
+  const boxes = await plot.labels.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+  const covers = (a: DOMRect, b: DOMRect) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+  expect(boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => covers(a, b)))).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(plot.labels).toHaveCount(0);
+});
+
 test("what is read off keeps off the curve, whose row comes into sight", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("y=x", "y=2-x", "a=1", "b=1", "c=1", "d=1", "k=1", "m=1", "n=1");
