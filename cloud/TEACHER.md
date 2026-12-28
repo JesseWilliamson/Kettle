@@ -14,6 +14,9 @@ goal is a detailed picture of how the user reasons, not a score. This extends
 - **Open question**: a question the user answers in free text (or dictation),
   with an optional confidence slider, required when shown. Used when Claude wants the user's own
   explanation, prediction or working, not a pick from options.
+- **Something to say**: a phrase of a language the user is learning, which they
+  say aloud and get judged. It shows how it sounded, not what they know. See
+  "Saying a phrase".
 
 **Opening a topic.** When the user opens a topic to learn it ("polynomials",
 "teach me X") and neither the chat nor the graph shows what they know, Claude
@@ -54,6 +57,13 @@ ask_open({
   placeholder?: string,         // hint shown in the answer box, one line, ≤ 200 chars
   explanation?: string,         // private note: what a good answer contains; NEVER sent to the client
   confidence?: boolean          // default false
+})
+ask_to_say({
+  message: string,              // as above
+  instruction: string,          // the one thing to work on and how it is made, ≤ 600 chars
+  phrase: string,               // two to six words, at most 12 and 90 chars, in normal spelling
+  language: string,             // one of the 35 codes in lib/speech/languages.ts
+  meaning: string
 })
 ```
 
@@ -173,6 +183,54 @@ what a fact check disputes, which it must not teach or test as true.
 On a learning pathway the question tools also take `piece` and `shown`, and a
 broad topic starts with a map and one question: see [PATHWAYS.md](PATHWAYS.md).
 
+## Saying a phrase
+
+For someone who learns a language (`lib/server/saying.ts`, `say-feature.ts`). The
+recording is judged in the browser and stays there; the server gets the numbers
+(`Reading` in `lib/schema/speech.ts`), checks them, and rounds them to three digits.
+
+- **Marked phrases.** Claude writes what it teaches of the language as
+  `[xin chào](say:vi "hello")`: a link in Markdown with the language and the
+  meaning. The page makes it something to hear and practise.
+  `lib/speech/marks.ts` reads marks, and `unmarked` leaves only their words where a
+  link can't work: titles, copies, extraction, reading aloud. An old page shows
+  the words as well, as it follows no such address.
+- **Refusing a phrase.** Before the card is shown, `refuse` (a hook of
+  `ChatFeature`) has the phrase turned into the sounds it is judged by. If it has
+  none, the call gets an `is_error` result with the reason. If that can't be found
+  out now (`Unavailable`), the phrase is asked for all the same: it can still be
+  heard and compared by ear, and the card says what is missing.
+- **The answer** has a `reading` and the number of `tries`. Without a reading it
+  means "Not now". What Claude reads of it is always the same for the same answer,
+  so the prompt cache holds:
+
+  ```
+  The user said "xin chào" (Vietnamese) for q_… and sent it after 3 tries.
+  A program judged the recording. The chance that a listener would accept each word: xin 91 %, chào 31 %.
+  Weakest sounds: [tɕ] in chào 22 %, [w] in chào 44 %.
+  The program can't tell what was said instead of a weak sound, and it didn't judge the tones: a wrong tone scores as well as a right one.
+  ```
+
+  The number for the whole phrase is added from five words on. The remark about
+  tones goes away by itself when the judge fills `SpokenWord.tone`.
+- **No match.** Pronunciada sometimes takes a recording for another text and then
+  lowers every number. It did so with 8 of 29 recordings by two native speakers
+  (short Vietnamese phrases from Lingua Libre, December 2026), whatever the
+  loudness or the quiet around them, and the single sounds don't tell such a
+  mistake from a real one. So `isOther` (`lib/speech/scores.ts`) means no result:
+  the card and the summary show no numbers, nobody is told they were wrong, and
+  Claude reads that it is often the program's own mistake.
+- **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
+  back, so neither the graph nor the memory nor a pathway counts them as a mistake
+  or a gap. They can still belong to a piece of a pathway (`piece`, `shown`), but
+  have no `tests` and no `sketch`. Words and rules are checked with the other tools.
+- **The accent** the user chose is told once in a chat, in a `<language_lesson>`
+  note, and only if it isn't the first of its language in `languages.ts`, which the
+  constant prompt names. Chats about anything else get no note.
+- The tool isn't `strict`: Fable 5.2, Haiku 5.5 and older models take 24 fields that
+  may be left out over all strict tools, and the others use them up.
+
+Who says the phrases, and what that costs: [VOICE.md](VOICE.md), "Phrases of a language".
 
 ## Data shapes
 
@@ -180,6 +238,7 @@ broad topic starts with a map and one question: see [PATHWAYS.md](PATHWAYS.md).
 type Question =
   | { id: string; kind: "choice"; question: string; options: string[]; confidence: boolean; sketch?: true }
   | { id: string; kind: "open"; question: string; placeholder?: string; confidence: boolean; sketch?: true }
+  | { id: string; kind: "say"; question: string; phrase: Phrase };   // question: the instruction
 type Answer = {
   questionId: string;
   choice?: number | "unknown"; // choice questions: option index or "I don't know"
@@ -187,6 +246,8 @@ type Answer = {
   confidence?: number;         // 0–100, rounded; dropped for "unknown" and when the slider is off
   thinking?: string;           // typed or dictated, may be long and messy, ≤ 10,000 chars
   dictated?: boolean;          // older answers: some of the words came from the mic
+  reading?: Reading;           // something to say: how it was judged; left out for "Not now"
+  tries?: number;              // and how often they said it, 1–99
 };
 type Drawing = {               // on the user message, beside `answer` or `text`
   id: string;
@@ -466,7 +527,7 @@ calls `lib/server/teacher.ts` at these points:
    tools followed by `teacherTools`, on every request of every chat, in a fixed
    order, never added or dropped mid-chat. `tool_choice` stays `auto` (forced
    tool use returns 400 on Opus 5.5 and later). The teacher tools set `strict`
-   and `eager_input_streaming`; `teacherRound` validates every input itself.
+   (all but `ask_to_say`) and `eager_input_streaming`; `teacherRound` validates every input itself.
 2. **History.** After appending the new user message, build `messages` with
    `replay(chat.messages)`. A stored question becomes the question's `tool_use`
    (id `hidden.toolUseId`, input rebuilt from the message's text as `message`,

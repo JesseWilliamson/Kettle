@@ -1,6 +1,9 @@
-// Which voice reads replies aloud: a choice of the account, on all its devices, from
+// Which voices read aloud: the one for replies, and one for each language that is
+// being learnt, with its accent. Choices of the account, on all its devices, from
 // the voices in the account at ElevenLabs and its whole library.
+import { Learning } from "@/lib/schema/speech";
 import { LibraryQuery, type LibraryPage, type VoiceSettings } from "@/lib/schema/voice";
+import { accentsOf, isLanguage, languageName } from "@/lib/speech/languages";
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
 import * as elevenlabs from "./elevenlabs";
@@ -8,8 +11,9 @@ import { isVoiceId, Refused, SPARE_VOICE, VOICE } from "./elevenlabs";
 import { Invalid, Unavailable } from "./errors";
 import { voiceHost } from "./site";
 
-/** Accounts that learnt a language here have a `learning` beside these. It is left alone. */
-type VoiceDoc = { version: 1; voice?: string };
+type VoiceDoc = { version: 1; voice?: string; learning?: Learning[] };
+/** More would be a catalogue. */
+const MOST_LANGUAGES = 10;
 /** Voices are also added and taken out at ElevenLabs, or by another of our servers. */
 const JUST_CHANGED_MS = 15_000;
 const GONE = "That voice isn’t available any more. Choose another.";
@@ -54,7 +58,10 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     const [all, doc] = await Promise.all([list(JUST_CHANGED_MS).catch(explain), document.read(account)]);
     return {
       voice: pick(all.map((v) => v.id), doc.voice),
-      voices: all.map(({ id, name, about, sample, copied }) => ({ id, name, about, sample, removable: !!copied && !fallbacks.includes(id) })),
+      voices: all.map(({ id, name, about, sample, copied }) => {
+        const languages = (doc.learning ?? []).filter((l) => l.voice === id).map((l) => l.lang);
+        return { id, name, about, sample, removable: !!copied && !fallbacks.includes(id) && !languages.length, ...(languages.length && { languages }) };
+      }),
     };
   }
   /** Takes a voice out of the account at ElevenLabs, to make room. */
@@ -63,6 +70,8 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     const own = voices.find((v) => v.id === id);
     if (own) {
       if (own.id === voice) throw new Invalid("That voice reads your replies. Choose another first.");
+      const [lang] = own.languages ?? [];
+      if (lang) throw new Invalid(`That voice says your ${languageName(lang)} phrases. Choose another for them first.`);
       if (!own.removable) throw new Invalid("That voice can’t be removed here.");
       await service.removeVoice(own.id).catch((e) => explain(e, "remove"));
     }
@@ -79,6 +88,48 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     const voice = there ? pick(there, chosen) : (chosen ?? VOICE);
     return { voice, spare: voice === SPARE_VOICE ? VOICE : SPARE_VOICE };
   }
+
+  // Languages being learnt --------------------------------------------------------
+  const learning = async (account: string): Promise<Learning[]> => (await document.read(account)).learning ?? [];
+  /** The accent of that name, else the one the language starts with. */
+  const accentNamed = (lang: string, name?: string) => (accentsOf(lang).find((a) => a.name === name) ?? accentsOf(lang)[0])?.name;
+  function language(lang: unknown): string {
+    if (!isLanguage(lang)) throw new Invalid("That language can’t be practised yet.");
+    return lang;
+  }
+  /** Changes one language (`LearningChange` in lib/schema/voice.ts). */
+  async function learn(account: string, change: unknown): Promise<Learning[]> {
+    const { set, drop } = (change ?? {}) as { set?: unknown; drop?: unknown };
+    if (drop !== undefined) {
+      const lang = language(drop);
+      return (await document.update(account, (doc) => ({ ...doc, learning: (doc.learning ?? []).filter((l) => l.lang !== lang) }))).learning!;
+    }
+    const wanted = Learning.safeParse(set).data;
+    if (!wanted) throw new Invalid("That isn’t a language to learn.");
+    const lang = language(wanted.lang);
+    if (wanted.voice && !voiceHost()) throw new Invalid("Voices to choose from aren’t set up here.");
+    const chosen = wanted.voice && (await added(wanted.voice));
+    const { learning } = await document.update(account, (doc) => {
+      const now = doc.learning ?? [];
+      const before = now.find((l) => l.lang === lang);
+      if (!before && now.length >= MOST_LANGUAGES) throw new Invalid(`You can have ${MOST_LANGUAGES} languages here. Remove one first.`);
+      const accent = accentNamed(lang, wanted.accent ?? before?.accent);
+      // A voice was chosen for its accent, so another accent needs another voice.
+      const voice = chosen || (before?.accent === accent ? before?.voice : undefined);
+      const next: Learning = { ...before, lang, accent, voice };
+      return { ...doc, learning: before ? now.map((l) => (l === before ? next : l)) : [...now, next] };
+    });
+    return learning!;
+  }
+  /** Who says a phrase of a language, the first that can: its own voice, or those
+      that read replies. ElevenLabs' voices speak every language of its model, and
+      one of another language doesn't bring its accent along. */
+  async function speaking(account: string, lang: string): Promise<string[]> {
+    const [{ voice, spare }, own] = await Promise.all([reading(account), learning(account).then((all) => all.find((l) => l.lang === lang)?.voice)]);
+    return [...new Set([...(own ? [own] : []), voice, spare])];
+  }
+  /** How the account learns a language: as chosen, or as it starts. */
+  const accentFor = async (account: string, lang: string): Promise<string | undefined> => accentNamed(lang, (await learning(account)).find((l) => l.lang === lang)?.accent);
 
   /** A page of ElevenLabs' library. */
   async function library(input: unknown): Promise<LibraryPage> {
@@ -98,6 +149,6 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     const own = (await list().catch(() => [])).find((v) => v.id === voice);
     return service.voiceSample(own ?? (await service.sharedVoice(voice).catch(explain))).catch(explain);
   }
-  return { settings, remove, reading, library, sample };
+  return { settings, remove, reading, learning, learn, speaking, accentFor, library, sample };
 }
 export type Voices = ReturnType<typeof createVoices>;

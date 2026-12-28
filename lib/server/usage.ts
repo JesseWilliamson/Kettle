@@ -38,10 +38,12 @@ type UsageDoc = {
   voice?: VoiceDoc;
   /** What the teacher had looked up on the web, by day. Absent until the first of the month. */
   lookups?: { days: Record<string, number> };
+  /** Phrases whose sounds were asked for, by day. */
+  sounds?: { days: Record<string, number> };
   /** How often handwriting on the whiteboard was read, in the newest hour that it was. */
   readings?: { hour: string; count: number };
 };
-/** A pass. "phrase" is only in documents from before language learning left. */
+/** A pass, or a phrase that the server had said itself (speaking.ts). */
 type SpeechUse = VoiceUse | "phrase";
 type VoiceDoc = {
   /** Passes given, by day. */
@@ -61,10 +63,13 @@ export const voiceUsed = (value: unknown): VoiceUsed[] =>
   (Array.isArray(value) ? value.slice(0, 100) : []).filter((v) => typeof v?.id === "string" && Number.isFinite(v.amount) && v.amount >= 0);
 
 /** Passes for the speech service in a day: one for each dictation, for a turn of a
-    conversation one to hear it and one to read the reply. */
+    conversation one to hear it and one to read the reply, and one for a phrase
+    that nobody has heard yet. */
 export const VOICE_PASSES = 500;
 /** Things looked up on the web for replies in a day, at a few cents each. */
 export const LOOKUPS = 30;
+/** Phrases to practise in a day. The page asks once for each. */
+export const SOUNDS_A_DAY = 1_000;
 /** Times that handwriting is read in an hour. Writing without a break comes to about 200 in a lesson of half an hour. */
 export const READINGS_AN_HOUR = 300;
 /** The most one connection is charged for: a pass to hear ends after 600 s, and
@@ -280,6 +285,13 @@ export function createUsage({
       doc.mcp.days[day] = (doc.mcp.days[day] || 0) + 1;
     });
   }
+  function countSounds(account: string) {
+    return update(account, (doc, { day }) => {
+      const { days } = (doc.sounds ??= { days: {} });
+      if ((days[day] || 0) >= SOUNDS_A_DAY) throw new LimitReached("That’s all the phrases for today. It resets at midnight UTC.");
+      days[day] = (days[day] || 0) + 1;
+    });
+  }
   // The page talks to the speech service by itself, so only it knows how much of
   // a pass was used (cloud/VOICE.md). Each pass is in `open` until the page says
   // it, which counts once, or until SETTLES_MS are over. One that is still open
@@ -303,7 +315,7 @@ export function createUsage({
     for (const { id, amount } of used) if (voice?.open && Object.hasOwn(voice.open, id)) charge(voice, id, amount);
   }
   // Gives a pass its id, and takes what the ones before it used in the same write.
-  async function startVoice(account: string, use: VoiceUse, used: VoiceUsed[] = [], terms = false) {
+  async function startVoice(account: string, use: SpeechUse, used: VoiceUsed[] = [], terms = false) {
     const id = randomBytes(9).toString("base64url");
     const refused = await update(account, (doc, { day }) => {
       settle(doc, used);
@@ -346,5 +358,5 @@ export function createUsage({
       agents: { count: agents, limit: limits.agents },
     };
   }
-  return { load, startTurn, checkBudget, startLookup, startReading, recordModel, countMcp, startVoice, settleVoice, summary, limits };
+  return { load, startTurn, checkBudget, startLookup, startReading, recordModel, countMcp, countSounds, startVoice, settleVoice, summary, limits };
 }
