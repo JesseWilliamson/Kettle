@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import type { Phrase, SpokenWord } from "@/lib/schema/speech";
 import { type OwnCurve, ownCurve, type Pitch, pitchOf } from "@/lib/speech/pitch";
-import { ownWordKey, phraseKey, playOwnWord, playPhrase, usePlaying, wordKey } from "@/lib/speech/player";
+import { ownWordKey, phraseKey, playOwnWord, playPhrase, usePlaying } from "@/lib/speech/player";
 import type { Take } from "@/lib/speech/recorder";
 import { type About, type Plays, recordingOf } from "@/lib/speech/sounds";
 import { keyOf, playSound, soundKey } from "@/lib/speech/sounds/play";
@@ -26,6 +26,8 @@ export type SoundCardProps = {
   accent?: string;
   /** The word they practise, in its phrase, and what was recorded. */
   practised?: { phrase: Phrase; words: SpokenWord[]; index: number; take?: Take };
+  /** What plays for a sound that is only heard in the word they practise. */
+  inWord?: string;
   /** There's a voice for this language. */
   speaks: boolean;
   trouble?: string;
@@ -33,7 +35,7 @@ export type SoundCardProps = {
   onHear: () => void;
   onClose?: () => void;
 };
-export function SoundCard({ id, about, lang, accent, practised, speaks, trouble, onTrouble, onHear, onClose }: SoundCardProps) {
+export function SoundCard({ id, about, lang, accent, practised, inWord = "", speaks, trouble, onTrouble, onHear, onClose }: SoundCardProps) {
   const { shown, tone, name, letters, how, english, pair, plays, picture } = about;
   /** Their curves, where they are known. */
   const tones = picture && "tones" in picture ? picture.tones : undefined;
@@ -41,9 +43,8 @@ export function SoundCard({ id, about, lang, accent, practised, speaks, trouble,
   const take = word?.omitted ? undefined : practised?.take;
   const own = useOwnCurve(tones && practised, lang, accent);
   const box = useRef<HTMLDivElement>(null);
-  // It may open below the edge of the screen.
-  useEffect(() => box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), []);
-  const inWord = practised ? wordKey(practised.phrase, practised.index) : "";
+  // It may open below the edge of the screen, and what is said about their own line makes it longer.
+  useEffect(() => box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), [own.known]);
   const mine = practised ? ownWordKey(practised.phrase, practised.index) : "";
   const key = keyOf(about, lang) ?? inWord;
   /** Its own sound, a hum, or only a word that has it. */
