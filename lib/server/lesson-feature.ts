@@ -21,7 +21,7 @@ import type { Voices } from "./voices";
 import { looseFor, unmetIn, wordsProblem } from "./word-check";
 import { clearIn, judged, seen, shows, type Asked } from "./word-evidence";
 import { finderOf, grade, introduce, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
-import { codeOf, LANGUAGE, TAUGHT, withFresh, WRITE } from "./writing";
+import { codeOf, HEARING, LANGUAGE, TAUGHT, withFresh, WRITE } from "./writing";
 
 export const LEARN = "learn_language";
 
@@ -46,7 +46,7 @@ Their answers
 - The app compares what they type with your answer, shows them the difference at once, and says in the result what it counted. What it can't judge it leaves to you, and says so: other words, handwriting, sentences of their own. Put that judgement in last_answer of your next question too. What a native speaker would accept is right: say so, and show yours as another way.
 - Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again soon, in another sentence.
 
-In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. Listen and dictation play in the voice of the language they learn. What they say instead of typing comes from speech recognition, which expects their usual language: never judge their words in another one by it, but ask them to use the card.`;
+In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. Listen and dictation play in the voice of the language they learn. What they say instead of typing comes from ${HEARING}.`;
 
 const LEARN_TOOL = {
   name: LEARN,
@@ -293,7 +293,8 @@ export function lessonFeature({ voices, words, now = minute }: {
           // Nobody sees the example of a good answer, only which words to use.
           const problem = wordsProblem(doc, lang, hidden.write?.task === "own" ? "" : sentence, part.new, { loose: looseFor(doc, learner.level), meaning });
           if (!problem) return;
-          console.log("words refused", lang, JSON.stringify({ unmet: problem.unmet, fresh: problem.fresh }));
+          // Which words, to see where the check is wrong about one. What has a capital may be somebody's name.
+          console.log("words refused", lang, JSON.stringify({ unmet: problem.unmet.length, words: problem.unmet.filter((w) => !/\p{Lu}/u.test(w)).slice(0, 8), fresh: problem.fresh }));
           return problem.text + NOT_SHOWN;
         })(),
       );

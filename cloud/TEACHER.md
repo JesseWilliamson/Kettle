@@ -301,7 +301,7 @@ isn't graded there. What isn't certain counts for nothing.
 | `translate`, `gap` typed: right, a mark, a letter, the order | the app | right | right, or a slip on that word |
 | the same in other words, by hand, `own`, or typed in the chat | Claude, in `last_answer` | right, unless the word was wrong | right, a slip, or wrong |
 | `dictation`, `copy` | the app | | (the slip is noted) |
-| "Show me" | the app | wrong for `understand` and `listen` | wrong for `translate` and `gap`, only for words that aren't known yet |
+| "Show answer" | the app | wrong for `understand` and `listen` | wrong for `translate` and `gap`, only for words that aren't known yet |
 | said aloud | the browser | | (how clear it was) |
 
 `last_answer` comes with Claude's next question, so judging costs no extra round. It
@@ -336,15 +336,16 @@ a `checked` event before Claude begins, and `words` says how the words stand.
 
 **When the list can't be read**, the lesson goes on without it.
 
-**In the log**: `words refused` with the language and how many words were unknown and new,
-and `lesson` with each question: its task, how often it went back, how many new words,
-and what `last_answer` said. No words and no sentences.
+**In the log**: `words refused` with the language and the words that were unknown, to see
+where the check is wrong about one, but none with a capital, which may be a name. `lesson`
+with each question: its task, how often it went back, how many new words, and what
+`last_answer` said. Never a sentence or an answer.
 
 **Limits.** A sentence can be wrong, and only Claude can notice; the page shows theirs
 beside its own without a verdict where the app can't tell. Forms of Korean, Indonesian and
 Malay are known by their endings alone. Whether a sentence is natural isn't checked. In a
 voice conversation foreign words arrive garbled from speech recognition, so nothing said
-there is evidence.
+there is evidence (`HEARING` in `writing.ts` is what Claude reads of it).
 
 ## Data shapes
 
@@ -364,7 +365,7 @@ type Answer = {
   dictated?: boolean;          // older answers: some of the words came from the mic
   reading?: Reading;           // something to say: how it was judged; left out for "Not now"
   tries?: number;              // and how often they said it, 1–99
-  pass?: "show" | "later";     // something to write: "Show me", "Can’t listen now"
+  pass?: "show" | "later";     // something to write: "Show answer", "Can’t listen now"
   check?: Checked;             // and what the server made of it
 };
 type Drawing = {               // on the user message, beside `answer` or `text`
