@@ -71,6 +71,9 @@ test("rounding always ends, also without a number, without a pixel, and where a 
   // On an axis of powers too, past the largest and the smallest number.
   for (const u of [400, -400, 2, NaN]) expect(roundestOn(true, u, 1)).toBe(u);
   expect(roundestOn(true, Infinity, 0.01)).toBe(Infinity);
+  // Of 3a − 1 it is the a that is round.
+  expect(roundestOn(false, 2.31, 0.03, [3, -1])).toBeCloseTo(3 * 1.1 - 1, 12);
+  expect(roundestOn(true, Math.log10(7.005), 0.001, [2, 0])).toBeCloseTo(Math.log10(2 * 3.5), 12);
 });
 test("what isn't a place on a line is passed over", () => {
   const line = drawn("y=x");

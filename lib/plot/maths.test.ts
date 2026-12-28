@@ -110,6 +110,19 @@ describe("rows together", () => {
     expect(sheet(["\\left(-5,b\\right)", "b=1"]).moves).toEqual({ by: [{ stays: -5 }, { slider: "b" }] });
     expect(sheet(["\\left(a+1,2a\\right)", "a=1"]).moves).toBeUndefined();
   });
+  test("a point goes with a slider that its number follows from in a line", () => {
+    const by = (latex: string) => sheet([latex, "a=1", "b=2", "c=a+1"]).moves?.by;
+    expect(by("\\left(a+1,b\\right)")).toEqual([{ slider: "a", line: [1, 1] }, { slider: "b" }]);
+    expect(by("\\left(3-2a,\\frac{b}{4}\\right)")).toEqual([{ slider: "a", line: [-2, 3] }, { slider: "b", line: [0.25, 0] }]);
+    expect(by("\\left(a+\\pi,5\\right)")).toEqual([{ slider: "a", line: [expect.closeTo(1, 12), Math.PI] }, { stays: 5 }]);
+    // Not in a line, with another name, or with one that the other number has as well.
+    expect(by("\\left(a^2,b\\right)")).toEqual(["no", { slider: "b" }]);
+    expect(by("\\left(\\left|a\\right|,b\\right)")).toEqual(["no", { slider: "b" }]);
+    expect(by("\\left(a+b,2\\right)")).toBeUndefined();
+    expect(by("\\left(c+1,2\\right)")).toBeUndefined();
+    expect(by("\\left(a,a+1\\right)")).toEqual([{ slider: "a" }, "no"]);
+    expect(by("\\left(0a,2\\right)")).toBeUndefined();
+  });
   test("curves say what they run over", () => {
     expect(sheet(["\\left(\\cos t,\\sin t\\right)"]).ranges).toEqual([{ name: "t", range: ["0", "2\\pi"] }]);
     expect(sheet(["\\left(t,t^2\\right)"]).ranges).toEqual([{ name: "t", range: ["-10", "10"] }]);
