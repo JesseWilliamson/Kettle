@@ -62,6 +62,7 @@ expect "sign-in page" "$(code --compressed "$site/auth/login")" 200
 grep -q "Welcome to Fillament" "$tmp/body"
 expect "signed-out session" "$(code "$site/v1/session")" 401
 expect "signed-out graph" "$(code -H "origin: $site" --json '{}' "$site/v2/graph")" 401
+expect "signed-out chat" "$(open -H "origin: $site" --json '{}' "$(tf output -raw chat_url)chat")" 401
 expect "registration" "$(code -H "origin: $site" --json '{}' "$site/auth/registration")" 200
 grep -q '"allowed":false' "$tmp/body"
 echo "Staging: $site"

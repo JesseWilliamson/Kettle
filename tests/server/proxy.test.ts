@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { beforeAll, expect, test, vi } from "vitest";
@@ -99,5 +99,14 @@ test("the interactive pages' domain serves their one page and nothing else, and 
   expect(on("/", "site.test").headers.get("content-security-policy")).toContain("frame-src https://pages.test" + loader + " https://pages.test/embed.html;");
   vi.stubEnv("CHAT_ONLY", "1");
   expect(on(loader).status).toBe(404);
+  vi.unstubAllEnvs();
+});
+
+test("messages are sent to the address that the chat function answers at", () => {
+  const [, path] = /^ +CHAT_URL: !Sub '\$\{ChatUrl\.FunctionUrl\}(.*)'$/m.exec(readFileSync(join(root, "cloud/stack.yaml"), "utf8"))!;
+  vi.stubEnv("CHAT_ONLY", "1");
+  // A function's URL ends in a slash.
+  expect(ask("/" + path, { method: "POST" }).status).toBe(200);
+  expect(ask("/", { method: "POST" }).status).toBe(404);
   vi.unstubAllEnvs();
 });

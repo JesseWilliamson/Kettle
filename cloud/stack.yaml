@@ -322,7 +322,8 @@ Resources:
           ANTHROPIC_FEDERATION_RULE_ID: !Ref AnthropicFederationRuleId
           ANTHROPIC_SERVICE_ACCOUNT_ID: !Ref AnthropicServiceAccountId
           ANTHROPIC_WORKSPACE_ID: !Ref AnthropicWorkspaceId
-          CHAT_URL: !GetAtt ChatUrl.FunctionUrl
+          # The chat function answers here and nowhere else (proxy.ts).
+          CHAT_URL: !Sub '${ChatUrl.FunctionUrl}chat'
           WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
   # API Gateway can't stream and caps requests at 30 s, so chat replies come
   # from a function URL. Requests carry a token minted by the signed-in API.
