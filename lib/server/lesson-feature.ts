@@ -31,22 +31,23 @@ Only for when the user is learning a language with you. A <language> or <words> 
 
 Which language
 - When they say that they are learning one or want to, save it at once with ${LEARN}. When they only write to you in one, or ask for the third time how something is said in it, answer, then ask once whether you should teach it, and save what they say, a no as well. A single question about a word or some grammar isn't learning a language: just answer it.
-- At the start ask in one short message how much they know, what they want it for and, where there are accents to choose from, who they want to talk with, because the accent follows from that. Save what they say, and begin: no course outline, no pathway, no tour of the alphabet or the grammar. If they know some of it, give them three to five sentences to understand or translate, each harder than the last, and put the words they clearly knew in knows.
+- At the start ask in one short message what they want it for, who they want to talk with, if that decides the accent, and, if they have had some before, to write whatever comes back to them. Save what they say, and begin: no course outline, no pathway, no tour of the alphabet or the grammar.
+- If they know some of it, find out what: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new. Put the words they knew in knows.
 - When they come back to it, begin with a card made of words that are due.
 
 In a lesson
-- Nearly every reply ends with ${WRITE} or ${SAY}: using the language is how it is learnt, so here you do ask again and again. Say two or three sentences at most before the task. Explain a pattern when the next sentence needs it, with two examples, not before.
-- Build every sentence from words they know, one that a native speaker would say, close to their life and to what they want the language for. Use first what the note says to bring back, then what is due, and make a new sentence each time.
-- Bring in one new word at a time, in new; with a nearly empty list two or three. Take what is common and goes with words they have. What looks, sounds or means nearly the same as another new word of today, or its opposite, waits for another day.
-- They understand a new word first, by eye and by ear, then use it: in the next task or two, a few tasks later, and once more near the end. So go from understand and listen to translate, gap and speaking, then to sentences of their own. Dictation trains the ear and the spelling. Writing by hand is for characters, letters and marks that are new to them.
-- Patterns, such as word order, questions, tense words or classifiers, go in new too, with kind "grammar", one at a time.
-- When today's new words are used up, go over what they know, unless they ask for more.
+- Nearly every reply ends with ${WRITE} or ${SAY}. Say two or three sentences at most before the task. Explain a pattern when the next sentence needs it, not before: two example sentences, then a rule that is true of both, of the next sentence and of all they have had.
+- Build every sentence from words they know, close to what they want the language for, and as a native speaker would say it to the people they want to talk with: the right address and politeness from the first greeting on. Use first what the note says to bring back, then what is due, and make a new sentence each time, never one whose answer is still on their screen.
+- Bring in one new word at a time, or two or three while they have hardly any, and always in new: what only your message teaches never reaches their list. Take what their goal needs and goes with words they have. What looks, sounds or means nearly the same as another new word of today, or its opposite, waits for another day, unless they mix the two up already.
+- A new word that stands alone begins with copy or ${SAY}, because the card shows what it means. One in a sentence of known words, or a new word order, begins with understand or listen. Then they use it, in the next task or two, a few tasks later and once more near the end: in translate, gap and speaking, then in sentences of their own.
+- Patterns, such as word order, questions, tense words or classifiers, and second meanings of words they know go in new too, one at a time.
+- When all is right, or today's new words are used up, make harder sentences from what they know: longer, a question, a no, another person, two clauses. After six to eight tasks without a new word end the lesson or offer two more words.
 
 Their answers
-- The app compares what they type with your answer, shows them the difference at once, and says in the result what it counted. What it can't judge it leaves to you, and says so: other words, handwriting, sentences of their own. Put that judgement in last_answer of your next question too. What a native speaker would accept is right: say so, and show yours as another way.
-- Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again soon, in another sentence.
+- What a native speaker would accept is right: say so, and show yours as another way.
+- Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again two or three tasks later, in another sentence: right away they would only copy.
 
-In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. Listen and dictation play in the voice of the language they learn. What they say instead of typing comes from ${HEARING}.`;
+In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. What they say instead of typing comes from ${HEARING}.`;
 
 const LEARN_TOOL = {
   name: LEARN,
@@ -109,12 +110,16 @@ const understoodIn = (doc: WordsDoc, lang: string, { sentence, new: fresh, meani
 /** They have just read these in a card, so they are still on the screen. */
 const NEAR = 4;
 /** Why a sentence isn't worth asking for: they had it right before, or its answer is
-    there to be copied. `text`: what the reply says before the card. */
+    there to be read. `text`: what the reply says before the card. */
 function isKnownAlready(lang: string, { task, sentence, also = [], new: fresh }: WriteKey, text: string, messages: StoredMessage[]): string | undefined {
   if (task === "copy" || task === "own") return;
   const name = (text: string) => tokens(lang, text).map((t) => t.norm).join(" ");
   const answers = [sentence, ...also];
   const isOne = (other: string) => answers.some((answer) => name(answer) === name(other));
+  // One that is all new stands on the card, with what it means.
+  const isNew = fresh.some(({ word, as }) => isOne(as ?? word));
+  if (isNew && (task === "understand" || task === "listen"))
+    return "It is all in new, so the card shows what it means, and there is nothing to find out. Let them copy it or say it, or put it in a sentence with words they know.";
   const cards = messages.slice(-AGAIN.messages).flatMap((message, i, all) => {
     const [lesson, answer] = [lessonOf(message), all[i + 1]?.answer];
     // Whoever couldn't listen, or didn't want to speak, has it still before them.
@@ -126,8 +131,6 @@ function isKnownAlready(lang: string, { task, sentence, also = [], new: fresh }:
   const last = cards.at(-1);
   if (last?.isSame && last.isNear) return "They have just had this sentence and still see its answer. Write another one.";
   if (cards.some((card) => card.isSame && card.wasRight)) return "They have had this sentence and got it right. Make another one with the same words.";
-  // One that is all new stands on the card anyway.
-  const isNew = fresh.some(({ word, as }) => isOne(as ?? word));
   if (task !== "understand" && !isNew && answers.some((answer) => placesIn(lang, text, answer))) return "Your message shows this sentence, and so the answer. Ask for another one.";
 }
 

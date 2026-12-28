@@ -588,6 +588,12 @@ const MESSAGE_FIELD = {
   description:
     "Your reply to the user, in Markdown without HTML, shown to them above the question: first your response to their last answer if they just gave one (whether it was right, and why), then any teaching or lead-in. Everything you want to say this turn goes here; text outside this call may not reach them. No hint of the new question's answer. Empty only if there is nothing to say first.",
 };
+/** In a lesson the card has shown them how their last answer was, and a phrase can be heard only where it is marked. */
+const LESSON_MESSAGE_FIELD = {
+  type: "string",
+  description:
+    'Your reply to the user, in Markdown without HTML, shown to them above the card, with every word and phrase of the language marked like [hablo](say:es "I speak"): first what there is to say to their last answer or message, then what they need for the task. Everything you want to say this turn goes here; text outside this call may not reach them. Never the sentence you ask for. Empty only if there is nothing to say first.',
+};
 const QUESTION_FIELD = {
   type: "string",
   description:
@@ -663,6 +669,6 @@ export const teacherTools = deepFreeze([
       additionalProperties: false,
     },
   },
-  sayTool(MESSAGE_FIELD),
-  writeTool(MESSAGE_FIELD),
+  sayTool(LESSON_MESSAGE_FIELD),
+  writeTool(LESSON_MESSAGE_FIELD),
 ]);

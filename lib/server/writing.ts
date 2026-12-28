@@ -41,12 +41,12 @@ const list = (description: string, items: object = { type: "string" }) => ({ typ
 export const LANGUAGE = text('The code of the language: "vi" for Vietnamese, "fr" for French.');
 const LAST_ANSWER = {
   type: "object",
-  description: "How the user's last answer in the language went, or their last message in it, when the last result leaves that to you. Their list of words learns from it what they know.",
+  description: "How the user's last answer in the language went. Leave it out unless the last result or a note asks for it: the app counts most answers itself. Their list of words learns from it what they know.",
   properties: {
     went: {
       type: "string",
-      enum: ["right", "partly", "wrong", "none"],
-      description: "right: every word of it. partly: all but the words in missed. wrong: they couldn't do it. none: the app has judged it, or there was nothing to judge.",
+      enum: ["right", "partly", "wrong"],
+      description: "right: every word of it. partly: all but the words in missed. wrong: none of it.",
     },
     missed: list("Each word or pattern that went wrong. Needed with partly.", {
       type: "object",
@@ -58,18 +58,17 @@ const LAST_ANSWER = {
       required: ["word", "went"],
       additionalProperties: false,
     }),
-    knows: list('Only for somebody who knew some of the language before: words that aren\'t on their list and that this answer shows they know, each with its meaning: "ngày = day".'),
+    knows: list('Only for somebody who knew some of the language before: words that aren\'t on their list and that this answer shows they know, each with its meaning: "ngày = day". Never one that you have taught them.'),
     wrote: text("Handwriting only: what they wrote, copied letter by letter as it stands, with its mistakes"),
   },
-  required: ["went"],
   additionalProperties: false,
 };
 const NEW = list("What the sentence has that isn't on their list yet. The card introduces it, with its meaning and sound. As a rule one word. An empty list when they have met it all.", {
   type: "object",
   properties: {
-    word: text("As a dictionary has it, or a set phrase learnt as one: hablar, cà phê, xin chào. Another meaning of a word they know has it in brackets: năm (year)"),
-    meaning: text("What it means, in the chat's language. A few words"),
-    as: text("How the sentence has it, when that isn't how word is written: hablo. Also for a new form of a word they know. A word in two parts: stehe … auf"),
+    word: text("As a dictionary has it, a verb in the infinitive where there is one (trabajar, with trabajo in as), or a set phrase learnt as one: chúc mừng năm mới. Another meaning of a word they know has it in brackets: năm (year)"),
+    meaning: text('What it means, in the chat\'s language, true of every sentence they will soon meet it in. A few words: cháu is "the younger one: I or you", not "I"'),
+    as: text("How the sentence has it, when that isn't how word is written: trabajo. Also for a new form of a word they know. A word in two parts: stehe … auf"),
     kind: { type: "string", enum: ["word", "grammar", "name"], description: "grammar: a pattern, such as đang + verb, with what it does as its meaning. name: of a person or a place. Leave it out for a word" },
   },
   required: ["word", "meaning"],
@@ -82,7 +81,7 @@ const NEW = list("What the sentence has that isn't on their list yet. The card i
 export const writeTool = (message: object) => ({
   name: WRITE,
   description:
-    "Only for a language the user is learning: give them one thing to write, and end your turn. The card shows what the task needs and no more, introduces the words in new, and has keys for letters their keyboard may lack. The app compares typed answers itself. Make this the only tool call in your turn, and put what you want to say first in message, without giving the answer away. The sentence is checked against the words they know, and comes back when it has others that aren't in new. This tool's result in the next turn says what they wrote and what the app made of it, or that they asked to see the answer, can't listen now, or wrote something else.",
+    "Only for a language the user is learning: give them one thing to write, and end your turn. The card shows what the task needs and no more, and introduces the words in new with their meanings. For languages in the Latin alphabet it has keys for every mark, and a number typed after a letter sets it too (Vietnamese a1 is á, Spanish n1 is ñ): say so with the first card on which they type the language, and when they ask how to type it. The app compares typed answers itself. Make this the only tool call in your turn, and put what you want to say first in message, without giving the answer away. A sentence comes back once when it has words that are neither on their list nor in new, or when they have had it already. With somebody who knew some of the language, understand and listen may have words you expect them to know: leave those out of new, because the card gives away what is in it. This tool's result in the next turn says what they wrote and what the app made of it, or that they asked to see the answer, can't listen now, or wrote something else.",
   eager_input_streaming: true,
   input_schema: {
     type: "object",
@@ -95,17 +94,17 @@ export const writeTool = (message: object) => ({
         type: "string",
         enum: WriteTask.options,
         description:
-          "translate: they read meaning and write the sentence. understand: they read the sentence and write what it means. listen: the same, but they only hear it. dictation: they hear it and write it down. gap: they see it without the words in gaps, and its meaning. copy: they see it, one word or character is enough, and write it themselves, for a script or marks that are new to them. own: they write one to three sentences of their own about what ask says.",
+          "translate: they read meaning and write the sentence. understand: they read the sentence and write what it means. listen: the same, but they only hear it. dictation: they hear it and write it down. gap: they see it without the words in gaps, and its meaning. copy: they see it, one word or character is enough, and write it themselves, for a new word that stands alone, or a script or marks that are new to them. own: they write one to three sentences of their own about what ask says.",
       },
-      sentence: text("The whole sentence, in the language's normal spelling with every mark. For own, an example of a good answer. For understand and listen it can be a few sentences that belong together."),
-      meaning: text("What the sentence means, in the chat's language: natural, and close enough to lead to the sentence."),
+      sentence: text("A whole sentence they haven't had yet and that isn't in message, in the language's normal spelling with every mark. For own, an example of a good answer. For understand and listen it can be a few sentences that belong together."),
+      meaning: text("What the sentence means, in the chat's language: natural, and close enough to lead to the sentence. Who says it to whom, or how it is meant, goes in brackets at the end."),
       also: list("For translate and gap: other whole sentences that are just as right, such as with another pronoun or word order. At most four."),
       gaps: list("For gap: the words to leave out, as the sentence has them. One or two."),
-      ask: text("For own: what to write about and which words to use, in one sentence of the chat's language."),
+      ask: text("For own: what to write about, in one sentence of the chat's language. Name the words to use only for a beginner."),
       by: { type: "string", enum: ["keyboard", "hand", "either"], description: "hand: on the whiteboard, for characters, letters and marks that the hand should learn. Leave it out to let them choose." },
       grammar: list("Patterns on their list that this sentence practises, as they are written there. Leave it out when there are none."),
     },
-    required: ["message", "language", "last_answer", "new", "task", "sentence", "meaning"],
+    required: ["message", "language", "new", "task", "sentence", "meaning"],
     additionalProperties: false,
   },
 });
@@ -377,13 +376,13 @@ const slips = ({ parts = [] }: Checked) =>
     .filter((p) => p.why)
     .map((p) => (p.why === "missing" ? `${quoted(p.for!)} is missing` : p.why === "extra" ? `${quoted(p.text)} is too much` : `${quoted(p.text)} should be ${quoted(p.for!)}`))
     .join(", ");
-const COUNTED = 'They have seen that and their list is updated, so last_answer is {"went": "none"}.';
+const COUNTED = "They have seen that, and the app has counted it, so don't judge it in last_answer.";
 /** The sentence they are held against was written by a model. */
 const YOURS = "If the mistake is in your sentence and not in theirs, tell them so.";
 const JUDGE = 'So judge it now: tell them first whether it is right, then put the same judgement in last_answer of your next question ("right", "partly" with the words in missed, or "wrong").';
 
-/** What was spoken comes from this. The prompt and two results say it, and it changes here when the recogniser learns to expect both languages. */
-export const HEARING = "speech recognition, which expects their usual language: never judge their words in another one by it, but ask them to use the card";
+/** What was spoken comes from this. The prompt and two results say it. */
+export const HEARING = "speech recognition, which can mishear the language they are learning: never call their words in it wrong by that, but ask them to use the card";
 
 /** The same answer always gives the same words, or the prompt cache is lost. */
 export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, answer: Answer, { drawing = false, spoken = false } = {}): string {
@@ -392,15 +391,15 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
   const { task, sentence, meaning, language } = key;
   const right = quoted(sentence);
   if (answer.pass === "later")
-    return `The user can't listen now, so ${id} stays open. That shows nothing about them: last_answer is {"went": "none"}. Go on without sound: no listen and no dictation until they bring it up.`;
+    return `The user can't listen now, so ${id} stays open. That shows nothing about them. Go on without sound: no listen and no dictation until they bring it up.`;
   if (answer.pass === "show")
-    return `The user pressed "Show answer" for ${id} and wrote nothing. They have seen the answer, ${readsMeaning(task) ? `${quoted(meaning)} for ${right}` : right}. The app counted its words that are still new to them as not known, so last_answer is {"went": "none"}. Give them something easier with the same words next, and come back to this sentence a few tasks later.`;
+    return `The user ${key.gaps ? 'left the gap empty or pressed "Show answer"' : 'pressed "Show answer"'} for ${id}. ${COUNTED} The answer was ${readsMeaning(task) ? `${quoted(meaning)} for ${right}` : right}. Next let them read or hear the words they missed in another sentence, and come back to this one a few tasks later.`;
   const about = `The user answered ${id} (${task})`;
   if (!answer.text && !drawing && spoken)
     return `${about} aloud: they wrote nothing, and what a microphone heard is in <user_spoken> below. It comes from ${HEARING}.`;
   if (drawing)
     return `${about} by hand, in the drawing that follows${answer.text ? ", and typed something too" : ""}. ${
-      task === "own" ? `The task was: ${escaped(key.ask ?? "")}` : `Right is ${right}.`
+      task === "own" ? `The task was: ${escaped(key.ask ?? "")}` : `Right is ${readsMeaning(task) ? quoted(meaning) : right}.`
     } Only you can read it. First copy into last_answer.wrote what stands there, letter by letter and mark by mark, with its mistakes, not as it should be. Then compare. ${JUDGE}${wrote}`;
   if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${wrote}`;
   const { check } = answer;
@@ -412,20 +411,22 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
       // Letters without any marks are what a keyboard gives that has none.
       if (check.parts!.filter((p) => p.why).length > 1 && !/[\p{M}đ]/iu.test(answer.text!.normalize("NFD")))
         return `${about}. The letters are right, but they left out every mark: ${slips(check)}. ${COUNTED} If you haven't asked yet, ask whether typing the marks is the trouble: the card has keys for them, and they can write by hand. Don't go through them word by word.${wrote}`;
-      return `${about}. The letters are right, but not every ${check.parts?.every((p) => !p.why || p.why === "tone") ? "tone" : "mark"}: ${slips(check)}. ${COUNTED} Say in a sentence what the difference is, and let them use the word again soon. ${YOURS}${wrote}`;
+      return `${about}. The letters are right, but not every ${check.parts?.every((p) => !p.why || p.why === "tone") ? "tone" : "mark"}: ${slips(check)}. ${COUNTED} Say in a sentence what the difference is, and let them use the word again in a later task. ${YOURS}${wrote}`;
     case "letters":
-      return `${about}. It is nearly right: ${slips(check)}. ${COUNTED} Say in a sentence what the difference is, and let them use the word again soon. ${YOURS}${wrote}`;
+      return `${about}. It is nearly right: ${slips(check)}. ${COUNTED} Say in a sentence what the difference is, and let them use the word again in a later task. ${YOURS}${wrote}`;
     case "order":
-      return `${about}. The words are right, but not their order: right is ${quoted(check.right)}. ${COUNTED} Say in a sentence how the order works, and let them build another sentence like it. ${YOURS}${wrote}`;
-    default:
+      return `${about}. The words are right, but not their order: right is ${quoted(check.right)}. ${COUNTED} Say in a sentence how the order works, and let them build another sentence like it in a later task. ${YOURS}${wrote}`;
+    default: {
       if (task === "dictation" || task === "copy") return `${about}. It isn't ${right}: ${check ? slips(check) : "the app couldn't compare it"}. They see both side by side, without a verdict. ${JUDGE}${wrote}`;
-      return `${about}. ${
-        readsMeaning(task) ? `They should say what ${right} means. You gave ${quoted(meaning)}, and theirs is worded differently.` : `It isn't an answer you gave: yours was ${quoted(check?.right ?? sentence)}.`
-      } It may still be right. The app can't tell: they see yours beside theirs, without a verdict. ${JUDGE}${wrote}`;
+      const both = `${about}. The app can't tell whether it is right, because it isn't the same as yours: ${readsMeaning(task) ? `${right} means ${quoted(meaning)}` : quoted(check?.right ?? sentence)}. They see both, without a verdict.`;
+      if (!readsMeaning(task)) return `${both} ${JUDGE}${wrote}`;
+      const near = (check?.parts ?? []).filter((p) => p.why === "letter").map((p) => `${quoted(p.text)} for ${quoted(p.for!)}`);
+      return `${both} What counts is what they understood: say nothing about their spelling. ${near.length ? `They wrote ${near.join(", ")}: if that is only a slip in typing, it is right, and if it is another word, they misunderstood it. ` : ""}${JUDGE}${wrote}`;
+    }
   }
 }
 /** What they wrote in the chat instead. */
 export const typedNotWritten = ({ id }: WriteQuestion): string =>
-  `The user sent the message that follows in the chat instead of answering ${id} on its card. If it is an answer, judge it: tell them whether it is right, and put the same judgement in last_answer of your next question. Otherwise respond to what they wrote, and last_answer is {"went": "none"}; the task can wait. If they said it aloud, it comes from ${HEARING}.`;
+  `The user sent the message that follows in the chat instead of answering ${id} on its card. If it is an answer, judge it: tell them whether it is right, and put the same judgement in last_answer of your next question. Otherwise respond to what they wrote first. The card is closed now, so to come back to its task, ask with a new one. If they said it aloud, it comes from ${HEARING}.`;
 /** Plain text of one that was never answered. */
 export const askedToWrite = ({ shown }: WriteQuestion, key: WriteKey | undefined): string => (key ? `${quoted(key.sentence)} (${escaped(key.meaning)})` : (shown ?? ""));

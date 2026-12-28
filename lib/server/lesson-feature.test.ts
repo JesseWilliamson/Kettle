@@ -317,6 +317,22 @@ describe("a sentence with words they haven’t met", () => {
     await fresh.turn({ text: "My Vietnamese, please" });
     expect(sent(fresh)).toEqual([]);
   });
+  test("that is one new word isn’t asked for its meaning, which the card shows", async () => {
+    const why = "It is all in new, so the card shows what it means";
+    for (const task of ["understand", "listen"]) {
+      const l = await start([write("Xin chào!", "Hello!", { task, new: [n("xin chào", "hello")] }), write("Xin chào!", "Hello!", { task: "copy", new: [n("xin chào", "hello")] })]);
+      const events = await l.turn({ text: "Vietnamese, please" });
+      expect(l.read()).toContain(why);
+      expect(events.filter((e) => e.type === "question").map((e) => e.question.task), "copying it is how to begin").toEqual(["copy"]);
+    }
+    // Two that they put together themselves are something to find out, and so is one among known words.
+    for (const [sentence, fresh] of [["Cảm ơn bác.", [n("cảm ơn", "thank you"), n("bác", "older than their parents")]], ["Tôi uống trà.", [n("trà", "tea")]]] as const) {
+      const l = await start([write(sentence, "x", { task: "understand", new: [...fresh] })]);
+      const events = await l.turn({ text: "Vietnamese, please" });
+      expect(events.some((e) => e.type === "question"), sentence).toBe(true);
+      expect(l.sent).toHaveLength(1);
+    }
+  });
   test("is dropped where it is only another answer", async () => {
     const l = await start([write("Tôi uống.", "I drink.", { also: ["Uống tôi.", "Em uống."] }), says("So.")]);
     await l.turn({ text: "My Vietnamese, please" });
