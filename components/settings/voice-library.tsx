@@ -10,7 +10,7 @@ import { languageName, LibraryQuery, voiceLanguages } from "@/lib/schema/voice";
 import { VoiceList, type RowActions } from "./voice-list";
 
 const TYPING_MS = 300;
-const everything = LibraryQuery.parse({});
+const defaults = LibraryQuery.parse({});
 const languages = voiceLanguages
   .filter((code) => code !== "en")
   .map((code) => [code, languageName(code)])
@@ -78,9 +78,19 @@ function useLibrary(query: LibraryQuery) {
   return { found, accents, error, loading, load };
 }
 
+/** Where to begin in the library. */
+export type LibraryStart = {
+  /** A language, in ElevenLabs' code. Its voices are what no filter shows. */
+  language?: string;
+  /** An accent of it, as ElevenLabs labels them. */
+  accent?: string;
+  /** A search that is worth trying. */
+  example?: string;
+};
 /** All voices of ElevenLabs' library, to search, filter and hear. */
-export function VoiceLibrary(actions: RowActions) {
-  const [query, setQuery] = useState(everything);
+export function VoiceLibrary({ language = "en", accent = "", example = "calm teacher", ...actions }: RowActions & LibraryStart) {
+  const everything: LibraryQuery = { ...defaults, language };
+  const [query, setQuery] = useState<LibraryQuery>({ ...everything, accent });
   const [words, setWords] = useState("");
   const { found, accents, error, loading, load } = useLibrary(query);
   const set = (change: Partial<LibraryQuery>) => setQuery((now) => ({ ...now, ...change }));
@@ -90,6 +100,8 @@ export function VoiceLibrary(actions: RowActions) {
     return () => clearTimeout(timer);
   }, [words]);
   const field = useRef<HTMLInputElement>(null);
+  // The one that was chosen before their list is here.
+  const named = !query.accent || accents.some((a) => a.accent === query.accent) ? accents : [{ accent: query.accent, name: query.accent.replace(/^./u, (c) => c.toUpperCase()) }, ...accents];
   const filtered = (["search", "language", "accent", "gender", "age", "use"] as const).some((name) => query[name] !== everything[name]);
   function clear() {
     setWords("");
@@ -105,7 +117,7 @@ export function VoiceLibrary(actions: RowActions) {
             ref={field}
             type="search"
             aria-label="Search voices"
-            placeholder="Search, e.g. calm teacher"
+            placeholder={"Search, e.g. " + example}
             maxLength={100}
             className="px-9 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
             value={words}
@@ -118,11 +130,11 @@ export function VoiceLibrary(actions: RowActions) {
           )}
         </div>
         <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Filters">
-          <Filter label="Accent" any="Any accent" options={accents.map((a) => [a.accent, a.name])} value={query.accent} onChange={(accent) => set({ accent })} />
+          <Filter label="Accent" any="Any accent" options={named.map((a) => [a.accent, a.name])} value={query.accent} onChange={(accent) => set({ accent })} />
           <Filter label="Female, male or neutral" any="Female or male" options={genders} value={query.gender} onChange={(gender) => set({ gender: gender as LibraryQuery["gender"] })} />
           <Filter label="Age" any="Any age" options={ages} value={query.age} onChange={(age) => set({ age: age as LibraryQuery["age"] })} />
           <Filter label="Use" any="Any use" options={uses} value={query.use} onChange={(use) => set({ use: use as LibraryQuery["use"] })} />
-          <Filter label="Language" options={[["en", "English"], ...languages]} normal="en" value={query.language} onChange={(language) => set({ language, accent: "" })} />
+          <Filter label="Language" options={[["en", "English"], ...languages]} normal={language} value={query.language} onChange={(language) => set({ language, accent: "" })} />
         </div>
       </div>
       <div className="flex min-h-10 items-center justify-between gap-3 border-b px-3 text-[13px] text-muted-foreground">

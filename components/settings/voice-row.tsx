@@ -1,4 +1,4 @@
-import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { useId, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
@@ -19,6 +19,8 @@ export function VoiceRow({ voice, next, tabbable = true, large, note, children }
   const { id, name, about, sample } = voice;
   const playing = useSample((s) => s.voice === id);
   const seconds = useSample((s) => (s.voice === id ? s.seconds : undefined));
+  // The same voice can be on the page more than once.
+  const described = useId();
   return (
     <div className={cn("relative hover:bg-accent/50", playing && "bg-accent/60")}>
       <div className="flex items-center gap-2 pr-3">
@@ -26,7 +28,7 @@ export function VoiceRow({ voice, next, tabbable = true, large, note, children }
           data-play={id}
           tabIndex={tabbable ? 0 : -1}
           aria-label={!sample ? `${name}, without a sample` : (playing ? "Stop the sample of " : "Play a sample of ") + name}
-          aria-describedby={"about-" + id + (large ? "-chosen" : "")}
+          aria-describedby={described}
           aria-disabled={!sample || undefined}
           className={cn("flex min-w-0 flex-1 items-center gap-3.5 pl-[18px] text-left -outline-offset-2 max-sm:pl-3.5", large ? "py-4" : "py-2.5")}
           onClick={() => (playing ? stopSample() : sample && void hear(id, next))}
@@ -44,7 +46,7 @@ export function VoiceRow({ voice, next, tabbable = true, large, note, children }
           </span>
           <span className="min-w-0">
             <span className={cn("block truncate font-[550]", large ? "text-base" : "text-sm")}>{name}</span>
-            <span id={"about-" + id + (large ? "-chosen" : "")} className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
+            <span id={described} className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
               {about}
             </span>
           </span>
