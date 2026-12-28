@@ -16,7 +16,7 @@ import { CredentialsError } from "@anthropic-ai/sdk";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEvent, Question, Step } from "@/lib/schema/chat";
 import type { Job } from "@/lib/schema/graph";
-import { CLAUDE_MIND, effortFor, EFFORTS, isClaude, isEffort, isModel, makerOf, type Effort, type ModelId } from "@/lib/schema/models";
+import { CLAUDE_MIND, effortFor, EFFORTS, isClaude, isEffort, isModel, makerOf, ownModel, type Effort, type ModelId } from "@/lib/schema/models";
 import { assessesAnswer } from "./extract";
 import { spokenIn } from "./spoken";
 import { isNodeId } from "./graph";
@@ -154,8 +154,11 @@ Writing:
 
 const CLAUDE = "an AI model, Claude, made by Anthropic";
 /** The instructions, with the truth about who follows them. */
-const introduce = (prompt: string, model: string) =>
-  isClaude(model) ? prompt : prompt.replace(CLAUDE, () => `an AI model, ${makerOf(model) === "OpenAI" ? "GPT, made by OpenAI" : "Kimi, made by Moonshot AI"}`);
+const introduce = (prompt: string, model: string) => {
+  const own = ownModel(model);
+  if (own) return prompt.replace(CLAUDE, () => `an AI model, called ${own.name} here and reached through ${own.maker}. You know which company made you, and say it if you do`);
+  return isClaude(model) ? prompt : prompt.replace(CLAUDE, () => `an AI model, ${makerOf(model) === "OpenAI" ? "GPT, made by OpenAI" : "Kimi, made by Moonshot AI"}`);
+};
 
 // Validates the fields a turn needs and returns them. The input object itself
 // is what run() receives, extra fields included. A turn carries either text or
@@ -401,7 +404,7 @@ export function createAi({
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const spoken = spokenIn(input);
-    await usage.startTurn(account);
+    await usage.startTurn(account, model);
     if (!chat) {
       chat = await chats.create(account, titleFrom(text.trim() || spoken || features.map((f) => f.title?.(input)).find(Boolean)));
       emit({ type: "chat", id: chat.id, title: chat.title });

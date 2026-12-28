@@ -32,10 +32,10 @@ export const openRouter = (options?: ConstructorParameters<typeof Anthropic>[0])
 let client: Anthropic | undefined;
 
 /** Sends each request to whoever serves its model. */
-export function withOtherModels(claude: Clients["ai"], other: () => Clients["ai"] = () => (client ??= openRouter())): Clients["ai"] {
+export function withOtherModels(claude: Clients["ai"], other: () => Clients["ai"] = () => (client ??= openRouter()), connected = otherModels): Clients["ai"] {
   const stream: Clients["ai"]["beta"]["messages"]["stream"] = (params, options) => {
     if (isClaude(params.model)) return claude.beta.messages.stream(params, options);
-    if (!otherModels()) throw new Invalid(modelName(params.model) + " isn’t connected here. Choose another model below.");
+    if (!connected()) throw new Invalid(modelName(params.model) + " isn’t connected here. Choose another model below.");
     const answer = other().beta.messages.stream({ ...params, provider: providers(params.model) } as typeof params, options);
     // What it really cost comes last. The SDK only keeps the fields it knows.
     answer.on("streamEvent", (event, message) => {

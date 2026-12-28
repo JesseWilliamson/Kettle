@@ -61,7 +61,16 @@ function pagePolicy(nonce: string) {
   ].join("; ");
 }
 
+/** The desktop app's server answers its own window and nobody else: other programs
+    and pages on the computer don't know the secret, which is new at each start
+    and which Electron adds to what the window asks (desktop/main.mjs). */
+function fromWindow(headers: Headers) {
+  const [given, secret] = [headers.get("x-learnbetter-window") ?? "", process.env.LEARNBETTER_WINDOW ?? ""].map((s) => createHash("sha256").update(s).digest());
+  return !!process.env.LEARNBETTER_WINDOW && timingSafeEqual(given, secret);
+}
+
 export function proxy(request: NextRequest) {
+  if (process.env.DESKTOP_SITE === "1" && !fromWindow(request.headers)) return refuse(403, { error: "This is Learnbetter’s own server. Use its window." });
   const { pathname: path, search } = request.nextUrl;
   const { method, headers } = request;
   // The interactive pages' own domain answers with the page they open in and the

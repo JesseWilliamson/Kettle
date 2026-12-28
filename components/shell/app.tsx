@@ -15,6 +15,7 @@ import { preferences } from "@/lib/account";
 import { applyAppearance } from "@/lib/appearance";
 import { recoverChanges } from "@/lib/databases";
 import { loadNotes, renewFresh, useNotes } from "@/lib/notes";
+import { offered, useMind } from "@/lib/mind";
 import { usePdf } from "@/lib/pdf/status";
 import { followOldLink, useRoute, type Route } from "@/lib/route";
 import { sessionFor, startChat } from "@/lib/sessions";
@@ -44,6 +45,8 @@ const GraphView = dynamic(load.graph, { loading: Coming });
 const LibraryView = dynamic(load.library, { loading: Coming });
 const NoteView = dynamic(load.note, { loading: Coming });
 const SettingsView = dynamic(load.settings, { loading: Coming });
+/** Only the app on one's own computer begins with choosing a model. */
+const Welcome = process.env.DESKTOP_SITE === "1" ? dynamic(() => import("@/components/desktop/welcome"), { loading: Coming }) : undefined;
 const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
 const sidebarKey = "learnbetter:sidebar";
@@ -124,7 +127,10 @@ const PdfQuestions = () => usePdf((s) => !!s.ask) && <PdfDialogs />;
 
 function CurrentView() {
   const route = useRoute();
+  const [later, setLater] = useState(false);
+  useMind();
   usePageTitle(route);
+  if (Welcome && !offered.length && !later && route.view === "chat" && !route.chatId) return <Welcome leave={() => setLater(true)} />;
   switch (route.view) {
     case "chat":
       // A new chat keeps its view, and its focus, when it gets an id.

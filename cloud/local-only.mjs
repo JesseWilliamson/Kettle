@@ -4,8 +4,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** Words that stay as they are in a build, each from another part of that code. */
-export const marks = ["fillament-dev", "dev@localhost", "kettle-dev", "learnbetterDev", "Claude isn't connected in local dev", "The local site signs everybody in"];
+/** Words that stay as they are in a build, each from another part of that code:
+    first of the local site, then of the desktop app, which is one too. */
+export const marks = [
+  ...["fillament-dev", "dev@localhost", "kettle-dev", "learnbetterDev", "Claude isn't connected in local dev", "The local site signs everybody in"],
+  ...["x-learnbetter-window", "learnbetterDesk", "learnbetterHost", "connections.json", "CLAUDE_CODE_EXECUTABLE", "TOOLS_PASSWORD", "state-before-import.bin"],
+];
 
 /** The files in a folder with any of it, without the packages they came with. */
 export function localCode(folder) {

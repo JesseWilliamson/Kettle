@@ -165,11 +165,15 @@ export function createUsage({
   s3,
   bucket,
   limits = limitsFromEnv(),
+  unpaid = () => false,
   now = () => new Date(),
 }: {
   s3: Storage;
   bucket: string;
   limits?: Limits;
+  /** Whether a model, or without one the work in the background, costs nothing
+      by the request (clients.ts). The budget doesn't hold it up. */
+  unpaid?: (model?: string) => boolean;
   now?: () => Date;
 }) {
   const period = () => {
@@ -225,9 +229,9 @@ export function createUsage({
   const spent = (doc: UsageDoc) => doc.ai.usd + (doc.voice?.usd ?? 0);
   const isSpent = (doc: UsageDoc) => spent(doc) >= limits.aiMonthlyUsd;
   // Reserves one chat turn, refusing it when either AI limit is reached.
-  function startTurn(account: string) {
+  function startTurn(account: string, model?: string) {
     return update(account, (doc, { day }) => {
-      if (isSpent(doc)) throw budgetUsed();
+      if (isSpent(doc) && !unpaid(model)) throw budgetUsed();
       if ((doc.ai.days[day] || 0) >= limits.aiDailyTurns)
         throw new LimitReached("Today's limit of " + limits.aiDailyTurns + " AI requests is reached. It resets at midnight UTC.");
       doc.ai.turns++;
@@ -237,7 +241,7 @@ export function createUsage({
   // Background work (extraction) spends the same budget without using turns.
   async function checkBudget(account: string) {
     const { doc } = await load(account);
-    if (isSpent(doc)) throw budgetUsed();
+    if (isSpent(doc) && !unpaid()) throw budgetUsed();
   }
   /** Reserves one thing to look up on the web. */
   function startLookup(account: string) {
@@ -251,7 +255,7 @@ export function createUsage({
   /** Reserves one look at what was written by hand. */
   function startReading(account: string) {
     return update(account, (doc) => {
-      if (isSpent(doc)) throw budgetUsed();
+      if (isSpent(doc) && !unpaid()) throw budgetUsed();
       const hour = now().toISOString().slice(0, 13);
       const before = doc.readings?.hour === hour ? doc.readings.count : 0;
       if (before >= READINGS_AN_HOUR) throw new LimitReached("That’s all the handwriting that can be read this hour.");
@@ -269,7 +273,7 @@ export function createUsage({
       doc.ai.output += used.output;
       doc.ai.cacheRead += used.cacheRead;
       doc.ai.cacheWrite += used.cacheWrite;
-      return !isSpent(doc);
+      return !isSpent(doc) || unpaid(model);
     });
   }
   function countMcp(account: string) {

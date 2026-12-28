@@ -46,7 +46,8 @@ const pass = (use: "hear" | "speak") => (chat?: string) =>
     throw new VoiceTrouble(status === 429 ? (data?.limit === "budget" ? "budget" : "limit") : status ? "down" : "service");
   });
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
-const Recognition = SpeechRecognition || webkitSpeechRecognition;
+// Electron has the browser's, but not the service behind it.
+const Recognition = process.env.DESKTOP_SITE === "1" ? undefined : SpeechRecognition || webkitSpeechRecognition;
 /** The chat that is being talked in. */
 let chatNow: () => string | undefined = () => undefined;
 /** What turns speech into text: the service this deployment has, or the browser. */

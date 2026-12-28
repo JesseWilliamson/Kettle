@@ -27,8 +27,10 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
     if (who.refused === 503) throw Error("Sign-in is unavailable.");
     redirect("/auth/login");
   }
+  const desktop = process.env.DESKTOP_SITE === "1" ? (await import("@/lib/server/desktop/start")).desk().menu() : undefined;
   return (
     <>
+      {desktop && <meta name="learnbetter-desktop" content={JSON.stringify(desktop)} />}
       <meta name="learnbetter-account" content={who.account} />
       <meta name="learnbetter-name" content={displayName(who)} />
       <meta name="learnbetter-chat" content={chatEnabled() ? "1" : ""} />

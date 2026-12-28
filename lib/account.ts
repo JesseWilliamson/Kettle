@@ -14,6 +14,8 @@ export const chatAvailable = meta("chat") === "1";
 export const voiceHost = meta("voice");
 /** Whether other models than Claude are connected. */
 export const otherModels = meta("models") === "1";
+/** In the app on one's own computer: the models connected there, as JSON. */
+export const connectedModels = meta("desktop");
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
 

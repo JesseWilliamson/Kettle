@@ -92,7 +92,7 @@ function build(clients: Clients) {
   const vectorBucket = process.env.VECTOR_BUCKET;
   const limits = limitsFromEnv();
   const store = createStore({ s3, sign: clients.sign, bucket, maxBytes: limits.storageBytes });
-  const usage = createUsage({ s3, bucket, limits });
+  const usage = createUsage({ s3, bucket, limits, unpaid: clients.unpaid });
   const search = createSearch({ s3, vectors, bucket, vectorBucket, store });
   const graph = createGraph({ s3, bucket, vectors, vectorBucket });
   const chats = createChats({ s3, bucket });
@@ -318,7 +318,7 @@ function build(clients: Clients) {
   const review = createReview({ s3, bucket, graph, memory, checks, chats, notes });
   const voices = createVoices({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
-  const lookups = createLookups({ client, usage, graph, checks });
+  const lookups = createLookups({ client, usage, graph, checks, available: clients.searches });
   // Remembered, so that what is in a file isn't sent out when something is looked up.
   const files = attachmentFeature(attachments);
   files.tools = files.tools!.map(lookups.watched);
@@ -373,7 +373,7 @@ function build(clients: Clients) {
     startSorting,
     importSource,
     ai: createAi({
-      client: withOtherModels(client),
+      client: clients.chat ?? withOtherModels(client),
       model: chatModel,
       chats,
       graph,

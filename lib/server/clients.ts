@@ -16,6 +16,12 @@ export type Clients = {
   vectors: Pick<S3VectorsClient, "send">;
   sign: (client: any, command: any, options?: any) => Promise<string>;
   ai: Pick<Anthropic, "beta">;
+  /** Only in the app on one's own computer (lib/server/desktop): who answers
+      chats, whether a model costs nothing by the request (without one: the work
+      in the background), and whether anything connected can search the web. */
+  chat?: Pick<Anthropic, "beta">;
+  unpaid?: (model?: string) => boolean;
+  searches?: () => boolean;
   /** Hands an extraction job to the worker. `from` continues a long source. */
   enqueue: (account: string, job: Job, extra?: { from?: number }) => Promise<unknown>;
   /** Runs an interactive page in a browser that can reach nothing. Production

@@ -30,7 +30,7 @@ import { worker } from "./worker";
 
 type Bucket = ReturnType<typeof fakeS3>;
 // Survives hot reloads: the data is only read from disk once.
-const held = globalThis as { learnbetterDev?: { bucket: Bucket } };
+const held = globalThis as { learnbetterDev?: { bucket: Bucket; vectors: ReturnType<typeof fakeVectors>; save: (now?: boolean) => void } };
 
 function claude() {
   const local = process.env.LOCAL_CLAUDE === "1";
@@ -190,7 +190,10 @@ const verifyPage: Clients["verify"] = async (html, checks, signal) => {
 /** Where local dev keeps everything. */
 export const dataFolder = () => resolve(/*turbopackIgnore: true*/ process.env.LEARNBETTER_DEV_DATA || "cloud/.dev-data");
 
-export async function startDev() {
+/** Everything here, for an export (desktop/archive.ts). */
+export const everything = () => held.learnbetterDev!;
+/** `desktop`: the app of its own (lib/server/desktop/start.ts) brings the models. */
+export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" | "searches">) {
   if (held.learnbetterDev) return;
   const folder = dataFolder();
   let release: () => void;
@@ -226,7 +229,6 @@ export async function startDev() {
     for (const [key, value] of saved.objects) bucket.objects.set(key, value);
     for (const [key, value] of saved.indexes) vectors.indexes.set(key, value);
   }
-  held.learnbetterDev = { bucket };
   // Every write goes through send(), so that is where a save is due.
   let dirty = false;
   const watched = <T extends { send: (command: any) => Promise<any> }>(client: T): T => ({
@@ -236,21 +238,22 @@ export async function startDev() {
       return client.send(command);
     },
   });
-  const save = () => {
-    if (!dirty) return;
+  const save = (now = false) => {
+    if (!dirty && !now) return;
     dirty = false;
     mkdirSync(folder, { recursive: true });
     const temp = join(folder, "state.tmp");
     writeFileSync(temp, serialize({ objects: bucket.objects, indexes: vectors.indexes }));
     renameSync(temp, file);
   };
-  setInterval(save, 1000).unref();
+  held.learnbetterDev = { bucket, vectors, save };
+  setInterval(() => save(), 1000).unref();
   process.on("exit", () => {
     save();
     release();
   });
 
-  const { ai, connect, isConnected } = claude();
+  const { ai, connect, isConnected } = desktop ? { ai: desktop.ai, connect: async () => {}, isConnected: () => true } : claude();
   let jobs: Promise<unknown> = Promise.resolve();
   const enqueue: Clients["enqueue"] = async (account, job, extra = {}) => {
     // One after another, as the worker function would take them.
@@ -259,7 +262,7 @@ export async function startDev() {
       .then(() => worker({ account, job, ...extra }))
       .catch((e) => console.error("worker", e));
   };
-  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), ai, enqueue, verify: verifyPage });
+  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), enqueue, ...(desktop ?? { ai, verify: verifyPage }) });
   await connect();
   if (!isConnected())
     console.log(

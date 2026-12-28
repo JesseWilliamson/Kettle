@@ -98,7 +98,7 @@ export type Account = { account: string; email: string; name?: string; cookies: 
     once dev.ts has seen that nobody else can reach the server. */
 const devAccount = (): Account | undefined =>
   process.env.LOCAL_SITE === "1" && (globalThis as { learnbetterDev?: unknown }).learnbetterDev
-    ? { account: sha256("fillament-dev"), email: "dev@localhost", cookies: [] }
+    ? { account: sha256("fillament-dev"), email: "dev@localhost", ...(process.env.DESKTOP_SITE === "1" ? { name: process.env.LEARNBETTER_PERSON } : {}), cookies: [] }
     : undefined;
 
 /** The signed-in account, or the status to refuse the request with. */

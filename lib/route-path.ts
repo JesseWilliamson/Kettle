@@ -7,7 +7,8 @@
 //   /library[/<tab>]        chats and notes
 //   /note[/<id>]            a new note; a written one (note_…) or an imported file (src_…)
 //   /settings[/<section>]   settings
-export const sections = ["account", "usage", "notes", "voice", "agents", "appearance"] as const;
+/** "models" and "computer" are only in the desktop app. */
+export const sections = ["account", "models", "computer", "usage", "notes", "voice", "agents", "appearance"] as const;
 export type Section = (typeof sections)[number];
 export const tabs = ["notes", "chats"] as const;
 /** What the Library shows; everything without one. */

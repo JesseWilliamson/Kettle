@@ -21,6 +21,9 @@
     "dev": "vite",
     "dev:claude": "LOCAL_CLAUDE=1 npm run dev:account",
     "local": "node cloud/local.mjs",
+    "desktop": "node desktop/build.mjs && npm --prefix desktop start",
+    "desktop:package": "npm --prefix desktop run package",
+    "desktop:test": "npm --prefix desktop test",
     "dev:account": "next dev --hostname 127.0.0.1 --port ${PORT:-8787}",
     "dev:old": "node --import ./cloud/resolve-ts.mjs cloud/dev.mjs",
     "deploy:staging": "bash cloud/terraform-staging/deploy.sh",
@@ -42,6 +45,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@anthropic-ai/sdk": "^1.25.0",
     "@aws-sdk/client-lambda": "^3.1197.0",
     "@aws-sdk/client-s3": "^3.1197.0",

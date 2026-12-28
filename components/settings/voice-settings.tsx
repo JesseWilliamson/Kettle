@@ -18,7 +18,7 @@ import { VoiceRow } from "./voice-row";
 export function VoiceSettings() {
   return (
     <>
-      {voiceHost ? <Voices /> : <Panel>In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
+      {voiceHost ? <Voices /> : <Panel>{process.env.DESKTOP_SITE === "1" ? "Dictation and talking don’t work in this app yet. They come with its next version." : "In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device."}</Panel>}
       <HandwritingSetting />
       {voiceHost && (
         <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">

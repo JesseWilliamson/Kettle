@@ -107,12 +107,16 @@ function AccountMenu({ children, ...place }: { children: ReactNode; side: "top" 
             {usage && <small className="ml-auto text-xs text-muted-foreground tabular-nums">{spent(usage)}</small>}
           </ViewLink>
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => void signOut().catch((e) => toast(failure(e), { tone: "error" }))}
-        >
-          <LogOut /> Sign out
-        </DropdownMenuItem>
+        {process.env.DESKTOP_SITE !== "1" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => void signOut().catch((e) => toast(failure(e), { tone: "error" }))}
+            >
+              <LogOut /> Sign out
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

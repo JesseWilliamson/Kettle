@@ -37,10 +37,13 @@ function pdfjs() {
     its own and no standalone server, so there is nothing of it to deploy. */
 const local = process.env.LEARNBETTER_LOCAL;
 const signsEverybodyIn = process.env.NODE_ENV === "development" || !!local;
+/** The local build that the desktop app brings along (desktop/build.mjs). It is
+    packed, so it has a standalone server, which cloud/ refuses to deploy. */
+const desktop = local === "desktop";
 
 export default {
   // The server that cloud/ packs into the Lambda ZIP.
-  output: local ? undefined : "standalone",
+  output: local && !desktop ? undefined : "standalone",
   // Two servers in one checkout (say, yours and a test's) need a folder each.
   distDir: local ? ".next-local/" + local : process.env.NEXT_DIST_DIR || ".next",
   // What is tried out here was checked before. The file keeps Next from adding the folders to tsconfig.json.
@@ -48,7 +51,9 @@ export default {
   // Open tabs reload instead of asking a newer release for old chunks.
   deploymentId: process.env.DEPLOYMENT_ID,
   // Put into the code while building: without it, all that asks for it is dropped.
-  env: { PDFJS: pdfjs(), LOCAL_SITE: signsEverybodyIn ? "1" : "" },
+  env: { PDFJS: pdfjs(), LOCAL_SITE: signsEverybodyIn ? "1" : "", DESKTOP_SITE: desktop ? "1" : "" },
+  // What the desktop app has no use for: the browser that looks over interactive pages, and resizing pictures.
+  ...(desktop ? { outputFileTracingExcludes: { "/*": ["node_modules/@sparticuz/**", "node_modules/playwright-core/**", "node_modules/sharp/**", "node_modules/@img/**"] } } : {}),
   headers: async () => [{ source: "/pdfjs/:path*", headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] }],
   poweredByHeader: false,
   // CLAUDE.md points agents at the bundled docs.
@@ -69,6 +74,9 @@ export default {
   },
   experimental: {
     agentUpgrade: false,
+    // On one's own computer files come to this server itself, also everything as
+    // one file. Next would cut them off after 10 MB, where proxy.ts looks first.
+    ...(signsEverybodyIn ? { proxyClientMaxBodySize: "1gb" as const } : {}),
     // A new worktree starts from another checkout's cache.
     turbopackSeedCacheFromWorktree: true,
   },

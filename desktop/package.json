@@ -1,0 +1,80 @@
+{
+  "name": "learnbetter-desktop",
+  "productName": "Learnbetter",
+  "version": "0.1.0",
+  "description": "Learnbetter on your own computer, with your own models",
+  "author": "Learnbetter <noreply@learnbetter.dev>",
+  "homepage": "https://learnbetter.dev",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "desktopName": "learnbetter.desktop",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "electron .",
+    "package": "node build.mjs && electron-builder --publish never",
+    "test": "tests/headless.sh node --test tests/app.test.mjs && KEYCHAIN=1 tests/headless.sh node --test tests/app.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "dev.learnbetter.desktop",
+    "productName": "Learnbetter",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.mjs",
+      "window.mjs",
+      "keys.mjs",
+      "server.mjs",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "build/THIRD-PARTY.txt",
+        "to": "THIRD-PARTY.txt"
+      }
+    ],
+    "npmRebuild": false,
+    "publish": null,
+    "artifactName": "Learnbetter-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Education",
+      "icon": "assets/icon.png",
+      "synopsis": "Learn by answering questions, over a graph of what you know",
+      "executableName": "learnbetter",
+      "syncDesktopName": true,
+      "executableArgs": []
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.education",
+      "icon": "assets/icon.png",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Learnbetter listens only while you dictate or talk with it."
+      }
+    },
+    "afterPack": "./pack.mjs"
+  }
+}

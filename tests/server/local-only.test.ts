@@ -24,7 +24,7 @@ describe("what is deployed", () => {
     expect(localCode(join(root, ".next/static"))).toEqual([]);
   });
   test("is looked through for words that the code really has", () => {
-    const code = ["dev.ts", "auth.ts", "own-computer.ts"].map((f) => readFileSync(join(root, "lib/server", f), "utf8")).join("");
+    const code = ["lib/server/dev.ts", "lib/server/auth.ts", "lib/server/own-computer.ts", "proxy.ts", "lib/desktop.ts", ...["start", "host", "desk", "agents", "agent", "archive"].map((f) => `lib/server/desktop/${f}.ts`)].map((f) => readFileSync(join(root, f), "utf8")).join("");
     for (const mark of marks) expect(code).toContain(mark);
   });
   test("isn't packed with any of it", () => {
@@ -48,11 +48,15 @@ describe("what is deployed", () => {
     };
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("NEXT_DIST_DIR", "");
-    expect(await config()).toMatchObject({ env: { LOCAL_SITE: "" }, output: "standalone", distDir: ".next" });
+    expect(await config()).toMatchObject({ env: { LOCAL_SITE: "", DESKTOP_SITE: "" }, output: "standalone", distDir: ".next" });
     vi.stubEnv("LEARNBETTER_LOCAL", "a");
     const local = await config();
     expect(local).toMatchObject({ env: { LOCAL_SITE: "1" }, distDir: ".next-local/a" });
     expect(local.output).toBeUndefined();
+    // The desktop app's has a server to bring along, in a folder that cloud/ never looks in.
+    expect(await config()).toMatchObject({ env: { DESKTOP_SITE: "" } });
+    vi.stubEnv("LEARNBETTER_LOCAL", "desktop");
+    expect(await config()).toMatchObject({ env: { LOCAL_SITE: "1", DESKTOP_SITE: "1" }, distDir: ".next-local/desktop", output: "standalone" });
   });
 });
 

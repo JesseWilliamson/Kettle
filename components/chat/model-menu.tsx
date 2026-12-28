@@ -3,6 +3,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Check, ChevronRight, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ViewLink } from "@/components/view-link";
 import { offered, setMind, useMind, usual } from "@/lib/mind";
 import { effortName, effortsOf, modelName } from "@/lib/schema/models";
 
@@ -15,6 +16,8 @@ function EffortSlider({ onDone }: { onDone: () => void }) {
   const { model, effort } = useMind();
   const levels = effortsOf(model);
   const at = levels.findIndex((e) => e.id === effort);
+  // Some models of one's own can't be told how hard to think.
+  if (levels.length < 2) return null;
   const place = (i: number) => `calc(${HANDLE / 2}px + (100% - ${HANDLE}px) * ${i / (levels.length - 1)})`;
   return (
     <div className="relative h-6">
@@ -77,6 +80,7 @@ function ModelList({ onPicked }: { onPicked: () => void }) {
           >
             <span>
               {m.name}
+              {m.id.startsWith("own:") && offered.some((o) => o.maker !== m.maker) && <span className="block text-xs text-muted-foreground">{m.maker}</span>}
               {m.id === usual.model && <span className="block text-xs text-muted-foreground">Default</span>}
             </span>
             {m.id === model && <Check className="size-4 text-muted-foreground" aria-hidden="true" />}
@@ -93,23 +97,31 @@ function ModelList({ onPicked }: { onPicked: () => void }) {
 export function ModelMenu({ disabled, onClosed }: { disabled?: boolean; onClosed: () => void }) {
   const { model, effort } = useMind();
   const [open, setOpen] = useState<"effort" | "models" | null>(null);
+  // In the app on one's own computer, before anything is connected there.
+  if (!offered.length)
+    return (
+      <ViewLink to={{ view: "settings", section: "models" }} className="rounded-full px-3 py-1.5 text-sm text-brand-ink hover:bg-accent">
+        Connect a model
+      </ViewLink>
+    );
   const changed = model !== usual.model || effort !== usual.effort;
+  const levels = effortsOf(model).length > 1;
   return (
     <Popover open={!!open} onOpenChange={(o) => setOpen(o ? "effort" : null)}>
       <PopoverTrigger asChild>
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Model: ${modelName(model)}, thinking: ${effortName(effort)}`}
+          aria-label={`Model: ${modelName(model)}${levels ? `, thinking: ${effortName(effort)}` : ""}`}
           title="Model and thinking"
           className="h-[34px] min-w-0 truncate rounded-full px-3 text-sm transition-[background-color] duration-120 hover:not-disabled:bg-accent disabled:opacity-50 data-[state=open]:bg-accent max-sm:h-[38px] max-sm:px-2"
         >
-          {open === "effort" ? (
+          {open === "effort" && levels ? (
             <span className="text-muted-foreground">Select effort</span>
           ) : (
             <>
               {modelName(model)}
-              <span className="text-muted-foreground max-sm:hidden"> {effortName(effort)}</span>
+              {levels && <span className="text-muted-foreground max-sm:hidden"> {effortName(effort)}</span>}
             </>
           )}
         </button>
@@ -132,7 +144,7 @@ export function ModelMenu({ disabled, onClosed }: { disabled?: boolean; onClosed
           <div className="relative p-1 pt-0.5">
             <div className="mb-3 flex flex-col items-center">
               <span className="text-[15px] leading-6 text-brand-ink" aria-hidden="true">
-                {effortName(effort)}
+                {levels ? effortName(effort) : " "}
               </span>
               <button
                 type="button"

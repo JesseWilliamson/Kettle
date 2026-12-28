@@ -12,7 +12,9 @@ import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/vo
 import { onTheirWay } from "@/lib/attachments";
 import { chatAvailable } from "@/lib/account";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
+import { useMind } from "@/lib/mind";
 import { plots, takeAlong } from "@/lib/plot/drafts";
+import { ownModel } from "@/lib/schema/models";
 import type { Session, SessionView } from "@/lib/sessions";
 import { useApp } from "@/lib/store";
 import { useVoice, voice } from "@/lib/voice";
@@ -70,6 +72,9 @@ export function Composer({
   const plotted = plots.goesAlong(plots.use(pad));
   const more = drawn || plotted;
   const canSend = !!(view.draft.trim() || more || view.files.length) && !onTheirWay(view.files) && !view.busy && !disabled;
+  // Only a model of the person's own can be known not to (lib/desktop.ts).
+  const mine = ownModel(useMind().model);
+  const blind = mine?.sees === false && (more || view.files.some((f) => /\.(png|jpe?g|webp|gif|heic|avif)$/i.test(f.name))) ? mine.name : "";
   const chooser = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const choose = (input: HTMLInputElement | null) => {
@@ -190,6 +195,11 @@ export function Composer({
                 </li>
               ))}
             </ul>
+          )}
+          {blind && (
+            <p className="my-1 text-[13px] text-pretty text-muted-foreground" role="status">
+              {blind} can’t see pictures or drawings. It is only told that there is one.
+            </p>
           )}
           <label className="sr-only" htmlFor={"message-" + session.uid}>
             Message

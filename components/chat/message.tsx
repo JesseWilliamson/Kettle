@@ -6,7 +6,7 @@ import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ReplyWithPages } from "@/components/interactive/interactive";
-import { modelName } from "@/lib/schema/models";
+import { modelName, ownModel } from "@/lib/schema/models";
 import { entriesOf, withoutTokens } from "@/lib/interactive/split";
 import { moment, wholeDate } from "@/lib/format";
 import { plain } from "@/lib/markdown";
@@ -121,6 +121,8 @@ export function Message({
   children?: ReactNode;
 }) {
   const [copied, copy] = useCopy();
+  /** The person's own model, in the app on their computer. */
+  const mine = message.role === "assistant" && message.model ? ownModel(message.model) : undefined;
   const streaming = message.state === "streaming";
   const { messages } = session.view;
   const cites = message.role === "assistant" && message.text.includes("[[w_");
@@ -218,6 +220,11 @@ export function Message({
               >
                 {copied ? <Check /> : <Copy />}
               </Button>
+            )}
+            {mine && !message.usd && (
+              <small className="ml-1 text-xs text-faint">
+                {mine.name} · {mine.price === "plan" ? "included in your plan" : mine.price === "free" ? "free" : "cost unknown"}
+              </small>
             )}
             {message.usd !== undefined && message.usd > 0 && (
               <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
