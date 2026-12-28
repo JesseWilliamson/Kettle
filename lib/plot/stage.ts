@@ -11,7 +11,7 @@ import { nearLine, nearPoint, onGraph, traced, type Near } from "./near";
 import type { Pad } from "./pad";
 import type { Plot, Span } from "./state";
 import { NOTCH, wheelOf } from "./wheel";
-import { across, axesAt, down, kept, logsOf, numberAt, panned, shown, stretched, unitsAt, viewOf, zoomed, type Axes, type Shown, type Sides, type Size } from "./view";
+import { across, axesAt, down, kept, logsOf, numberAt, panned, shown, stretched, STEP, unitsAt, viewOf, zoomed, type Axes, type Shown, type Sides, type Size } from "./view";
 
 /** A place on the plot that is read off. */
 type Mark = {
@@ -30,7 +30,6 @@ export type Readout = { X: number; Y: number; text: string };
 
 /** How near counts as on it, for a mouse and for a finger. */
 const NEAR = { point: [13, 24], spot: [13, 24], line: [8, 18], /** Of 0, 0, for the wheel. */ zero: 50 };
-const STEP = 1.3;
 
 export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to write, and where: what was read off last, and what is open besides. */ read(last: Readout | undefined, others: readonly Readout[]): void }) {
   const context = canvas.getContext("2d", { alpha: false })!;
@@ -178,7 +177,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     next = panned(next, on.dx, on.dy);
     if (zooming) {
       const { by, X, Y } = zooming;
-      const part = 1 / easedZoom(1, 1 / by, dt);
+      // Three times as fast as the graph of the topics: a press on a button is done with after an eighth of a second.
+      const part = 1 / easedZoom(1, 1 / by, dt * 3);
       const nearer = zoomed(next, X, Y, part);
       zooming = nearer === next || part === by ? undefined : { by: by / part, X, Y };
       next = nearer;
@@ -212,7 +212,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
     | { do: "pan"; from: Shown; /** As it is kept, to go back to. */ view: Plot["view"]; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
-    | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
+    | { do: "pinch"; from: Shown; X: number; Y: number; apart: number; axes: Axes }
     | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; waits: boolean; /** What is read off meanwhile: not of a picture. */ mark?: Mark }
     | { do: "trace"; on: Layer }
     | { do: "hold"; from: Point; /** It was open: a click closes it. */ open?: Mark };
@@ -311,6 +311,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const layer = layers.find((l) => l.row === lead && l.shape.as === "picture");
     return layer && readings[layer.row]?.moves?.by.some(canMove) && holds(context, layer, now(), X, Y) ? layer : undefined;
   }
+  /** How far apart two fingers are: along the axis they are both by, if they are. */
+  const apart = (axes: Axes, a: Point, b: Point) => (axes === "x" ? Math.abs(a.X - b.X) : axes === "y" ? Math.abs(a.Y - b.Y) : Math.hypot(a.X - b.X, a.Y - b.Y));
   function begin(e: PointerEvent) {
     if (e.button > 0) return;
     const p = at(e);
@@ -320,7 +322,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     version++;
     if (down_.size === 2) {
       const [a, b] = [...down_.values()];
-      doing = { do: "pinch", from: now(), X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2, apart: Math.hypot(a.X - b.X, a.Y - b.Y) };
+      const s = now();
+      const axes = axesAt(s, covered, a, b);
+      doing = { do: "pinch", from: s, X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2, apart: apart(axes, a, b), axes };
       return put();
     }
     if (down_.size > 2) return;
@@ -328,7 +332,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const touch = e.pointerType !== "mouse";
     const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
     if (e.shiftKey) {
-      pan({ stretch: axesAt(s, covered, p.X, p.Y) });
+      pan({ stretch: axesAt(s, covered, p) });
       return cursor();
     }
     const { point, known, line } = under(p, touch);
@@ -370,8 +374,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const [a, b] = [...down_.values()];
       if (!b) return;
       const [X, Y] = [(a.X + b.X) / 2, (a.Y + b.Y) / 2];
-      const by = doing.apart / Math.max(12, Math.hypot(a.X - b.X, a.Y - b.Y));
-      return look(panned(zoomed(doing.from, doing.X, doing.Y, by), X - doing.X, Y - doing.Y));
+      const { from, axes } = doing;
+      const by = doing.apart / Math.max(12, apart(axes, a, b));
+      // Fingers on one axis leave the other as it is.
+      if (axes !== "both") return look(panned(zoomed(from, doing.X, doing.Y, by, axes), axes === "x" ? X - doing.X : 0, axes === "y" ? Y - doing.Y : 0));
+      return look(panned(zoomed(from, doing.X, doing.Y, by), X - doing.X, Y - doing.Y));
     }
     if (doing.do === "pan") {
       const [dx, dy] = [p.X - doing.X, p.Y - doing.Y];
@@ -450,7 +457,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   function hover(p: Point, shift: boolean) {
     if (shift) {
       // Nothing can be taken now but the axes.
-      canvas.style.cursor = RESIZE[axesAt(now(), covered, p.X, p.Y)];
+      canvas.style.cursor = RESIZE[axesAt(now(), covered, p)];
       hold();
       return away();
     }
@@ -483,7 +490,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const [p] = down_.values();
     if (doing?.do === "pan" && !doing.click) {
       const s = now();
-      doing = { ...doing, from: s, ...p, stretch: held ? axesAt(s, covered, p.X, p.Y) : undefined };
+      doing = { ...doing, from: s, ...p, stretch: held ? axesAt(s, covered, p) : undefined };
       cursor();
       // Whoever types a capital isn't thinking of the axes.
     } else if (!doing && pointer && !(e.target instanceof HTMLElement && e.target.matches("input, textarea, math-field"))) hover(pointer, held);

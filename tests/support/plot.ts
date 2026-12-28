@@ -130,6 +130,16 @@ export function plotting(page: Page, { paused = false } = {}) {
       await page.mouse.move(a!.x + 30 + side, b!.y + (over > from ? b!.height - 4 : 4) + (over > from ? 0 : 40 - 4), { steps: 8 });
       await page.mouse.up();
     },
+    /** Where the axes end, as "Axes in detail…" says it. */
+    async ends() {
+      await plot.menu("Axes in detail…");
+      const axes = page.getByRole("dialog", { name: "Axes" });
+      const all = await Promise.all(["x from", "x to", "y from", "y to"].map((name) => axes.getByRole("textbox", { name }).inputValue()));
+      await page.keyboard.press("Escape");
+      await expect(axes).toBeHidden();
+      const [left, right, low, high] = all.map((v) => Number(v.replace("−", "-")));
+      return { x: [left, right], y: [low, high] };
+    },
     async menu(item: string | RegExp) {
       await plot.button("Menu").click();
       await page.getByRole("menuitem", { name: item }).or(page.getByRole("menuitemcheckbox", { name: item })).click();

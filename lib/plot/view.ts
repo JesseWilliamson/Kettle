@@ -43,13 +43,16 @@ export function zoomed(s: Shown, X: number, Y: number, by: number, only?: "x" | 
   const next = { ...s, px, py, left: x - X * px, top: y + Y * py };
   return possible(next) ? next : s;
 }
+/** What a button or a key zooms by. Less than Desmos' 2 on purpose: presses that follow each other add up. */
+export const STEP = 1.3;
 /** What stays where it is while an axis is stretched: 0, or the edge nearest to it when that is out of sight. */
 export const anchorOf = (s: Shown, c: Sides) => ({ X: Math.min(s.w - c.right, Math.max(c.left, across(s, 0))), Y: Math.min(s.h - c.bottom, Math.max(c.top, down(s, 0))) });
-/** Which axis is meant at a place: the one whose numbers are near, or both. */
+/** Which axis is meant at a place: the one whose numbers are near, or both. Two fingers mean one if both are by it. */
 export type Axes = "x" | "y" | "both";
-export function axesAt(s: Shown, c: Sides, X: number, Y: number, within = 35): Axes {
+export function axesAt(s: Shown, c: Sides, ...places: { X: number; Y: number }[]): Axes {
   const zero = anchorOf(s, c);
-  return Math.abs(X - zero.X) <= within ? "y" : Math.abs(Y - zero.Y) <= within ? "x" : "both";
+  const by = (k: "X" | "Y") => places.every((p) => Math.abs(p[k] - zero[k]) <= 35);
+  return by("X") ? "y" : by("Y") ? "x" : "both";
 }
 /** Stretched by hand from one place to another: the number that was taken stays under the pointer. */
 export function stretched(s: Shown, c: Sides, axes: Axes, [X0, Y0]: readonly [number, number], [X1, Y1]: readonly [number, number]): Shown {

@@ -11,13 +11,19 @@ const ranges = (s: Shown, covered = open) => {
 
 describe("an axis taken by hand", () => {
   it("is the one whose numbers are near, y first, or both", () => {
-    const at = (X: number, Y: number, s = start, covered = open) => axesAt(s, covered, X, Y);
+    const at = (X: number, Y: number, s = start, covered = open) => axesAt(s, covered, { X, Y });
     expect([at(600, 400), at(600, 435), at(600, 436), at(600, 365), at(600, 364)]).toEqual(["x", "x", "both", "x", "both"]);
     expect([at(400, 100), at(435, 100), at(436, 100), at(400, 400)]).toEqual(["y", "y", "both", "y"]);
     // Out of sight it counts at the edge, where its numbers are, and beside what covers the canvas.
     const far = { ...start, left: 100 };
     expect([at(20, 100, far), at(300, 100, far)]).toEqual(["y", "both"]);
     expect([at(20, 100, far, { ...open, left: 200 }), at(220, 100, far, { ...open, left: 200 })]).toEqual(["both", "y"]);
+  });
+  it("is meant by two fingers when both are by it", () => {
+    const at = (...places: [number, number][]) => axesAt(start, open, ...places.map(([X, Y]) => ({ X, Y })));
+    // One of them may be close to the other axis as well.
+    expect([at([300, 410], [600, 380]), at([410, 410], [600, 380]), at([300, 410], [600, 300])]).toEqual(["x", "x", "both"]);
+    expect([at([390, 200], [420, 700]), at([200, 200], [600, 600])]).toEqual(["y", "both"]);
   });
   it("is scaled about 0, with the number that was taken under the pointer", () => {
     const from = [600, 410] as const;

@@ -540,15 +540,7 @@ test("Shift and a drag stretches the axis that is taken, or both", async ({ open
   await plot.shows(DARK.accent);
   await plot.click(1, Math.sin(1));
   const cursor = () => plot.canvas.evaluate((el) => (el as HTMLElement).style.cursor);
-  const ends = async () => {
-    await plot.menu("Axes in detail…");
-    const axes = page.getByRole("dialog", { name: "Axes" });
-    const all = await Promise.all(["x from", "x to", "y to"].map((name) => axes.getByRole("textbox", { name }).inputValue()));
-    await page.keyboard.press("Escape");
-    await expect(axes).toBeHidden();
-    return all.map((v) => Number(v.replace("−", "-")));
-  };
-  const [, , high] = await ends();
+  const { y } = await plot.ends();
   // The cursor says what it will be, before anything is pressed, and nothing is read off meanwhile.
   await plot.move(Math.PI, 0);
   await expect(plot.readout).toHaveText("(π, 0)");
@@ -561,13 +553,13 @@ test("Shift and a drag stretches the axis that is taken, or both", async ({ open
   expect(await cursor()).toBe("nesw-resize");
   // The number that was taken stays under the pointer: 5 comes to where 8 was.
   await plot.drag([5, 0], [8, 0]);
-  expect(await ends()).toEqual([-6.25, 6.25, high]);
+  expect(await plot.ends()).toEqual({ x: [-6.25, 6.25], y });
   await plot.button("Back to the start view").click();
   await plot.wait(400);
   await plot.drag([3, 3], [6, 6]);
-  const [left, right, top] = await ends();
-  expect([left, right]).toEqual([-5, 5]);
-  expect(top).toBeCloseTo(high / 2, 3);
+  const half = await plot.ends();
+  expect(half.x).toEqual([-5, 5]);
+  expect(half.y[1]).toBeCloseTo(y[1] / 2, 3);
   await plot.move(4, 4);
   expect(await cursor()).toBe("nesw-resize");
   await page.keyboard.up("Shift");
@@ -600,10 +592,30 @@ test("the plot goes with the mouse from the first pixel and stays where it is le
   expect(await across(), "nothing goes on").toBeCloseTo(before + 60, 1);
   await plot.button("Back to the start view").click();
   await page.waitForTimeout(400);
-  // It gets to its zoom in steps, and two presses that follow each other count both.
-  const { x: near } = await plot.at(-2 * 1.3 ** 2, 0);
+  // A button gets to its zoom in a few steps, and presses that follow each other all count.
+  const zoomed = (times: number) => plot.at(-2 * 1.3 ** times, 0).then(({ x }) => x);
+  await plot.button("Zoom in").click();
+  await page.evaluate((frames) => new Promise<void>((done) => { const on = () => (frames-- ? requestAnimationFrame(on) : done()); on(); }), 12);
+  expect(Math.abs((await across()) - (await zoomed(1)))).toBeLessThan(1);
   await plot.button("Zoom in").dblclick();
-  await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await across()) - (await zoomed(3)))).toBeLessThan(1);
+});
+
+test("two fingers on an axis stretch only that one", async ({ open }) => {
+  const { plot } = await start(open, { phone: true });
+  await plot.keypad.getByRole("button", { name: "Hide the keys" }).tap();
+  const before = await plot.ends();
+  await plot.fingers([[[-4, 0], [-8, 0]], [[4, 0], [8, 0]]]);
+  const after = await plot.ends();
+  expect(after.y).toEqual(before.y);
+  expect(after.x[0]).toBeCloseTo(-5, 1);
+  expect(after.x[1]).toBeCloseTo(5, 1);
+  await plot.button("Back to the start view").tap();
+  await plot.wait(400);
+  await plot.fingers([[[-4, 3], [-8, 3]], [[4, 3], [8, 3]]]);
+  const both = await plot.ends();
+  expect(both.x[1]).toBeCloseTo(5, 1);
+  expect(both.y[1] - both.y[0]).toBeCloseTo((before.y[1] - before.y[0]) / 2, 1);
 });
 
 test("with a finger the plot goes on after a flick, until something else is done", async ({ open }) => {
