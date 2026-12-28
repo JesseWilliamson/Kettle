@@ -204,7 +204,9 @@ export function createReader(nameOf: NameOf = () => undefined) {
 /** A question as it is asked aloud. It gets only what is on the card. The phrase
     of something to say isn't read: the card says it in its language's voice. */
 export function sayQuestion(question: Question, nameOf?: NameOf): Sentence[] {
-  const out: Sentence[] = createReader(nameOf).read(question.question, true).map(({ to: _, ...sentence }) => sentence);
+  // Of a card in another language, what stands there in their own. The voice of that language says the rest.
+  const task = question.kind !== "write" ? undefined : question.task === "translate" ? question.shown : question.meaning;
+  const out: Sentence[] = [question.question, ...(task ? [task] : [])].flatMap((text) => createReader(nameOf).read(text, true)).map(({ to: _, ...sentence }) => sentence);
   if (question.kind === "choice")
     question.options.forEach((option, i) => {
       const parts = createReader(nameOf).read(option, true);

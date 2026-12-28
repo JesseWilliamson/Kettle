@@ -7,6 +7,9 @@ browser keeps them. The sounds a phrase should have are worked out on the server
 in Python (`cloud/sounds`). `npm run dev:account` starts that by itself; it needs
 [uv](https://docs.astral.sh/uv/), and the first time it fetches Python's packages.
 
+What a reading shows about each word of the phrase is kept with the words somebody has
+met (TEACHER.md, "Teaching a language"), apart from whether they know it.
+
 ## Your own model
 
 1. In your copy of Pronunciada, version 1.6.0, write the file for Vietnamese:

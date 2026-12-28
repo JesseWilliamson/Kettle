@@ -5,10 +5,11 @@
 // graph and the memory never get them (answeredExchanges in teacher.ts).
 import { MOST_TRIES, type Answer, type Question } from "../schema/chat";
 import { Reading, type Sound, type SpokenWord } from "../schema/speech";
-import { hasTones, isLanguage, languageName, languages } from "../speech/languages";
+import { hasTones, isLanguage, languageName } from "../speech/languages";
 import { phraseOf } from "../speech/marks";
 import { isOther } from "../speech/scores";
 import { Invalid } from "./errors";
+import { codeOf, lessonFields, TAUGHT, type LessonPart } from "./writing";
 
 export const SAY = "ask_to_say";
 export type SayQuestion = Extract<Question, { kind: "say" }>;
@@ -36,8 +37,9 @@ export const sayTool = (message: object) => ({
       },
       language: { type: "string", description: 'The code of the phrase\'s language, such as "vi" for Vietnamese or "fr" for French.' },
       meaning: { type: "string", description: "What the phrase means, in the language the chat is in. A few words." },
+      ...lessonFields,
     },
-    required: ["message", "instruction", "phrase", "language", "meaning"],
+    required: ["message", "instruction", "phrase", "language", "meaning", "last_answer", "new"],
     additionalProperties: false,
   },
 });
@@ -54,16 +56,10 @@ const FEW_WORDS = 4;
 
 // What was asked ----------------------------------------------------------------
 
-/** How the languages are called elsewhere. */
-const ALSO: Record<string, string> = { no: "nb", nn: "nb", tl: "fil", cmn: "zh" };
-const codeOf = (value: unknown) => {
-  const code = String(value ?? "").trim().toLowerCase().split(/[-_]/)[0];
-  return ALSO[code] ?? code;
-};
 /** The question a call to the tool asks. Throws Invalid, in words for Claude. */
 export function sayFromTool(input: Record<string, any>, id: string): SayQuestion {
   const lang = codeOf(input.language);
-  if (!isLanguage(lang)) throw new Invalid(`language must be the code of a language that can be judged: ${[...languages].sort().join(", ")}.`);
+  if (!isLanguage(lang)) throw new Invalid(`language must be the code of a language that can be judged: ${TAUGHT}.`);
   const phrase = typeof input.phrase === "string" ? phraseOf("say:" + lang, typeof input.meaning === "string" ? input.meaning : "", input.phrase) : undefined;
   if (!phrase || !/\p{L}/u.test(phrase.text)) throw new Invalid("Write the phrase to say, in the language's own spelling, on one line.");
   if (phrase.text.split(" ").length > MOST_WORDS || phrase.text.length > MOST_CHARACTERS)
@@ -74,10 +70,10 @@ export function sayFromTool(input: Record<string, any>, id: string): SayQuestion
   if (instruction.length > MOST_INSTRUCTION) throw new Invalid(`The instruction has ${instruction.length} characters; keep it to ${MOST_INSTRUCTION} and put the rest in message.`);
   return { id, kind: "say", question: instruction, phrase };
 }
-/** The call as the model is shown it again in later turns. */
-export const sayInput = ({ question, phrase: { lang, text, meaning } }: SayQuestion) => ({ instruction: question, phrase: text, language: lang, ...(meaning && { meaning }) });
+/** The call as the model is shown it again in later turns. Older ones have nothing about words. */
+export const sayInput = ({ question, phrase: { lang, text, meaning } }: SayQuestion, lesson?: LessonPart) => ({ instruction: question, phrase: text, language: lang, ...(meaning && { meaning }), ...lesson });
 /** Only its public fields. */
-export const publicSay = ({ id, kind, question, phrase: { lang, text, meaning } }: SayQuestion): SayQuestion => ({ id, kind, question, phrase: { lang, text, ...(meaning && { meaning }) } });
+export const publicSay = ({ id, kind, question, phrase: { lang, text, meaning }, fresh }: SayQuestion): SayQuestion => ({ id, kind, question, phrase: { lang, text, ...(meaning && { meaning }) }, ...(fresh && { fresh }) });
 
 // How it was said -----------------------------------------------------------------
 

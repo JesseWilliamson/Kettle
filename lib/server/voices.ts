@@ -11,7 +11,13 @@ import { isVoiceId, Refused, SPARE_VOICE, VOICE } from "./elevenlabs";
 import { Invalid, Unavailable } from "./errors";
 import { voiceHost } from "./site";
 
-type VoiceDoc = { version: 1; voice?: string; learning?: Learning[] };
+type VoiceDoc = {
+  version: 1;
+  voice?: string;
+  learning?: Learning[];
+  /** Languages they don't want to be taught, or have given up, so that no chat offers them. */
+  declined?: string[];
+};
 /** More would be a catalogue. */
 const MOST_LANGUAGES = 10;
 /** Voices are also added and taken out at ElevenLabs, or by another of our servers. */
@@ -91,6 +97,16 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
 
   // Languages being learnt --------------------------------------------------------
   const learning = async (account: string): Promise<Learning[]> => (await document.read(account)).learning ?? [];
+  /** What a chat has to know: what they learn, and what they don't want to. */
+  const lessons = async (account: string): Promise<{ learning: Learning[]; declined: string[] }> => {
+    const { learning = [], declined = [] } = await document.read(account);
+    return { learning, declined };
+  };
+  /** They don't want to be taught it, or not any more. */
+  const decline = (account: string, lang: unknown) => {
+    const no = language(lang);
+    return document.update(account, (doc) => ({ ...doc, learning: (doc.learning ?? []).filter((l) => l.lang !== no), declined: [...(doc.declined ?? []).filter((l) => l !== no), no] }));
+  };
   /** The accent of that name, else the one the language starts with. */
   const accentNamed = (lang: string, name?: string) => (accentsOf(lang).find((a) => a.name === name) ?? accentsOf(lang)[0])?.name;
   function language(lang: unknown): string {
@@ -116,8 +132,9 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
       const accent = accentNamed(lang, wanted.accent ?? before?.accent);
       // A voice was chosen for its accent, so another accent needs another voice.
       const voice = chosen || (before?.accent === accent ? before?.voice : undefined);
-      const next: Learning = { ...before, lang, accent, voice };
-      return { ...doc, learning: before ? now.map((l) => (l === before ? next : l)) : [...now, next] };
+      const next: Learning = { ...before, ...wanted, lang, accent, voice, since: before?.since ?? wanted.since ?? new Date().toISOString().slice(0, 10) };
+      if (!next.goal) delete next.goal;
+      return { ...doc, learning: before ? now.map((l) => (l === before ? next : l)) : [...now, next], ...(doc.declined && { declined: doc.declined.filter((l) => l !== lang) }) };
     });
     return learning!;
   }
@@ -149,6 +166,6 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     const own = (await list().catch(() => [])).find((v) => v.id === voice);
     return service.voiceSample(own ?? (await service.sharedVoice(voice).catch(explain))).catch(explain);
   }
-  return { settings, remove, reading, learning, learn, speaking, accentFor, library, sample };
+  return { settings, remove, reading, learning, lessons, learn, decline, speaking, accentFor, library, sample };
 }
 export type Voices = ReturnType<typeof createVoices>;

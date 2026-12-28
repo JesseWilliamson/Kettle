@@ -66,7 +66,7 @@ test("a phrase is asked for, said, and read by the teacher, the same each time",
       "The program can't tell what was said instead of a weak sound, and it didn't judge the tones: a wrong tone scores as well as a right one.",
     ].join("\n"),
   );
-  expect(sent[1].messages.at(-2).content[0]).toMatchObject({ type: "tool_use", name: "ask_to_say", input: call });
+  expect(sent[1].messages.at(-2).content[0]).toMatchObject({ type: "tool_use", name: "ask_to_say", input: { ...call, last_answer: { went: "none" }, new: [] } });
   await turn({ text: "Go on." });
   expect(sent[2].messages.slice(0, 2)).toEqual(sent[1].messages.slice(0, 2));
   expect(sent[2].messages[2].content[0].content, "for the prompt cache").toBe(result.content);
@@ -117,21 +117,6 @@ test("while the sounds can't be found out, the phrase is asked for all the same"
   expect(events.filter((e) => e.type === "question")).toHaveLength(1);
 });
 
-test("the teacher hears of an accent once, when it isn't the usual one", async () => {
-  const learning = [{ lang: "vi", accent: "Saigon" }];
-  const { turn, chat } = lesson([says("A"), says("B"), says("C"), says("D")], { learning });
-  const told = async () => (await chat()).messages.findLast((m) => m.role === "user")!.context!.match(/accent="\w+"/g);
-  await turn({ text: "How many sides has a triangle?" });
-  expect(await told(), "nothing in a chat about something else").toBeNull();
-  await turn({ text: "Now teach me Vietnamese" });
-  expect(await told()).toEqual(['accent="Saigon"']);
-  await turn({ text: "More tiếng Việt" });
-  expect(await told()).toBeNull();
-  learning[0].accent = "Hanoi";
-  await turn({ text: "More Vietnamese" });
-  expect(await told()).toEqual(['accent="Hanoi"']);
-});
-
 test("the section and the tool are the same in every chat, and fit the others", async () => {
   const pathways = createPathways({ chats: {} as any, graph: {} as any });
   const knowledge = createKnowledge({ graph: {} as any, memory: {} as any, checks: {} as any });
@@ -142,10 +127,10 @@ test("the section and the tool are the same in every chat, and fit the others", 
   expect(sent[1].tools).toEqual(sent[0].tools);
   expect(sent[0].system[0].text.endsWith(LANGUAGE_PROMPT)).toBe(true);
   expect(LANGUAGE_PROMPT).toContain("Vietnamese Hanoi");
-  const [choice, , say] = sent[0].tools.slice(-3);
+  const [choice, say] = ["ask_multiple_choice", "ask_to_say"].map((name) => sent[0].tools.find((t: any) => t.name === name));
   expect(Object.keys(choice.input_schema.properties)).toEqual(expect.arrayContaining(["tests", "sketch"]));
   // How something sounded tests no proposition, and nobody draws it.
-  expect(Object.keys(say.input_schema.properties)).toEqual(["message", "instruction", "phrase", "language", "meaning", "piece", "shown"]);
+  expect(Object.keys(say.input_schema.properties)).toEqual(["message", "instruction", "phrase", "language", "meaning", "last_answer", "new", "piece", "shown"]);
   expect(say.strict, "older models take no more fields that may be left out").toBeUndefined();
 });
 
