@@ -3,6 +3,7 @@
 // is kept with the account, so hearing it again costs nothing (cloud/VOICE.md).
 import { createHash } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { z } from "zod";
 import { Phrase } from "@/lib/schema/speech";
 import { isLanguage } from "@/lib/speech/languages";
 import type { Storage } from "./clients";
@@ -11,6 +12,8 @@ import { Invalid } from "./errors";
 import type { createUsage } from "./usage";
 import type { Voices } from "./voices";
 
+/** What somebody listens to in a lesson can be longer than what they say (writing.ts). */
+const Heard = Phrase.extend({ text: z.string().trim().min(1).max(600) });
 /** ElevenLabs reads brackets as directions, slashes as phonetic spelling and tags
     as pauses. */
 export const sayable = (text: string) =>
@@ -56,7 +59,7 @@ export function createSpeaking({ s3, bucket, voices, usage, say = speech }: {
 
   /** A phrase as MP3. */
   return async function spoken(account: string, input: unknown): Promise<Buffer> {
-    const phrase = Phrase.safeParse(input).data;
+    const phrase = Heard.safeParse(input).data;
     const words = sayable(phrase?.text ?? "");
     if (!phrase || !isLanguage(phrase.lang) || !/[\p{L}\p{N}]/u.test(words)) throw new Invalid("This can’t be read aloud.");
     let refused: unknown;

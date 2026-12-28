@@ -32,6 +32,11 @@ export async function changeLearning(change: LearningChange): Promise<Learning[]
   store.setState({ learning });
   return learning;
 }
+/** The teacher changed it: what is shown of it is asked for again. */
+export function learningChanged() {
+  loading = undefined;
+  void loadLearning().catch(() => {});
+}
 /** Empty until it is here, and where no language was chosen. */
 export function useLearning(): Learning[] {
   useEffect(() => void loadLearning().catch(() => {}), []);

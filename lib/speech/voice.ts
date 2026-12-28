@@ -41,6 +41,17 @@ export async function spoken({ lang, text }: Phrase): Promise<AudioBuffer> {
   return sound;
 }
 
+/** The sentence of a question that is only to be heard. The page never gets its words. */
+export function heard(chatId: string, questionId: string): Promise<AudioBuffer> {
+  let sound = kept.get(questionId);
+  if (!sound) {
+    sound = api.sayQuestion(chatId, questionId).then((mp3) => new OfflineAudioContext(1, 1, 44_100).decodeAudioData(mp3));
+    kept.set(questionId, sound);
+    sound.catch(() => kept.get(questionId) === sound && kept.delete(questionId));
+  }
+  return sound;
+}
+
 /** Says it with the browser's own voice, to its end. Rejects where that can't. */
 export async function browserSays(text: string, lang: string): Promise<void> {
   const own = synth();

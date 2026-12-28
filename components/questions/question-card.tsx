@@ -26,8 +26,9 @@ import { insert } from "@/lib/voice/words";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { goesAlong, usePad } from "@/lib/draw/pads";
 import { plots, takeAlong, type Along } from "@/lib/plot/drafts";
-import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
+import { chosen, chosenUnknown, inner, layOutAnew, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
+import { WriteQuestion } from "./write-question";
 import "./question-card.css";
 
 export type QuestionCardProps = {
@@ -53,6 +54,8 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
+  /** They said in this chat that they can't listen now. */
+  hushed?: boolean;
   onSubmit(answer: Answer, along: Along): void;
 };
 /** Longest answer or thinking the server accepts, in characters. */
@@ -62,9 +65,10 @@ const MAX_ANSWER_TEXT = 10_000;
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
 export function QuestionCard({ question, ...rest }: QuestionCardProps) {
-  if (question.kind !== "say") return <Asked question={question} {...rest} />;
   // Nothing drawn goes with something said.
-  return <SayQuestion {...rest} question={question} onSubmit={(answer) => rest.onSubmit(answer, {})} />;
+  if (question.kind === "say") return <SayQuestion {...rest} question={question} onSubmit={(answer) => rest.onSubmit(answer, {})} />;
+  if (question.kind === "write") return <WriteQuestion {...rest} question={question} />;
+  return <Asked question={question} {...rest} />;
 }
 function Asked({
   question,
@@ -79,7 +83,7 @@ function Asked({
   disabled = false,
   skipped = false,
   onSubmit,
-}: QuestionCardProps & { question: Exclude<Question, { kind: "say" }> }) {
+}: QuestionCardProps & { question: Extract<Question, { kind: "choice" | "open" }> }) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   // Unset until they set it, so the middle is only sent when it was meant.
@@ -93,14 +97,8 @@ function Asked({
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
-  // Chromium (seen in 138) can leave the box in a state where it has the cursor but
-  // takes no typing, until it is laid out anew. So that is done whenever it opens.
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || disabled) return;
-    el.style.setProperty("field-sizing", "fixed");
-    void el.offsetHeight;
-    el.style.removeProperty("field-sizing");
+    if (!disabled) layOutAnew(box.current);
   }, [disabled]);
 
   // A second Enter before the chat has taken the answer is ignored; once the

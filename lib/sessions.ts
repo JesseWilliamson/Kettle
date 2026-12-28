@@ -21,6 +21,8 @@ import { calculatorNow, moveLesson, teach } from "./plot/teach";
 import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
 import { newTurn } from "./draw/hands";
 import type { Moment } from "./schema/moments";
+import { learningChanged } from "./speech/learning";
+import { wordsMet } from "./speech/words";
 import type { Word } from "./schema/timeline";
 import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
 import { pointedAway } from "./timeline/pointer";
@@ -218,8 +220,8 @@ export class Session {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
-    // Files don't go with something said aloud: they wait for the next message.
-    const files = messages.at(-1)?.question?.kind === "say" ? [] : readyFiles(this.view.files);
+    // Files don't go with something said or written in a lesson: they wait for the next message.
+    const files = /^(say|write)$/.test(messages.at(-1)!.question!.kind) ? [] : readyFiles(this.view.files);
     // The answered card shows this message, so it needs no text of its own.
     const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...(files.length ? { files } : {}), ...sentDrawing(along) };
     this.begin(user, { chatId, answer, ...turnFiles(files), ...turnDrawing(along) }, { files: this.without(files) });
@@ -280,7 +282,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "board" || event.type === "lookup" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "board" || event.type === "lookup" || event.type === "checked" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -302,6 +304,21 @@ export class Session {
         case "question":
           flush();
           this.patchMessage(replyId, { question: event.question });
+          break;
+        case "checked": {
+          // Theirs, with what the app made of it.
+          const theirs = this.sentWith(replyId);
+          if (theirs?.answer) this.patchMessage(theirs.id, { answer: { ...theirs.answer, ...event.answer } });
+          break;
+        }
+        case "words":
+          wordsMet(event.lang, event.words);
+          break;
+        case "learning":
+          flush();
+          // The newest of a language counts.
+          this.patchMessage(replyId, (m) => ({ learning: [...(m.learning ?? []).filter((l) => l.lang !== event.learning.lang), event.learning] }));
+          learningChanged();
           break;
         case "interactive":
           flush();

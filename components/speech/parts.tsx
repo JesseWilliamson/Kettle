@@ -30,15 +30,15 @@ export function SoundIcon({ at, icon: Icon = Volume2, className }: { at?: "comin
 }
 
 /** Says the phrase, or stops it. */
-export function ListenButton({ phrase, disabled, onFail, className, children }: { phrase: Phrase; disabled?: boolean; onFail: (why: string | undefined) => void; className?: string; children?: ReactNode }) {
+export function ListenButton({ phrase, label = "Listen", disabled, onFail, className, children }: { phrase: Phrase; label?: string; disabled?: boolean; onFail: (why: string | undefined) => void; className?: string; children?: ReactNode }) {
   const at = usePlaying(phraseKey(phrase));
   return (
     <Button
       type="button"
       variant="outline"
       disabled={disabled}
-      aria-label="Listen"
-      title={at ? "Stop" : "Listen"}
+      aria-label={label}
+      title={at ? "Stop" : label}
       className={cn("h-9 rounded-full bg-transparent pr-3.5 pl-3 font-[550] hover:not-disabled:bg-accent pointer-coarse:h-11", className)}
       onClick={() => {
         onFail(undefined);

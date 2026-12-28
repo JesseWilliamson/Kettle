@@ -13,6 +13,9 @@ with the result is in [TEACHER.md](TEACHER.md), "Saying a phrase". The languages
 of each and the voice that says its phrases are chosen in **Settings → Languages**
 ([VOICE.md](VOICE.md), "Phrases of a language").
 
+What a reading shows about each word of the phrase is kept with the words somebody has
+met (TEACHER.md, "Teaching a language"), apart from whether they know it.
+
 ## Your own model
 
 1. In your copy of Pronunciada, version 1.6.0, write the file for Vietnamese:

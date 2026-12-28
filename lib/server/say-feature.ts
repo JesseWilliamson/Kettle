@@ -1,10 +1,9 @@
 // Teaching somebody to speak a language (TEACHER.md, "Saying a phrase"): what the
-// teacher is told about it, a look at a phrase before anybody is asked to say it,
-// and the accent they chose. The tool and what it answers are in saying.ts.
-import type { StoredChat } from "./chats";
+// teacher is told about it, and a look at a phrase before anybody is asked to say it.
+// The tool and what it answers are in saying.ts, and everything about the words they
+// know in lesson-feature.ts.
 import type { ChatFeature } from "./ai";
 import { accentsOf, firstAccent, languageName, languages } from "@/lib/speech/languages";
-import { marksIn } from "@/lib/speech/marks";
 import { Invalid, Unavailable } from "./errors";
 import { SAY } from "./saying";
 import { NOT_SHOWN } from "./teacher";
@@ -36,43 +35,18 @@ Reading how it sounded
 - From one try to the next a small rise or fall means nothing. Crossing 50 % does.
 - Don't drill. Ask for the same phrase again at most once or twice, and only with something new to try. Then go on, and let the sound come back in another phrase later.
 - "Not now" is fine: they may be somewhere they can't speak. Say nothing about it, go on with meaning, listening, reading and building sentences, and don't ask them to say anything until they bring speaking up themselves.
-- A reading shows how something sounded, not whether they know what it means or how it works. Check words and rules with the other question tools, as in any subject.
+- A reading shows how something sounded, not whether they know what it means or how it works. For that let them write.
 
-The accent: teach the pronunciation, words and spelling of one accent. A <language_lesson> note with a message comes from Learnbetter and says which one they chose. Without a note it is the first one here: ${STARTS}. For other languages take the standard one. Name another accent's form only when they ask or will soon run into it.
+The accent: teach the pronunciation, words and spelling of one accent. The <language> note says which one they chose (in older messages <language_lesson>). Without a note it is the first one here: ${STARTS}. For other languages take the standard one. Name another accent's form only when they ask or will soon run into it.
 
 In a voice conversation the usual voice reads your marked phrases, not a native one. Ask for few, and when you use ${SAY}, tell them to press record on the card.`;
-
-/** Names people call a language by, in English and in itself. */
-const names = new Map(
-  languages.map((lang) => {
-    let own = "";
-    try {
-      own = new Intl.DisplayNames(lang, { type: "language" }).of(lang) ?? "";
-    } catch {}
-    const words = [...new Set([languageName(lang).split(" ")[0], own])].filter((name) => name.length > 2);
-    return [lang, new RegExp(`(?<![\\p{L}\\p{M}])(?:${words.map((w) => w.replace(/[^\p{L}\p{M}\s]/gu, ".")).join("|")})(?![\\p{L}\\p{M}])`, "iu")];
-  }),
-);
-/** The languages a chat is about: practised in it, or named in what they write. */
-function languagesOf({ messages }: Pick<StoredChat, "messages">, text: string) {
-  const practised = new Set(messages.flatMap((m) => (m.role !== "assistant" ? [] : [...(m.question?.kind === "say" ? [m.question.phrase.lang] : []), ...marksIn(m.text).map((p) => p.lang)])));
-  return languages.filter((lang) => practised.has(lang) || names.get(lang)!.test(text));
-}
-const noteOf = (lang: string, accent: string) =>
-  `<language_lesson language="${languageName(lang)}" accent="${accent}">They chose this accent in the settings.</language_lesson>`;
-/** The accent the chat was last told of. */
-function told(messages: StoredChat["messages"], lang: string) {
-  const before = `<language_lesson language="${languageName(lang)}" accent="`;
-  const last = messages.findLast((m) => m.context?.includes(before))?.context;
-  return last ? last.split(before)[1].split('"')[0] : firstAccent(lang);
-}
 
 const JUDGE_MS = 12_000;
 const UNAVAILABLE =
   "Speaking can't be judged at the moment. The question was not shown to the user. Go on without it: say what you wanted to say, or ask with another question tool, and don't use this one again in this reply.";
 
 export function sayFeature({ voices, sounds }: {
-  voices: Pick<Voices, "learning" | "accentFor">;
+  voices: Pick<Voices, "accentFor">;
   /** The sounds a phrase is judged by (sounds.ts). Throws Invalid when it has none. */
   sounds: (lang: string, accent: string | undefined, text: string) => Promise<unknown>;
 }): ChatFeature {
@@ -83,17 +57,6 @@ export function sayFeature({ voices, sounds }: {
       if (tool.name !== SAY) return tool;
       const { tests: _tests, sketch: _sketch, ...properties } = tool.input_schema.properties;
       return { ...tool, input_schema: { ...tool.input_schema, properties } };
-    },
-    /** Says which accent they chose, when the chat doesn't know it yet. */
-    async begin({ account, chat, input }) {
-      const about = languagesOf(chat, typeof input.text === "string" ? input.text : "").filter((lang) => accentsOf(lang).length > 1);
-      if (!about.length) return;
-      const learning = await voices.learning(account);
-      const notes = about.flatMap((lang) => {
-        const accent = learning.find((l) => l.lang === lang)?.accent ?? firstAccent(lang)!;
-        return accent === told(chat.messages, lang) ? [] : noteOf(lang, accent);
-      });
-      return notes.length ? { context: notes.join("\n") } : undefined;
     },
     /** A phrase that has no sounds to be judged by goes back to the teacher. When
         that can't be found out now they are asked all the same: they can still hear

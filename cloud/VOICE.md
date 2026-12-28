@@ -200,7 +200,8 @@ without a known code mentions it as a possible reason.
 Somebody who learns a language hears its phrases in a voice of its own, best a native
 one. **Settings → Languages** (`components/settings/language-settings.tsx`) has the languages,
 the accent of each and its voice, kept as `learning` in `voice.json`
-(`lib/server/voices.ts`, `/v2/voice/learning`).
+(`lib/server/voices.ts`, `/v2/voice/learning`). Claude saves a language there too, with
+how much they know and what they want it for (TEACHER.md, "Teaching a language").
 
 - **Accents** are in `lib/speech/languages.ts`, with how ElevenLabs' voices are
   labelled for each. The first is where a language starts: Hanoi for Vietnamese. They
@@ -217,7 +218,8 @@ the accent of each and its voice, kept as `learning` in `voice.json`
   always given, since one or two words could be of several. The sound is kept in
   `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
   the same phrase is paid for once. The server makes it and knows its length, so
-  nobody has to report what was used.
+  nobody has to report what was used. What a question has them listen to is fetched
+  with the chat's and the question's id instead: the page must not know the words yet.
 - **Without a voice for the language** the one that reads replies says it: one of another
   language doesn't bring its accent along. The same when the chosen one was withdrawn.
 
@@ -231,6 +233,9 @@ two; and two sources of sound played in turn, which stop together when somebody
 interrupts. Hearing expects one language. Scribe v3 Live can follow a change of
 language inside a sentence (`multilang_mode`), but ElevenLabs says that short phrases
 are then more often wrong and other people's talk gets in: try it on real speech first.
+Until then foreign words arrive garbled, and Claude is told not to judge them by it. Of
+something to write, the heading is read and what stands there in their own language
+(`sayQuestion` in `lib/voice/aloud.ts`), never the answer.
 
 ## Words for the ear
 
