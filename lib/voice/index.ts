@@ -9,8 +9,9 @@ import { accountId, voiceHost } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import type { Word } from "@/lib/schema/timeline";
 import { isLearning, loadLearning } from "@/lib/speech/learning";
-import { spoken } from "@/lib/speech/voice";
+import { sayAnew, spoken } from "@/lib/speech/voice";
 import { askFidelity } from "@/lib/timeline/shoot";
+import { createKept } from "./again";
 import type { Sentence } from "./aloud";
 import { browserTranscriber, type Recognition } from "./browser-speech";
 import { browserSpeaker } from "./browser-voice";
@@ -18,6 +19,7 @@ import { type Conversation, type ConversationPhase, createConversation, type Par
 import { createDictation, type Dictation, type DictationPhase, type VoiceEnvironment } from "./dictation";
 import { elevenTranscriber } from "./elevenlabs-speech";
 import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
+import { heardAnyway } from "./heard";
 import { canOpenMic, canShareMic, openMic } from "./mic";
 import { speakerWithPhrases } from "./phrases";
 import { createReading, type Reading } from "./reading";
@@ -82,12 +84,14 @@ function fallBack(trouble?: Trouble) {
   downUntil = Date.now() + (trouble === "down" ? DOWN_MS : SPENT_MS);
   return true;
 }
+/** The sound of the last reply that was read. */
+const kept = createKept();
 /** What reads aloud. */
 function findSpeaker(): Speaker | undefined {
   const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
   if (!voiceHost || typeof AudioContext === "undefined") return browsers;
   const sound = openSound();
-  const speaker = speakerWithPhrases(elevenSpeaker({ host: voiceHost, pass: () => pass("speak")(), used: used.add, sound }), sound, spoken);
+  const speaker = speakerWithPhrases(elevenSpeaker({ host: voiceHost, pass: () => pass("speak")(), used: used.add, made: kept.put, sound }), sound, spoken, kept);
   return browsers ? speakerWithFallback(speaker, browsers, (why) => set({ trouble: { code: why === "budget" || why === "limit" ? why : "voice" } })) : speaker;
 }
 const speaker = findSpeaker();
@@ -220,8 +224,12 @@ export const voice = {
       },
     });
   },
-  /** Ends a conversation. A reply under way goes on. */
-  hangUp: () => conversation?.end(),
+  /** Ends a conversation, and what it waits for: a reply that is read, or is about
+      to be. One that is still being written goes on. */
+  hangUp() {
+    conversation?.end();
+    voice.stopReading();
+  },
   /** Stops the reading, to talk. */
   interrupt: () => conversation?.interrupt(),
   mute() {
@@ -272,6 +280,7 @@ export const voice = {
     const mine = conversation;
     const back = mine?.lend(skip);
     if (mine) lendings++;
+    const mutes = to === "player" ? heardAnyway() : undefined;
     const lent = () => mine && mine === conversation && set((s) => (s.talking ? { talking: { ...s.talking, lent: lendings > 0 } } : s));
     lent();
     // Only now, so that the conversation doesn't get it back in between.
@@ -281,6 +290,8 @@ export const voice = {
     return () => {
       if (!mineStill) return;
       mineStill = false;
+      // Before the conversation opens its microphone.
+      mutes?.();
       if (borrower === me) borrower = undefined;
       if (!mine) return;
       lendings--;
@@ -300,6 +311,12 @@ export const voice = {
     borrower?.stop?.();
   },
   dismiss: () => set({ trouble: undefined }),
+  /** Another voice was chosen in Settings: nothing is heard again in the one before,
+      which also says the phrases of languages that have no voice of their own. */
+  chosen() {
+    kept.clear();
+    sayAnew();
+  },
   /** How loud the microphone is, 0 to 1, or undefined where that isn't known. */
   level: () => (dictation ?? conversation)?.level(),
   /** When words last arrived in a dictation (ms). */

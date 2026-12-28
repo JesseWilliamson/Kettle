@@ -415,7 +415,7 @@ state("conversation", async ({ open, shot }) => {
   await ui.message.fill("Typed meanwhile");
   await shot(page, "voice-typing");
 });
-state("reading aloud", async ({ open, shot }) => {
+state("reading aloud", async ({ open, shot, phone }) => {
   const db = seed();
   db.chats[0].messages[1].text = primeLesson;
   const { page, ui } = await open({ db, at: "/c/c_PrimeSeed001" });
@@ -428,6 +428,8 @@ state("reading aloud", async ({ open, shot }) => {
   await page.evaluate(() => document.fonts.ready);
   await ui.scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
   await shot(page, "voice-reading");
+  // So that the button is far enough away for a second one.
+  if (!phone) await page.setViewportSize({ ...page.viewportSize()!, height: 640 });
   await ui.scroller.evaluate((el) => (el.scrollTop = 0));
   await pill.waitFor();
   await shot(page, "voice-reading-above");

@@ -25,7 +25,7 @@ const TICK_MS = 40;
 
 type Answer = { audio?: string | null; is_final_audio_for_turn?: boolean; error?: string };
 /** `end`: when its sound ends, once all of that is here. */
-type Sentence = { text: string; end?: number };
+type Sentence = { text: string; end?: number; sound: Int16Array[] };
 type Line = {
   socket?: WebSocket;
   /** The pass it was opened with, and the characters it was sent. */
@@ -51,6 +51,7 @@ export function elevenSpeaker({
   host,
   pass,
   used,
+  made,
   sound,
   Socket = WebSocket,
 }: {
@@ -58,6 +59,8 @@ export function elevenSpeaker({
   pass: () => Promise<VoicePass>;
   /** Told once for each pass: how many characters it was sent. */
   used: (id: string, characters: number) => void;
+  /** Given the sound of each sentence once it is complete. */
+  made?: (text: string, sound: Int16Array[]) => void;
   sound: Sound;
   Socket?: typeof WebSocket;
 }): Speaker {
@@ -67,6 +70,8 @@ export function elevenSpeaker({
   let ticking: ReturnType<typeof setInterval> | undefined;
   /** This sentence was tried on another connection already. */
   let again = false;
+  /** So was this reply, from where a connection broke off that had begun to read it. */
+  let renewed = false;
 
   function hangUp() {
     const mine = line;
@@ -114,7 +119,7 @@ export function elevenSpeaker({
   function add(text: string): Sentence {
     const mine = line ?? call();
     mine.usedAt = Date.now();
-    const sentence = { text };
+    const sentence = { text, sound: [] };
     mine.sentences.push(sentence);
     if (mine.open) request(mine, text);
     return sentence;
@@ -122,9 +127,10 @@ export function elevenSpeaker({
   function took(mine: Line, { audio, is_final_audio_for_turn, error }: Answer) {
     if (error) return lost("down");
     // Each flush is answered with its sound and then with this.
-    if (is_final_audio_for_turn) {
-      const sentence = mine.sentences.find((s) => s.end === undefined);
-      if (sentence) sentence.end = mine.until;
+    const sentence = mine.sentences.find((s) => s.end === undefined);
+    if (is_final_audio_for_turn && sentence) {
+      sentence.end = mine.until;
+      made?.(sentence.text, sentence.sound);
     }
     if (!audio) return;
     const text = atob(audio);
@@ -133,7 +139,9 @@ export function elevenSpeaker({
     if (start) bytes[0] = mine.odd!;
     for (let i = 0; i < text.length; i++) bytes[start + i] = text.charCodeAt(i);
     mine.odd = bytes.length % 2 ? bytes[bytes.length - 1] : undefined;
-    mine.until = sound.play(new Int16Array(bytes.buffer, 0, bytes.length >> 1));
+    const samples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+    sentence?.sound.push(samples);
+    mine.until = sound.play(samples);
     mine.soundAt = Date.now();
   }
   function tick() {
@@ -150,7 +158,7 @@ export function elevenSpeaker({
         sounds();
       }
       const played = !!mine.soundAt && sound.now() >= mine.until;
-      if (mine.soundAt && !sound.runs() && now - mine.soundAt > 2_000) return lost("down");
+      if (mine.soundAt && !sound.runs() && now - mine.soundAt > 2_000) return giveUp("down");
       const quiet = played && now - Math.max(since, mine.soundAt) > QUIET_MS && sound.now() >= mine.until + QUIET_MS / 1000;
       if (quiet || (sentence.end !== undefined && sound.now() >= sentence.end)) {
         mine.sentences.splice(0, mine.sentences.indexOf(sentence) + 1);
@@ -167,15 +175,20 @@ export function elevenSpeaker({
   let keptAt = 0;
   function lost(why: Trouble) {
     const silent = !line?.soundAt;
-    hangUp();
-    if (!current) return;
-    // Before any sound, once more with a pass of its own.
-    if (why === "down" && silent && !again) {
-      again = true;
+    // Once more, with a pass of its own.
+    if (current && why === "down" && !(silent ? again : renewed)) {
+      if (silent) again = true;
+      else renewed = true;
+      hangUp();
+      // It reads the sentence from its start: nobody knows how much of it was heard.
+      sound.stop();
       current.sentence = add(current.sentence.text);
       current.since = Date.now();
-      return;
-    }
+    } else giveUp(why);
+  }
+  function giveUp(why: Trouble) {
+    hangUp();
+    if (!current) return;
     sound.stop();
     current.fail(new VoiceTrouble(why));
   }
@@ -199,8 +212,12 @@ export function elevenSpeaker({
     next(text) {
       if (line && line.sentences.at(-1) === current?.sentence) add(text);
     },
-    done: hangUp,
+    done() {
+      renewed = false;
+      hangUp();
+    },
     stop() {
+      renewed = false;
       hangUp();
       sound.stop();
       current?.settle(false);
@@ -220,7 +237,7 @@ export function speakerWithFallback(first: Speaker, second: Speaker, switched: (
       first.unlock();
       second.unlock();
     },
-    prepare: () => void (failed || first.prepare?.()),
+    prepare: (pieces) => void (failed || first.prepare?.(pieces)),
     drop: () => first.drop?.(),
     next: (text, lang) => void (failed || first.next?.(text, lang)),
     soon: (pieces) => void (failed || first.soon?.(pieces)),
