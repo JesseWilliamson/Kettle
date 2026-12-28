@@ -27,7 +27,7 @@ export function plotting(page: Page, { paused = false } = {}) {
     },
     async ready() {
       await plot.canvas.waitFor({ timeout: 15_000 });
-      await surface.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}));
+      await surface.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {}));
     },
     /** Types formulas where the caret is, each in a row of its own. */
     async type(...rows: string[]) {
