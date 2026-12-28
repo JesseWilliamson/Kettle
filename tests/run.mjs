@@ -26,8 +26,8 @@ const areas = {
     pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
   },
   draw: {
-    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting)|public\/excalidraw)/,
-    tests: ["draw", "draw-maths", "draw-teacher", "draw-timeline"],
+    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting|moments)|public\/excalidraw)/,
+    tests: ["draw", "draw-maths", "draw-moments", "draw-teacher", "draw-timeline"],
     pictures: ["drawing"],
   },
   plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },

@@ -1,12 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 import { thingOf } from "@/lib/draw/board";
 import { around, holds } from "@/lib/draw/place";
-import { emptyPlot, maths } from "@/lib/plot/state";
+import { emptyPlot, maths, type Plot } from "@/lib/plot/state";
 import type { Change } from "@/lib/schema/timeline";
 import { handwritten } from "../../tests/support/handwriting";
 import { watchBoard } from "./board";
 import { forgetTimeline, giveTimelineBack, moveTimeline, note, takeTimeline } from "./log";
-import { plotChanges } from "./plot";
+import { plotChanges, rowsGone } from "./plot";
 import { partOf } from "./reader";
 
 const key = "c_1/message";
@@ -88,6 +88,12 @@ test("the calculator: rows, and not what it shows of them", () => {
   expect(plotChanges(one, two, 3)).toEqual([{ at: 3, on: "plot", do: "change", ids: [row.id], was: "$y=x^2$" }]);
   expect(plotChanges(two, { ...two, rows: [{ ...row, latex: "" }] }, 4)).toEqual([{ at: 4, on: "plot", do: "remove", ids: [row.id], was: "$y=x^3$" }]);
   expect(plotChanges(two, plot, 5)).toEqual([{ at: 5, on: "plot", do: "remove", ids: [row.id], was: "$y=x^3$" }]);
+  // What is gone with a change; typing the rest of a formula takes nothing away.
+  const gone = (now: Plot) => rowsGone(two, now, plotChanges(two, now));
+  expect(gone({ ...two, rows: [...plot.rows, { ...row, latex: "y=x^3+2" }] })).toEqual([]);
+  expect(gone({ ...two, rows: [...two.rows, maths("y=5")] })).toEqual([]);
+  expect(gone(one)).toEqual([row.id]);
+  expect(gone(plot)).toEqual([row.id]);
 });
 
 test("what is read is the changed part, with all of the line it is or was in", () => {

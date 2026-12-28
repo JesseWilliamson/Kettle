@@ -9,6 +9,7 @@ import { voiceHost } from "@/lib/account";
 import { api, failure, type VoiceChoice, type VoiceSettings as Settings } from "@/lib/api";
 import { stopSample } from "@/lib/voice/sample";
 import { HandwritingSetting } from "./handwriting-setting";
+import { MomentsSetting } from "./moments-setting";
 import { Panel, Problem } from "./panel";
 import { VoiceLibrary } from "./voice-library";
 import { VoiceList, type RowActions } from "./voice-list";
@@ -20,6 +21,7 @@ export function VoiceSettings() {
     <>
       {voiceHost ? <Voices /> : <Panel>In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
       <HandwritingSetting />
+      <MomentsSetting />
       {voiceHost && (
         <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">
           ElevenLabs gets the sound while you talk, the replies it reads aloud, and the technical terms of the chat, to hear them right.

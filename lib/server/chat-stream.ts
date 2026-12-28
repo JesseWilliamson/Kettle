@@ -7,7 +7,7 @@ import { MAX_BODY as MAX_WITH_DRAWING } from "./drawings";
 import { Invalid, LimitReached } from "./errors";
 import { services } from "./services";
 
-/** Longest turn, in characters, not counting a drawing. */
+/** Longest turn, in characters, not counting its pictures. */
 const MAX_BODY = 512 * 1024;
 const headers = { "content-type": "application/x-ndjson", "cache-control": "no-store" };
 const line = (event: ChatEvent) => JSON.stringify(event) + "\n";
@@ -33,7 +33,7 @@ export async function chatResponse(request: Request) {
   let run: (emit: Emit, signal: AbortSignal) => Promise<void>;
   try {
     input = JSON.parse(body);
-    if (body.length > MAX_BODY && body.length - (JSON.stringify(input?.drawing)?.length ?? 0) > MAX_BODY) return tooLong();
+    if (body.length > MAX_BODY && body.length - (JSON.stringify([input?.drawing, input?.moments]).length) > MAX_BODY) return tooLong();
     // What goes out to look something up is checked for their name.
     const prepared = { ...(await ai.prepare(account, input)), person: personOf(token) };
     run = (emit, signal) => ai.run(account, input, emit, signal, prepared);
