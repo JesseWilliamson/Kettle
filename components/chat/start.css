@@ -21,14 +21,6 @@
 .start-empty {
   opacity: 0.6;
 }
-.start-words {
-  display: grid;
-  gap: 10px;
-  max-width: 60ch;
-  text-align: center;
-  text-wrap: balance;
-  color: var(--muted-foreground);
-}
 @media (width < 640px) {
   .start-group {
     width: calc(100% - 28px);

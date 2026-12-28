@@ -32,10 +32,13 @@ async function replying(open: (o?: OpenOptions) => Promise<Opened>, o: OpenOptio
   return opened;
 }
 
-test("the teacher shows while it replies, with what it is doing, and can be stopped there", async ({ open }) => {
+test("the teacher shows while it replies, in one line that also tells a screen reader what it is doing, and can be stopped there", async ({ open }) => {
   const { page, ui } = await replying(open);
   const row = ui.working.getByRole("listitem");
   await expect(row).toHaveText("Teacher replying Prime numbers");
+  // Only "Teacher" is there to see: the rest takes no room.
+  for (const text of ["replying", "Prime numbers"]) expect((await row.getByText(text, { exact: true }).boundingBox())!.width).toBeLessThanOrEqual(1);
+  expect((await row.getByRole("link").boundingBox())!.height).toBeLessThan(35);
   await stream(page, { type: "diagram" });
   await expect(row).toHaveText("Teacher drawing a diagram Prime numbers");
   // It didn't come out, and the reply goes on without.

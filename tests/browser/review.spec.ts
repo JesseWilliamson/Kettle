@@ -286,7 +286,9 @@ test.describe("the year on the start page", () => {
     await expect(ring(fresh.page)).toHaveText("ReviewNothing due");
     await expect(year(fresh.page)).toHaveCount(0);
     await expect(today(fresh.page)).toHaveCount(0);
-    await expect(fresh.page.getByText(/^The days you learned on will be here/)).toBeVisible();
+    // An empty year, without a word about it.
+    await expect(fresh.page.locator(".start-empty")).toBeVisible();
+    await expect(fresh.page.locator(".start p")).toHaveCount(0);
   });
 });
 
