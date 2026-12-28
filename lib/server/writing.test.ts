@@ -131,6 +131,7 @@ describe("an answer", () => {
   });
   it("to a gap can be nothing, which is asking for the answer, or a short word with a wrong letter", () => {
     expect(answered(from, { text: "Yo de México." })[1]).toEqual({ questionId: id, pass: "show", check: { how: "shown", right: from.sentence, phrase: { lang: "es", text: from.sentence, meaning: from.meaning } } });
+    expect(answered(from, { text: "Yo ___ de México." })[1].pass).toBe("show");
     expect(answered({ ...from, gaps: ["de"] }, { text: "Yo soy da México." })[1].check).toMatchObject({ how: "letters", right: from.sentence });
     // In a whole sentence it would be another word, and so it is in Vietnamese.
     expect(answered({ ...from, task: "translate" }, { text: "Yo soy da México." })[1].check!.how).toBe("other");

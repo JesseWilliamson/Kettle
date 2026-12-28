@@ -352,8 +352,8 @@ export function checkWritten({ id, task }: WriteQuestion, key: WriteKey | undefi
   const wrote = String(answer.text ?? "").toWellFormed().normalize("NFC").replace(/\r\n?/g, "\n").replace(/(?!\n)\p{Cc}/gu, " ").trim();
   if (!/[\p{L}\p{N}]/u.test(wrote) && !alone) throw new Invalid("Write an answer first.");
   if (wrote.length > MOST.answer) throw new Invalid(`Answers can be at most ${MOST.answer.toLocaleString("en")} characters.`);
-  // A gap left empty says as much as asking for the answer.
-  if (key?.gaps && sameWords(key.language, wrote, printedOf(key).join(" "))) return { ...checked({ how: "shown" }), pass: "show" };
+  // A gap left empty, or with a line in it, says as much as asking for the answer.
+  if (key?.gaps && sameWords(key.language, wrote.replace(/_+/g, " "), printedOf(key).join(" "))) return { ...checked({ how: "shown" }), pass: "show" };
   const text = key ? filledIn(key, wrote) : wrote;
   if (text) out.text = text;
   if (task === "own" || !key) return out;

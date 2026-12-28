@@ -20,7 +20,7 @@ import { checkAnswer, NOT_SHOWN, pendingQuestion, type Hidden } from "./teacher"
 import type { Voices } from "./voices";
 import { looseFor, unmetIn, wordsProblem } from "./word-check";
 import { clearIn, judged, seen, shows, type Asked } from "./word-evidence";
-import { finderOf, grade, introduce, knewBefore, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
+import { finderOf, grade, introduce, itemsOf, knewBefore, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
 import { codeOf, HEARING, LANGUAGE, TAUGHT, withFresh, WRITE, type WriteKey } from "./writing";
 
 export const LEARN = "learn_language";
@@ -111,7 +111,7 @@ const understoodIn = (doc: WordsDoc, lang: string, { sentence, new: fresh, meani
 const NEAR = 4;
 /** Why a sentence isn't worth asking for: they had it right before, or its answer is
     there to be read. `text`: what the reply says before the card. */
-function isKnownAlready(lang: string, { task, sentence, also = [], new: fresh }: WriteKey, text: string, messages: StoredMessage[]): string | undefined {
+function isKnownAlready(doc: WordsDoc, lang: string, { task, sentence, also = [], new: fresh }: WriteKey, text: string, messages: StoredMessage[]): string | undefined {
   if (task === "copy" || task === "own") return;
   const name = (text: string) => tokens(lang, text).map((t) => t.norm).join(" ");
   const answers = [sentence, ...also];
@@ -130,7 +130,9 @@ function isKnownAlready(lang: string, { task, sentence, also = [], new: fresh }:
   });
   const last = cards.at(-1);
   if (last?.isSame && last.isNear) return "They have just had this sentence and still see its answer. Write another one.";
-  if (cards.some((card) => card.isSame && card.wasRight)) return "They have had this sentence and got it right. Make another one with the same words.";
+  // A set phrase, such as a greeting, has to come back like any word, and there is no other sentence with it.
+  const isPhrase = cover(lang, sentence, itemsOf(lang, doc)).found.some((f) => f.to - f.from === tokens(lang, sentence).length);
+  if (!isPhrase && cards.some((card) => card.isSame && card.wasRight)) return "They have had this sentence and got it right. Make another one with the same words.";
   if (task !== "understand" && !isNew && answers.some((answer) => placesIn(lang, text, answer))) return "Your message shows this sentence, and so the answer. Ask for another one.";
 }
 
@@ -348,7 +350,8 @@ export function lessonFeature({ voices, words, now = minute }: {
           const { lang } = lesson;
           const learner = (await voices.lessons(account)).learning.find((l) => l.lang === lang);
           if (!learner) return question.kind === "write" ? NOT_SAVED(lang) : undefined;
-          const again = hidden.write && isKnownAlready(lang, hidden.write, text, messages);
+          const stored = await words.read(account, lang);
+          const again = hidden.write && isKnownAlready(stored, lang, hidden.write, text, messages);
           if (again) {
             console.log("sentence refused", lang);
             return again + NOT_SHOWN;
@@ -357,7 +360,6 @@ export function lessonFeature({ voices, words, now = minute }: {
           if (theirOwn(lang, sentence, messages.at(-1))) return;
           // What somebody understands is found out with words that nobody has listed yet.
           if (knewSome(learner.level) && (hidden.write?.task === "understand" || hidden.write?.task === "listen")) return;
-          const stored = await words.read(account, lang);
           // What it says in this very call that they know counts already.
           const { knows } = part.last_answer;
           const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? knewBefore(stored, lang, knows, "use", now(), await wordsModel()) : stored;

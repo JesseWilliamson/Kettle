@@ -345,7 +345,8 @@ that have too many unknown words are left out.
 It also goes back when there is nothing to find out (`isKnownAlready`): they have just had
 it and still see its answer, they got it right before in this chat, the message above the
 card shows it, or it is one new word whose meaning they are asked for, which stands on the
-card. To copy or to say it is allowed.
+card. To copy or to say it is allowed, and a set phrase that they had right, such as a
+greeting, may come back: there is no other sentence with it.
 
 **What Claude reads.** With the first message about the language, `<language>`: how much
 they knew, what for, their words (at most 400), what is shaky, what is due, how many new

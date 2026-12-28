@@ -301,6 +301,16 @@ describe("a sentence with words they haven’t met", () => {
     await far.answer({ text: "Uống tôi" });
     expect(far.card(), "saying it is another thing").toMatchObject({ kind: "say" });
 
+    // From a lesson: "Happy new year" is one entry on the list, and the note asked for it back.
+    const thanks = (task: string) => write("Cảm ơn!", "Thank you!", { task, new: task === "copy" ? [n("cảm ơn", "thank you")] : [] });
+    const phrase = await start([thanks("copy"), a, thanks("translate"), b, thanks("dictation"), thanks("translate"), a]);
+    await phrase.turn({ text: "My Vietnamese, please" });
+    for (const text of ["Cảm ơn", "Tôi uống", "Cảm ơn", "Uống, tôi uống"]) await phrase.answer({ text });
+    expect(phrase.card()).toMatchObject({ task: "dictation" });
+    expect(sent(phrase), "it may come back").toEqual([]);
+    await phrase.answer({ text: "Cảm ơn" });
+    expect(sent(phrase), "but not while its answer is on the screen").toEqual([last]);
+
     // Whoever couldn't listen has it still before them.
     const later = await start([write("Tôi uống.", "I drink.", { task: "listen" }), a, says("So.")]);
     await later.turn({ text: "My Vietnamese, please" });
