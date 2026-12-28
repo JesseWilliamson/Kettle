@@ -19,7 +19,7 @@ type How = Checked["how"];
 /** What the app says of it. Where it can't tell, it shows both and leaves the verdict to the teacher. */
 const VERDICTS: Record<How, { says: string; icon: LucideIcon; look: string }> = {
   right: { says: "Right", icon: Check, look: "text-ok" },
-  marks: { says: "Right words, look at the marks", icon: EqualApproximately, look: "[&_svg]:text-warn" },
+  marks: { says: "Right letters, look at the marks", icon: EqualApproximately, look: "[&_svg]:text-warn" },
   letters: { says: "Nearly", icon: EqualApproximately, look: "[&_svg]:text-warn" },
   order: { says: "Right words, another order", icon: EqualApproximately, look: "[&_svg]:text-warn" },
   other: { says: "Compare", icon: ArrowDownUp, look: "text-muted-foreground" },

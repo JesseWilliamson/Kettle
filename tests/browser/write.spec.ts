@@ -19,14 +19,14 @@ test("a sentence to translate: the field has the focus, Enter checks it, and the
   await expect(summary.getByRole("status")).toHaveText("Checking");
   await expect(summary).toBeFocused();
   await stream(page, checkedEvent(question, { text: "Tôi uông cà phê sửa" }));
-  await expect(summary.getByRole("status")).toHaveText("Right words, look at the marks");
+  await expect(summary.getByRole("status")).toHaveText("Right letters, look at the marks");
   // The right form stands above each wrong one, and both are told to a screen reader.
-  expect((await seen(summary)).split("\n").filter(Boolean)).toEqual(["Write this in Vietnamese", "I drink coffee with milk.", "Right words, look at the marks", "Tôi", "uống", "uông", "cà", "phê", "sữa", "sửa", "Tôi uống cà phê sữa."]);
+  expect((await seen(summary)).split("\n").filter(Boolean)).toEqual(["Write this in Vietnamese", "I drink coffee with milk.", "Right letters, look at the marks", "Tôi", "uống", "uông", "cà", "phê", "sữa", "sửa", "Tôi uống cà phê sữa."]);
   await expect(summary).toContainText("You wrote “uông”, it is “uống”. You wrote “sửa”, it is “sữa”.");
   await expect(page.getByRole("log").getByText("Look at the tone")).toHaveCount(0);
   await stream(page, { type: "text", text: "Look at the tone of the verb." }, { type: "done", messageId: "m_reply0001", usd: 0.01 }, null);
   await page.getByText("Look at the tone of the verb.").waitFor();
-  await expect(summary.getByRole("status")).toHaveText("Right words, look at the marks");
+  await expect(summary.getByRole("status")).toHaveText("Right letters, look at the marks");
 });
 
 test("a sentence to understand can be heard, and is answered in one's own language", async ({ open }) => {
@@ -99,7 +99,7 @@ test("what is only to be heard is nowhere on the page before the answer", async 
   await listen.click();
   await field.fill("Hôm nay trơi đẹp");
   await page.keyboard.press("Enter");
-  await expect(summary.getByRole("status")).toHaveText("Right words, look at the marks");
+  await expect(summary.getByRole("status")).toHaveText("Right letters, look at the marks");
   await expect(summary).toContainText("Hôm nay trời đẹp.");
   await expect(summary).toContainText("The weather is lovely today.");
   // Heard again it comes from this page.
@@ -364,6 +364,12 @@ test("the keys write in the gap that was written in last", async ({ open }) => {
   await page.keyboard.type("7");
   await expect(gap(2)).toHaveValue("sữa");
   await expect(gap(1)).toHaveValue("");
+  // The tone goes where it belongs as the word grows.
+  await gap(1).click();
+  await page.keyboard.type("to1a");
+  await expect(gap(1)).toHaveValue("tóa");
+  await page.keyboard.type("n ");
+  await expect(gap(1)).toHaveValue("toán ");
 });
 
 test("another script needs its own keyboard, which the card says until there is one", async ({ open }) => {
@@ -467,7 +473,7 @@ test("on a phone the card fits, and leaves the keyboard closed until it is touch
   await page.keyboard.type("Tôi uông cà phê sửa");
   // There a sentence is one line too, so its key is the button.
   await page.keyboard.press("Enter");
-  await expect(summary.getByRole("status")).toHaveText("Right words, look at the marks");
+  await expect(summary.getByRole("status")).toHaveText("Right letters, look at the marks");
   await noOverflow(page);
 });
 
