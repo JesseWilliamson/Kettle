@@ -141,7 +141,7 @@ test("it opens large over everything, keeps its state, and closes with Escape", 
   await page.getByRole("button", { name: "Enlarge" }).click();
   await expect.poll(async () => (await page.locator(".dg-stage").boundingBox())!.width).toBeGreaterThan(1000);
   expect((await page.locator(".dg-card").boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  await page.locator(".dg-card").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await page.locator(".dg-card").evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
   const peg = page.getByRole("slider");
   const from = await middle(peg);
   await page.mouse.move(from.x, from.y);

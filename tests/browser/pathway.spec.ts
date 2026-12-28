@@ -107,7 +107,7 @@ for (const width of [1360, 390, 320])
     const { page } = await open({ ...trigonometry(everyState()), phone, width });
     await strip(page).click();
     await modal(page).getByRole("button", { name: "Show as a list" }).click();
-    await modal(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await modal(page).evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
     const list = modal(page).getByRole("list", { name: "Pieces of Trigonometry" });
     const box = async (of: Locator) => (await of.boundingBox())!;
     const ends = new Set<number>();
@@ -246,7 +246,7 @@ test("the large map pans, zooms and fits; the one in the chat scrolls with it", 
   const piece = big.getByRole("button", { name: /^Similar triangles/ });
   await piece.waitFor();
   // The dialog grows as it opens.
-  await modal(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await modal(page).evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
   const box = (await big.boundingBox())!;
   const start = (await piece.boundingBox())!;
   await page.mouse.move(box.x + box.width - 30, box.y + 20);

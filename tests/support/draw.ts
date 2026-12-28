@@ -38,7 +38,7 @@ export function drawing(page: Page, { touch = false, paused = false } = {}) {
       await pad.still();
     },
     /** Waits until it has slid into place. */
-    still: () => surface.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {})),
+    still: () => surface.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => {})),
     async open(from = pad.opener.first()) {
       await from.click();
       await pad.ready();

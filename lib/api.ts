@@ -61,6 +61,11 @@ const fallback = (status: number) =>
             : "That didn’t work. Try again.";
 
 export async function call<T>(path: string, body: object = {}, timeout = 20000, signal?: AbortSignal): Promise<T> {
+  const unreachable = (e: unknown) => {
+    if (signal?.aborted) return e;
+    const late = e instanceof DOMException && e.name === "TimeoutError";
+    return new ApiError(late ? "Learnbetter took too long to respond. Try again." : "Couldn’t reach Learnbetter. Check your connection.", 0);
+  };
   let r: Response;
   try {
     r = await accountFetch(path, {
@@ -72,15 +77,13 @@ export async function call<T>(path: string, body: object = {}, timeout = 20000, 
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     });
   } catch (e) {
-    if (signal?.aborted) throw e;
-    throw new ApiError(
-      e instanceof DOMException && e.name === "TimeoutError"
-        ? "Learnbetter took too long to respond. Try again."
-        : "Couldn’t reach Learnbetter. Check your connection.",
-      0,
-    );
+    throw unreachable(e);
   }
-  const data = await r.json().catch(() => ({}));
+  // An answer that breaks off halfway is none, or whoever reads it finds nothing in it.
+  const data = await r.json().catch((e) => {
+    if (r.ok) throw unreachable(e);
+    return {};
+  });
   if (!r.ok) {
     if (r.status === 401) window.dispatchEvent(new Event("learnbetter:signed-out"));
     throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status, data);
