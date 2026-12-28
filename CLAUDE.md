@@ -18,7 +18,6 @@ Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS 
 | `lib/server/` | Server code. `services.ts` builds everything once; never import this from a client component |
 | `proxy.ts` | Runs before every request: hosts, origins, staging password, content security policy |
 | `cloud/` | AWS template, Terraform, packaging, and the old server (`*.mjs`), which uses the modules in `lib/server` |
-| `idiolect/` | Idiolect, the language-learning app: a program of its own, with its own packages, tests and `README.md`. Neither app imports from the other |
 | `tests/` | `browser/*.spec.ts` (Playwright), `support/` (mock account, page controls), `server/` |
 
 The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then goes. Don't add to it. The desktop app (`electron.cjs`), iOS, `factory/`, `kettlebot/`, `computer/` and `sync/` are separate, older programs.

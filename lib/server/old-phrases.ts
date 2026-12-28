@@ -1,4 +1,4 @@
-// Chats from before language learning moved to an app of its own (idiolect/) can
+// Chats from before language learning moved to an app of its own (Idiolect) can
 // hold phrases to say: marks in a reply, [xin chào](say:vi "hello"), and questions
 // of the kind "say" with a judged reading as their answer. Here they are read as
 // ordinary text. What is stored stays as it was.

@@ -1,7 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* An app of its own, with its own styles. */
-@source not "../idiolect";
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 
