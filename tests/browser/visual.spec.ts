@@ -118,7 +118,7 @@ state("start", async ({ open, shot, phone }) => {
   await done.page.getByText("Done for today").last().waitFor();
   await shot(done.page, "start-done");
   const fresh = await open({ db: { ...seed({ empty: true }), review: nothing(now) } });
-  await fresh.page.getByText("The days you learned on will be here").waitFor();
+  await fresh.page.locator(".start-empty").waitFor();
   await shot(fresh.page, "start-new");
   if (!phone) return;
   await ui.openMenu.click();

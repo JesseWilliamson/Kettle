@@ -46,6 +46,8 @@ function Agent({ row }: { row: VisibleRow }) {
   // Starting again would only stop again.
   const full = useApp((s) => !!s.usage && level(s.usage) === "full");
   const again = state === "failed" && !!jobs && jobs.every((j) => j.kind !== "memory") && !full;
+  // Who replies is enough to see while all goes well. What and where is still read out, and in the title.
+  const brief = !!chat && state !== "failed";
   const item = useRef<HTMLLIElement>(null);
   // The keyboard's place moves on when the row it is in goes.
   useEffect(() => {
@@ -68,20 +70,20 @@ function Agent({ row }: { row: VisibleRow }) {
             to={row.to}
             onClick={closeDrawer}
             title={`${agent}, ${doing}: ${on}`}
-            className="flex gap-2.5 rounded-md px-2.5 py-1.5 -outline-offset-2 group-hover/agent:bg-sidebar-accent"
+            className={cn("flex gap-2.5 rounded-md px-2.5 py-1.5 -outline-offset-2 group-hover/agent:bg-sidebar-accent", brief && "max-sm:py-2.5")}
           >
             <span className="grid h-[19px] w-[17px] flex-none place-items-center">{marks[state]}</span>
             <span className="min-w-0 flex-1">
               <span className={cn("block", again ? "pr-[52px] max-sm:pr-[70px]" : (chat || state === "failed") && "pr-6 max-sm:pr-8")}>
                 <span className="block truncate text-[13px] leading-[19px]">
-                  <span className="font-medium">{agent}</span> <span className="text-xs text-faint">{doing}</span>
+                  <span className="font-medium">{agent}</span> <span className={brief ? "sr-only" : "text-xs text-faint"}>{doing}</span>
                 </span>{" "}
-                <span className="block truncate text-xs text-muted-foreground">{on}</span>
+                <span className={brief ? "sr-only" : "block truncate text-xs text-muted-foreground"}>{on}</span>
               </span>
               {!!why && <span className="mt-0.5 block text-xs text-pretty text-faint">{why}</span>}
             </span>
           </ViewLink>
-          <div className="absolute top-2.5 right-[3px] flex max-sm:top-[5px]">
+          <div className={cn("absolute right-[3px] flex", brief ? "top-[1.5px] max-sm:top-[0.5px]" : "top-2.5 max-sm:top-[5px]")}>
             {!!chat && state === "working" && (
               <Action
                 label={"Stop the reply in " + on}

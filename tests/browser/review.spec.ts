@@ -211,6 +211,7 @@ test.describe("the year on the start page", () => {
     const figures = page.locator("[aria-hidden=true]", { hasText: /^(\d+|No) answers?/ });
     await day(page, /^3 answers on Friday 25/).hover();
     await expect(figures).toHaveText("3 answers · Friday 25 December · review done");
+    await expect(figures, "dark, like the page").toHaveCSS("background-color", "rgb(40, 40, 40)");
     await ui.message.hover();
     await expect(figures).toHaveCount(0);
 
@@ -286,7 +287,9 @@ test.describe("the year on the start page", () => {
     await expect(ring(fresh.page)).toHaveText("ReviewNothing due");
     await expect(year(fresh.page)).toHaveCount(0);
     await expect(today(fresh.page)).toHaveCount(0);
-    await expect(fresh.page.getByText(/^The days you learned on will be here/)).toBeVisible();
+    // An empty year, without a word about it.
+    await expect(fresh.page.locator(".start-empty")).toBeVisible();
+    await expect(fresh.page.locator(".start p")).toHaveCount(0);
   });
 });
 

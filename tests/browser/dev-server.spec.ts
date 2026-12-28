@@ -99,7 +99,10 @@ test("a chat is answered, listed and still there after a reload and a restart", 
   await later.close();
 });
 
+/** What is asked for first waits until the server has compiled it, which takes longer while other tests run. */
+const compiled = { timeout: 60_000 };
 test("a sketch and a flow are drawn by the stand-in on the server, and are there after a reload", async ({ browser }) => {
+  test.setTimeout(150_000);
   const page = await browser.newPage();
   page.setDefaultTimeout(60_000);
   const ui = controls(page);
@@ -108,7 +111,7 @@ test("a sketch and a flow are drawn by the stand-in on the server, and are there
   for (const [n, said] of [[1, "Show me a sketch"], [2, "Show me a sketch of the lanes"]] as const) {
     await ui.message.fill(said);
     await ui.send.click();
-    await expect(shown).toHaveCount(n);
+    await expect(shown).toHaveCount(n, compiled);
     await expect(ui.stop).toHaveCount(0);
   }
   await page.reload();
@@ -126,11 +129,11 @@ test("the drawing lab shows what the teacher drew, tries a style on it and says 
   await page.goto(origin);
   await ui.message.fill("Show me a sketch of the lanes");
   await ui.send.click();
-  await expect(page.locator(".sk-sheet canvas")).toHaveCount(1);
+  await expect(page.locator(".sk-sheet canvas")).toHaveCount(1, compiled);
   await expect(ui.stop).toHaveCount(0);
 
   await page.goto(origin + "/lab");
-  await expect(page).toHaveURL(origin + "/lab/chats");
+  await expect(page).toHaveURL(origin + "/lab/chats", compiled);
   const list = page.getByRole("navigation", { name: "Drawings" });
   await list.getByRole("link", { name: /^An order going from the customer/ }).first().click();
   await expect(page).toHaveURL(/\/lab\/chats\/s_\w+$/);
@@ -192,7 +195,7 @@ test("the lab plays the speech sounds one after the other, and keeps and copies 
   const sounds = async () => (await played(page)).length;
   await page.goto(origin + "/lab");
   await page.getByRole("navigation", { name: "Drawings" }).getByRole("link", { name: "Speech sounds" }).click();
-  await expect(page).toHaveURL(origin + "/lab/sounds");
+  await expect(page).toHaveURL(origin + "/lab/sounds", compiled);
   await expect(card(0)).toBeVisible();
   expect(await sounds(), "nothing before somebody asks").toBe(0);
   await page.keyboard.press("Space");

@@ -5,8 +5,6 @@ import { Stats } from "@/components/review/stats";
 import { Today } from "@/components/review/today";
 import { Year } from "@/components/review/year";
 import { Button } from "@/components/ui/button";
-import { ViewLink } from "@/components/view-link";
-import { chatAvailable } from "@/lib/account";
 import { loadGraph, useApp } from "@/lib/store";
 import "./start.css";
 
@@ -33,7 +31,7 @@ export function Start() {
               <Year answers={review.answers} closed={review.closed} />
             </div>
           )}
-          {fresh ? <Beginning imported={!!graph.sources.length} /> : <Today />}
+          {fresh ? <Beginning /> : <Today />}
           <Stats />
         </div>
       ) : (
@@ -52,28 +50,9 @@ export function Start() {
 
 const none: never[] = [];
 
-/** For somebody new: the year, faint and still empty, and how it begins. */
-function Beginning({ imported }: { imported: boolean }) {
-  return (
-    <>
-      <div className="start-year start-empty" aria-hidden="true" inert>
-        <Year answers={none} closed={none} />
-      </div>
-      <div className="start-words">
-        <p>
-          The days you learned on will be here, and your review for each day. It begins with a chat: ask about something you want to understand, and answer
-          the questions that come back.
-        </p>
-        {!imported && chatAvailable && (
-          <p>
-            Have notes already?{" "}
-            <ViewLink to={{ view: "library" }} className="text-brand-ink underline underline-offset-2">
-              Import them into your library
-            </ViewLink>{" "}
-            for your first review.
-          </p>
-        )}
-      </div>
-    </>
-  );
-}
+/** For somebody new: the year, faint and still empty. */
+const Beginning = () => (
+  <div className="start-year start-empty" aria-hidden="true" inert>
+    <Year answers={none} closed={none} />
+  </div>
+);
