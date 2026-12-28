@@ -49,6 +49,12 @@ type Tools = {
   shot: (page: Page, name: string) => Promise<void>;
   phone: boolean;
 };
+/** Parts of the page that load late are only shown once the clock goes on. */
+const shown = (page: Page, what: Locator) =>
+  expect(async () => {
+    await page.clock.runFor(50);
+    expect(await what.isVisible()).toBe(true);
+  }).toPass({ timeout: 15_000 });
 function state(name: string, run: (t: Tools) => Promise<void>) {
   for (const { look, phone, theme } of looks)
     base(name + ", " + look, async ({ open }) => {
@@ -685,12 +691,7 @@ state("PDF", async ({ open, shot, phone }) => {
   const { page } = await open({ db, at: "/library", routes: { "/v2/pdf/page": async (_: any, { letters }: any) => (await written, [200, { text: letters.split("\n\n")[0] + "\n\n$$v = \\frac{Q}{A}$$", done: true }]) } });
   const titles: [string, number][] = [["The shape of a river", 5], ["Sand and stones", 21], ["Deltas", 48], ["What people build on them, and how that ends", 80]];
   await files(page).setInputFiles([pdf("The book of rivers.pdf", makePdf({ pages: Array.from({ length: 90 }, (_, n) => sheet(n)), outline: titles.map(([title, page]) => ({ title, page })) }))]);
-  // Parts of the page that load late are shown on the next frame.
-  const seen = (what: Locator) =>
-    expect(async () => {
-      await page.clock.runFor(50);
-      expect(await what.isVisible()).toBe(true);
-    }).toPass({ timeout: 15_000 });
+  const seen = (what: Locator) => shown(page, what);
   await seen(page.getByRole("dialog"));
   await page.getByRole("checkbox", { name: /Sand and stones/ }).uncheck();
   await page.mouse.move(1, 1);
@@ -765,7 +766,7 @@ The end.`;
 state("notes", async ({ open, shot }) => {
   const db = fullLibrary();
   const { page, ui } = await open({ db, at: "/note/note_Seed00000001", allowErrors: [/409/] });
-  await expect(ui.noteText).toContainText("atoms");
+  await shown(page, ui.noteText.getByText("atoms"));
   await shot(page, "note");
   Object.assign(db.notes[0], { text: "Changed", rev: 9 });
   await ui.noteText.fill("They are the atoms of arithmetic.");
@@ -773,14 +774,14 @@ state("notes", async ({ open, shot }) => {
   await page.getByRole("button", { name: "Keep both" }).waitFor();
   await shot(page, "note-conflict");
   const file = await open({ db: fullLibrary(), at: "/note/" + sourceId("Maths/Primes.md") });
-  await file.page.getByRole("heading", { name: "Euclid’s argument" }).waitFor();
+  await shown(file.page, file.page.getByRole("heading", { name: "Euclid’s argument" }));
   await file.page.getByRole("button", { name: "Details" }).click();
   await file.page.getByRole("region", { name: "In your graph" }).waitFor();
   await shot(file.page, "note-imported");
   const blocks = fullLibrary();
   Object.assign(blocks.notes[0], { title: "Integration by parts", text: EVERY });
   const all = await open({ db: blocks, at: "/note/note_Seed00000001" });
-  await all.ui.noteText.locator(".katex-display").waitFor();
+  await shown(all.page, all.ui.noteText.locator(".katex-display").first());
   await all.page.mouse.move(700, 1);
   await shot(all.page, "note-blocks");
   await all.ui.noteText.getByText("The end.").scrollIntoViewIfNeeded();
