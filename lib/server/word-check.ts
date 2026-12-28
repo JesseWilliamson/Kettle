@@ -37,7 +37,12 @@ const BETWEEN = /[+/…,()?]|\.\.\.|(?<![\p{L}\p{M}\p{N}])[A-Z]\d?(?![\p{L}\p{M}
 /** The words of a pattern that stand in a sentence as they are: đang in "đang + verb". */
 export const literal = (pattern: string) => pattern.split(BETWEEN).map((part) => part.trim()).filter((part) => /\p{L}/u.test(part) && !STANDS_FOR.test(part));
 
-export type Problem = { text: string; /** For the log. */ unmet: number; fresh: number };
+export type Problem = {
+  text: string;
+  /** For the log: the words, and how many new ones it had. */
+  unmet: string[];
+  fresh: number;
+};
 /** The words of a sentence that are neither on the list nor new in it. */
 export function unmetIn(doc: WordsDoc, lang: string, sentence: string, fresh: New[], meaning = ""): string[] {
   const patterns = Object.keys(doc.words).filter((key) => doc.words[key].k === "grammar");
@@ -66,5 +71,5 @@ export function wordsProblem(doc: WordsDoc, lang: string, sentence: string, fres
       ? [`That is ${added.length} new words at once (${added.map((n) => n.word).join(", ")}). Take a shorter sentence with ${room > 2 ? `at most ${room} of them` : "only one or two of them"}, and keep the rest for later.`]
       : []),
   ].join(" ");
-  return text ? { text, unmet: unmet.length, fresh: added.length } : undefined;
+  return text ? { text, unmet, fresh: added.length } : undefined;
 }

@@ -36,7 +36,7 @@ describe("what goes back to the teacher", () => {
   it("names the words and says what to do", () => {
     expect(wordsProblem(vi, "vi", "Tôi không uống sữa.", [])).toEqual({
       text: 'They haven\'t met: không, sữa. Do one of these: write another sentence without them, or put the one word that is worth teaching now in new, with its meaning. A name goes in new too, with kind "name", and so does another form of a word they know (word "hablar", as "hablamos"). Words they have met: nước, uống, tôi.',
-      unmet: 2,
+      unmet: ["không", "sữa"],
       fresh: 0,
     });
     expect(wordsProblem(vi, "vi", "Tôi uống nước.", [])).toBeUndefined();
@@ -61,7 +61,7 @@ describe("what goes back to the teacher", () => {
     expect([looseFor(vi), looseFor(vi, "new"), looseFor(vi, "some"), looseFor(many(100), "some"), looseFor(many(100), "good")]).toEqual([0, 0, Infinity, 2, Infinity]);
     expect(wordsProblem(vi, "vi", "Tôi không uống sữa.", [], { loose: 2 })).toBeUndefined();
     // Neighbours are one, but not over a comma.
-    expect(wordsProblem(vi, "vi", "Không trà, sữa.", [], { loose: 1 })?.unmet).toBe(2);
+    expect(wordsProblem(vi, "vi", "Không trà, sữa.", [], { loose: 1 })?.unmet).toEqual(["Không trà", "sữa"]);
   });
 });
 
