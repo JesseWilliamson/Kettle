@@ -6,7 +6,6 @@
 // to recall: it is a gap, at 0, or was explained to them, which counts for little.
 // Answers in practice say in what form they were asked for, and count for as
 // much as that form proves (cloud/PRACTICE.md).
-import { DefaultScheduler } from "ts-fsrs";
 import { afterRight, afterWrong, ceiling, shownIn, stronger, testOf, type Part } from "@/lib/practice/evidence";
 import type { Demand, FormId, Place } from "@/lib/practice/forms";
 import type { Proposition } from "@/lib/schema/graph";
@@ -14,7 +13,10 @@ import { fromAnswers, type Grade, type Recall } from "../schema/knowledge";
 import type { createChats, StoredChat } from "./chats";
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
+import { scheduler, type Scheduler } from "./fsrs";
 import { answeredExchanges, type Exchange, type Hidden } from "./teacher";
+
+export { scheduler, type Scheduler };
 
 /** One answer that tested a proposition. `message` holds its question. */
 export type Review = {
@@ -126,12 +128,6 @@ export function testedIn(
   }
   return out;
 }
-
-// The version is fixed: another one would read the same answers differently.
-let fsrs: ReturnType<typeof load> | undefined;
-const load = () => DefaultScheduler({ version: "FSRS-7", enableFuzz: false });
-export const scheduler = () => (fsrs ??= load());
-export type Scheduler = Awaited<ReturnType<typeof load>>;
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysTo = (now: number, { at }: Pick<Review, "at">) => Math.max(0, now - Date.parse(at)) / DAY;

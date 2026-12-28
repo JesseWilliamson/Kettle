@@ -11,7 +11,7 @@ import { fold, withoutArticle, type Item } from "@/lib/speech/text";
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
 import { Invalid } from "./errors";
-import { scheduler } from "./memory";
+import { scheduler } from "./fsrs";
 
 /** FSRS's three numbers, the minute of the last answer, and how many were right and wrong. */
 export type State = [stability: number, fast: number, difficulty: number, at: number, right: number, wrong: number];
@@ -127,28 +127,31 @@ function stepped(model: Model, before: State | undefined, at: number, rating: 1 
 function begun(model: Model, at: number): { u: State; p: State } {
   const state = stepped(model, undefined, at, 1);
   state[5] = 0;
-  return { u: state, p: [...state] };
+  return { u: state, p: state };
 }
 
-/** Makes room for another word: names go first, because nobody learns those. */
-function roomFor(words: WordsDoc["words"]): boolean {
-  const keys = Object.keys(words);
-  if (keys.length < MOST_WORDS) return true;
-  const name = keys.find((key) => words[key].k === "name");
-  if (name !== undefined) delete words[name];
-  return name !== undefined;
+/** Makes room for one more word each time: names go first, because nobody learns those. */
+function roomIn(words: WordsDoc["words"]): () => boolean {
+  let left = MOST_WORDS - Object.keys(words).length;
+  return () => {
+    if (left > 0) return !!left--;
+    const name = Object.keys(words).find((key) => words[key].k === "name");
+    if (name !== undefined) delete words[name];
+    return name !== undefined;
+  };
 }
 /** The words a sentence brings in go on the list. Of those that are there already, the form and a missing meaning are added. */
 export function introduce(doc: WordsDoc, lang: string, fresh: New[], at: number, model: Model): WordsDoc {
   if (!fresh.length) return doc;
   const words = { ...doc.words };
   const find = finder(lang, words);
+  const [hasRoom, start] = [roomIn(words), begun(model, at)];
   for (const { word, meaning, as, kind } of fresh) {
     const key = find.same(word) ?? entry(word);
     if (!key) continue;
     const had = Object.hasOwn(words, key) ? words[key] : undefined;
-    if (!had && !roomFor(words)) continue;
-    const next: StoredWord = had ? { ...had, m: had.m ?? meaningOf(meaning) } : { m: meaningOf(meaning), ...(kind && { k: kind }), t: at, ...(kind !== "name" && begun(model, at)) };
+    if (!had && !hasRoom()) continue;
+    const next: StoredWord = had ? { ...had, m: had.m ?? meaningOf(meaning) } : { m: meaningOf(meaning), ...(kind && { k: kind }), t: at, ...(kind !== "name" && start) };
     const form = entry(as);
     if (form && find.same(form) !== key) next.f = [...(next.f ?? []), form].slice(-MOST.forms);
     if (next.m === undefined) delete next.m;
@@ -162,15 +165,21 @@ export function introduce(doc: WordsDoc, lang: string, fresh: New[], at: number,
 export function known(doc: WordsDoc, lang: string, list: (string | { word: string; meaning?: string })[], how: "use" | "understand", at: number, model: Model): WordsDoc {
   const words = { ...doc.words };
   const find = finder(lang, words);
+  const [hasRoom, easy] = [roomIn(words), stepped(model, undefined, at, 4)];
   for (const one of list) {
     const [text, sense] = typeof one === "string" ? one.split(/\s*[=:–—→]\s*|\s+-\s+/, 2) : [one.word, one.meaning];
     const key = find.same(text) ?? entry(text);
     if (!key) continue;
     const had = Object.hasOwn(words, key) ? words[key] : undefined;
-    if (!had && !roomFor(words)) continue;
+    if (!had && !hasRoom()) continue;
     const m = had?.m ?? meaningOf(sense);
-    const before = had && !had.o ? { b: { ...(had.u && { u: had.u }), ...(had.p && { p: had.p }) } } : {};
-    words[key] = { ...(had ?? { t: at }), ...(m && { m }), ...before, o: 1, u: stepped(model, had?.u, at, 4), ...(how === "use" && { p: stepped(model, had?.p, at, 4) }) };
+    // Known twice isn't better known.
+    if (had?.o) {
+      words[key] = { ...had, ...(m && { m }) };
+      continue;
+    }
+    const before = had && { b: { ...(had.u && { u: had.u }), ...(had.p && { p: had.p }) } };
+    words[key] = { ...(had ?? { t: at }), ...(m && { m }), ...before, o: 1, u: had?.u ? stepped(model, had.u, at, 4) : easy, ...(how === "use" && { p: had?.p ? stepped(model, had.p, at, 4) : easy }) };
     find.add(key, had?.f);
   }
   return { ...doc, words };

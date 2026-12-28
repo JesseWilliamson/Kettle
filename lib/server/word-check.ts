@@ -31,9 +31,11 @@ function namesIn(lang: string, sentence: string, meaning: string): string[] {
   });
 }
 /** What a pattern says instead of a word. */
-const STANDS_FOR = /^(?:[A-Z]|adj(?:ective)?|adv(?:erb)?|adverb|age|amount|article|classifier|clause|counter|infinitive|name|noun|number|object|participle|person|phrase|place|predicate|pronoun|quantity|question|sentence|something|somebody|someone|statement|stem|subject|thing|time|topic|verb)s?(?:\s.*)?$/i;
+const STANDS_FOR = /^(?:adj(?:ective)?|adv(?:erb)?|adverb|age|amount|article|classifier|clause|counter|infinitive|name|noun|number|object|participle|person|phrase|place|predicate|pronoun|quantity|question|sentence|something|somebody|someone|statement|stem|subject|thing|time|topic|verb)s?(?:\s.*)?$/i;
+/** Between the parts of a pattern. "X" and "N1" stand for something, but not "a" and "y", which are words of Spanish. */
+const BETWEEN = /[+/…,()?]|\.\.\.|(?<![\p{L}\p{M}\p{N}])[A-Z]\d?(?![\p{L}\p{M}\p{N}])/u;
 /** The words of a pattern that stand in a sentence as they are: đang in "đang + verb". */
-export const literal = (pattern: string) => pattern.split(/\s*[+/…,()?]\s*|\s*\.\.\.\s*/).filter((part) => /\p{L}/u.test(part) && !STANDS_FOR.test(part));
+export const literal = (pattern: string) => pattern.split(BETWEEN).map((part) => part.trim()).filter((part) => /\p{L}/u.test(part) && !STANDS_FOR.test(part));
 
 export type Problem = { text: string; /** For the log. */ unmet: number; fresh: number };
 /** The words of a sentence that are neither on the list nor new in it. */

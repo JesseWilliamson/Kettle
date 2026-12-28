@@ -67,4 +67,8 @@ describe("what goes back to the teacher", () => {
 
 it("knows a pattern’s own words", () => {
   expect(["đang + verb", "… có … không?", "verb + -ing", "は", "adjective after noun", "subject + ser + adjective", "không / chưa"].map(literal)).toEqual([["đang"], ["có", "không"], ["-ing"], ["は"], [], ["ser"], ["không", "chưa"]]);
+  // A letter stands for something only as a capital: a, e and y are words too.
+  expect(["a + place", "e + noun", "y", "as + adjective + as", "más X que Y", "N1 の N2"].map(literal)).toEqual([["a"], ["e"], ["y"], ["as", "as"], ["más", "que"], ["の"]]);
+  const es = list("es", "ir", "casa");
+  expect(unmetIn(es, "es", "Voy a casa.", [{ word: "ir", meaning: "to go", as: "voy" }, { word: "a + place", meaning: "to", kind: "grammar" }])).toEqual([]);
 });
