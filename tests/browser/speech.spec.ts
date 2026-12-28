@@ -5,8 +5,8 @@ import type { Page } from "@playwright/test";
 import { expect, noOverflow, stream, test } from "../support/app";
 import { voice } from "../support/controls";
 import {
-  arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, ear, greeted, greetedWell, greeting, japanese, japaneseSaid, learner, listenIn, mismatched,
-  longPhrase, longSaid, oneWord, oneWordSaid, played, sayHello, speak, speaking, taught, teach,
+  arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, ear, greeted, greetedWell, greeting, japanese, japaneseSaid, learner, mismatched,
+  longPhrase, longSaid, oneWord, oneWordSaid, sayHello, speak, speaking, taught, teach,
 } from "../support/ear";
 import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
