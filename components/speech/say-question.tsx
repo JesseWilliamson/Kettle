@@ -35,7 +35,7 @@ export function SayQuestion({ question, answered, disabled, skipped, hushed, onS
   const refocus = useRef(false);
   const over = !!answered || !!skipped;
   const { fresh } = question;
-  useAppearing({ id: question.id, lang: question.phrase.lang, fresh, when: !hushed && !disabled && !over && practice.stage === "before" });
+  useAppearing({ id: question.id, lang: question.phrase.lang, fresh, hushed: !!hushed, when: !disabled && !over && practice.stage === "before" });
   useLayoutEffect(() => {
     if (!over) return;
     practice.cancel();

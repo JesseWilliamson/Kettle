@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { accountId, voiceHost } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import type { Word } from "@/lib/schema/timeline";
+import { listens } from "@/lib/speech/hush";
 import { isLearning, loadLearning } from "@/lib/speech/learning";
 import { spoken } from "@/lib/speech/voice";
 import { askFidelity } from "@/lib/timeline/shoot";
@@ -200,6 +201,7 @@ export const voice = {
   talk(chat: number, partner: Partner) {
     const parts = environment();
     if (!parts || !speaker || get().dictating || get().talking) return;
+    listens();
     borrower?.stop?.();
     begin();
     place = partner;
@@ -238,6 +240,7 @@ export const voice = {
     if (get().reading?.message === id) return voice.stopReading();
     const sentences = speaker && say();
     if (!sentences?.length) return;
+    listens();
     // The microphone would hear it. What was said until now is written down.
     if (get().dictating) voice.finish();
     // What a conversation still had to read of the same reply is read here.

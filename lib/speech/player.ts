@@ -9,6 +9,7 @@ import type { Phrase, Reading } from "@/lib/schema/speech";
 import { voice } from "@/lib/voice";
 import { bestVoice } from "@/lib/voice/browser-voice";
 import { judge } from "./ear";
+import { listens } from "./hush";
 import { learningOf } from "./learning";
 import type { Take } from "./recorder";
 import { browserSays, heard, speaks, type Speaks, spoken } from "./voice";
@@ -55,7 +56,10 @@ export const playedTo = () => since && context && since.from + Math.max(0, conte
  * start no sound otherwise. Rejects when there is nothing to play after all.
  */
 export async function play(key: string, source: Source, { inTurn = false } = {}): Promise<void> {
-  if (!inTurn) stopPlaying();
+  if (!inTurn) {
+    listens();
+    stopPlaying();
+  }
   const mine = turn;
   const before = line;
   giveBack ??= voice.lend("player", stopPlaying);

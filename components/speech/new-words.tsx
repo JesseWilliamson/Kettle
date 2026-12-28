@@ -9,6 +9,7 @@ import { toast } from "@/components/toaster";
 import { failure } from "@/lib/api";
 import type { Fresh, WordsChange } from "@/lib/schema/words";
 import { sayByItself } from "@/lib/speech/by-itself";
+import { useLearnt } from "@/lib/speech/learning";
 import { playPhrase, useSpeaks } from "@/lib/speech/player";
 import { spokenOf } from "@/lib/speech/text";
 import { changeWords, useWords } from "@/lib/speech/words";
@@ -20,25 +21,28 @@ const spoken = ({ word }: Fresh) => spokenOf(word);
 const canSay = ({ kind }: Fresh) => kind !== "grammar";
 
 /** Says the new words of a card once it can be answered, and `then` the rest that there is to hear. */
-export function useAppearing({ id, lang, fresh = [], when, then }: { id: string; lang: string; fresh?: Fresh[]; when: boolean; then?: () => Promise<unknown> }) {
+export function useAppearing({ id, lang, fresh = [], hushed, when, then }: { id: string; lang: string; fresh?: Fresh[]; /** They can't listen now. */ hushed: boolean; when: boolean; then?: () => Promise<unknown> }) {
   const speaks = useSpeaks(lang);
+  // What came quietly stays quiet: they may listen again while it is there.
+  const [quiet] = useState(hushed);
   const words = speaks ? fresh.filter(canSay) : [];
   const something = words.length > 0 || !!then;
   useEffect(() => {
-    if (!when || !something) return;
+    if (!when || !something || quiet) return;
     return sayByItself(id, lang, () => Promise.all([...words.map((word) => playPhrase({ lang, text: spoken(word) }, true)), then?.()]));
   }, [id, when, something]);
 }
 
 export function NewWords({ lang, words }: { lang: string; words: Fresh[] }) {
   const [silent, setSilent] = useState<string>();
+  const sound = useSpeaks(lang) && words.some(canSay);
   return (
     <section aria-label="New words" className="rounded-t-[15px] border-b bg-secondary/45 px-5 py-2.5 @max-[460px]/card:px-3.5">
       <div className="flex gap-x-4 @max-[460px]/card:flex-col">
         <div className="flex-none text-[13px] leading-[34px] font-semibold text-brand-ink @max-[460px]/card:leading-[1.6]">New</div>
         <ul className="min-w-0 flex-1">
           {words.map((word) => (
-            <NewWord key={word.word} lang={lang} fresh={word} onFail={setSilent} />
+            <NewWord key={word.word} lang={lang} fresh={word} sound={sound} onFail={setSilent} />
           ))}
         </ul>
       </div>
@@ -51,9 +55,10 @@ export function NewWords({ lang, words }: { lang: string; words: Fresh[] }) {
   );
 }
 
-function NewWord({ lang, fresh, onFail }: { lang: string; fresh: Fresh; onFail: (why: string | undefined) => void }) {
+function NewWord({ lang, fresh, sound, onFail }: { lang: string; fresh: Fresh; /** Some of these words can be heard. */ sound: boolean; onFail: (why: string | undefined) => void }) {
   const { word, meaning, as, kind } = fresh;
-  const speaks = useSpeaks(lang);
+  // A word that comes up in passing, of a language they don't learn, is on no list.
+  const learnt = !!useLearnt(lang);
   const status = useWords(lang)?.words.find((w) => w.word === word)?.status;
   const [saving, setSaving] = useState(false);
   const known = status === "known";
@@ -64,7 +69,7 @@ function NewWord({ lang, fresh, onFail }: { lang: string; fresh: Fresh; onFail: 
   };
   return (
     <li className="flex items-center gap-2.5 py-0.5">
-      {speaks && canSay(fresh) ? (
+      {!sound ? null : canSay(fresh) ? (
         <ListenButton
           phrase={{ lang, text: spoken(fresh) }}
           label={"Hear " + spoken(fresh)}
@@ -85,7 +90,7 @@ function NewWord({ lang, fresh, onFail }: { lang: string; fresh: Fresh; onFail: 
           </span>
         )}
       </div>
-      {kind !== "name" && (
+      {learnt && kind !== "name" && (
         <div className="flex flex-none items-center gap-1 text-[13px] leading-normal text-muted-foreground">
           <span role="status">
             {known && (

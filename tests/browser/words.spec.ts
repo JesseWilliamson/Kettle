@@ -49,6 +49,10 @@ test("what the lessons go by is saved as it is chosen", async ({ open }) => {
   await goal.press("Enter");
   await expect.poll(() => learning(db).goal).toBe("Talking with my partner’s parents");
   await goal.fill("Travel");
+  // This only ends what an input method was composing.
+  await goal.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
+  await page.waitForTimeout(150);
+  expect(learning(db).goal).toBe("Talking with my partner’s parents");
   await goal.blur();
   await expect.poll(() => learning(db).goal).toBe("Travel");
   expect(learning(db), "the rest stays").toMatchObject({ accent: "Hanoi", voice: "v_hien", pace: 12, level: "some", quiet: true });
@@ -219,8 +223,8 @@ test("a reply says that a language was saved, and leads to its settings", async 
   await stream(page, { type: "chat", id: "c_PrimeSeed001", title: "Vietnamese" }, learningEvent("saved"), { type: "text", text: "Good. What do you want it for?" });
   await expect(news, "nothing moves while the reply arrives").toHaveCount(0);
   await stream(page, { type: "done", messageId: "m_new1", usd: 0.01 }, null);
-  await expect(news.getByRole("listitem")).toHaveText(["Vietnamese (Hanoi) is in your languages now.Choose its voice"]);
-  await news.getByRole("link", { name: "Choose its voice" }).click();
+  await expect(news.getByRole("listitem")).toHaveText(["Vietnamese (Hanoi) is in your languages now.Choose a voice"]);
+  await news.getByRole("link", { name: "Choose a voice" }).click();
   await page.getByRole("region", { name: "Vietnamese", exact: true }).waitFor();
   await page.goBack();
   await expect(news).toHaveCount(1);
@@ -233,7 +237,7 @@ test("what an old reply says about a language is only there while it is true", a
   const { page } = await open({ at: "/c/c_PrimeSeed001", ...speaking(), db });
   // They learn Vietnamese, and nothing else.
   await expect(page.getByRole("list", { name: "Your languages" }).getByRole("listitem")).toHaveText([
-    "Vietnamese (Hanoi) is changed in your languages.See its settings",
+    "Your Vietnamese settings were changed.See them",
     "You won’t be offered French lessons again.Your languages",
     "German isn’t in your languages any more. Your words are kept.Your languages",
   ]);
