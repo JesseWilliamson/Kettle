@@ -79,6 +79,47 @@ nearer to it than Hanoi's: 2 of 80 common words differ instead of 19. Spain's Sp
 is judged by Latin America's, without [θ]. So sounds that are right there can score
 low. `judged` in `lib/speech/languages.ts` marks these two, and the settings say so.
 
+## When the judge doubts
+
+Outside its ten main languages (such as in Vietnamese, Dutch or Polish) Pronunciada
+also writes down what it hears, and compares that with the one way its dictionary
+says the phrase. If too much differs, it warns that the recording "does not seem to
+be a reading of this text" and lowers the number of every word. It is wrong about
+one in six short Vietnamese phrases that natives read.
+
+So the app decides once more, from the same result and in no time
+(`lib/speech/doubt.ts`). For each sound Pronunciada says how much better the
+recording fits with it than without it (`llr_del`), and than with the best other
+sound in its place (`llr_sub`). Their mean over a phrase that was doubted by mistake
+is about −2, and over another phrase about −11. From −5.5 on the doubt is dropped,
+and each word gets the number of its least clear sound. A word below −7 was probably
+another one, and never gets more than its lowered number. A phrase below −5.5 has no
+score, as before.
+
+Measured in December 2026 with short phrases, one to ten words, that natives read
+([LSVSC](https://huggingface.co/datasets/doof-ferb/LSVSC) and
+[FLEURS](https://huggingface.co/datasets/google/fleurs), both CC BY 4.0). The limits
+were chosen on half of the speakers. These are the others:
+
+| The recording | Tries | No score from Pronunciada | Nor from the app |
+| --- | --- | --- | --- |
+| The phrase | 271 | 41 | 8 |
+| Another phrase of the same length | 270 | 241 | 237 |
+| The phrase with one word exchanged | 166 | 42 | 19 |
+| Another language | 63 | 53 | 53 |
+| Noise, a hum or silence | 72 | 72 | 72 |
+
+- In the 33 phrases that now have a score, 136 of 144 words are clear. The exchanged
+  word is in 1 of 23. In the 4 other phrases with a score, half of the words are.
+- In Dutch, Indonesian and Polish, without limits of their own, 7 of 238 phrases have
+  no score instead of 16, and none of 207 others got one.
+- Most phrases were cut out of longer readings that Pronunciada had matched, and only
+  words that it had found clear there. Nobody was learning the language: how often a
+  learner gets no score isn't known.
+
+`node cloud/sounds/doubt.mjs <folder> vi` measures again. It says itself what the
+folder needs.
+
 ## Single sounds
 
 Under a word are its sounds as tiles, and for Vietnamese and Mandarin its tone. A
@@ -191,6 +232,7 @@ app their address (`lib/server/speech-files.ts`, `speechHosts` in `lib/server/si
 `lib/speech/judged.ts` name one version, and the address in `speech-files.ts` its
 files; `tests/server/sounds.test.ts` compares. `VI_RULES` in `sounds.py` is the
 file that the order of the accents was written for: look at its changes first.
+Then measure again ("When the judge doubts"): the limits are those of this version.
 
 To test with the real judge, put `model.onnx`, `pronunciada-fr.bin`, `fr.wav` and
 `fr.target.json` from Pronunciada's page into a folder and name it:

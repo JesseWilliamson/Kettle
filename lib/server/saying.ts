@@ -126,7 +126,7 @@ export function saidText(question: SayQuestion, { reading, tries = 1 }: Answer) 
     return `The user chose "Not now" for ${id}: they haven't said the phrase, which shows nothing about them. Go on without speaking, and don't ask them to say anything again until they want to.`;
   const sent = `The user said "${escaped(phrase.text)}" (${languageName(phrase.lang)}) for ${id} and sent it ${tries === 1 ? "on the first try" : `after ${tries} tries`}.`;
   if (isOther(reading))
-    return `${sent}\nThe program that judges couldn't match the recording to the phrase, so there is no result. That is often its own mistake, such as with an accent, a quiet voice or noise, and the card told them so. Don't say or suggest that they said it wrong. Let them compare their recording with the voice by ear, and go on.`;
+    return `${sent}\nThe program that judges couldn't match the recording to the phrase, so there is no result. That can be its own mistake, such as with an accent, a quiet voice or noise, and the card told them so. Don't say or suggest that they said it wrong. Let them compare their recording with the voice by ear, and go on.`;
   const spoken = reading.words.filter((w) => !w.omitted);
   const left = reading.words.filter((w) => w.omitted);
   const list = (words: SpokenWord[], of: (w: SpokenWord) => string) => words.map((w) => `${escaped(w.text)} ${of(w)}`).join(", ");

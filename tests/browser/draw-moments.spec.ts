@@ -191,7 +191,7 @@ test("what was dictated goes with the pictures and when it was said, as far as i
   expect(db.turns[1].timeline.changes).toEqual(first.timeline.changes);
 
   // Most of it is written anew by hand, and what is typed has no pictures.
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await dictate(page, voice(page).mic, "and what about that one");
   await expect(ui.message).toHaveValue("and what about that one");
   // They are made ready as soon as the words are there.
@@ -203,7 +203,7 @@ test("what was dictated goes with the pictures and when it was said, as far as i
   expect(db.turns[2].timeline.changes.length).toBeGreaterThan(0);
   expect(wordsOf(db.turns[2])).toBeUndefined();
   expect(db.turns[2]).not.toHaveProperty("moments");
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await correct(page);
   await ui.message.fill("And what about this?");
   await ui.message.press("Enter");
@@ -274,7 +274,7 @@ test("a message that wasn't taken goes again with its pictures, and without them
   expect(second.timeline).toEqual(first.timeline);
   // A proxy on the way that takes less.
   await page.route("**/chat", (route) => (route.request().postDataJSON().moments ? route.fulfill({ status: 413, body: "Too large" }) : route.fallback()));
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await voice(page).talk.click();
   await voice(page).says("Listening…").waitFor();
   const went = await page.evaluate(() => window.__went.length);
