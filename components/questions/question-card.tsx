@@ -19,6 +19,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DrawButton, PlotButton } from "@/components/draw/panel";
 import { GoingOut, padRow } from "@/components/draw/picture";
+import { SayQuestion } from "@/components/speech/say-question";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
@@ -60,7 +61,12 @@ const MAX_ANSWER_TEXT = 10_000;
 // As in the composer: on touch screens Return adds a line and the button sends.
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export function QuestionCard({
+export function QuestionCard({ question, ...rest }: QuestionCardProps) {
+  if (question.kind !== "say") return <Asked question={question} {...rest} />;
+  // Nothing drawn goes with something said.
+  return <SayQuestion {...rest} question={question} onSubmit={(answer) => rest.onSubmit(answer, {})} />;
+}
+function Asked({
   question,
   padKey,
   chatId,
@@ -73,7 +79,7 @@ export function QuestionCard({
   disabled = false,
   skipped = false,
   onSubmit,
-}: QuestionCardProps) {
+}: QuestionCardProps & { question: Exclude<Question, { kind: "say" }> }) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   // Unset until they set it, so the middle is only sent when it was meant.

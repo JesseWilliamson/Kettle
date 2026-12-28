@@ -142,6 +142,14 @@ test("a sketch is mentioned where it stands, by the first sentence of what it sh
   expect(createReader().unplaced(["s_Sket00000001"])).toEqual(["There’s a sketch on the screen."]);
 });
 
+test("of a marked phrase only the words are said, never its meaning", () => {
+  const text = 'Say [xin chào](say:vi "hello. Used at any time") to anyone. Then smile.';
+  expect(createReader().read(text, true)).toEqual(["Say xin chào to anyone.", "Then smile."]);
+  // The end of a sentence inside the meaning is none, also before it is complete.
+  expect(createReader().read(text.slice(0, 36))).toEqual([]);
+  expect(sayQuestion({ id: "q", kind: "say", question: "Let your voice fall.", phrase: { lang: "vi", text: "xin chào", meaning: "hello" } }), "the card says the phrase itself").toEqual([{ said: "Let your voice fall." }]);
+});
+
 test("a question is read with its options, and nothing that isn't on its card", () => {
   const question = { id: "q", kind: "choice", question: "Is $4$ prime?", options: ["Yes", "No, $4 = 2^2$."], confidence: true, correct: 1, explanation: "SECRET" } as Question;
   expect(sayQuestion(question)).toEqual([{ said: "Is four prime?" }, { said: "A: Yes." }, { said: "Or B: No, four equals two squared.", maths: "Or B: No, $4 = 2^2$." }]);

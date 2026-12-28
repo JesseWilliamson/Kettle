@@ -14727,6 +14727,16 @@ font, changed to those of Excalifont, and the outlines of some letters and signs
 
 lib/maths/hand.ts holds outlines of Excalifont (SIL Open Font License 1.1).
 
+Pronunciada 1.6.0, https://pronunciada.dev
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+It judges how a phrase was said, in the browser, and works out how it should
+sound, on the server (cloud/sounds). Used as it is, but for the order of the
+Vietnamese accents. The browser fetches its speech model, a modified copy of
+zipa-small-crctc-500k from ZIPA (Zhu et al., https://github.com/lingjzhu/zipa),
+CC BY 4.0. Its pronunciations for Italian, Portuguese and Russian are derived
+from Wiktionary (Wiktionary contributors, CC BY-SA 4.0), those for Hebrew from
+DictaBERT by Dicta (CC BY 4.0).
+
 node_modules/highlight.js/LICENSE
 BSD 3-Clause License
 

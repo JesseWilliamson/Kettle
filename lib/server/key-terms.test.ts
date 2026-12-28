@@ -35,6 +35,15 @@ test("in another language only names and what is in bold count", () => {
   expect(terms).not.toContain("verändert");
 });
 
+test("phrases of a language being learnt go along whole, and never as loose words", () => {
+  const taught = say("assistant", '**Hello** is [xin chào!](say:vi "hello"), and with a verb [tôi muốn học tiếng Việt với bạn](say:vi "I want to learn Vietnamese with you").');
+  const phrase = { id: "q_1", kind: "say", question: "Fall on chào.", phrase: { lang: "vi", text: "cảm ơn bạn" } } as const;
+  expect(keyTerms(chat(say("user", "Hi"), taught), graph())).toEqual(["xin chào"]);
+  expect(keyTerms(chat(say("user", "Hi"), taught, say("user", "ok"), say("assistant", "", { question: phrase })), graph())).toEqual(["cảm ơn bạn", "xin chào"]);
+  const open = { id: "q_2", kind: "open", question: "How do you say that?", confidence: false } as const;
+  expect(keyTerms(chat(say("user", "Hi"), taught, say("user", "ok"), say("assistant", "", { question: open })), graph()), "it may be the answer").toEqual([]);
+});
+
 test("the newest come first, once each, and there are few", () => {
   const many = Array.from({ length: 60 }, (_, i) => "then there is also the zygo" + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26)) + "phyte").join(", ");
   const terms = keyTerms(chat(say("assistant", "It has eigenvectors."), say("user", "ok"), say("assistant", "An eigenvector and a homeomorphism.")), graph());

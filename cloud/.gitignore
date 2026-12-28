@@ -1,5 +1,6 @@
 bundle/
 node_modules/
 lambda.zip
+sounds.zip
 SHA256SUMS
 .dev-data/

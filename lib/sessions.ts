@@ -213,7 +213,8 @@ export class Session {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
-    const files = readyFiles(this.view.files);
+    // Files don't go with something said aloud: they wait for the next message.
+    const files = messages.at(-1)?.question?.kind === "say" ? [] : readyFiles(this.view.files);
     // The answered card shows this message, so it needs no text of its own.
     const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...(files.length ? { files } : {}), ...sentDrawing(along) };
     this.begin(user, { chatId, answer, ...turnFiles(files), ...turnDrawing(along) }, { files: this.without(files) });

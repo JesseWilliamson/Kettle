@@ -25,6 +25,11 @@ const areas = {
     tests: ["question-card", "questions-in-chat", "voice", "conversation", "read-aloud"],
     pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
+  speech: {
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech))/,
+    tests: ["speech"],
+    pictures: ["saying a phrase", "phrases in a reply"],
+  },
   draw: {
     files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting)|public\/excalidraw)/,
     tests: ["draw", "draw-maths", "draw-teacher", "draw-timeline"],
@@ -60,7 +65,7 @@ const areas = {
   databases: { files: /^(components\/database|lib\/(databases?|schema\/database))/, tests: ["databases"], pictures: ["databases"] },
   notes: { files: /^(components\/notes|lib\/(notes|editor|schema\/notes))/, tests: ["notes", "note-editor", "databases", "pdf", "sidebar", "knowledge"], pictures: ["notes", "PDF", "knowledge"] },
   "at-work": { files: /^(components\/shell\/at-work|lib\/at-work)/, tests: ["at-work"], pictures: ["agents at work"] },
-  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
+  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample|speech\/(languages|learning)))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components|app)\/(auth|home)\//, tests: ["addresses", "sign-in", "home"], pictures: ["sign-in", "home"] },
   dev: { files: /^(components\/lab|app\/(v2\/)?lab|lib\/(lab|figures|schema\/lab|server\/(dev|fakes|lab))|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };

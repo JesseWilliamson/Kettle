@@ -392,7 +392,7 @@ test("AI chat answers from the graph, keeps history on the server and never extr
   assert.doesNotMatch(first.system[0].text, /20\d\d-|infinitely many prime numbers/);
   assert.match(first.messages[0].content[0].text, /^Today is 20\d\d-\d\d-\d\d\.[^]*\[\[n_[^]*There are infinitely many prime numbers\./);
   assert.equal(first.messages[0].content[1].text, "Why are there infinitely many primes?");
-  // The teacher's question tools follow the graph tools on every request, all strict.
+  // The teacher's question tools follow the graph tools on every request, strict but for the last.
   assert.deepEqual(first.tools.map((t) => t.name), [
     "search_graph",
     "get_proposition",
@@ -403,10 +403,11 @@ test("AI chat answers from the graph, keeps history on the server and never extr
     ...(process.env.NEXT_SERVER ? ["start_pathway", "update_pathway", "open_attachment", "use_whiteboard", "use_calculator", "add_proposition", "look_up", "draw_sketch", "draw_mermaid", "read_sketch"] : []),
     "ask_multiple_choice",
     "ask_open",
+    ...(process.env.NEXT_SERVER ? ["ask_to_say"] : []),
   ]);
   assert.ok(first.tools.every((t) => t.eager_input_streaming && t.input_schema));
   const asking = first.tools.filter((t) => t.name.startsWith("ask_"));
-  assert.ok(asking.every((t) => t.strict && t.input_schema.additionalProperties === false));
+  assert.ok(asking.every((t) => !!t.strict === (t.name !== "ask_to_say") && t.input_schema.additionalProperties === false));
   // One constant system prompt: the chat prompt, a blank line, the teaching section.
   assert.match(first.system[0].text, /never invent one\.[^]*\n\nTeaching\n\nYou are the user's teacher\./);
   assert.equal(first.system.length, 1);
