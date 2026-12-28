@@ -548,12 +548,14 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const arrow = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     const followed = mark?.on ? mark : left;
+    const { lead } = store.getState();
     if (arrow?.[0] && followed) stroll(followed, -arrow[0] * (e.shiftKey ? 20 : 4));
     else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40));
     else if (e.key === "+" || e.key === "=") zoom(1 / STEP);
     else if (e.key === "-") zoom(STEP);
     else if (e.key === "0" || e.key === "Home") pad.home();
-    else if (e.key === "Escape" && (mark || opened.length || store.getState().lead)) clear();
+    else if (e.key === "Escape" && (mark || opened.length || lead)) clear();
+    else if ((e.key === "Backspace" || e.key === "Delete") && lead) pad.remove(lead);
     else return;
     e.preventDefault();
     e.stopPropagation();

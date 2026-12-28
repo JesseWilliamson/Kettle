@@ -152,6 +152,24 @@ test("what is open on one curve stays while another is read off", async ({ open 
   await expect(plot.labels).toHaveCount(0);
 });
 
+test("a curve that was clicked goes with Delete, and Undo brings it back", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // Nothing is in hand after a click on the paper.
+  await plot.click(-8, -6);
+  await page.keyboard.press("Delete");
+  expect(await plot.rows()).toHaveLength(2);
+  for (const key of ["Delete", "Backspace"]) {
+    await plot.click(2.5, 2.25);
+    await page.keyboard.press(key);
+    expect(await plot.rows()).toEqual(["y=-x"]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(plot.rows).toEqual(["y=x^2-4", "y=-x"]);
+    await plot.shows(DARK.accent);
+  }
+});
+
 test("a point that runs on a curve says where it is, not where the pointer is", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(a,a^2)", "a=1");
