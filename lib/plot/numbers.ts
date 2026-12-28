@@ -11,11 +11,23 @@ export function written(v: number, digits = 6): string {
   if (Math.abs(v) === Infinity) return v > 0 ? "∞" : "−∞";
   if (!v) return "0";
   const size = Math.floor(Math.log10(Math.abs(v)));
-  if (size >= Math.max(digits, 9) || size < -5) {
-    const [times, power] = v.toExponential(Math.min(digits, 6) - 1).split("e");
-    return `${minus(String(Number(times)))} × 10${raised(Number(power))}`;
-  }
+  if (size >= Math.max(digits, 9) || size < -5) return inPowers(v, Math.min(digits, 6));
   return minus(String(Number(v.toPrecision(digits))));
+}
+function inPowers(v: number, digits: number) {
+  const [times, power] = v.toExponential(digits - 1).split("e");
+  return `${minus(String(Number(times)))} × 10${raised(Number(power))}`;
+}
+/** A number read off where a pixel is this wide: three digits more than a pixel tells, however far from 0 it is. So two places beside each other never read the same. */
+export function readOff(v: number, pixel: number): string {
+  if (!Number.isFinite(v) || !(pixel > 0 && pixel < Infinity)) return written(v);
+  const decimals = 3 - Math.floor(Math.log10(pixel));
+  const near = Number(v.toFixed(Math.min(100, Math.max(0, decimals))));
+  const size = Math.floor(Math.log10(Math.abs(near)));
+  // A tenth of a pixel where the plot is as near as it goes. More digits than this are the computer's, not the number's.
+  const most = 14;
+  if (near && (size < -5 || size >= most || (size >= 9 && decimals <= 0))) return inPowers(near, Math.min(most, Math.max(1, size + 1 + decimals)));
+  return written(near, most);
 }
 export const minus = (text: string) => text.replace("-", "−");
 
@@ -56,17 +68,21 @@ export function axisStep(least: number, axis: Axis = {}): { step: number; minor:
   while (step / 2 >= times) [step, minor] = [step / 2, 2];
   return { step: step * Math.PI, minor };
 }
+/** What π is divided by in an answer. */
+const PARTED = [1, 2, 3, 4, 6, 8, 12];
+/** π/2 or −3π/4, if it is one: `off` by no more than this share. Nothing else that is worked out comes as close. */
+export function partOfPi(v: number, unders: readonly number[] = PARTED, off = 1e-10): string | undefined {
+  const times = v / Math.PI;
+  for (const under of unders) {
+    const n = Math.round(times * under);
+    if (!(Math.abs(times * under - n) <= off * Math.max(1, Math.abs(n)))) continue;
+    return n ? `${n < 0 ? "−" : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${under > 1 ? "/" + under : ""}` : "0";
+  }
+}
 /** Enough digits to tell a number from the next one, or as a part of π: 3π/4. */
 export function told(v: number, step: number, axis: Axis = {}) {
-  if (axis.pi) {
-    const times = v / Math.PI;
-    for (const under of [1, 2, 3, 4, 6, 8, 12, 24, 48, 96]) {
-      const n = Math.round(times * under);
-      if (Math.abs(times * under - n) > 1e-7 * Math.max(1, Math.abs(n))) continue;
-      return n ? `${n < 0 ? "−" : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${under > 1 ? "/" + under : ""}` : "0";
-    }
-  }
-  return written(v, Math.min(12, Math.max(1, Math.floor(Math.log10(Math.abs(v) || step) + 1e-9) - Math.floor(Math.log10(step) + 1e-9) + (axis.step ? 3 : 1))));
+  const part = axis.pi && partOfPi(v, [...PARTED, 24, 48, 96], 1e-7);
+  return part || written(v, Math.min(12, Math.max(1, Math.floor(Math.log10(Math.abs(v) || step) + 1e-9) - Math.floor(Math.log10(step) + 1e-9) + (axis.step ? 3 : 1))));
 }
 /** The lines and numbers of one axis of the flat plot: with `log`, `span` and all places are powers of ten. `least` is how far apart numbers should be. */
 export type Marks = { bold: number[]; fine: number[]; named: { at: number; text: string; /** Which one it is, for leaving some out. */ n: number }[] };
@@ -114,8 +130,25 @@ export function snapped(v: number, pixel: number) {
   const step = 10 ** Math.floor(Math.log10(Math.max(pixel, 1e-300) * 4));
   return Number((Math.round(v / step) * step).toPrecision(12));
 }
+/** The roundest number at most half a pixel away: 2, 2.3 or 2.31, never 2.3148. What is dragged or followed stays under the pointer then. */
+export function roundest(v: number, pixel: number) {
+  const half = pixel / 2;
+  if (!Number.isFinite(v) || !(half > 0 && half < Infinity)) return v;
+  const first = Math.floor(Math.log10(Math.max(Math.abs(v), half))) + 1;
+  // A number has 17 digits at most: where a pixel is less than its last one, it stays as it is.
+  for (let power = first; power > first - 18; power--) {
+    const step = 10 ** power;
+    const near = Math.round(v / step) * step;
+    if (Math.abs(near - v) <= half) return Number(near.toPrecision(15)) + 0;
+  }
+  return v;
+}
 /** The same on an axis of powers of ten, where `u` is one and a pixel is this much of one. */
-export const snappedOn = (log: boolean, u: number, pixel: number) => (log ? Math.log10(snapped(10 ** u, 10 ** u * Math.LN10 * pixel)) : snapped(u, pixel));
+export function roundestOn(log: boolean, u: number, pixel: number) {
+  if (!log) return roundest(u, pixel);
+  const near = Math.log10(roundest(10 ** u, 10 ** u * Math.LN10 * pixel));
+  return Number.isFinite(near) ? near : u;
+}
 /** What somebody writes as the step of an axis: 0.5, π/4, 2pi. */
 export function stepFrom(text: string): Pick<Axis, "step" | "pi"> | undefined {
   const plain = text.replace(/\s|\*/g, "").replace(/[−–]/g, "-").replace(",", ".").replace(/pi/i, "π");

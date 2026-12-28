@@ -303,7 +303,7 @@ const groups: [string, [string, ...string[]][]][] = [
   ]],
   ["On the plot", [
     ["Zoom", "Wheel", "+", "−"],
-    ["Zoom one axis", "Shift+drag"],
+    ["Stretch an axis", "Shift+drag it"],
     ["Move around", "Drag", "Arrows"],
     ["Back to the start", "0"],
     ["Read off a curve", "Press on it"],
