@@ -58,6 +58,10 @@ learnbetter.dev is registered at Namecheap, whose nameservers for it are those o
 
 `openrouter_secret_arn` lets people choose models that aren't Claude (`lib/server/openrouter.ts`). It works as the one for voice: the key goes into Secrets Manager by hand, and only its ARN into `terraform.tfvars`. Set a credit limit on the key at OpenRouter.
 
+## Speaking practice
+
+`speech_sounds = true` makes the function that works out how a phrase sounds. It is off by default. Run `npm run package:sounds` first; it needs uv and zip. The function has a role of its own that may only log. [SPEECH.md](../SPEECH.md) says what it is for.
+
 ## Rollback
 
 Keep the previous ZIP for rollback. Restore it as ../lambda.zip and plan again. The stack has prevent_destroy enabled. Removing its resource block removes that safeguard. Deleting the stack retains the data bucket, which can continue to incur charges. Never destroy the stack as a routine pause.

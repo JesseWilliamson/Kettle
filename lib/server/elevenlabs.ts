@@ -3,7 +3,7 @@
 // connection, for one of the two, and says nothing about who asked. It is void
 // after its use or 15 minutes.
 // https://elevenlabs.io/docs/api-reference/single-use/create
-import { languageName, type Accent, type LibraryQuery, type VoiceChoice } from "@/lib/schema/voice";
+import { languageName, voiceLanguage, type Accent, type LibraryQuery, type VoiceChoice } from "@/lib/schema/voice";
 import { keyOf } from "./secret";
 
 /** What a pass is for, and the longest its connection may last (seconds). */
@@ -216,4 +216,15 @@ export async function voicePass(use: VoiceUse): Promise<{ token: string }> {
   const { token } = await ask("single-use-token/" + kinds[use], "POST");
   if (typeof token !== "string" || !token) throw Error("ElevenLabs gave no pass");
   return { token };
+}
+
+/** The model that says a language best: a phrase to learn from is worth a second's
+    wait, and is made once. The one that reads replies is the quicker v4 Turbo. */
+export const PHRASE_MODEL = "eleven_v4";
+/** Even, as somebody who says it for others to repeat. */
+const PHRASE_SETTINGS = { stability: 0.6, similarity_boost: 0.75 };
+/** A phrase as MP3. `lang` is given, as one or two words could be of several. */
+export async function speech(voice: string, lang: string, text: string): Promise<Buffer> {
+  const r = await send(`text-to-speech/${voice}?output_format=mp3_44100_128`, "POST", { text, model_id: PHRASE_MODEL, language_code: voiceLanguage(lang), voice_settings: PHRASE_SETTINGS }, 25_000);
+  return Buffer.from(await r.arrayBuffer());
 }

@@ -6,7 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { EMBED_HTML, EMBED_PATH, embedHeaders, embedUrl } from "@/lib/server/interactive/embed";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "@/lib/server/interactive/loader";
-import { chatOrigin, interactiveUrl, originFor, securityHeaders, siteOrigin, voiceHost } from "@/lib/server/site";
+import { chatOrigin, interactiveUrl, originFor, securityHeaders, siteOrigin, speechHosts, voiceHost } from "@/lib/server/site";
 
 const refuse = (status: number, body: object = {}, headers = {}) =>
   NextResponse.json(body, { status, headers: { ...securityHeaders, ...headers } });
@@ -34,8 +34,10 @@ const isFile = (path: string) => files.has(path) || path.startsWith("/_next/stat
 const policyOf = (scripts: string) => `script-src ${scripts}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 const filePolicy = policyOf("'self'");
 // A worker answers to the policy of its own script, not to the page's, and all
-// of them start from one file of Next's.
-const chunkPolicy = policyOf("'self'") + "; connect-src 'self'";
+// of them start from one file of Next's. The one that judges speech
+// (lib/speech/ear.worker.ts) runs WebAssembly and fetches its model. A page's
+// own scripts gain nothing from this: the page's policy counts for them.
+const chunkPolicy = policyOf("'self' 'wasm-unsafe-eval'") + "; connect-src 'self' " + speechHosts;
 const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
 /** Shown until sign-in has been configured. */
 const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learnbetter</title><h1>Learnbetter</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;

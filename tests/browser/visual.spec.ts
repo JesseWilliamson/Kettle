@@ -24,6 +24,7 @@ import { nothing, review } from "../support/review";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
+import { askToSay, early, greeted, longPhrase, longSaid, mismatched, speaking, speakStill, still, teach } from "../support/ear";
 import { plotting } from "../support/plot";
 import { say } from "../support/speech";
 
@@ -200,6 +201,50 @@ state("questions", async ({ open, options, shot }) => {
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
+state("saying a phrase", async ({ open, options, shot }) => {
+  const asked = (script?: any, more = {}) => askToSay(open as any, { ...options, ...speaking(script), ...more });
+  const said = async ({ page, card: c }: any) => {
+    await c.record.click();
+    await speakStill(page, c);
+    await page.clock.runFor(1_000);
+    await still(page);
+  };
+  const short = await asked({ readings: [early(greeted)] });
+  await shot(short.page, "say-ask");
+  await said(short);
+  await shot(short.page, "say-result");
+  await short.card.details.click();
+  await still(short.page);
+  await shot(short.page, "say-details");
+  const long = await asked({ readings: [early(longSaid)] }, { phrase: longPhrase });
+  await said(long);
+  await shot(long.page, "say-long");
+  const offline = await asked({ state: { at: "failed", why: "offline" } });
+  await said(offline);
+  await shot(offline.page, "say-offline");
+  const unmatched = await asked({ readings: [mismatched] });
+  await said(unmatched);
+  await shot(unmatched.page, "say-unmatched");
+  const answered = await asked(undefined, { answer: { reading: greeted, tries: 2 } });
+  await answered.card.root.page().getByRole("radio").nth(1).check({ force: true });
+  await shot(answered.page, "say-answered");
+  await shot((await asked(undefined, { answer: {} })).page, "say-not-now");
+});
+state("phrases in a reply", async ({ open, options, shot }) => {
+  const { page, phrase, about, practice: c } = await teach(open as any, { ...options, ...speaking({ readings: [early(greeted)] }) });
+  await phrase("xin chào anh").click();
+  await about.waitFor();
+  await page.clock.runFor(2_000);
+  await shot(page, "phrase");
+  await about.getByRole("button", { name: "Practise" }).click();
+  await c.record.click();
+  await speakStill(page, c);
+  await page.clock.runFor(1_000);
+  await still(page);
+  await page.mouse.move(0, 0);
+  await shot(page, "phrase-practised");
+});
+
 state("answered questions", async ({ open, options, shot }) => {
   const asked = (question: any, more = {}) => ask(open as any, question, { ...options, ...more });
   const done = await asked(pendulum, { answer: ramblingAnswer });
@@ -760,6 +805,10 @@ state("settings", async ({ open, shot }) => {
   const voices = await open({ at: "/settings/voice", service: elevenService() });
   await voices.page.getByText("100 voices").waitFor();
   await shot(voices.page, "settings-voice");
+  await voices.page.getByLabel("Add a language").selectOption("Vietnamese");
+  await voices.page.getByRole("button", { name: "Use Hien" }).waitFor();
+  await voices.page.getByText("Listening is free").scrollIntoViewIfNeeded();
+  await shot(voices.page, "settings-voice-language");
 });
 
 state("account and usage", async ({ open, shot, phone }) => {

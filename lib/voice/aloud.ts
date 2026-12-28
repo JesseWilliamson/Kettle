@@ -2,6 +2,7 @@
 // put in words, and what only works on a screen is mentioned instead. The text
 // is cut into sentences as it streams in, never inside a formula or a code block.
 import type { Question } from "@/lib/schema/chat";
+import { unmarked } from "@/lib/speech/marks";
 import { sayMaths } from "./maths";
 import { sayNumbers } from "./numbers";
 
@@ -30,7 +31,7 @@ export function holdsMaths(source: string) {
 /** One line or sentence of Markdown as it is said, or with `written` only
     without its Markdown. */
 export function sayText(source: string, nameOf: NameOf = () => undefined, written = false): string {
-  let text = source;
+  let text = unmarked(source);
   // Formulas and code are put aside, so that nothing below changes them.
   const kept: string[] = [];
   const keep = (said: string) => " " + String.fromCharCode(0xe000 + kept.push(said) - 1) + " ";
@@ -200,7 +201,8 @@ export function createReader(nameOf: NameOf = () => undefined) {
   };
 }
 
-/** A question as it is asked aloud. It gets only what is on the card. */
+/** A question as it is asked aloud. It gets only what is on the card. The phrase
+    of something to say isn't read: the card says it in its language's voice. */
 export function sayQuestion(question: Question, nameOf?: NameOf): Sentence[] {
   const out: Sentence[] = createReader(nameOf).read(question.question, true).map(({ to: _, ...sentence }) => sentence);
   if (question.kind === "choice")

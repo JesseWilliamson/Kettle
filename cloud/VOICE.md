@@ -57,7 +57,7 @@ note says so quietly. Where there is neither, the buttons aren't there.
   `wss://api.elevenlabs.io` directly, which `proxy.ts` allows only with a key.
 - **What it costs** counts towards the account's monthly AI budget; see below.
 - **What it gets**: sound while someone dictates or talks, the words that are read
-  aloud, and up to 30 technical terms of
+  aloud, phrases of a language someone is learning, and up to 30 technical terms of
   the chat (below). No name, address, notes
   or ids. Learnbetter never keeps the sound.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
@@ -86,9 +86,11 @@ Each pass to hear comes with the technical terms of the chat (`key-terms.ts`, by
 rules, no model): rare words, names such as "Krebs cycle", and what the teacher set
 in bold, the newest and most special first, at most 30. They come only from the
 teacher's words that the page shows (`publicChat`) and, near what the chat cites,
-from propositions that chats alone put in the graph. What the person wrote, their
+from propositions that chats alone put in the graph. In a language lesson the newest
+phrases that the teacher marked come first, up to ten, so that they are heard right
+in the middle of an English sentence. What the person wrote, their
 name and address, and replies that read or cite their notes are left out. While a
-question is open, nothing comes from the graph, and no word of its key or of the
+question is open, nothing comes from the graph, no phrase is added, and no word of its key or of the
 propositions it tests, even if it is in the chat already; options all count alike.
 
 The page sends them as `update_keyterms` before the first sound, not as `keyterms`
@@ -104,8 +106,8 @@ cycle on the bays"). Everyday sentences with "bays" and "crabs … cycle" stayed
 
 ## What it costs
 
-Sound is $0.22 an hour, $0.05 more with key terms, and reading $0.04 per 1,000 characters
-(`VOICE_RATES` in `lib/server/usage.ts`). Both go into the same monthly budget as the model
+Sound is $0.22 an hour, $0.05 more with key terms, reading $0.04 per 1,000 characters,
+and phrases of a language $0.08 (`VOICE_RATES` in `lib/server/usage.ts`). Both go into the same monthly budget as the model
 (`AI_MONTHLY_USD`), and Settings → Usage & limits shows the voice's part. When the
 budget is used up there is no pass: the browser listens and reads from the next
 sentence on, and a note says why. A connection that is open is never cut for it.
@@ -147,8 +149,9 @@ ElevenLabs keeps for good, and then the browser's.
   shares. ElevenLabs' premade voices aren't offered, because they end on 31 December 2026.
 - **Choosing** one that isn't there adds it first, as only those can read. The plan
   limits how many there are, so another can be removed (`/v2/voice/remove`): only one that
-  came from the library, not the chosen one, and not Adam Tyler or Talia. Somebody else
-  here who had chosen it hears Adam Tyler.
+  came from the library, not the chosen one, not one that says the phrases of a language
+  (below), and not Adam Tyler or Talia. Somebody else here who had chosen it hears Adam
+  Tyler.
 - **Samples** are ElevenLabs' own and cost nothing. The page gives the id of a voice, and
   `/v2/voice/sample` fetches it, without the key, from ElevenLabs' addresses only and at
   most 3 MB. The one after it in the list is fetched ahead.
@@ -156,6 +159,43 @@ ElevenLabs keeps for good, and then the browser's.
 Adding and removing were tested only against a scripted service. ElevenLabs doesn't document
 its error for a full plan, so any code with "limit" is taken for one, and a refusal
 without a known code mentions it as a possible reason.
+
+## Phrases of a language
+
+Somebody who learns a language hears its phrases in a voice of its own, best a native
+one. **Settings → Languages** (`components/settings/language-settings.tsx`) has the languages,
+the accent of each and its voice, kept as `learning` in `voice.json`
+(`lib/server/voices.ts`, `/v2/voice/learning`).
+
+- **Accents** are in `lib/speech/languages.ts`, with how ElevenLabs' voices are
+  labelled for each. The first is where a language starts: Hanoi for Vietnamese. They
+  are those the judge knows (SPEECH.md): it would mark down a phrase learnt from a
+  voice with another accent. So another accent also needs another voice, and the one
+  before is let go.
+- **Choosing a voice** goes the way above: the same library, limits and errors
+  (`components/settings/voice-picker.tsx`). It opens with the language and the accent as
+  filters, and any other voice can still be found, since every voice speaks all
+  languages of the model. "Northern" is wider than Hanoi: a search for "hanoi" finds those
+  whose description names it.
+- **Saying it** (`lib/server/speaking.ts`, `/v2/voice/say`): Eleven v4, which says a
+  language best, where replies are read by the quicker v4 Turbo. The language is
+  always given, since one or two words could be of several. The sound is kept in
+  `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
+  the same phrase is paid for once. The server makes it and knows its length, so
+  nobody has to report what was used.
+- **Without a voice for the language** the one that reads replies says it: one of another
+  language doesn't bring its accent along. The same when the chosen one was withdrawn.
+
+A phrase of 20 characters costs $0.0016. Half an hour with 30 new phrases is about
+600 characters, or $0.05, and hearing them again is free.
+
+**In a conversation** the usual voice reads marked phrases like the rest of a reply.
+For the native one, a reply would have to be cut at each mark, since v4 takes one
+voice per connection; the phrases asked for ahead of time, as each takes a second or
+two; and two sources of sound played in turn, which stop together when somebody
+interrupts. Hearing expects one language. Scribe v3 Live can follow a change of
+language inside a sentence (`multilang_mode`), but ElevenLabs says that short phrases
+are then more often wrong and other people's talk gets in: try it on real speech first.
 
 ## Words for the ear
 

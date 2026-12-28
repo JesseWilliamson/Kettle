@@ -13,7 +13,9 @@ import type { Agent } from "./schema/agents";
 import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
-import type { LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
+import type { Learning, Phrase } from "./schema/speech";
+import type { LearningChange, LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
+import type { SpeechFiles, Target } from "./speech/judged";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -285,6 +287,18 @@ export const api = {
     if (!r.ok) throw new ApiError(fallback(r.status), r.status);
     return r.arrayBuffer();
   },
+  /** `/v2/voice/learning` — the languages being learnt, after a change when one is given. */
+  learning: (change?: LearningChange) => call<{ learning: Learning[] }>("/v2/voice/learning", { change }, 30_000),
+  /** `/v2/voice/say` — a phrase in its language's voice (MP3). */
+  async say({ lang, text }: Phrase) {
+    const r = await accountFetch("/v2/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang, text }), signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new ApiError((await r.json().catch(() => ({}))).error || fallback(r.status), r.status);
+    return r.arrayBuffer();
+  },
+  /** `/v2/speech/sounds` — the sounds a phrase should have. */
+  phraseSounds: ({ lang, text }: Phrase, accent?: string) => call<{ target: Target }>("/v2/speech/sounds", { lang, text, accent }).then((r) => r.target),
+  /** `/v2/speech/files` — where to get what judges a language. */
+  speechFiles: (lang: string) => call<SpeechFiles>("/v2/speech/files", { lang }),
   /** `/v2/voice/maths` — a sentence with maths as it is said, or null. */
   spokenMaths: (text: string) => call<{ said: string | null }>("/v2/voice/maths", { text }, 6_000),
   /** `/v2/handwriting` — what was just written by hand on the whiteboard, or null when that isn't certain. Pictures are PNGs in base64. */
