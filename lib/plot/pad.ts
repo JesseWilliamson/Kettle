@@ -272,6 +272,12 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       if (name) patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
     },
     act,
+    /** A point is taken: the sliders it goes with stop, or it would run away from the hand. */
+    grasp(id: string) {
+      const { readings, playing } = get();
+      const names = readings[id]?.moves?.by.map((m) => typeof m === "object" && "slider" in m && m.slider) ?? [];
+      for (const row of playing) if (names.includes(readings[row]?.name ?? "")) play(row, false);
+    },
     setSlider: (id: string, slider: Slider) => patch<Maths>(id, { slider }),
     play,
     /** An empty row after this one, or at the end, with the caret in it. */

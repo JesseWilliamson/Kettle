@@ -371,6 +371,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const line = column === undefined ? undefined : store.getState().readings[row]?.lines?.[column]?.[point.point ?? 0];
       doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, waits: touch || !!store.getState().readings[row]?.click, mark: markOf(point), ...(line === undefined ? {} : { cell: [column!, line] }) };
       pad.settle();
+      pad.grasp(row);
       take(row);
       put(markOf(point), !touch);
       hold(markOf(point));

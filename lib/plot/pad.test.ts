@@ -168,6 +168,15 @@ test("a slider that plays runs between its ends, and is one step to undo", async
   pad.undo();
   expect(latexes()).toEqual(["a=0"]);
 });
+test("a point that is taken stops the sliders it goes with, and no others", async () => {
+  const { pad, latexes, read, id } = make("(a,2)", "a=1", "b=1");
+  await read();
+  pad.play(id(1));
+  pad.play(id(2));
+  await vi.waitFor(() => expect(latexes()[1]).not.toBe("a=1"));
+  pad.grasp(id(0));
+  expect([...pad.store.getState().playing]).toEqual([id(2)]);
+});
 test("a best fit takes letters that are free", async () => {
   const { pad, latexes, read, id } = make("m=2");
   pad.addTable([["1", "2"], ["2", "4"]]);
