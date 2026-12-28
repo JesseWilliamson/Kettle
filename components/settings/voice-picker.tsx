@@ -75,8 +75,11 @@ export function VoicePicker({ settings, chosen, onSettings, onUse, ...start }: L
         action="Remove"
         run={async () => {
           onSettings(await api.removeVoice(removing!.id));
-          // Its row is gone, and the focus with it.
-          setTimeout(() => yours.current?.focus(), 50);
+          // Its row is gone, and the focus with it. A tab that gets it opens, so not if they went somewhere else already.
+          setTimeout(() => {
+            const at = document.activeElement;
+            if (!at || at === document.body || at.closest("[role=alertdialog]")) yours.current?.focus();
+          }, 50);
         }}
       >
         The voice leaves the ElevenLabs account, for everything that uses it. While it’s in the library, you can choose it again.
