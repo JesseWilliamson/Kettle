@@ -237,12 +237,14 @@ function dictate(sentences: string[]) {
   return { state, ends, words, record };
 }
 
+const said = ["one", "two"].map((text) => ({ text, at: expect.any(Number) }));
+
 test("dictation that loses its service writes down the words it had", async () => {
   const { state, ends, record } = dictate(["one two three", "", ""]);
   state.cutAfter = 2;
   state.refuse.push("", "quota_exceeded");
   await record(1500);
-  expect(ends).toEqual([{ text: "one two", trouble: "down" }]);
+  expect(ends).toEqual([{ text: "one two", said, trouble: "down" }]);
   clean(state);
 });
 
@@ -258,7 +260,7 @@ test("it never stays open: neither after a long time nor in silence", async () =
   await record(400);
   await record(SILENCE_MS + 1000, 0);
   expect(words).toEqual(["one", "one two"]);
-  expect(ends).toEqual([{ text: "one two", trouble: "silence" }]);
+  expect(ends).toEqual([{ text: "one two", said, trouble: "silence" }]);
   clean(state);
 });
 

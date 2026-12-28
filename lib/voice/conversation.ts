@@ -36,6 +36,8 @@ export type Partner = {
   busy(): boolean;
   /** `show` is given what the reply puts on the whiteboard or the calculator, to be run when the voice has come that far. */
   subscribe(changed: () => void, show: (run: () => void) => void): () => void;
+  /** They have probably finished, with these words: what goes along can be made ready. */
+  soon?(words: Word[]): void;
   /** Sends what was said, with whatever is attached. False when it couldn't. */
   send(text: string, words: Word[]): Promise<boolean>;
   stop(): void;
@@ -50,6 +52,8 @@ export const THINKING_MS = 4_200;
 /** Quiet after a service has said that the person has finished: they may add
     something, as people do who explain. */
 export const SURE_MS = 1_500;
+/** Quiet after which they have probably finished, where no service says so. */
+const SOON_MS = 600;
 /** The longest quiet a service that decides itself is waited for. */
 const SILENT_MS = 8_000;
 /** A noise without a word for this long was nobody, and costs money. */
@@ -96,6 +100,8 @@ export function createConversation(
   let wordsAt = 0;
   /** The service says that the person has finished. */
   let theirEnd = false;
+  /** The words with which they had probably finished. */
+  let enough = "";
   /** The last piece had its words before it ended. */
   let knew = false;
   /** What was said in this turn, piece by piece; undefined while it is written. */
@@ -151,7 +157,7 @@ export function createConversation(
   }
   function begin() {
     clearTimeout(waiting);
-    words = "";
+    words = enough = "";
     const heardAt = (times = createTimes());
     wordsAt = now();
     theirEnd = false;
@@ -166,6 +172,7 @@ export function createConversation(
       turn() {
         if (part !== mine) return;
         theirEnd = true;
+        soon();
         // The voice takes a second to get ready, and a reply may be faster.
         if (!silent) speaker.prepare?.();
         check();
@@ -207,6 +214,11 @@ export function createConversation(
     else if (started) begin();
     check();
   }
+  function soon() {
+    if (!words || words === enough) return;
+    enough = words;
+    partner.soon?.([...spoken.flatMap((piece) => piece ?? []), ...times.of(words, part?.when?.())]);
+  }
   /** Ends the turn once it has been quiet for long enough. */
   function check() {
     if (ended || muted || lent) return;
@@ -219,6 +231,7 @@ export function createConversation(
       // decides after all.
       if (!words && transcriber.turns && at - wordsAt > WORDLESS_MS) return held ? goOn() : listen();
       const pause = unfinished(words) ? THINKING_MS : !transcriber.turns || !words ? PAUSE_MS : theirEnd ? SURE_MS : SILENT_MS;
+      if (!transcriber.turns && hearing.quietFor(at) >= SOON_MS) soon();
       return void (hearing.quietFor(at) >= pause && endPart());
     }
     if (!words) {
@@ -226,6 +239,7 @@ export function createConversation(
       if (held && at - wordsAt > THINKING_MS) goOn();
       return;
     }
+    if (at - wordsAt >= SOON_MS) soon();
     const pause = unfinished(words) ? THINKING_MS : PAUSE_MS;
     // Words arrive after they are said, so without a level it waits a little
     // more, and also for a voice too quiet to stand out from the room.

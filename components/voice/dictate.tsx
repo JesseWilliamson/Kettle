@@ -24,7 +24,7 @@ export function useBox(box: Box) {
         enabled: () => latest.current.enabled(),
         chat: () => latest.current.chat?.(),
         taught: () => latest.current.taught?.() ?? [],
-        put: (text) => latest.current.put(text),
+        put: (text, said) => latest.current.put(text, said),
       }),
     [box.id, box.main],
   );

@@ -9,6 +9,7 @@ import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
 import { voice } from "@/lib/voice";
 import { stopSample } from "@/lib/voice/sample";
 import { HandwritingSetting } from "./handwriting-setting";
+import { MomentsSetting } from "./moments-setting";
 import { Panel, Problem } from "./panel";
 import { VoicePicker } from "./voice-picker";
 import { VoiceRow } from "./voice-row";
@@ -19,6 +20,7 @@ export function VoiceSettings() {
     <>
       {voiceHost ? <Voices /> : <Panel>In a conversation, and when you press “Read aloud”, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
       <HandwritingSetting />
+      <MomentsSetting />
       <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">
         Learning a language? Its accent {voiceHost ? "and the voice for its phrases are" : "is"} under{" "}
         <ViewLink to={{ view: "settings", section: "languages" }} className="font-[550] text-brand-ink hover:underline">

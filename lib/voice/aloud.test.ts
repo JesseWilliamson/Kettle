@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/schema/chat";
+import { writes } from "@/tests/support/writing";
 import { createReader as reading, hasWords, holdsMaths, onScreen, sayQuestion, sayReply, sayText, type Sentence, shortPieces } from "./aloud";
 import { sayMaths } from "./maths";
 
@@ -271,6 +272,19 @@ test("a question is read with its options, and nothing that isn't on its card", 
   const question = { id: "q", kind: "choice", question: "Is $4$ prime?", options: ["Yes", "No, $4 = 2^2$."], confidence: true, correct: 1, explanation: "SECRET" } as Question;
   expect(sayQuestion(question)).toEqual([{ said: "Is four prime?" }, { said: "A: Yes." }, { said: "Or B: No, four equals two squared.", maths: "Or B: No, $4 = 2^2$." }]);
   expect(sayQuestion({ id: "q", kind: "open", question: "Why?", confidence: true, placeholder: "Not said" })).toEqual([{ said: "Why?" }]);
+});
+
+test("of something to write, what stands there is read, each language by its voice, and never the answer", () => {
+  const said = (task: keyof typeof writes) => sayQuestion(writes[task] as Question).map((s) => (s.lang ? s.lang + ": " : "") + s.said);
+  expect(said("translate")).toEqual(["Write this in Vietnamese", "I drink coffee with milk."]);
+  expect(said("gap")).toEqual(["Fill the gap", "I like coffee."]);
+  expect(said("own")).toEqual(["Say what you drink in the morning.", "Use uống."]);
+  expect([said("understand"), said("copy")]).toEqual([
+    ["What does this mean?", "vi: Tôi không uống nước."],
+    ["Write this by hand", "vi: đường"],
+  ]);
+  // The card plays these: the page doesn't have their words.
+  expect([said("listen"), said("dictation")]).toEqual([["Listen.", "What does it mean?"], ["Write what you hear"]]);
 });
 
 test("long sentences become pieces a voice can finish", () => {

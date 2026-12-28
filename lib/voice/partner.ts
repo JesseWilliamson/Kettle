@@ -2,14 +2,15 @@
 // aloud of its replies.
 import { chatPad, drawings } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
-import { takeAlong } from "@/lib/plot/drafts";
 import type { LocalMessage, Session } from "@/lib/sessions";
 import { isLearning } from "@/lib/speech/learning";
 import { taughtIn } from "@/lib/speech/lesson";
 import { speaks } from "@/lib/speech/voice";
 import { lookup } from "@/lib/store";
+import { getReady, takeSaid } from "@/lib/timeline/along";
 import { listenIn } from "@/lib/timeline/pointer";
 import { readFrom, readNoMore } from "@/lib/timeline/reader";
+import { askFidelity } from "@/lib/timeline/shoot";
 import { type Apart, type NameOf, sayReply } from "./aloud";
 import type { Partner } from "./conversation";
 
@@ -56,6 +57,7 @@ export function partnerOf(session: Session): Partner {
       const pad = () => chatPad(session.view.chatId);
       listenIn(pad);
       readFrom(drawings.live()?.scene() ?? drawings.state(pad()).draft?.scene ?? []);
+      askFidelity();
       const off = session.subscribe(changed);
       return () => {
         session.aloud = false;
@@ -65,11 +67,11 @@ export function partnerOf(session: Session): Partner {
         off();
       };
     },
+    soon: (words) => getReady(chatPad(session.view.chatId), words),
     async send(text, words) {
       // What is attached, drawn and plotted goes along, as it does with typed messages.
       // What is being typed stays.
-      const pad = chatPad(session.view.chatId);
-      const along = await takeAlong(pad);
+      const along = await takeSaid(chatPad(session.view.chatId), words);
       const sent = session.send(text, undefined, { ...along, spoken: true, words });
       // Nothing that was said is lost.
       if (!sent) session.setDraft((session.view.draft + " " + text).trim());

@@ -3,7 +3,8 @@
 // being the one a language starts with: a voice with another one would teach
 // sounds that then score badly. `find` is what the owners of ElevenLabs' voices
 // label that accent with, and `said` what they call it in the description.
-export type Accent = { name: string; find: string[]; said?: string };
+// `judged` is there where Pronunciada doesn't know an accent: the one it goes by.
+export type Accent = { name: string; find: string[]; said?: string; judged?: string };
 type Language = { name: string; accents?: Accent[]; /** Tones tell its words apart. */ tones?: true };
 
 const LANGUAGES: Record<string, Language> = {
@@ -19,7 +20,7 @@ const LANGUAGES: Record<string, Language> = {
     name: "Spanish",
     accents: [
       { name: "Latin American", find: ["latin american", "mexican", "colombian"] },
-      { name: "European", find: ["peninsular"] },
+      { name: "European", find: ["peninsular"], judged: "Latin American" },
     ],
   },
   fi: { name: "Finnish" },
@@ -52,7 +53,7 @@ const LANGUAGES: Record<string, Language> = {
     accents: [
       { name: "Hanoi", find: ["northern"], said: "hanoi" },
       { name: "Saigon", find: ["southern"], said: "saigon" },
-      { name: "Huế", find: ["central"], said: "huế" },
+      { name: "Huế", find: ["central"], said: "huế", judged: "Saigon" },
     ],
   },
   zh: { name: "Mandarin Chinese", tones: true, accents: [{ name: "Standard", find: ["beijing mandarin", "standard"] }] },
@@ -76,3 +77,21 @@ export const accentsOf = (code: string): Accent[] => own(code)?.accents ?? [];
 export const hasTones = (code: string): boolean => !!own(code)?.tones;
 /** The accent it is taught in until another one is chosen. */
 export const firstAccent = (code: string): string | undefined => accentsOf(code)[0]?.name;
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** The accent somebody means, by its name or as its voices are labelled: "Saigon", "southern". */
+export const accentCalled = (code: string, text: string): string | undefined =>
+  accentsOf(code).find(({ name, find }) => [name, ...find].some((called) => plain(text).includes(plain(called))))?.name;
+
+/** What people call a language, in English and in itself. */
+const names = new Map(
+  languages.map((lang) => {
+    let own = "";
+    try {
+      own = new Intl.DisplayNames(lang, { type: "language" }).of(lang) ?? "";
+    } catch {}
+    const words = [...new Set([languageName(lang).split(" ").at(-1)!, ...(lang === "zh" ? ["Mandarin"] : []), own])].filter((name) => name.length > 1);
+    return [lang, new RegExp(`(?<![\\p{L}\\p{M}])(?:${words.map((w) => w.replace(/[^\p{L}\p{M}\s]/gu, ".")).join("|")})(?![\\p{L}\\p{M}])`, "iu")];
+  }),
+);
+/** The languages that a text names. */
+export const languagesNamed = (text: string): string[] => languages.filter((lang) => names.get(lang)!.test(text));

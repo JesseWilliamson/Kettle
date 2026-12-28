@@ -7,8 +7,10 @@
 import { create } from "zustand";
 import { accountId, voiceHost } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
+import type { Word } from "@/lib/schema/timeline";
 import { isLearning, loadLearning } from "@/lib/speech/learning";
 import { sayAnew, spoken } from "@/lib/speech/voice";
+import { askFidelity } from "@/lib/timeline/shoot";
 import { createKept } from "./again";
 import type { Sentence } from "./aloud";
 import { browserTranscriber, type Recognition } from "./browser-speech";
@@ -116,7 +118,8 @@ export type Box = {
   enabled: () => boolean;
   /** The one the shortcut uses when the focus is nowhere in particular. */
   main?: boolean;
-  put: (text: string) => void;
+  /** `said`: its words with when they were said, where that is known. */
+  put: (text: string, said?: Word[]) => void;
 } & Place;
 const boxes = new Map<string, Box>();
 let dictation: Dictation | undefined;
@@ -159,13 +162,15 @@ export const voice = {
     begin();
     finishing = false;
     place = box;
+    // On the home page there is nobody to ask for.
+    if (accountId) askFidelity();
     // The box may be gone when the words arrive, but it still knows its text.
     const mine: Dictation = createDictation(parts, {
       phase(phase) {
         set((s) => ({ dictating: { box: box.id, phase, words: s.dictating?.words ?? "" } }));
       },
       words: (words) => set((s) => (s.dictating ? { dictating: { ...s.dictating, words } } : s)),
-      over({ text, trouble, again }) {
+      over({ text, said, trouble, again }) {
         const retry = () => {
           if (get().dictating || get().talking) return;
           dictation = mine;
@@ -178,7 +183,7 @@ export const voice = {
           // Otherwise what was said about another tab stays.
           trouble: trouble ? { code: trouble, again: again && retry } : get().trouble,
         });
-        if (text?.trim()) box.put(text);
+        if (text?.trim()) box.put(text, said);
         // Still talking: the browser listens instead.
         if (fallBack(trouble) && !finishing && box.enabled()) {
           voice.dictate(box);

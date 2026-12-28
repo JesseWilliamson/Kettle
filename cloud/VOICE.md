@@ -6,7 +6,9 @@ Two ways to talk, both in the message box, and one to listen (`lib/voice`,
 - **Dictation.** The microphone in the message box, and the one in a question
   card's own box. The words go in at the caret, to be read and edited. Nothing is
   sent. Enter or the tick finishes, Esc or the cross throws it away. The box keeps
-  its size. An answer with dictated words is marked `dictated: true`.
+  its size. An answer with dictated words is marked `dictated: true`. When each word
+  was said stays with the draft, for who worked on the whiteboard or the calculator
+  meanwhile: see "What the model is told". It is known only from when the words arrived.
 - **Conversation.** The waveform, where Send is while the box is empty. It
   listens, sends when the person has finished, reads the reply aloud while it
   streams and listens again. The box says what it is doing; the pill with the
@@ -214,7 +216,8 @@ without a known code mentions it as a possible reason.
 Somebody who learns a language hears its phrases in a voice of its own, best a native
 one. **Settings → Languages** (`components/settings/language-settings.tsx`) has the languages,
 the accent of each and its voice, kept as `learning` in `voice.json`
-(`lib/server/voices.ts`, `/v2/voice/learning`).
+(`lib/server/voices.ts`, `/v2/voice/learning`). Claude saves a language there too, with
+how much they know and what they want it for (TEACHER.md, "Teaching a language").
 
 - **Accents** are in `lib/speech/languages.ts`, with how ElevenLabs' voices are
   labelled for each. The first is where a language starts: Hanoi for Vietnamese. They
@@ -231,7 +234,8 @@ the accent of each and its voice, kept as `learning` in `voice.json`
   always given, since one or two words could be of several. The sound is kept in
   `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
   the same phrase is paid for once. The server makes it and knows its length, so
-  nobody has to report what was used.
+  nobody has to report what was used. What a question has them listen to is fetched
+  with the chat's and the question's id instead: the page must not know the words yet.
 - **Without a voice for the language** the one that reads replies says it: one of another
   language doesn't bring its accent along. The same when the chosen one was withdrawn.
 
@@ -252,6 +256,9 @@ v4 Turbo takes one voice for each connection:
 - The usual voice reads a phrase that can't be made or is more than 2.5 s late.
 - Phrases in the browser's language stay in their sentence, unless they are learning that.
 - The browser's own voices do the same, where it has one for the language.
+- Of something to write, the heading is read, what stands there in their own language, and
+  a sentence to understand or to copy in its voice (`sayQuestion`), never the answer. What
+  is to be listened to is played by the card itself, since the page doesn't have the words.
 
 **Hearing two languages.** Where someone talks in a chat about a language they learn, the
 address names it as a further one (`secondary_languages`), next to the browser's. A chat is
@@ -288,6 +295,10 @@ A turn from a conversation has `aloud: "spoken" | "typed"`. The `ChatFeature` in
 `lib/server/conversation.ts` turns it into a note for that turn: the reply will be
 read aloud, so keep it short and speakable, and spoken words may be misheard. It
 is not stored with the message or shown.
+
+Who works on the whiteboard or the calculator and talks or dictates sends more: what they
+did and when, between their words, and pictures of what stood there meanwhile, also of what
+they have erased since. See "What happened when" in TEACHER.md.
 
 ## Older messages
 

@@ -298,12 +298,21 @@ export function createReader(nameOf: NameOf = () => undefined, apart: Apart = ()
 
 /** A question as it is asked aloud. It gets only what is on the card. */
 export function sayQuestion(question: Question, nameOf?: NameOf, apart: Apart = () => true): Sentence[] {
-  const out: Sentence[] = createReader(nameOf, apart).read(question.question, true).map(({ to: _, ...sentence }) => sentence);
-  // What there is to hear in another language comes after what to do: here the
-  // phrase of something to say. What of something to write is read belongs here too.
-  if (question.kind === "say") {
-    const { text, lang } = question.phrase;
-    out.push({ said: text, ...(apart(lang) && { lang }) });
+  const read = (text: string) =>
+    createReader(nameOf, apart)
+      .read(text, true)
+      .map(({ to: _, ...sentence }) => sentence);
+  const out: Sentence[] = read(question.question);
+  // What there is to hear in another language comes after what to do.
+  const hear = ({ text, lang }: { text: string; lang: string }) => void out.push({ said: text, ...(apart(lang) && { lang }) });
+  if (question.kind === "say") hear(question.phrase);
+  if (question.kind === "write") {
+    const { task, lang, shown, meaning } = question;
+    // The page doesn't have the sentence of something to listen to: the card plays it.
+    if ((task === "understand" || task === "copy") && shown) hear({ text: shown, lang });
+    // What stands there in their own language, and never the answer.
+    const theirs = task === "translate" ? shown : meaning;
+    if (theirs) out.push(...read(theirs));
   }
   if (question.kind === "choice")
     question.options.forEach((option, i) => {

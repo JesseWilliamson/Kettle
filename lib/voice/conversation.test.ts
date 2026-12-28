@@ -25,6 +25,8 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     sent: [] as string[],
     /** The words of the last message with their times. */
     timed: [] as { text: string; at: number }[],
+    /** Each time they had probably finished: what they had said. */
+    ready: [] as string[],
     show: (_: () => void) => {},
     stopped: 0,
     muted: false,
@@ -77,6 +79,7 @@ function setUp({ live = false, shares = true, micFails = undefined as Trouble | 
     reply: () => t.reply,
     busy: () => t.busy,
     subscribe: (changed, show) => ((t.changed = changed), (t.show = show), () => (t.changed = () => {})),
+    soon: (words) => void t.ready.push(words.map((w) => w.text).join(" ")),
     async send(text, words) {
       t.sent.push(text);
       t.timed = words;
@@ -483,6 +486,7 @@ test("dictation with a streaming service: its turns end nothing, and a failure c
   ends[0].again();
   await vi.advanceTimersByTimeAsync(200);
   expect(ends[1].text).toBe("two words more");
+  expect(ends[1].said.map((w: { text: string }) => w.text)).toEqual(["two", "words", "more"]);
   expect(state).toMatchObject({ broken: [], open: 0 });
 });
 
@@ -528,6 +532,43 @@ test("dictation: words, none, a failure that can be tried again, and cancelling"
   cancelled.dictation.finish();
   await vi.advanceTimersByTimeAsync(10);
   expect(cancelled.ends).toEqual([{}]);
+});
+
+test("dictation: when each word was said, as far as that is known", async () => {
+  const begun = Date.now();
+  const dictate = (when?: () => { text: string; at: number }[]) => {
+    const ends: any[] = [];
+    let words!: (text: string) => void;
+    const dictation = createDictation(
+      {
+        shares: false,
+        openMic: async () => ({ level: () => 0, mute() {}, close() {} }),
+        transcriber: { ownMic: true, turns: false, start: (on) => ((words = on.words!), { hear() {}, cancel() {}, finish: async () => "this bit is wrong", when }) },
+      },
+      { phase() {}, over: (end) => ends.push(end) },
+    );
+    return { dictation, ends, words: (text: string) => words(text) };
+  };
+  const live = dictate();
+  await vi.advanceTimersByTimeAsync(3000);
+  live.words("this bit");
+  await vi.advanceTimersByTimeAsync(5000);
+  live.words("this bit is wrong");
+  live.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  const { said } = live.ends[0];
+  expect(said.map((w: any) => w.text)).toEqual(["this", "bit", "is", "wrong"]);
+  for (const [i, [from, to]] of [[2, 3], [2, 3], [7, 8], [7, 8]].entries()) expect(said[i].at - begun, said[i].text).toSatisfy((ms: number) => ms >= from * 1000 && ms <= to * 1000);
+  const exact = ["this", "bit", "is", "wrong"].map((text, i) => ({ text, at: begun + i * 1000 }));
+  const service = dictate(() => exact);
+  service.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(service.ends[0].said).toEqual(exact);
+  const silent = dictate();
+  await vi.advanceTimersByTimeAsync(3000);
+  silent.dictation.finish();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(silent.ends[0], "only the text at the end: it would be a guess").toEqual({ text: "this bit is wrong", trouble: undefined });
 });
 
 test("maths is put in better words while something else is read, and nobody waits for them for long", async () => {
@@ -670,6 +711,29 @@ test("a message has the times of its words, over all its pieces", async () => {
   expect(t.timed.every((w, i) => !i || w.at >= t.timed[i - 1].at)).toBe(true);
   // From when they came, so only nearly.
   expect(Math.abs(t.timed[3].at - begun)).toBeLessThan(1200);
+});
+
+test("what goes along is made ready once they have probably finished, and again if they go on", async () => {
+  const own = setUp({ live: true });
+  await own.pass(500);
+  own.t.words("yes it");
+  await own.pass(400);
+  own.t.words("yes it does");
+  await own.pass(500);
+  expect(own.t.ready, "the next word may still come").toEqual([]);
+  await own.pass(500);
+  own.t.words("yes it does because it");
+  await own.pass(1500);
+  expect(own.t.ready).toEqual(["yes it does", "yes it does because it"]);
+  expect(own.t.sent, "well before it goes").toEqual([]);
+  const { t, pass } = setUp({ service: streamingService(["why is that", "I mean here"]).transcriber });
+  await pass(1000);
+  await pass(1000, VOICE);
+  await pass(1300);
+  expect([t.ready, t.sent], "the service says so").toEqual([["why is that"], []]);
+  await pass(1000);
+  expect(t.sent).toEqual(["why is that"]);
+  expect(t.ready).toHaveLength(1);
 });
 
 test("what the reply shows waits for the voice to come to the sentence before it", async () => {

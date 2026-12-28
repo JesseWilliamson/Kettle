@@ -312,6 +312,10 @@ test("another accent needs another voice, and undo brings the one before back", 
   await vietnamese.getByRole("button", { name: "Change the voice for Vietnamese" }).waitFor();
   expect(db.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: "v_hien" }]);
   await expect(vietnamese.getByRole("radio", { name: "Hanoi" })).toBeChecked();
+  // The judge doesn't know every accent.
+  await expect(vietnamese).toContainText("you’re judged by its sounds.");
+  await vietnamese.getByRole("radio", { name: "Huế" }).click();
+  await expect(vietnamese).toContainText("you’re judged by Saigon sounds. Some that are right can score low.");
 });
 
 test("a language is removed and brought back, and others are added with the keyboard", async ({ open }) => {

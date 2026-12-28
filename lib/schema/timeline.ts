@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 /** Milliseconds of the page's clock. */
-const At = z.number().int().min(0).max(1e14);
+export const At = z.number().int().min(0).max(1e14);
 const id = z.string().min(1).max(60);
 export const Change = z.object({
   at: At,
