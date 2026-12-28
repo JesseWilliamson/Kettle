@@ -114,8 +114,18 @@ export function snapped(v: number, pixel: number) {
   const step = 10 ** Math.floor(Math.log10(Math.max(pixel, 1e-300) * 4));
   return Number((Math.round(v / step) * step).toPrecision(12));
 }
+/** The roundest number at most half a pixel away: 2, 2.3 or 2.31, never 2.3148. What is dragged or followed stays under the pointer then. */
+export function roundest(v: number, pixel: number) {
+  const half = pixel / 2;
+  if (!(half > 0 && half < Infinity)) return v;
+  for (let power = Math.floor(Math.log10(Math.max(Math.abs(v), half))) + 1; ; power--) {
+    const step = 10 ** power;
+    const near = Math.round(v / step) * step;
+    if (Math.abs(near - v) <= half) return Number(near.toPrecision(12)) + 0;
+  }
+}
 /** The same on an axis of powers of ten, where `u` is one and a pixel is this much of one. */
-export const snappedOn = (log: boolean, u: number, pixel: number) => (log ? Math.log10(snapped(10 ** u, 10 ** u * Math.LN10 * pixel)) : snapped(u, pixel));
+export const roundestOn = (log: boolean, u: number, pixel: number) => (log ? Math.log10(roundest(10 ** u, 10 ** u * Math.LN10 * pixel)) : roundest(u, pixel));
 /** What somebody writes as the step of an axis: 0.5, π/4, 2pi. */
 export function stepFrom(text: string): Pick<Axis, "step" | "pi"> | undefined {
   const plain = text.replace(/\s|\*/g, "").replace(/[−–]/g, "-").replace(",", ".").replace(/pi/i, "π");

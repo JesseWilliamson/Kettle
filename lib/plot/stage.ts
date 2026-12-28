@@ -3,11 +3,11 @@
 // has changed.
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
-import { snappedOn, written } from "./numbers";
+import { roundestOn, written } from "./numbers";
 import { canMove } from "./sheet";
 import { holds, layersOf, paintPlot, type Layer } from "./paint";
 import { onPicture } from "./pictures";
-import { nearLine, nearPoint, onGraph } from "./near";
+import { nearLine, nearPoint, onGraph, traced } from "./near";
 import type { Pad } from "./pad";
 import type { Span } from "./state";
 import { further, wheeled } from "./wheel";
@@ -41,7 +41,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const look = (next: Shown) => pad.look({ view: kept(next, covered) });
   const logs = () => logsOf(plot().settings);
   /** On a number that reads well. */
-  const snap = (u: number, axis: "x" | "y", pixel: number) => snappedOn(logs()[axis], u, pixel);
+  const snap = (u: number, axis: "x" | "y", pixel: number) => roundestOn(logs()[axis], u, pixel);
   /** The numbers at a place, which is in powers on an axis of powers. */
   const said = (x: number, y: number) => place(numberAt(logs().x, x), numberAt(logs().y, y));
   /** Rows with a point that can be dragged, and columns of tables, as "row column". */
@@ -155,30 +155,44 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     return { X: e.clientX - box.left, Y: e.clientY - box.top };
   };
 
-  /** Follows a graph with the pointer's x, and any other line to the place nearest by. */
+  /** Reads a graph at one place along its axis: about, and exactly as soon as the worker has it. */
+  function readAt(on_: Layer, u: number, about = onGraph(on_, u)) {
+    const { shape, row, look } = on_;
+    if (!about || shape.as !== "line" || !shape.graph) return;
+    const up = shape.graph.across === "y";
+    const mine = ++version;
+    put({ ...about, row, color: look.color, on: on_ });
+    void work.value(row, shape.graph.curve, u).then((w) => {
+      if (w !== undefined && mine === version && mark?.on === on_) put(up ? { ...mark, x: w, y: u } : { ...mark, x: u, y: w });
+    });
+  }
+  /** Follows a line to the place near the pointer. */
   function follow(on_: Layer, X: number, Y: number) {
+    version++;
     const s = now();
-    const [x, y] = unitsAt(s, X, Y);
-    const color = on_.look.color;
-    const { shape, row } = on_;
-    if (shape.as === "line" && shape.graph) {
-      const up = shape.graph.across === "y";
-      const near = spots().find((p) => Math.abs((up ? down(s, p.y) - Y : across(s, p.x) - X)) < 5 && Math.hypot(across(s, p.x) - X, down(s, p.y) - Y) < 60 && onLine(on_, p.x, p.y, s));
-      if (near) return put({ ...near, row, color, on: on_ });
-      const u = up ? snap(y, "y", s.py / 2) : snap(x, "x", s.px / 2);
-      const found = onGraph(on_, u);
-      if (!found) return;
-      const mine = ++version;
-      put({ ...found, row, color, on: on_ });
-      void work.value(row, shape.graph.curve, u).then((w) => {
-        if (w !== undefined && mine === version && mark?.on === on_) put(up ? { ...mark, x: w, y: u } : { ...mark, x: u, y: w });
-      });
-      return;
-    }
-    const near = nearLine([on_], s, X, Y, Infinity);
-    const spot = spots().find((p) => Math.hypot(across(s, p.x) - X, down(s, p.y) - Y) < 8);
-    if (spot) put({ ...spot, row, color, on: on_ });
-    else if (near) put({ x: snap(near.x, "x", s.px / 4), y: snap(near.y, "y", s.py / 4), row, color, on: on_ });
+    const near = traced(on_, s, X, Y);
+    if (!near) return;
+    const { shape, row, look } = on_;
+    const spot = spots().find((p) => Math.hypot((p.x - near.x) / s.px, (p.y - near.y) / s.py) < 5 && onLine(on_, p.x, p.y, s));
+    if (spot) return put({ ...spot, row, color: look.color, on: on_ });
+    if (shape.as !== "line" || !shape.graph) return put({ x: snap(near.x, "x", s.px / 4), y: snap(near.y, "y", s.py / 4), row, color: look.color, on: on_ });
+    // Half a pixel along the graph is less than that along the axis where it is steep.
+    const [dx, dy] = near.way.map((d) => Math.abs(d) / Math.hypot(...near.way));
+    const u = shape.graph.across === "y" ? snap(near.y, "y", s.py * dy) : snap(near.x, "x", s.px * dx);
+    readAt(on_, u, onGraph(on_, u) ?? near);
+  }
+  /** On along a line with the keys, by so many pixels. It stops once at each point worth knowing. */
+  function stroll(on_: Layer, { x, y }: Mark, by: number) {
+    const s = now();
+    const { shape, row, look } = on_;
+    if (shape.as !== "line" || !shape.graph) return follow(on_, across(s, x) + by, down(s, y));
+    const up = shape.graph.across === "y";
+    const [from, to] = up ? [y, y + by * s.py] : [x, x + by * s.px];
+    const along = (p: { x: number; y: number }) => ((up ? p.y : p.x) - from) / (to - from);
+    const [spot] = spots().filter((p) => along(p) > 1e-6 && along(p) <= 1.25 && onLine(on_, p.x, p.y, s)).sort((a, b) => along(a) - along(b));
+    if (!spot) return readAt(on_, snap(to, up ? "y" : "x", (up ? s.py : s.px) / 2));
+    version++;
+    put({ ...spot, row, color: look.color, on: on_ });
   }
   const onLine = (layer: Layer, x: number, y: number, s: Shown) => !!nearLine([layer], s, across(s, x), down(s, y), 2);
 
@@ -358,10 +372,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   function key(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const arrow = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    if (arrow && mark?.on && arrow[0]) {
-      const s = now();
-      follow(mark.on, across(s, mark.x) - arrow[0] * (e.shiftKey ? 20 : 4), down(s, mark.y));
-    } else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40));
+    if (arrow && mark?.on && arrow[0]) stroll(mark.on, mark, -arrow[0] * (e.shiftKey ? 20 : 4));
+    else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40));
     else if (e.key === "+" || e.key === "=") zoom(1 / STEP);
     else if (e.key === "-") zoom(STEP);
     else if (e.key === "0" || e.key === "Home") pad.home();

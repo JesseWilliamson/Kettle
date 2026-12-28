@@ -87,6 +87,21 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
   }).toPass();
 });
 
+test("a trace stays near the pointer where a curve is steep, and in sight", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2-4");
+  await plot.shows(DARK.accent);
+  await plot.move(3, 5);
+  await page.mouse.down();
+  await expect(plot.readout).toHaveText("(3, 5)");
+  // The curve at x = 4 is far above: the dot goes to the side of the pointer instead.
+  await plot.move(4, 5);
+  await expect(plot.readout).toHaveText(/^\(3\.0[4-8]\d*, 5\.\d+\)$/);
+  await plot.move(4, 400);
+  await expect(plot.readout).toBeInViewport({ ratio: 1 });
+  await page.mouse.up();
+});
+
 test("points in a table, pasted ones too, and the line that fits them best", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.add("Table");

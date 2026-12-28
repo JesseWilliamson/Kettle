@@ -5,7 +5,7 @@ import { law } from "./chance";
 import { end, start, type Path, type View } from "./curves";
 import { describe } from "./describe";
 import { Engine, type Drawn } from "./engine";
-import { axisStep, marks, snappedOn, stepFrom, told } from "./numbers";
+import { axisStep, marks, roundestOn, stepFrom, told } from "./numbers";
 import { layersOf, thingsOf } from "./paint";
 import { emptyPlot, readPlot, SETTINGS, type Maths, type Row, type Settings, type Table } from "./state";
 import { homeOf, isHome, logsOf, rescaled } from "./view";
@@ -66,7 +66,7 @@ group("the numbers along an axis", () => {
     expect(texts([0, 30], 5, { log: true })).toEqual(["1", "10⁵", "10¹⁰", "10¹⁵", "10²⁰", "10²⁵", "10³⁰"]);
     expect(texts([Math.log10(20), Math.log10(30)], 0.05, { log: true })).toEqual(["20", "25", "30"]);
     expect(told(0, 1, { pi: true })).toBe("0");
-    expect(10 ** snappedOn(true, Math.log10(2.0004), 0.001)).toBeCloseTo(2, 9);
+    expect(10 ** roundestOn(true, Math.log10(2.0004), 0.001)).toBeCloseTo(2, 9);
   });
 });
 
