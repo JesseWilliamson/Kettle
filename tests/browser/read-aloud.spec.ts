@@ -339,6 +339,12 @@ test("while its button is out of sight, a long reply can be stopped above the me
   await ui.scroller.evaluate((el) => (el.scrollTop = 0));
   await expect(pill).toBeVisible();
   const down = (await page.getByRole("button", { name: "Scroll to latest message" }).boundingBox())!;
+  const tall = () => ui.scroller.evaluate((el) => el.scrollHeight);
+  const withThem = await tall();
+  await page.addStyleTag({ content: ".hide-them [data-scroller] > :last-child { display: none }" });
+  await page.evaluate(() => document.body.classList.add("hide-them"));
+  expect(withThem, "the buttons over the messages make no room for themselves").toBe(await tall());
+  await page.evaluate(() => document.body.classList.remove("hide-them"));
   const box = (await pill.boundingBox())!;
   expect(box.y + box.height / 2, "in line with the other button there").toBeCloseTo(down.y + down.height / 2, 0);
   for (const short of [120, 0]) {
