@@ -58,18 +58,22 @@ export function ReadAloud({ message, className }: { message: LocalMessage; class
   );
 }
 
+/** How far below the edge the button above has to be. The end of a card with a question
+    is nearer to it than that: this would lie over what one presses there. */
+const FAR = 160;
 /** Stops it too, while the button above is scrolled out of sight. `room`: what is
     kept free under the last message, for what lies over the end of the messages. */
 export function StopReading({ scroller, room, className }: { scroller: RefObject<HTMLElement | null>; room: number; className: string }) {
   const message = useVoice((s) => s.reading?.message);
+  const waits = useVoice((s) => !!s.talking);
   const [away, setAway] = useState(false);
   useEffect(() => {
     const button = scroller.current?.querySelector("[data-reading]");
     if (!button) return setAway(false);
-    // Behind a note it can't be seen, nor where the messages have faded out.
-    const watch = new IntersectionObserver((seen) => setAway(!seen.at(-1)!.isIntersecting), { root: scroller.current, rootMargin: `0px 0px ${24 - room}px`, threshold: 0.5 });
+    // The edge is where a note begins, or where the messages have faded out.
+    const watch = new IntersectionObserver((seen) => setAway(!seen.at(-1)!.isIntersecting), { root: scroller.current, rootMargin: `0px 0px ${FAR + 24 - room}px`, threshold: 0.5 });
     watch.observe(button);
     return () => watch.disconnect();
   }, [message, room]);
-  return message && away && <ReadingPill className={cn("animate-in border border-input bg-raised shadow-soft duration-[160ms] fade-in-0", className)} />;
+  return message && away && <ReadingPill besides={waits} className={cn("animate-in border border-input bg-raised shadow-soft duration-[160ms] fade-in-0", className)} />;
 }

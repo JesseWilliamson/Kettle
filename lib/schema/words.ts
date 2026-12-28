@@ -43,7 +43,8 @@ export const Checked = z.object({
   /** marks: only marks or tones are wrong. letters: a letter here and there. order:
       the right words in another order. other: only the teacher can tell whether it
       is right. hand: written by hand, which the teacher reads. shown: they asked to
-      see the answer. */
+      see the answer. What a sentence means is right or other: how they spell their
+      own language is no mistake here. */
   how: z.enum(["right", "marks", "letters", "order", "other", "hand", "shown"]),
   /** The right answer, or of several the one nearest to theirs. Of `understand` and
       `listen` it is the meaning. */

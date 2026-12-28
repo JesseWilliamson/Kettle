@@ -180,18 +180,19 @@ export function Conversation({ session, messageId }: { session: Session; message
             })}
           </div>
         )}
-        {/* Over the end of the messages, and above what voice says. */}
-        <div className="sticky bottom-[calc(var(--over,36px)+20px)] z-2 mx-auto h-0 w-[min(760px,calc(100%-40px))] max-sm:w-[calc(100%-28px)]">
+        {/* Over the end of the messages, and above what voice says. It takes no room, and
+            nothing of it may stand out below: that would move the end of the messages. */}
+        <div className="pointer-events-none sticky bottom-[calc(var(--over,36px)+2px)] z-2 mx-auto -mt-9 h-9 w-[min(760px,calc(100%-40px))] *:pointer-events-auto max-sm:w-[calc(100%-28px)]">
           {below && (
             <button
-              className="absolute left-1/2 grid size-9 -translate-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+              className="absolute left-1/2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
               onClick={scrollDown}
               aria-label="Scroll to latest message"
             >
               <ArrowDown className="size-[17px]" />
             </button>
           )}
-          <StopReading scroller={scroller} room={room} className="absolute right-0 -translate-y-1/2" />
+          <StopReading scroller={scroller} room={room} className="absolute top-1/2 right-0 -translate-y-1/2" />
         </div>
       </div>
       <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
