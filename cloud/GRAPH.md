@@ -554,9 +554,10 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
   several, a dot has a mix of their colours (`blended`). A link goes from the
   colour of one end to that of the other. With "Lightness by recall" the colour fades towards the
   background the less something is known, and one never tested is an outline in it.
-  "Colour by recall" takes the colour's place on dots. A name is always shown. It looks for a
-  place near where most of its dots are, clear of dots and names and in sight, and
-  glides there; names push each other aside (`lib/graph-topics.ts`).
+  "Colour by recall" takes the colour's place on dots. A name is always shown. It
+  floats at the middle of its dots as on a soft spring, and dots and other names
+  press it aside (`drift` in `lib/graph-topics.ts`). It never picks a place, so it
+  can't jump.
 - Library: a table of chats and notes, filtered by name or tag. Import files or
   folders here (PDF, Markdown, text, ZIP) and follow their extraction.
 - Note: title, tags and text, in an editor (`NOTES.md`), saved as it is written.

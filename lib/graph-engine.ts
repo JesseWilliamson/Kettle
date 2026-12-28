@@ -733,10 +733,9 @@ export function graphEngine(
       z,
       at: place,
       dots: nodes.filter(visible).map((n) => {
-        const name = nameAlpha(z) > 0.2 ? nameOf(n) : undefined;
-        return { ...place(n), ...(name && { half: name.half * scale, tall: name.tall * scale }) };
+        const name = nameAlpha(z) > 0 ? nameOf(n) : undefined;
+        return { ...place(n), ...(name && { half: name.half * scale, tall: name.tall * scale, shown: nameAlpha(z) }) };
       }),
-      view: { w, h },
       shows: visible,
       lit: spotlight,
       smoothing,

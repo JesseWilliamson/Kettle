@@ -165,6 +165,46 @@ test("every name shows at every zoom, clear of the others, and moves without a j
   for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.abs(a.x - b.x) > (a.width + b.width) / 2 || Math.abs(a.y - b.y) > 14, a.text + " and " + b.text).toBe(true);
 });
 
+test("names stay with their dots while the graph is moved, and only drift while it is zoomed", async ({ open }) => {
+  const { page, rest, run, trace, box } = await openGraph(open, grouped(), { settings: named });
+  const first = await rest();
+  // Dots are drawn in the same order in every frame, and all of them stay in sight here.
+  const place = (name) => first.dots.indexOf(locate(first, name));
+  const topics = Object.fromEntries(first.names.map((n) => [n.text, names(n.text).map(place)]));
+  const [limit, tones] = ["Limit", "Six tones"].map(place);
+  /** Where each name is from the middle of its topic's dots, in the graph's own measure. */
+  const offsets = async () => {
+    const f = await trace();
+    expect(f.dots).toHaveLength(first.dots.length);
+    const wide = distance(f.dots[limit], f.dots[tones]);
+    const mean = (text, axis) => topics[text].reduce((sum, i) => sum + f.dots[i][axis], 0) / topics[text].length;
+    return Object.fromEntries(f.names.map((n) => [n.text, { x: (n.x - mean(n.text, "x")) / wide, y: (n.y - mean(n.text, "y")) / wide }]));
+  };
+  const furthest = (a, b) => Math.max(...Object.keys(a).map((k) => Math.hypot(a[k].x - b[k].x, a[k].y - b[k].y)));
+  const start = await offsets();
+  await page.mouse.move(box.x + box.width - 200, box.y + box.height - 200);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(box.x + box.width - 200 - 5 * i, box.y + box.height - 200 + 3 * i);
+    await run(16);
+    expect(furthest(await offsets(), start), "moved, step " + i).toBeLessThan(0.004);
+  }
+  // Held still first: let go in full swing, the graph would coast off the screen.
+  await run(300);
+  await page.mouse.move(box.x + box.width - 250, box.y + box.height - 170);
+  await page.mouse.up();
+  await run(1500);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  let last = await offsets();
+  for (let i = 0; i < 60; i++) {
+    if (i % 6 === 0) await page.mouse.wheel(0, i < 30 ? 120 : -120);
+    await run(16);
+    const now = await offsets();
+    expect(furthest(now, last), "zoomed, step " + i).toBeLessThan(0.05);
+    last = now;
+  }
+});
+
 test("pressing the graph draws no border around it, coming with Tab does", async ({ open }) => {
   const { page, box } = await openGraph(open, grouped());
   const border = () => page.locator("canvas[tabindex]").evaluate((el) => getComputedStyle(el).boxShadow + " " + getComputedStyle(el).outlineStyle);
