@@ -433,13 +433,15 @@ test("the voice chosen in Settings reads, and is sent one sentence ahead", async
   await expect.poll(() => service.state.open).toBe(0);
   await page.waitForTimeout(400);
   expect(service.state.read, "the rest isn't paid for").toEqual([["The first sentence.", "The second one."]]);
-  db.voices.voice = "v_talia";
-  await page.reload();
+  await go(page, "/settings/voice");
+  await page.getByRole("button", { name: "Use Mark", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Your voice" })).toContainText("Mark");
+  await page.goBack();
   await read(reply).click();
   await sounds.waitFor();
   await read(reply).waitFor({ timeout: 10_000 });
   expect(service.state.read[1]).toEqual(["The first sentence.", "The second one.", "The third one.", "The fourth one."]);
-  expect(service.state.voices).toEqual(["v_adam", "v_talia"]);
+  expect(service.state.voices, "what was made in the voice before isn't heard again").toEqual(["v_adam", "v_library1"]);
   expect(db.voiceUsed, "what was sent is counted").toEqual({ "id-1": service.state.amounts["id-1"] });
   expect(service.state).toMatchObject({ passes: 2, open: 0, broken: [] });
   expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
@@ -470,7 +472,7 @@ test("without a connection the browser's voice reads", async ({ open }) => {
   await expect.poll(() => finished(page)).toHaveLength(4);
 });
 
-test("heard again, a reply begins at once and isn't paid for twice, until another voice is chosen", async ({ open }) => {
+test("heard again, a reply begins at once and isn't paid for twice", async ({ open }) => {
   const service = elevenService({ pace: 20 });
   const { page, ui } = await open({ ...four(), service, init: listenIn });
   const { read, sounds } = reading(page);
@@ -483,13 +485,6 @@ test("heard again, a reply begins at once and isn't paid for twice, until anothe
   const once = await all();
   expect(await all(), "the same sound").toBeCloseTo(2 * once, 3);
   expect(service.state).toMatchObject({ passes: 1, open: 0, read: [["The first sentence.", "The second one.", "The third one.", "The fourth one."]] });
-  await go(page, "/settings/voice");
-  await page.getByRole("button", { name: "Use Mark", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Your voice" })).toContainText("Mark");
-  await page.goBack();
-  await all();
-  expect(service.state.read).toHaveLength(2);
-  expect(service.state.voices).toEqual(["v_adam", "v_library1"]);
 });
 
 test("a connection that breaks off is replaced, and all of the reply is read", async ({ open }) => {

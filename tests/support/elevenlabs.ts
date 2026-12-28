@@ -5,6 +5,7 @@
 // in Playwright's routeWebSocket (app.ts).
 import { RATE } from "../../lib/voice/pcm";
 
+/** How long a message is on its way. */
 const CROSSES_MS = 100;
 export const HOST = "wss://api.elevenlabs.io";
 const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "secondary_languages", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs", "include_timestamps"]);
@@ -70,7 +71,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
   };
   const wrong = (what: string) => state.broken.push(what);
 
-  function connect(address: string, wire: Wire) {
+  function connect(address: string, wire: Wire, crosses = CROSSES_MS) {
     const url = new URL(address);
     const query = Object.fromEntries(url.searchParams);
     if (url.protocol + "//" + url.host !== HOST) wrong("address " + address);
@@ -100,7 +101,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     return {
       message(data: string | ArrayBufferView) {
         // One that was on its way when the service hung up is nobody's mistake.
-        if (ended) return void (Date.now() - endedAt < CROSSES_MS || wrong("a message after the end"));
+        if (ended) return void (Date.now() - endedAt < crosses || wrong("a message after the end"));
         if (typeof data !== "string") return wrong("not text");
         take(JSON.parse(data));
       },
