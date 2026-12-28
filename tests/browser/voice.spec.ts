@@ -26,8 +26,6 @@ test("words go in at the caret to be edited, nothing is sent, and nothing moves"
   await v.finish.waitFor();
   await expect(v.wave).toHaveAttribute("data-source", "level");
   await expect(ui.send, "the message can't go off by accident").toHaveCount(0);
-  await expect(page.getByRole("note")).toContainText("your browser may send the sound to its maker");
-  await page.getByRole("button", { name: "Got it" }).click();
   expect((await places())[0]).toEqual(before[0]);
   await talk(page, true);
   await expect.poll(async () => (await waveHeight(v.wave)) > 8).toBe(true);
@@ -44,11 +42,6 @@ test("words go in at the caret to be edited, nothing is sent, and nothing moves"
   await ui.message.press("Enter");
   await expect.poll(() => db.turns.length).toBe(1);
   expect(db.turns[0]).toEqual({ chatId: "c_PrimeSeed001", text: "So why are there infinitely many exactly?", attachments: [] });
-  // The note shows once.
-  await page.reload();
-  await v.mic.click();
-  await v.finish.waitFor();
-  await expect(page.getByRole("note")).toHaveCount(0);
 });
 
 test("the keyboard starts, finishes and cancels it", async ({ open }) => {
@@ -88,11 +81,8 @@ test("a question card has the same microphone for its own box", async ({ open })
   await say(page, "the period goes with the root");
   await ui.option("It doubles").click();
   await slider.fill("70");
-  await submit.click();
-  await page.getByRole("status").filter({ hasText: "Read what you said, then submit." }).waitFor();
-  await expect(thinking).toHaveValue("the period goes with the root");
-  expect(db.turns, "it is read before it is sent").toEqual([]);
-  await expect(ui.message).toHaveValue("");
+  await expect(thinking, "not before it's finished").toHaveValue("");
+  // One press ends the dictation and sends the answer with it.
   await submit.click();
   await page.getByText("Right, and your reason holds").waitFor();
   expect(db.turns.at(-1)).toMatchObject({ answer: { choice: 1, thinking: "the period goes with the root", dictated: true } });
@@ -270,8 +260,7 @@ test("a service of ours: words show quietly while they are said, then go in the 
   const before = await ui.composer.boundingBox();
   await v.mic.click();
   await v.finish.waitFor();
-  await expect(page.getByRole("note")).toContainText("It also gets the chat’s technical terms");
-  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByRole("note"), "nothing to click away").toHaveCount(0);
   expect(await page.evaluate(() => window.__speech.starts), "the browser's own isn't used").toBe(0);
   await talk(page, true);
   const row = page.getByRole("group", { name: "Dictation" });

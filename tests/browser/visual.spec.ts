@@ -307,14 +307,9 @@ state("options of a drawing", async ({ open, options, shot, phone }) => {
 });
 
 state("dictation", async ({ open, options, shot }) => {
-  const { page } = await open();
-  await voice(page).mic.click();
-  await page.getByRole("note").waitFor();
-  await shot(page, "voice-first-time");
   const card = await ask(open as any, pendulum, options);
   await card.form.getByRole("button", { name: "Dictate" }).click();
-  await page.waitForTimeout(100);
-  await card.page.getByRole("button", { name: "Got it" }).click();
+  await voice(card.page).finish.waitFor();
   await say(card.page, "the period goes with the root of the length");
   await card.page.locator("[data-scroller]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await card.page.clock.runFor(1000);
@@ -325,7 +320,6 @@ state("conversation", async ({ open, shot }) => {
   const v = voice(page);
   await v.talk.click();
   await v.says("Listening…").waitFor();
-  await page.getByRole("button", { name: "Got it" }).click();
   await shot(page, "voice-listening");
   await page.evaluate(() => void (window.__speech.pace = 1e6));
   await say(page, "why are there infinitely many primes");

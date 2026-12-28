@@ -129,8 +129,9 @@ export function QuestionCard({
   };
 
   const place = useRef<number>(undefined);
-  /** Submit was pressed while words were still on their way. */
+  /** Submit was pressed while words were still on their way: they go along once they are here. */
   const early = useRef(false);
+  const [sending, setSending] = useState(false);
   const dictation = {
     id: id + "text",
     root: () => root.current,
@@ -143,7 +144,8 @@ export function QuestionCard({
       place.current = next.caret;
       setText(next.text.slice(0, MAX_ANSWER_TEXT));
       setDictated(true);
-      setNudge(early.current ? "Read what you said, then submit." : "");
+      setNudge("");
+      if (early.current) setSending(true);
       early.current = false;
       if (!onTouch()) el.focus();
     },
@@ -159,7 +161,6 @@ export function QuestionCard({
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (disabled || answered || skipped || Date.now() - lastSent.current < 1000) return;
-    // Its words are read before they are sent.
     if (dictating) {
       early.current = true;
       return voice.finish();
@@ -191,6 +192,15 @@ export function QuestionCard({
     refocus.current = true;
     onSubmit(answer, along);
   }
+
+  useEffect(() => {
+    if (dictating) return;
+    // Nothing was heard, or it failed: then nothing goes.
+    early.current = false;
+    if (!sending) return;
+    setSending(false);
+    void submit();
+  }, [dictating, sending]);
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (dictating && e.target === box.current && dictationKey(e)) return;

@@ -27,7 +27,6 @@ test("a whole conversation: heard, sent, read aloud, heard again", async ({ open
   expect(await ui.composer.boundingBox(), "nothing jumps").toEqual(before);
   expect(await page.evaluate(() => window.__speech.unlocked), "sound is unlocked in the tap").toBe(true);
   expect(await page.evaluate(() => window.__speech.constraints.echoCancellation)).toBe(true);
-  await page.getByRole("button", { name: "Got it" }).click();
   await talk(page, true);
   await say(page, "why are there", maybe("infinitely many"));
   await say(page, "infinitely many primes");

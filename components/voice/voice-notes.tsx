@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MicOff, ShieldCheck, TriangleAlert, VolumeX, X } from "lucide-react";
+import { MicOff, TriangleAlert, VolumeX, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { type Trouble, useVoice, voice } from "@/lib/voice";
@@ -31,7 +31,7 @@ const troubles = (): Record<Trouble, string> => ({
 /** Nothing went wrong; it only needs saying. */
 const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken", "cut", "limit", "budget", "long", "silence", "down", "voice"]);
 
-function Note({ className, role, icon, children }: { className?: string; role: "alert" | "note" | "status"; icon: ReactNode; children: ReactNode }) {
+function Note({ className, role, icon, children }: { className?: string; role: "alert" | "status"; icon: ReactNode; children: ReactNode }) {
   return (
     <div
       role={role}
@@ -47,9 +47,9 @@ function Note({ className, role, icon, children }: { className?: string; role: "
 }
 const action = "h-8 flex-none rounded-lg px-3 text-[13px] font-semibold hover:bg-accent hover:no-underline pointer-coarse:h-11";
 
-/** What voice has to say: what went wrong, or once where the sound goes. */
+/** What voice has to say when something went wrong. */
 export function VoiceNotes() {
-  const { trouble, note } = useVoice((s) => s);
+  const trouble = useVoice((s) => s.trouble);
   if (trouble) {
     const { code, again } = trouble;
     return (
@@ -71,18 +71,5 @@ export function VoiceNotes() {
       </Note>
     );
   }
-  if (note)
-    return (
-      <Note role="note" icon={<ShieldCheck aria-hidden="true" />}>
-        <p>
-          {voice.service()
-            ? "While you talk, the sound goes to ElevenLabs, which turns it into text. In a conversation it reads the replies aloud too. It also gets the chat’s technical terms, to hear them right. Learnbetter never keeps the sound."
-            : "While you talk, your browser may send the sound to its maker (Google, in Chrome), which turns it into text. Learnbetter gets the text and never keeps the sound."}
-        </p>
-        <Button type="button" variant="link" className={action} onClick={voice.closeNote}>
-          Got it
-        </Button>
-      </Note>
-    );
   return null;
 }

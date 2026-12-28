@@ -4,7 +4,7 @@
 // with a chat. One of them at a time, in one tab at a time. Import `voice` to
 // use it and `useVoice` to show it. See cloud/VOICE.md.
 import { create } from "zustand";
-import { accountId, preferences, voiceHost } from "@/lib/account";
+import { accountId, voiceHost } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import { browserTranscriber, type Recognition } from "./browser-speech";
 import { browserSpeaker } from "./browser-voice";
@@ -27,10 +27,8 @@ type VoiceState = {
   talking?: { chat: number; phase: ConversationPhase; muted: boolean; lent?: boolean };
   /** What went wrong, until it is dismissed or voice is used again. */
   trouble?: { code: Trouble; again?: () => void };
-  /** Shown once: where the sound goes. */
-  note: boolean;
 };
-const store = create<VoiceState>()(() => ({ note: false }));
+const store = create<VoiceState>()(() => ({}));
 export const useVoice = store;
 const set = store.setState;
 const get = store.getState;
@@ -117,18 +115,11 @@ const channel = new BroadcastChannel("learnbetter-voice-" + accountId);
 function begin() {
   channel.postMessage("on");
   void keepAwake(true);
-  set({ trouble: undefined, note: false });
-}
-const seen = "learnbetter:voice-note";
-/** Once it listens for the first time, a note says where the sound goes. */
-function tellOnce(phase: string) {
-  if (phase !== "listening" || preferences.getItem(seen)) return;
-  preferences.setItem(seen, "1");
-  set({ note: true });
+  set({ trouble: undefined });
 }
 function ended(patch: Partial<VoiceState>) {
   void keepAwake(false);
-  set({ note: false, ...patch });
+  set(patch);
 }
 
 export const voice = {
@@ -151,7 +142,6 @@ export const voice = {
     const mine: Dictation = createDictation(parts, {
       phase(phase) {
         set((s) => ({ dictating: { box: box.id, phase, words: s.dictating?.words ?? "" } }));
-        tellOnce(phase);
       },
       words: (words) => set((s) => (s.dictating ? { dictating: { ...s.dictating, words } } : s)),
       over({ text, trouble, again }) {
@@ -193,7 +183,6 @@ export const voice = {
     conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
       phase(phase) {
         set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false, lent: s.talking?.lent } }));
-        tellOnce(phase);
       },
       trouble: (code, again) => set({ trouble: { code, again: again && (() => (set({ trouble: undefined }), again())) } }),
       over(code) {
@@ -251,7 +240,6 @@ export const voice = {
     conversation?.end();
   },
   dismiss: () => set({ trouble: undefined }),
-  closeNote: () => set({ note: false }),
   /** How loud the microphone is, 0 to 1, or undefined where that isn't known. */
   level: () => (dictation ?? conversation)?.level(),
   /** When words last arrived in a dictation (ms). */
