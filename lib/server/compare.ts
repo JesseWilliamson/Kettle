@@ -9,12 +9,15 @@ type Why = "same" | "tone" | "mark" | "letter" | "word";
 
 /** Letters that Unicode doesn't take apart into a plain one and a mark. */
 const PLAIN: Record<string, string> = { đ: "d", ł: "l", ø: "o", ß: "ss", æ: "ae", œ: "oe", ı: "i" };
-const bare = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đłøßæœı]/gu, (c) => PLAIN[c]);
+/** A word as it is typed on a keyboard that has no marks. */
+export const bare = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đłøßæœı]/gu, (c) => PLAIN[c]);
 /** Where a letter without its mark is still that letter. In Hindi and Thai the marks are the vowels. */
 const MARKED = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-/** One letter more, less or other, or two that changed places. A short word would be another word. */
-function near(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1 || Math.max(a.length, b.length) < 4) return false;
+/** Below this many letters, one other letter makes another word: "de" and "da". */
+const SHORT_WORD = 4;
+/** One letter more, less or other, or two that changed places. */
+function near(a: string, b: string, least: number): boolean {
+  if (Math.abs(a.length - b.length) > 1 || Math.max(a.length, b.length) < least) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
   let j = 0;
@@ -23,23 +26,25 @@ function near(a: string, b: string): boolean {
   return (x.length <= 1 && y.length <= 1) || (x.length === 2 && x[0] === y[1] && x[1] === y[0]);
 }
 /** Two words that aren't the same, as `fold` has them. In Vietnamese that ends with the tone. */
-function between(lang: string, a: string, b: string): Why {
+function between(lang: string, a: string, b: string, least = SHORT_WORD): Why {
   if (lang === "vi" && a.replace(/\p{M}+$/u, "") === b.replace(/\p{M}+$/u, "")) return "tone";
   if (MARKED.test(b) && bare(a) === bare(b)) return "mark";
-  return near(a, b) ? "letter" : "word";
+  return near(a, b, least) ? "letter" : "word";
 }
+/** Whether a word was meant to be another one: only its marks or a letter are wrong. */
+export const isMeant = (lang: string, theirs: Token, right: Token) => theirs.norm === right.norm || between(lang, theirs.norm, right.norm) !== "word";
 /** So that words are put beside the ones they were meant to be. */
 const COST = { same: 0, tone: 0.2, mark: 0.3, letter: 0.5, word: 1.1 };
 const ALONE = 0.8;
 
-function beside(lang: string, right: string, r: Token[], wrote: string, w: Token[]): Compared & { cost: number } {
+function beside(lang: string, right: string, r: Token[], wrote: string, w: Token[], least?: number): Compared & { cost: number } {
   type Step = { cost: number; go?: "both" | "missing" | "extra"; why?: Why };
   const at: Step[][] = Array.from({ length: r.length + 1 }, () => []);
   for (let i = 0; i <= r.length; i++)
     for (let j = 0; j <= w.length; j++) {
       const ways: Step[] = [];
       if (i && j) {
-        const why = w[j - 1].norm === r[i - 1].norm ? "same" : between(lang, w[j - 1].norm, r[i - 1].norm);
+        const why = w[j - 1].norm === r[i - 1].norm ? "same" : between(lang, w[j - 1].norm, r[i - 1].norm, least);
         ways.push({ cost: at[i - 1][j - 1].cost + COST[why], go: "both", why });
       }
       if (i) ways.push({ cost: at[i - 1][j].cost + ALONE, go: "missing" });
@@ -71,15 +76,16 @@ function beside(lang: string, right: string, r: Token[], wrote: string, w: Token
           : "other";
   return { how, right, parts, cost };
 }
-/** The nearest of the right answers decides. */
-export function compare(lang: string, right: string[], wrote: string): Compared {
+/** The nearest of the right answers decides. `isGap`: the sentence tells which word
+    they meant, so a short one can have a slip too. Not in Vietnamese, whose words are all short. */
+export function compare(lang: string, right: string[], wrote: string, { isGap = false } = {}): Compared {
   const w = tokens(lang, wrote);
-  const all = right.map((text) => beside(lang, text, tokens(lang, text), wrote, w));
+  const all = right.map((text) => beside(lang, text, tokens(lang, text), wrote, w, isGap && lang !== "vi" ? 2 : undefined));
   const { cost: _, ...best } = all.reduce((a, b) => (b.cost < a.cost ? b : a));
   return best;
 }
 
-/** "I do not" is as right as "I don’t". */
+/** "I do not" is as right as "I don’t", and thanks as thank you. */
 const SHORT: [RegExp, string][] = [
   [/\bcan(?:'t|not)\b/g, "can not"],
   [/\bwon't\b/g, "will not"],
@@ -89,12 +95,20 @@ const SHORT: [RegExp, string][] = [
   [/'ll\b/g, " will"],
   [/'ve\b/g, " have"],
   [/\blet's\b/g, "let us"],
-  [/\b(it|he|she|that|there|here|what|who|where|how)'s\b/g, "$1 is"],
+  [/\b(it|he|she|that|there|here|what|who|where|how|name)'s\b/g, "$1 is"],
+  [/\bthanks\b/g, "thank you"],
+  [/\bhi\b/g, "hello"],
 ];
 const inFull = (text: string) => SHORT.reduce((t, [short, full]) => t.replace(short, full), fold("en", text));
+/** Without what brackets say about it: "Are you well? (politely, to a parent)". */
+function withoutNotes(text: string): string {
+  const rest = text.replace(/[(（][^()（）]*[)）]/g, " ");
+  return /[\p{L}\p{N}]/u.test(rest) ? rest : text;
+}
 /** What they understood beside what a sentence means, in whatever language the chat is. */
 export function compareMeaning(meaning: string, wrote: string): Compared {
   const lang = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(meaning) ? "zh" : /\p{Script=Thai}/u.test(meaning) ? "th" : "en";
-  if (!unspaced(lang) && compare(lang, [inFull(meaning)], inFull(wrote)).how === "right") return { how: "right", right: meaning, parts: tokens(lang, wrote).map(({ text }) => ({ text })) };
-  return compare(lang, [meaning], wrote);
+  const [means, theirs] = [withoutNotes(meaning), withoutNotes(wrote)];
+  if (!unspaced(lang) && compare(lang, [inFull(means)], inFull(theirs)).how === "right") return { how: "right", right: meaning, parts: tokens(lang, wrote).map(({ text }) => ({ text })) };
+  return { ...compare(lang, [means], theirs), right: meaning };
 }

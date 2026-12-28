@@ -120,6 +120,101 @@ were chosen on half of the speakers. These are the others:
 `node cloud/sounds/doubt.mjs <folder> vi` measures again. It says itself what the
 folder needs.
 
+## Single sounds
+
+Under a word are its sounds as tiles, and for Vietnamese and Mandarin its tone. A
+press plays one by itself and opens a card: its sign, how to make it, what English
+has near it, what it's mixed up with, and a word that has it.
+
+| Where | What |
+| --- | --- |
+| `lib/speech/sounds/index.ts` | What a card says and plays (`aboutSound`, `aboutTones`) |
+| `lib/speech/sounds/parts.ts`, `features.ts`, `words.ts` | A sign taken apart, what the mouth does for it, and the sentences made of that. They cover every language |
+| `lib/speech/sounds/vietnamese.ts`, `lib/speech/tones.ts` | Vietnamese by hand, for Hanoi, Saigon and Huế |
+| `lib/speech/hum.ts`, `pitch.ts` | The hum, and the pitch of one's own recording |
+| `lib/speech/sounds/inventory.json` | Every sound that came up in some 400 sentences of each language, and how often. The tests go through it |
+| `components/speech/sounds.tsx`, `sound-card.tsx` | Tiles and card, with a chart for vowels and a curve for tones |
+
+### What is heard
+
+- **A recording** where there is one of exactly this sound. With a puff, a short y,
+  a dark throat, through the nose or without voice it is another sound, so the
+  plain one isn't played for it. A short vowel is its long one cut off.
+- **A hum** for a tone, and for the way from one vowel to another. It is made from
+  numbers and follows the drawn curve exactly. The card says that it isn't a voice.
+- **A word** for what can't stand alone, such as a k that stays closed, in the
+  voice chosen for the language. Without such a voice nothing plays.
+
+None of the recordings is of somebody speaking Vietnamese or any other language:
+they are the general sounds of the signs. The example word is what shows how a
+language says one. **They were measured, not listened to.** The page for that is
+http://localhost:8787/lab/sounds ([lab](LAB.md)).
+
+### The recordings
+
+`uv run cloud/sounds/clips.py` makes `public/sounds` and `lib/speech/sounds/clips.json`
+from the list in `cloud/sounds/clips.json`: files on Wikimedia Commons, cut to where
+there's a sound, made equally loud and saved as MP3. People there replace each
+other's files, so the list names each by its SHA-1, and as author whoever first
+uploaded these bytes. Commons can ask for a wait of ten minutes. Browsers keep the
+files for a year, so a changed recording needs a new folder (`VERSION`).
+
+Most are under CC BY-SA 3.0. It asks for the author, the page and a word about the
+change (the card, Score details and `THIRD-PARTY.txt` have them), and the changed
+files stay under it. To do without them, delete `public/sounds`, write `{}` into
+`lib/speech/sounds/clips.json` and take out those credits: then a word plays.
+
+### Your own line on a tone
+
+`pitch.ts` finds how high the voice is in a recording, in the browser. It judges
+nothing. A curve has five levels, as linguists write tones, each about three
+semitones high. Your line is on the same scale around your own middle, so low and
+high voices look alike. Your middle is the height at which all words of the phrase
+fit their tones best. With a single word that lays the line on the curve, so only
+its shape can be compared, and the card says that. Where the voice catches there's
+a gap. No line is drawn for a whisper, noise, or a word with less than 0.08 seconds
+of voice.
+
+On 11 recordings of native speakers it was 0.04 to 0.19 semitones from Praat in the
+middle. At most 4 % of the points were an octave off, and those are left out.
+
+### What the Vietnamese texts rest on
+
+| Statement | Sources |
+| --- | --- |
+| b and đ start with the voice and a gulp, though not every time | Kirby; Wikipedia |
+| t and th are made at the teeth | Kirby; Wikipedia |
+| Hanoi: ch = tr, x = s, d = gi = r | Kirby; Wiktionary |
+| p, t, c, ch at the end aren't let go | Kirby; [Tsukada 2008](https://www.isca-archive.org/interspeech_2008/tsukada08_interspeech.html) |
+| ng and c after o, ô, u close the lips too, and these vowels turn into short glides (không, học). Not after uô | Kirby; Wikipedia; Wiktionary |
+| nh and ch at the end: further forward ng and k in Hanoi, n and t in Saigon | Kirby; Pham 2008; Wikipedia; Wiktionary |
+| Saigon: t and n at the end become k and ng, but not after i and ê | Pham 2008; Tsukada 2008; Wiktionary |
+| Saigon: i and ê move back before n, nh, t, ch (xin, tên); i, u, ê, ô glide at the end of a word | Pham 2008; Wikipedia; Wiktionary |
+| Saigon: nhiều, tuổi, mười lose the second half of the vowel | Pham 2008; Wiktionary |
+| Saigon: kh often a k with a puff, v often a y, qu and ho often only a w, tr often ch, s often a plain s | Pham 2008, 2009; Wikipedia; Wiktionary; Wikivoyage |
+| Hanoi: ngã is broken by a squeeze, nặng short and cut off, but plain before p, t, c, ch; hỏi falls | Kirby; [Brunelle and Jannedy 2007](https://www.icphs2007.de/conference/Papers/1231/1231.pdf); Wikipedia |
+| Saigon: hỏi = ngã, falling then rising; nặng low, then up a little; no squeeze | [Brunelle 2017](https://www.cambridge.org/core/product/13F3BF93FCA2C9BD365B2AC012C35B7D/core-reader); Wikipedia |
+| Huế: d and gi are y, tr and s curled, t and n at the end become k and ng | Wiktionary |
+| Huế: its tones run in another way than Hanoi's and Saigon's, and hỏi = ngã | Nguyễn Văn Lợi 2013, read only in extracts; Wiktionary; Phan Đăng 2006 |
+| "law", "go", "say", "near", "tour" are other vowels in Britain than in America | Wikipedia, after Lindsey 2019 |
+
+- Kirby 2011, [Vietnamese (Hanoi Vietnamese)](https://doi.org/10.1017/S0025100311000181).
+- A. H. Pham 2008, "The non-issue of dialect in teaching Vietnamese", and 2009 on the w before a vowel.
+- Wikipedia: [Vietnamese phonology](https://en.wikipedia.org/wiki/Vietnamese_phonology),
+  its [key](https://en.wikipedia.org/wiki/Help:IPA/Vietnamese), and Received Pronunciation.
+- Wiktionary's transcriptions of about 80 words, and Wikivoyage's
+  [phrasebook](https://en.wikivoyage.org/wiki/Vietnamese_phrasebook).
+
+The sources disagree in two places. Saigon's hỏi and ngã stay low without the rise in
+the sentences of Brunelle and Jannedy; the others, and 54 words measured in
+recordings, have the rise, so the card shows it. For Huế's tones the published
+numbers contradict each other, so nothing is drawn or hummed. Huế's vowels rest on
+Wiktionary alone.
+
+What somebody who speaks English says instead ("Not"), and the English words where
+no source has one, are our own judgement. The curves of Hanoi and Saigon were
+compared with 21 recordings of native speakers, of which only 5 are from the north.
+
 ## Online
 
 Speaking practice is off until `speech_sounds = true` in `terraform.tfvars`

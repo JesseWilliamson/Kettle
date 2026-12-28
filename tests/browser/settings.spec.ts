@@ -332,7 +332,8 @@ test("a language is removed and brought back, and others are added with the keyb
   await page.keyboard.press("Enter");
   const french = language(page, "French");
   await expect(french).toBeFocused();
-  await expect(french.getByRole("radio"), "it has one accent").toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: /^Accent of/ }), "only Vietnamese has more than one").toHaveCount(1);
+  await expect(french.getByRole("radiogroup", { name: /^Accent of/ })).toHaveCount(0);
   await expect(french.getByRole("list", { name: "Voices of the library" }).getByRole("listitem")).toHaveCount(4);
   expect(db.learning.map((l: any) => l.lang)).toEqual(["vi", "fr"]);
 });

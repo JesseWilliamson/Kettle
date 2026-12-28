@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, FileText, Flag, Gauge, PenLine, Search, SlidersHorizontal, Workflow, Wrench } from "lucide-react";
+import { ChevronRight, CircleAlert, Ear, FileText, Flag, Gauge, PenLine, Search, SlidersHorizontal, Workflow, Wrench } from "lucide-react";
 import { cn } from "cn";
 import { Logo } from "@/components/logo";
 import { Input } from "@/components/ui/input";
@@ -124,6 +124,8 @@ export function Tree({ place, drawings }: { place?: Place; drawings: LabDrawing[
                 return row({ at: page }, <Icon />, PAGES[page]);
               })}
             </div>
+            <h2 className="mt-3 flex h-7 items-center pl-7 text-[12.5px] font-[600]">Speech</h2>
+            <div className="pl-3">{row({ at: "sounds" }, <Ear />, "Speech sounds")}</div>
           </section>
         )}
       </div>
