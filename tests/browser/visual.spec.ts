@@ -225,6 +225,15 @@ state("questions", async ({ open, options, shot }) => {
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
+/** Opens a sound of the chosen word, and waits until it was heard: its tile shows that it plays. */
+async function openSound({ page, card: c }: any, name: RegExp) {
+  const tile = c.root.getByRole("list", { name: /^Sounds in/ }).getByRole("button", { name });
+  await tile.click();
+  await c.root.getByRole("group", { name: /^About/ }).waitFor();
+  await page.clock.runFor(100);
+  await expect(c.root.locator(".text-brand-ink").and(tile.locator("span"))).toHaveCount(0);
+  await page.mouse.move(0, 0);
+}
 state("saying a phrase", async ({ open, options, shot }) => {
   const asked = (script?: any, more = {}) => askToSay(open as any, { ...options, ...speaking(script), ...more });
   const said = async ({ page, card: c }: any) => {
@@ -237,6 +246,13 @@ state("saying a phrase", async ({ open, options, shot }) => {
   await shot(short.page, "say-ask");
   await said(short);
   await shot(short.page, "say-result");
+  await openSound(short, /^long a/);
+  await shot(short.page, "say-sound");
+  await openSound(short, /^huyền tone/);
+  // Their own line is found in what was recorded, which is never quite the same.
+  await short.page.locator("[data-own]").evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
+  await shot(short.page, "say-tone");
+  await short.page.keyboard.press("Escape");
   await short.card.details.click();
   await still(short.page);
   await shot(short.page, "say-details");
