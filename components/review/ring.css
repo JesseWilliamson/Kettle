@@ -9,13 +9,10 @@
   stroke: color-mix(in oklab, var(--brand) 35%, white);
   opacity: 0;
 }
-/* It closes, light runs once around it, and it glows for a moment. The large one only grows a little. */
+/* It closes, light runs once around it, and it glows for a moment. */
 @media (prefers-reduced-motion: no-preference) {
   .review-ring[data-closing] {
     animation: review-glow 1.5s ease-out;
-  }
-  .review-ring[data-closing][data-large] {
-    animation-name: review-swell;
   }
   .review-ring[data-closing] .review-sweep {
     transform-origin: center;
@@ -43,11 +40,6 @@
   45% {
     filter: drop-shadow(0 0 7px var(--brand));
     scale: 1.09;
-  }
-}
-@keyframes review-swell {
-  45% {
-    scale: 1.03;
   }
 }
 @keyframes review-sweep {

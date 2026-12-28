@@ -153,7 +153,7 @@ test.describe("today's review on the start page", () => {
       [{ done: 10 }, 0, "Done for today", "Keep reviewing", "ReviewDone for today"],
     ] as const) {
       const { page } = await open(having(more));
-      await expect(today(page).getByText(line, { exact: true })).toBeVisible();
+      await expect(today(page).getByText(line)).toBeVisible();
       await expect(today(page).getByRole("button")).toHaveText(action);
       await expect(ring(page)).toHaveText(side);
       if (count) await expect(today(page)).toContainText(count);
@@ -204,7 +204,7 @@ test.describe("the year on the start page", () => {
     );
     await expect(day(page, "3 answers on Friday 25 December, review done")).toHaveCount(1);
     await expect(day(page, "1 answer on Saturday 26 December")).toHaveCount(1);
-    await expect(page.getByRole("gridcell"), "52 weeks, up to today").toHaveCount(52 * 7 - 1);
+    await expect(page.getByRole("gridcell"), "53 weeks, up to today").toHaveCount(53 * 7 - 1);
     await expect(page.getByText("5 answers in the last year, on 3 days, most of them on Friday 25 December: 3.")).toHaveCount(1);
 
     // Hook: the figures above a day are for the eye, a screen reader has the day's name.
@@ -214,8 +214,8 @@ test.describe("the year on the start page", () => {
     await ui.message.hover();
     await expect(figures).toHaveCount(0);
 
-    // Today is the one stop for Tab, right before the message box, and the arrows go on from there.
-    await ui.message.focus();
+    // Today is the one stop for Tab, right before the review's button, and the arrows go on from there.
+    await today(page).getByRole("button").focus();
     await page.keyboard.press("Shift+Tab");
     await expect(day(page, /^1 answer on Saturday 26/)).toBeFocused();
     await page.keyboard.press("ArrowUp");
@@ -247,11 +247,13 @@ test.describe("the year on the start page", () => {
     expect(await ui.message.boundingBox()).toEqual(before);
   });
 
-  test("is as wide as the message box, and gives way to the ring in a short window", async ({ open }) => {
+  test("stands over the review, wider than the message box, and gives way to it in a short window", async ({ open }) => {
     const { page, ui } = await open(having({}, { width: 1440, height: 900 }));
-    const [box, grid] = [(await ui.composer.boundingBox())!, (await year(page).boundingBox())!];
-    expect(Math.abs(grid.width - box.width), "the width").toBeLessThan(3);
-    expect(Math.abs(grid.x - box.x), "the left edge").toBeLessThan(3);
+    const [box, grid, line] = [(await ui.composer.boundingBox())!, (await year(page).boundingBox())!, (await today(page).boundingBox())!];
+    expect(grid.width, "the width").toBeGreaterThan(box.width);
+    expect(Math.abs(grid.x + grid.width / 2 - (box.x + box.width / 2)), "in the middle").toBeLessThan(12);
+    expect(line.y, "the review is under it").toBeGreaterThan(grid.y + grid.height);
+    expect(line.height, "and small").toBeLessThan(40);
     for (const [height, shown] of [[700, true], [480, true], [420, false], [300, false]] as const) {
       await page.setViewportSize({ width: 1440, height });
       await expect(year(page), "at " + height).toHaveCount(shown ? 1 : 0);
@@ -277,6 +279,6 @@ test.describe("the year on the start page", () => {
     await expect(ring(fresh.page)).toHaveText("ReviewNothing due");
     await expect(year(fresh.page)).toHaveCount(0);
     await expect(today(fresh.page)).toHaveCount(0);
-    await expect(fresh.page.getByText(/^Your review for each day will be here/)).toBeVisible();
+    await expect(fresh.page.getByText(/^The days you learned on will be here/)).toBeVisible();
   });
 });

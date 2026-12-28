@@ -1,7 +1,7 @@
 "use client";
 
-// Today's review on the start page: the sidebar's ring, large, with what is
-// left and the way into it. Its place and size are in components/chat/start.css.
+// Today's review on the start page, in one line under the year: the sidebar's
+// ring, what is left, and the way into it.
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { startReview } from "@/lib/review/start";
@@ -13,22 +13,19 @@ export function Today() {
   const line = !goal ? "Nothing due today" : !left ? "Done for today" : left === 1 ? "One left today" : done ? `${left} left today` : `${left} to review today`;
   const action = !goal ? "Review anyway" : !left ? "Keep reviewing" : done ? "Continue review" : "Start review";
   return (
-    <section className="today" aria-label="Today’s review">
-      <div className="today-ring" title={title}>
-        <ReviewRing large goal={goal} done={done} className="size-full" />
+    <section className="flex items-center gap-3 text-sm" aria-label="Today’s review" title={title}>
+      <ReviewRing goal={goal} done={done} className="size-6" />
+      <p className={left ? "font-medium" : "text-muted-foreground"}>
+        {line}
         {left > 0 && (
-          <p className="today-count">
-            <strong>{done}</strong> of {goal}
-            <span className="sr-only"> done</span>
-          </p>
+          <span className="sr-only">
+            , {done} of {goal} done
+          </span>
         )}
-      </div>
-      <div className="today-words">
-        <p className="today-line">{line}</p>
-        <Button variant={left ? "default" : "outline"} className="min-w-[142px] pointer-coarse:h-11" disabled={starting} aria-busy={starting || undefined} onClick={() => void startReview()}>
-          {starting ? <Spinner label="Starting" /> : action}
-        </Button>
-      </div>
+      </p>
+      <Button size="sm" variant="outline" className="min-w-[118px] pointer-coarse:h-11" disabled={starting} aria-busy={starting || undefined} onClick={() => void startReview()}>
+        {starting ? <Spinner label="Starting" /> : action}
+      </Button>
     </section>
   );
 }

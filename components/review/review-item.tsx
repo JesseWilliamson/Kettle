@@ -1,6 +1,6 @@
 "use client";
 
-// Today's review in the sidebar: how much is left, and the way into it. The start page shows it large (today.tsx).
+// Today's review in the sidebar: how much is left, and the way into it. The start page has it too (today.tsx).
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
 import { SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
