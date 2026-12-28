@@ -162,11 +162,14 @@ export function introduce(doc: WordsDoc, lang: string, fresh: New[], at: number,
 }
 const halves = (line: string) => line.split(/\s*[=:–—→]\s*|\s+-\s+/, 2);
 /** Words they knew before, as "một = one" or with the meaning apart. Whoever only
-    understood one still has to show that they can use it. */
-export function known(doc: WordsDoc, lang: string, list: (string | { word: string; meaning?: string })[], how: "use" | "understand", at: number, model: Model): WordsDoc {
+    understood one still has to show that they can use it. `sure`: they said so
+    themselves. One right answer shows less, so that such a word comes back within
+    days, not after two months. */
+export function known(doc: WordsDoc, lang: string, list: (string | { word: string; meaning?: string })[], how: "use" | "understand", at: number, model: Model, sure = true): WordsDoc {
   const words = { ...doc.words };
   const find = finder(lang, words);
-  const [hasRoom, easy] = [roomIn(words), stepped(model, undefined, at, 4)];
+  const rating = sure ? 4 : 3;
+  const [hasRoom, first] = [roomIn(words), stepped(model, undefined, at, rating)];
   for (const one of list) {
     const [text, sense] = typeof one === "string" ? halves(one) : [one.word, one.meaning];
     const key = find.same(text) ?? entry(text);
@@ -180,7 +183,7 @@ export function known(doc: WordsDoc, lang: string, list: (string | { word: strin
       continue;
     }
     const before = had && { b: { ...(had.u && { u: had.u }), ...(had.p && { p: had.p }) } };
-    words[key] = { ...(had ?? { t: at }), ...(m && { m }), ...before, o: 1, u: had?.u ? stepped(model, had.u, at, 4) : easy, ...(how === "use" && { p: had?.p ? stepped(model, had.p, at, 4) : easy }) };
+    words[key] = { ...(had ?? { t: at }), ...(m && { m }), ...before, o: 1, u: had?.u ? stepped(model, had.u, at, rating) : first, ...(how === "use" && { p: had?.p ? stepped(model, had.p, at, rating) : first }) };
     find.add(key, had?.f);
   }
   return { ...doc, words };
@@ -190,7 +193,7 @@ const PHRASE = { words: 5, characters: 10 };
 /** What the teacher says they knew before it came up. It also names what it has just
     taught, and whole sentences. So a word on the list gets nothing from that but a
     meaning it lacks, and what is made up of such words isn't another one. */
-export function knewBefore(doc: WordsDoc, lang: string, lines: string[], how: "use" | "understand", at: number, model: Model): WordsDoc {
+export function knewBefore(doc: WordsDoc, lang: string, lines: string[], how: "use" | "understand", at: number, model: Model, sure = true): WordsDoc {
   const { same } = finderOf(lang, doc);
   const [lacking, others]: [New[], string[]] = [[], []];
   for (const line of lines) {
@@ -205,7 +208,7 @@ export function knewBefore(doc: WordsDoc, lang: string, lines: string[], how: "u
     const isSentence = tokens.length > (unspaced(lang) ? PHRASE.characters : PHRASE.words) || (tokens.length > 2 && /[.?。？]\s*$/.test(word));
     if (!isMadeUp && !isSentence) others.push(line);
   }
-  return known(introduce(doc, lang, lacking, at, model), lang, others, how, at, model);
+  return known(introduce(doc, lang, lacking, at, model), lang, others, how, at, model, sure);
 }
 /** They don't know it yet. Said right after "I know this" it takes that back. */
 export function unknown(doc: WordsDoc, key: string, at: number, model: Model): WordsDoc {

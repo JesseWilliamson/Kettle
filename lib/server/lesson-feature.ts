@@ -209,11 +209,11 @@ export function lessonFeature({ voices, words, now = minute }: {
       const theirs = isOver ? [] : judged(doc, lastLang, asked, typed, last, model);
       const graded = grade(doc, theirs, asked ? shows(asked.task) : "use", at, model);
       const how = asked && shows(asked.task) === "understand" ? "understand" : "use";
-      let next = last.knows ? knewBefore(graded, lastLang, last.knows, how, at, model) : graded;
+      let next = last.knows ? knewBefore(graded, lastLang, last.knows, how, at, model, false) : graded;
       // Whoever knew some of it, and understood a sentence, knew its words, also when the teacher forgets to say which.
       const key = lastOne?.hidden.write;
       const wasRight = answer?.check ? answer.check.how === "right" || (answer.check.how === "other" && last.went === "right") : false;
-      if (key && how === "understand" && wasRight && lastLang === lang && knewSome(learner.level)) next = known(next, lastLang, understoodIn(next, lastLang, key), "understand", at, model);
+      if (key && how === "understand" && wasRight && lastLang === lang && knewSome(learner.level)) next = known(next, lastLang, understoodIn(next, lastLang, key), "understand", at, model, false);
       const grades = [...mine, ...theirs];
       for (const { key, note } of grades) if (note) slipped.add(key);
       return { doc: next, keys: [...grades.map((g) => g.key), ...Object.keys(next.words).filter((key) => next.words[key] !== graded.words[key])] };
@@ -365,7 +365,7 @@ export function lessonFeature({ voices, words, now = minute }: {
           if (knewSome(learner.level) && (hidden.write?.task === "understand" || hidden.write?.task === "listen")) return;
           // What it says in this very call that they know counts already.
           const { knows } = part.last_answer;
-          const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? knewBefore(stored, lang, knows, "use", now(), await wordsModel()) : stored;
+          const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? knewBefore(stored, lang, knows, "use", now(), await wordsModel(), false) : stored;
           // Nobody sees the example of a good answer, only which words to use.
           const problem = wordsProblem(doc, lang, hidden.write?.task === "own" ? "" : sentence, part.new, { loose: looseFor(doc, learner.level), meaning });
           if (!problem) return;

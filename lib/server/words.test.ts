@@ -67,6 +67,13 @@ describe("what they knew before", () => {
   it("shown by understanding, it still has to be used", () => {
     expect(known(NO_WORDS, "vi", ["một = one"], "understand", START, model).words["một"].p).toBeUndefined();
   });
+  it("shown by one right answer, it comes back within a week; said by themselves, much later", () => {
+    const days = (sure: boolean) => model.interval(known(NO_WORDS, "vi", ["một = one"], "understand", START, model, sure).words["một"].u!);
+    expect(days(false)).toBeGreaterThanOrEqual(2);
+    expect(days(false)).toBeLessThanOrEqual(7);
+    expect(days(true)).toBeGreaterThan(30);
+    expect(knewBefore(NO_WORDS, "vi", ["một = one"], "understand", START, model, false)).toEqual(known(NO_WORDS, "vi", ["một = one"], "understand", START, model, false));
+  });
   it("can be taken back at once, as it was before", () => {
     const doc = grade(introduce(NO_WORDS, "vi", [word("sữa", "milk")], START, model), right("sữa"), "use", START + 3, model);
     const know = known(doc, "vi", [{ word: "sữa" }], "use", START + 4, model);

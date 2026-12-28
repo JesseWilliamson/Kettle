@@ -327,7 +327,8 @@ sentence made of such words (`knewBefore`). Whoever said that they knew some or 
 deal isn't stopped at words nobody has listed: sentences to understand may have any, and
 when they got one right, its words go on the list as understood, not as used. Claude reads
 which are still missing. It gives those they knew in `knows`, and the others in `new` when
-a sentence uses them again.
+a sentence uses them again. One right answer isn't much of a proof, so a word known by that
+comes back within a week, and one that they said they know after about two months.
 
 A word is `new` until it was right once, then `learning`, and `known` when it lasts for
 three weeks. Its card shows a slip only when this answer made it.
