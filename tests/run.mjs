@@ -22,12 +22,12 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice", "conversation", "read-aloud"],
+    tests: ["question-card", "questions-in-chat", "write", "voice", "conversation", "read-aloud"],
     pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
   speech: {
-    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech))/,
-    tests: ["speech"],
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(say|speak|speech|sounds|lesson|writing|word|compare|fsrs)|schema\/(speech|writing|words)))/,
+    tests: ["speech", "write"],
     pictures: ["saying a phrase", "phrases in a reply"],
   },
   draw: {
@@ -53,7 +53,7 @@ const areas = {
     pictures: ["sketch"],
   },
   review: {
-    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/review))/,
+    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/(review|fsrs)))/,
     tests: ["review"],
     pictures: ["review", "start"],
   },
