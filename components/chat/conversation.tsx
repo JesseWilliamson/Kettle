@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
+import { WriteTask } from "@/components/questions/write-question";
 import { OverPad } from "@/components/draw/panel";
 import { StopReading } from "@/components/voice/read-aloud";
 import { VoiceNotes } from "@/components/voice/voice-notes";
@@ -13,6 +14,7 @@ import { useSession, type Session } from "@/lib/sessions";
 import { toast } from "@/components/toaster";
 import { onTheirWay } from "@/lib/attachments";
 import { chatPad } from "@/lib/draw/pads";
+import { taughtIn } from "@/lib/speech/lesson";
 import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
@@ -143,6 +145,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                       question={m.question}
                       padKey={chatPad(view.chatId)}
                       chatId={view.chatId}
+                      taught={() => taughtIn(view.messages)}
                       answered={next?.answer}
                       drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                       plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
@@ -150,16 +153,18 @@ export function Conversation({ session, messageId }: { session: Session; message
                       waiting={view.files.length}
                       said={next?.spoken}
                       skipped={!!next && !next.answer}
+                      hushed={view.messages.some((m) => m.answer?.pass === "later")}
                       disabled={view.busy}
                       onSubmit={(answer, along) => {
-                        if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
+                        const { kind } = m.question!;
+                        if (kind !== "say" && kind !== "write" && onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
                         session.answer(answer, along);
                       }}
                     />
                   )}
                   {m.question && !next && (
                     <OverPad>
-                      <QuestionText text={m.question.question} />
+                      {m.question.kind === "write" ? <WriteTask question={m.question} chatId={view.chatId} /> : <QuestionText text={m.question.question} />}
                     </OverPad>
                   )}
                 </Message>

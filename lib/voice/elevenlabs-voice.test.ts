@@ -23,6 +23,7 @@ function setUp(script: Script = {}) {
       const from = Math.max(end, now());
       return (end = from + samples.length / SOUND_RATE);
     },
+    whole: (sound) => (end = Math.max(end, now()) + sound.duration),
     stop: () => ((end = 0), void t.stops++),
   };
   /** What was reported must be what it was sent, and each pass once. */

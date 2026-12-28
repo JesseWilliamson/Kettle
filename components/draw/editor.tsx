@@ -192,7 +192,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   }
   function know() {
     watch.know(scene());
-    looksLike(key(), "board", { scene: scene() });
+    looksLike(key(), "board", { scene: scene() }, drawings.state(key()).sent);
   }
   function tell() {
     const [at, to] = [begun, Date.now()];

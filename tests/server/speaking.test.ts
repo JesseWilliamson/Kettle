@@ -34,7 +34,12 @@ const ask = async (path: string, input: object = {}, as = account) => {
   const { statusCode, body, isBase64Encoded } = (await notesRequest("/v2/voice/" + path, as, input)) as any;
   return { status: statusCode, body: isBase64Encoded ? Buffer.from(body, "base64").toString() : body.startsWith("{") ? JSON.parse(body) : body };
 };
-const learn = (set: object, as?: string) => ask("learning", { change: { set } }, as);
+/** The day a language was saved is checked on its own, in the first test. */
+const undated = (body: any) => (body.learning ? { ...body, learning: body.learning.map(({ since: _, ...l }: any) => l) } : body);
+const learn = async (set: object, as?: string) => {
+  const { status, body } = await ask("learning", { change: { set } }, as);
+  return { status, body: undated(body) };
+};
 const usage = async () => JSON.parse((await notesRequest("/v2/usage", account)).body).voice;
 const to = (path: string) => calls.filter((c) => c.path.startsWith(path));
 
@@ -82,10 +87,11 @@ afterEach(() => {
 test("a language starts with its first accent, and is kept for all devices", async () => {
   expect(await ask("learning")).toEqual({ status: 200, body: { learning: [] } });
   expect((await learn({ lang: "vi" })).body).toEqual({ learning: [{ lang: "vi", accent: "Hanoi" }] });
+  expect((await ask("learning")).body.learning[0].since).toBe(new Date().toISOString().slice(0, 10));
   await learn({ lang: "fr", accent: "Marseille" });
   expect((await learn({ lang: "vi", accent: "Saigon" })).body).toEqual({ learning: [{ lang: "vi", accent: "Saigon" }, { lang: "fr" }] });
   expect((await ask("learning", {}, someoneElse)).body).toEqual({ learning: [] });
-  expect((await ask("learning", { change: { drop: "fr" } })).body).toEqual({ learning: [{ lang: "vi", accent: "Saigon" }] });
+  expect(undated((await ask("learning", { change: { drop: "fr" } })).body)).toEqual({ learning: [{ lang: "vi", accent: "Saigon" }] });
   for (const change of [{ set: { lang: "la" } }, { set: { lang: "vietnamese" } }, { set: "vi" }, { drop: "xx" }, {}, null, 7]) expect((await ask("learning", { change })).status, JSON.stringify(change)).toBe(400);
   // The voice that reads replies is in the same document.
   await ask("settings", { voice: VOICE });
@@ -128,7 +134,7 @@ test("choosing a voice of the library adds it to the account there, once", async
   expect(to("voices/add")).toHaveLength(1);
   for (const voice of ["DearVoice00000000001", "NobodysVoice00000001", "x/../y"]) expect(await learn({ lang: "vi", voice })).toMatchObject({ status: 400, body: { error: expect.stringContaining("isn’t available any more") } });
   expect(to("voices/add")).toHaveLength(1);
-  expect((await ask("learning")).body.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: GIANG }]);
+  expect(undated((await ask("learning")).body).learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: GIANG }]);
 });
 
 test("a voice that says the phrases of a language can't be removed, and it says which", async () => {
@@ -180,7 +186,7 @@ test("a phrase is said by its language's voice, and paid for once", async () => 
   expect(to("text-to-speech")[2].body.text, "nothing in it is a direction").toBe("shouts xin break chào");
   await say("xin chào", "vi", someoneElse);
   expect(to("text-to-speech")).toHaveLength(4);
-  for (const [text, lang] of [["", "vi"], ["…", "vi"], ["a".repeat(300), "vi"], ["salve", "la"]]) expect((await say(text, lang)).status).toBe(400);
+  for (const [text, lang] of [["", "vi"], ["…", "vi"], ["a".repeat(700), "vi"], ["salve", "la"]]) expect((await say(text, lang)).status).toBe(400);
   expect(JSON.stringify(to("text-to-speech"))).not.toContain(account);
 });
 

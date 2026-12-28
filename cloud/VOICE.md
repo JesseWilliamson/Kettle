@@ -6,7 +6,9 @@ Two ways to talk, both in the message box, and one to listen (`lib/voice`,
 - **Dictation.** The microphone in the message box, and the one in a question
   card's own box. The words go in at the caret, to be read and edited. Nothing is
   sent. Enter or the tick finishes, Esc or the cross throws it away. The box keeps
-  its size. An answer with dictated words is marked `dictated: true`.
+  its size. An answer with dictated words is marked `dictated: true`. When each word
+  was said stays with the draft, for who worked on the whiteboard or the calculator
+  meanwhile: see "What the model is told". It is known only from when the words arrived.
 - **Conversation.** The waveform, where Send is while the box is empty. It
   listens, sends when the person has finished, reads the reply aloud while it
   streams and listens again. The box says what it is doing; the pill with the
@@ -37,6 +39,8 @@ out of sight reads on.
 `voice.read` starts it in the click itself, because browsers let no sound play
 otherwise. `reading.ts` goes from one sentence to the next. What is said comes from
 `aloud.ts` as in a conversation: a question with its options, a diagram by its name.
+Replies in a conversation are written to be heard, others aren't, so here a small table
+(at most 12 rows and 4 columns, such as one of words to learn) is read row by row.
 
 - **The button** (`components/voice/read-aloud.tsx`): its dots pulse until the voice
   can be heard and move while it reads. A long reply is read from its top while the
@@ -97,6 +101,7 @@ note says so quietly. Where there is neither, the buttons aren't there.
   list of what happened when (TEACHER.md). ElevenLabs doesn't say whether the end of a
   segment then comes once or twice, nor what the times count from, so either is taken,
   and times that can't be are replaced by when the words came. Not tried with the real service.
+  In a language lesson it is told to expect that language too (below).
 - **Reading** (`elevenlabs-voice.ts`): one connection for a reply, so it sounds like
   one piece, opened when the service says that the person has finished, and at the
   latest when the message is sent. For Read aloud it is opened by the click, so all of
@@ -145,7 +150,8 @@ budget is used up there is no pass: the browser listens and reads from the next
 sentence on, and a note says why. For an hour after that the page doesn't ask again. A
 connection that is open is never cut for it. Read aloud costs the same as a reply read in
 a conversation, each time: 2,000 characters are $0.08. Sentences that aren't reached
-aren't paid, except the one after the sentence it is stopped in.
+aren't paid, except the one after the sentence it is stopped in, and up to three phrases,
+which are kept.
 
 The server doesn't see the sound or the text, so the page says what each pass was
 used for (`lib/voice/used.ts`): seconds of sound or characters sent, also when the
@@ -200,7 +206,8 @@ without a known code mentions it as a possible reason.
 Somebody who learns a language hears its phrases in a voice of its own, best a native
 one. **Settings → Languages** (`components/settings/language-settings.tsx`) has the languages,
 the accent of each and its voice, kept as `learning` in `voice.json`
-(`lib/server/voices.ts`, `/v2/voice/learning`).
+(`lib/server/voices.ts`, `/v2/voice/learning`). Claude saves a language there too, with
+how much they know and what they want it for (TEACHER.md, "Teaching a language").
 
 - **Accents** are in `lib/speech/languages.ts`, with how ElevenLabs' voices are
   labelled for each. The first is where a language starts: Hanoi for Vietnamese. They
@@ -217,27 +224,52 @@ the accent of each and its voice, kept as `learning` in `voice.json`
   always given, since one or two words could be of several. The sound is kept in
   `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
   the same phrase is paid for once. The server makes it and knows its length, so
-  nobody has to report what was used.
+  nobody has to report what was used. What a question has them listen to is fetched
+  with the chat's and the question's id instead: the page must not know the words yet.
 - **Without a voice for the language** the one that reads replies says it: one of another
   language doesn't bring its accent along. The same when the chosen one was withdrawn.
 
 A phrase of 20 characters costs $0.0016. Half an hour with 30 new phrases is about
 600 characters, or $0.05, and hearing them again is free.
 
-**In a conversation** the usual voice reads marked phrases like the rest of a reply.
-For the native one, a reply would have to be cut at each mark, since v4 takes one
-voice per connection; the phrases asked for ahead of time, as each takes a second or
-two; and two sources of sound played in turn, which stop together when somebody
-interrupts. Hearing expects one language. Scribe v3 Live can follow a change of
-language inside a sentence (`multilang_mode`), but ElevenLabs says that short phrases
-are then more often wrong and other people's talk gets in: try it on real speech first.
+**In a reply that is read aloud**, each marked phrase is said by the voice of its language,
+in the middle of what the usual voice reads. `aloud.ts` cuts a sentence at its marks
+("The word", "xin chào", "means hello."). `phrases.ts` puts the two voices together, since
+v4 Turbo takes one voice for each connection:
+
+- A phrase is the sound that a press on it plays, so it is made and paid for once.
+- Both go through the same `sound.ts`, a phrase about as loud as the usual voice. So one
+  stop ends both, and a conversation doesn't take a phrase for the learner.
+- Making a phrase takes a second or two. Up to three are asked for ahead, in a
+  conversation as soon as their mark has arrived. A reply that begins with only a few words
+  before a phrase waits for it at the very start, 1.5 s at most, and not after those words.
+- The usual voice reads a phrase that can't be made or is more than 2.5 s late.
+- Phrases in the browser's language stay in their sentence, unless they are learning that.
+- The browser's own voices do the same, where it has one for the language.
+- Of something to write, the heading is read, what stands there in their own language, and
+  a sentence to understand or to copy in its voice (`sayQuestion`), never the answer. What
+  is to be listened to is played by the card itself, since the page doesn't have the words.
+
+**Hearing two languages.** Where someone talks in a chat about a language they learn, the
+address names it as a further one (`secondary_languages`), next to the browser's. A chat is
+about a language when its last four replies have a marked phrase or something to say in it
+(`lib/speech/lesson.ts`). ElevenLabs says that this makes it surer which language it hears.
+`multilang_mode` would follow any change of language, but they say that it mishears short
+phrases more often. If a connection with further languages is refused, the page connects
+once more without them, and leaves them out until it is loaded again. The browser's own
+recognition takes one language only, so there foreign words arrive garbled.
+
+Not tried with the real service: how short pieces such as "or" sound between two phrases,
+and whether further languages go together with `turn_prediction`, the times of words and key
+terms in another language. Its documentation doesn't say.
 
 ## Words for the ear
 
-`aloud.ts` cuts a streaming reply into sentences: no Markdown, and a short mention
-of code, tables, pages, diagrams and sketches. A question is read with its options from the
-public question only, so its key can't be heard. `numbers.ts` puts numbers, money,
-dates, units and abbreviations in words, and `maths.ts` formulas, by rules.
+`aloud.ts` cuts a streaming reply into sentences: no Markdown, no phonetic spelling
+(/sin˧ tɕaːw˨˩/), and a short mention of code, tables, pages, diagrams and sketches.
+A question is read with its options from the public question only, so its key can't be
+heard. `numbers.ts` puts numbers, money, dates, units and abbreviations in words, and
+`maths.ts` formulas, by rules.
 
 A sentence with maths is also given to Claude Haiku 5.5 (`lib/server/spoken-maths.ts`,
 `/v2/voice/maths`), which says it as a teacher would. It is asked up to three
@@ -254,9 +286,9 @@ A turn from a conversation has `aloud: "spoken" | "typed"`. The `ChatFeature` in
 read aloud, so keep it short and speakable, and spoken words may be misheard. It
 is not stored with the message or shown.
 
-Who works on the whiteboard or the calculator while they talk sends more: what they did
-and when, between their words, and pictures of what stood there meanwhile, also of what they
-have erased since. See "What happened when" in TEACHER.md.
+Who works on the whiteboard or the calculator and talks or dictates sends more: what they
+did and when, between their words, and pictures of what stood there meanwhile, also of what
+they have erased since. See "What happened when" in TEACHER.md.
 
 ## Older messages
 

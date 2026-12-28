@@ -12,9 +12,12 @@ import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/vo
 import { onTheirWay } from "@/lib/attachments";
 import { chatAvailable } from "@/lib/account";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
-import { plots, takeAlong } from "@/lib/plot/drafts";
+import { plots } from "@/lib/plot/drafts";
+import type { Word } from "@/lib/schema/timeline";
 import type { Session, SessionView } from "@/lib/sessions";
+import { taughtIn } from "@/lib/speech/lesson";
 import { useApp } from "@/lib/store";
+import { getReady, takeSaid } from "@/lib/timeline/along";
 import { useVoice, voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
 import { GoingFiles } from "./attachments";
@@ -103,14 +106,16 @@ export function Composer({
     root: () => form.current,
     enabled: () => !disabled,
     chat: () => session.view.chatId ?? undefined,
+    taught: () => taughtIn(session.view.messages),
     // Here also after this box is gone: the draft belongs to the chat.
-    put: (said: string) => {
+    put: (heard: string, said?: Word[]) => {
       const el = box.current;
       const { draft } = session.view;
-      const { text, caret } = insert(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length, said);
+      const { text, caret } = insert(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length, heard);
       place.current = caret;
       setCaret(caret);
-      session.setDraft(text);
+      session.setDraft(text, said);
+      getReady(chatPad(session.view.chatId), session.said());
       if (!onTouch()) el?.focus();
     },
   };
@@ -120,7 +125,8 @@ export function Composer({
   const speaking = useVoice((s) => s.talking?.phase === "speaking");
   const send = async () => {
     if (!canSend) return;
-    const along = more ? await takeAlong(pad) : {};
+    const said = session.said();
+    const along = more || said ? await takeSaid(pad, said) : {};
     if (!session.send(undefined, undefined, along)) return;
     box.current?.focus();
   };

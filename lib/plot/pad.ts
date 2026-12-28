@@ -5,7 +5,7 @@ import { createStore } from "zustand";
 import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
 import { latexOf, snapped } from "./numbers";
 import { nameLatex } from "./read";
-import type { Reading } from "./sheet";
+import { sliderLine, type Reading } from "./sheet";
 import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Picture, type Plot, type Row, type Slider, type Table } from "./state";
 import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
@@ -238,6 +238,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
     halt: undefined as (() => void) | undefined,
+    /** Brings a row into sight in the list, if that is open. The list says how. */
+    reveal: undefined as ((id: string) => void) | undefined,
     /** Stops a view that is on its way somewhere. */
     stay: () => cancelAnimationFrame(gliding),
     undo: () => travel("back", "on"),
@@ -439,7 +441,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           }
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
-          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed(to[by], row.slider))}` };
+          const [times, plus] = sliderLine(moves.by[by]);
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed((to[by] - plus) / times, row.slider))}` };
         }),
       }), "drag " + id);
     },

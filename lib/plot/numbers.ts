@@ -144,11 +144,14 @@ export function roundest(v: number, pixel: number) {
   return v;
 }
 /** The same on an axis of powers of ten, where `u` is one and a pixel is this much of one. */
-export function roundestOn(log: boolean, u: number, pixel: number) {
-  if (!log) return roundest(u, pixel);
-  const near = Math.log10(roundest(10 ** u, 10 ** u * Math.LN10 * pixel));
+export function roundestOn(log: boolean, u: number, pixel: number, [times, plus]: Line = [1, 0]) {
+  const v = log ? 10 ** u : u;
+  const at = times * roundest((v - plus) / times, (log ? v * Math.LN10 * pixel : pixel) / Math.abs(times)) + plus;
+  const near = log ? Math.log10(at) : at;
   return Number.isFinite(near) ? near : u;
 }
+/** So many times a slider, plus so much. */
+export type Line = [times: number, plus: number];
 /** What somebody writes as the step of an axis: 0.5, π/4, 2pi. */
 export function stepFrom(text: string): Pick<Axis, "step" | "pi"> | undefined {
   const plain = text.replace(/\s|\*/g, "").replace(/[−–]/g, "-").replace(",", ".").replace(/pi/i, "π");

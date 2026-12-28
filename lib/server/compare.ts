@@ -1,0 +1,100 @@
+// A typed answer beside the right ones (TEACHER.md, "Teaching a language"): the
+// same, only marks wrong, a slip in the letters, another order, or something else,
+// which only the teacher can judge.
+import type { Checked, CheckedPart } from "@/lib/schema/words";
+import { fold, tokens, unspaced, type Token } from "@/lib/speech/text";
+
+export type Compared = { how: Exclude<Checked["how"], "hand" | "shown">; right: string; parts: CheckedPart[] };
+type Why = "same" | "tone" | "mark" | "letter" | "word";
+
+/** Letters that Unicode doesn't take apart into a plain one and a mark. */
+const PLAIN: Record<string, string> = { đ: "d", ł: "l", ø: "o", ß: "ss", æ: "ae", œ: "oe", ı: "i" };
+const bare = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đłøßæœı]/gu, (c) => PLAIN[c]);
+/** Where a letter without its mark is still that letter. In Hindi and Thai the marks are the vowels. */
+const MARKED = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** One letter more, less or other, or two that changed places. A short word would be another word. */
+function near(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1 || Math.max(a.length, b.length) < 4) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const [x, y] = [a.slice(i, a.length - j), b.slice(i, b.length - j)];
+  return (x.length <= 1 && y.length <= 1) || (x.length === 2 && x[0] === y[1] && x[1] === y[0]);
+}
+/** Two words that aren't the same, as `fold` has them. In Vietnamese that ends with the tone. */
+function between(lang: string, a: string, b: string): Why {
+  if (lang === "vi" && a.replace(/\p{M}+$/u, "") === b.replace(/\p{M}+$/u, "")) return "tone";
+  if (MARKED.test(b) && bare(a) === bare(b)) return "mark";
+  return near(a, b) ? "letter" : "word";
+}
+/** So that words are put beside the ones they were meant to be. */
+const COST = { same: 0, tone: 0.2, mark: 0.3, letter: 0.5, word: 1.1 };
+const ALONE = 0.8;
+
+function beside(lang: string, right: string, r: Token[], wrote: string, w: Token[]): Compared & { cost: number } {
+  type Step = { cost: number; go?: "both" | "missing" | "extra"; why?: Why };
+  const at: Step[][] = Array.from({ length: r.length + 1 }, () => []);
+  for (let i = 0; i <= r.length; i++)
+    for (let j = 0; j <= w.length; j++) {
+      const ways: Step[] = [];
+      if (i && j) {
+        const why = w[j - 1].norm === r[i - 1].norm ? "same" : between(lang, w[j - 1].norm, r[i - 1].norm);
+        ways.push({ cost: at[i - 1][j - 1].cost + COST[why], go: "both", why });
+      }
+      if (i) ways.push({ cost: at[i - 1][j].cost + ALONE, go: "missing" });
+      if (j) ways.push({ cost: at[i][j - 1].cost + ALONE, go: "extra" });
+      at[i][j] = ways.length ? ways.reduce((a, b) => (b.cost < a.cost ? b : a)) : { cost: 0 };
+    }
+  const parts: CheckedPart[] = [];
+  for (let i = r.length, j = w.length; i || j; ) {
+    const { go, why } = at[i][j];
+    if (go === "both") {
+      const [text, should] = [w[--j].text, r[--i].text];
+      parts.unshift(!why || why === "same" ? { text } : { text, for: should, why });
+    } else if (go === "missing") parts.unshift({ text: "", for: r[--i].text, why: "missing" });
+    else parts.unshift({ text: w[--j].text, why: "extra" });
+  }
+  const { cost } = at[r.length][w.length];
+  const joined = (list: Token[]) => list.map((t) => t.text.normalize("NFC").toLowerCase()).join("");
+  if (r.length !== w.length && w.length && joined(r) === joined(w)) return { how: "letters", right, parts: [{ text: wrote.trim(), for: right, why: "space" }], cost: COST.letter };
+  const wrong = parts.flatMap((p) => p.why ?? []);
+  const sorted = (list: Token[]) => list.map((t) => t.norm).sort().join(" ");
+  const how = !wrong.length
+    ? "right"
+    : wrong.every((why) => why === "tone" || why === "mark")
+      ? "marks"
+      : wrong.every((why) => why === "tone" || why === "mark" || why === "letter")
+        ? "letters"
+        : sorted(r) === sorted(w)
+          ? "order"
+          : "other";
+  return { how, right, parts, cost };
+}
+/** The nearest of the right answers decides. */
+export function compare(lang: string, right: string[], wrote: string): Compared {
+  const w = tokens(lang, wrote);
+  const all = right.map((text) => beside(lang, text, tokens(lang, text), wrote, w));
+  const { cost: _, ...best } = all.reduce((a, b) => (b.cost < a.cost ? b : a));
+  return best;
+}
+
+/** "I do not" is as right as "I don’t". */
+const SHORT: [RegExp, string][] = [
+  [/\bcan(?:'t|not)\b/g, "can not"],
+  [/\bwon't\b/g, "will not"],
+  [/n't\b/g, " not"],
+  [/'m\b/g, " am"],
+  [/'re\b/g, " are"],
+  [/'ll\b/g, " will"],
+  [/'ve\b/g, " have"],
+  [/\blet's\b/g, "let us"],
+  [/\b(it|he|she|that|there|here|what|who|where|how)'s\b/g, "$1 is"],
+];
+const inFull = (text: string) => SHORT.reduce((t, [short, full]) => t.replace(short, full), fold("en", text));
+/** What they understood beside what a sentence means, in whatever language the chat is. */
+export function compareMeaning(meaning: string, wrote: string): Compared {
+  const lang = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(meaning) ? "zh" : /\p{Script=Thai}/u.test(meaning) ? "th" : "en";
+  if (!unspaced(lang) && compare(lang, [inFull(meaning)], inFull(wrote)).how === "right") return { how: "right", right: meaning, parts: tokens(lang, wrote).map(({ text }) => ({ text })) };
+  return compare(lang, [meaning], wrote);
+}

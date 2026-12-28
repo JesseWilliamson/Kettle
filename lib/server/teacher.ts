@@ -12,11 +12,20 @@ import type { Answer, ChatMessage, Drawing, Question } from "@/lib/schema/chat";
 import type { StoredMessage } from "./chats";
 import { Invalid } from "./errors";
 import { askedToSay, checkSaid, publicSay, SAY, saidSummary, saidText, sayFromTool, sayInput, sayTool, typedNotSaid } from "./saying";
+import { askedToWrite, checkWritten, lessonPart, publicWrite, typedNotWritten, withFresh, WRITE, writeFromTool, writeTool, writtenSummary, writtenText, type LessonPart, type WriteKey } from "./writing";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam & { content: string };
 /** The part of a question that never leaves the server. */
-export type Hidden = { correct?: number; explanation?: string; toolUseId?: string };
+export type Hidden = {
+  correct?: number;
+  explanation?: string;
+  toolUseId?: string;
+  /** Something to write: the call as it was accepted, the answer included. */
+  write?: WriteKey;
+  /** Something to say: the fields of its call that are about their words. */
+  lesson?: LessonPart;
+};
 const hiddenOf = (message: StoredMessage) => message.hidden as Hidden | undefined;
 const optionsOf = (question: Question) => (question.kind === "choice" ? question.options : []);
 
@@ -83,7 +92,7 @@ function stripLabels(options: string[]) {
   return lettered || numbered ? options.map((option, i) => option.slice(found[i][0].length)) : options;
 }
 
-export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name === OPEN || name === SAY;
+export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name === OPEN || name === SAY || name === WRITE;
 
 // Validates a teacher tool call. Returns the public Question and the server-only
 // hidden part; throws Invalid with a message meant for Claude, sent back as an
@@ -91,7 +100,15 @@ export const isTeacherTool = (name: string) => name === MULTIPLE_CHOICE || name 
 export function questionFromTool(name: string, input: unknown): { question: Question; hidden: Hidden } {
   if (!isTeacherTool(name)) throw new Invalid(name + " is not a question tool.");
   if (!isObject(input)) throw new Invalid("The question must be an object with the tool's fields.");
-  if (name === SAY) return { question: sayFromTool(input, newQuestionId()), hidden: {} };
+  if (name === SAY) {
+    const question = sayFromTool(input, newQuestionId());
+    const lesson = lessonPart(input, question.phrase.lang, question.phrase.text);
+    return { question: withFresh(question, lesson.new), hidden: { lesson } };
+  }
+  if (name === WRITE) {
+    const { question, key } = writeFromTool(input, newQuestionId());
+    return { question, hidden: { write: key } };
+  }
   const text = cleanText(input.question);
   if (!text) throw new Invalid("Write the question text.");
   if (text.length > LIMITS.question) throw tooLong("The question", text.length, LIMITS.question);
@@ -156,7 +173,8 @@ const sketchOf = (question: Question) => ("sketch" in question && question.sketc
 // The tool input as the model is shown it again in later turns: the validated
 // question (labels stripped, defaults filled in) plus the hidden fields.
 function callInput(question: Question, hidden: Hidden = {}) {
-  if (question.kind === "say") return sayInput(question);
+  if (question.kind === "say") return sayInput(question, hidden.lesson);
+  if (question.kind === "write") return hidden.write ?? {};
   const explanation = hidden.explanation ? { explanation: hidden.explanation } : {};
   if (question.kind === "choice")
     return {
@@ -199,7 +217,7 @@ export function toolUseFor(question: Question, hidden: Hidden = {}, text = "", p
   return {
     type: "tool_use",
     id,
-    name: { choice: MULTIPLE_CHOICE, open: OPEN, say: SAY }[question.kind],
+    name: { choice: MULTIPLE_CHOICE, open: OPEN, say: SAY, write: WRITE }[question.kind],
     input: { message: messageOf({ message: text }), ...callInput(question, hidden), ...(piece && { piece }) },
   };
 }
@@ -241,10 +259,10 @@ export function teacherRound(
   if (!asks.length) return null;
   const reject = (text: string) => refuseRound(message, text + NOT_SHOWN);
   if (asks.length > 1)
-    return reject("Ask one question at a time: call ask_multiple_choice, ask_open or ask_to_say once per message.");
+    return reject(`Ask one question at a time: call ask_multiple_choice, ask_open, ${SAY} or ${WRITE} once per message.`);
   if (calls.length > 1)
     return reject(
-      "Ask questions on their own: call ask_multiple_choice, ask_open or ask_to_say as the only tool call in a message, once your other tool calls have returned.",
+      `Ask questions on their own: call ask_multiple_choice, ask_open, ${SAY} or ${WRITE} as the only tool call in a message, once your other tool calls have returned.`,
     );
   const [call] = asks;
   try {
@@ -272,11 +290,13 @@ export function pendingQuestion(messages: StoredMessage[]) {
 // characters removed, confidence rounded and dropped where it has no meaning.
 // Throws Invalid with a message for the user. With `alone`, something else in
 // the turn, such as speech or a drawing, can be the whole answer to an open
-// question; it is stored beside the answer.
-export function checkAnswer(question: Question, answer: unknown, alone = false): Answer {
+// question; it is stored beside the answer. `hidden` is what something written
+// is compared with.
+export function checkAnswer(question: Question, answer: unknown, alone = false, hidden?: Hidden): Answer {
   if (!isObject(answer)) throw new Invalid("Send an answer to the open question.");
   if (answer.questionId !== question.id) throw new Invalid("That question is no longer open.");
   if (question.kind === "say") return checkSaid(question, answer);
+  if (question.kind === "write") return checkWritten(question, hidden?.write, answer, alone);
   const out: Answer = { questionId: question.id };
   if (question.kind === "choice") {
     const { choice } = answer;
@@ -312,6 +332,7 @@ export function checkAnswer(question: Question, answer: unknown, alone = false):
 // "B · 70 % confident". The model never sees it: it gets answerText().
 export function answerSummary(question: Question, answer: Answer, instead = "Answered aloud") {
   if (question.kind === "say") return saidSummary(question, answer);
+  if (question.kind === "write") return writtenSummary(answer);
   const confident = answer.confidence === undefined ? [] : [`${answer.confidence} % confident`];
   if (question.kind !== "choice") return [answer.text || instead, ...confident].join(" · ");
   if (answer.choice === "unknown") return "I don't know";
@@ -343,6 +364,7 @@ type With = Pick<StoredMessage, "spoken" | "drawing">;
 // be an answer; that message follows the tool_result as their own text.
 export function answerText(question: Question, hidden: Hidden | undefined, answer?: Answer | null, { spoken, drawing }: With = {}) {
   if (question.kind === "say") return answer ? saidText(question, answer) : typedNotSaid(question);
+  if (question.kind === "write") return answer ? writtenText(question, hidden?.write, answer, { drawing: !!drawing, spoken: !!spoken }) : typedNotWritten(question);
   if (!answer) return typedText(question);
   const lines: string[] = [];
   if (question.kind === "choice") {
@@ -407,8 +429,8 @@ const nonEmpty = (text: unknown) => (typeof text === "string" && text.trim() ? t
 // A question that another reply overtook (the user stopped a reply and sent
 // more, and both replies were saved) was never answered; the API rejects a
 // tool_use without a result, so it becomes plain text.
-const askedText = (text: string, question: Question) =>
-  [text, question.question, ...(question.kind === "say" ? [askedToSay(question)] : []), ...optionsOf(question).map((option, i) => LETTERS[i] + ". " + oneLine(option))]
+const askedText = (text: string, question: Question, hidden?: Hidden) =>
+  [text, question.question, ...(question.kind === "say" ? [askedToSay(question)] : question.kind === "write" ? [askedToWrite(question, hidden?.write)] : []), ...optionsOf(question).map((option, i) => LETTERS[i] + ". " + oneLine(option))]
     .filter((line) => typeof line === "string" && line.trim())
     .join("\n\n");
 export function replay(messages: StoredMessage[]): { role: "user" | "assistant"; content: string | Block[] }[] {
@@ -416,7 +438,7 @@ export function replay(messages: StoredMessage[]): { role: "user" | "assistant";
     const asked = messages[i - 1];
     if (message.role === "assistant") {
       if (!message.question) return { role: "assistant", content: nonEmpty(message.text) };
-      if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message.text, message.question) };
+      if (messages[i + 1]?.role === "assistant") return { role: "assistant", content: askedText(message.text, message.question, hiddenOf(message)) };
       return { role: "assistant", content: [toolUseFor(message.question, hiddenOf(message), message.text, message.piece)] };
     }
     if (asked?.role !== "assistant" || !asked.question) return { role: "user", content: nonEmpty(message.text) };
@@ -433,8 +455,9 @@ export function replay(messages: StoredMessage[]): { role: "user" | "assistant";
 // ordinary text), and Claude's first complete reply after the answer, which
 // assesses it. reply is null while there is none, e.g. because it failed.
 // When the user typed a message instead of using the card, answer is null and
-// typed is that message, which may not be an answer at all. Something to say is
-// left out: how it sounded says nothing about what they know, whatever came back.
+// typed is that message, which may not be an answer at all. Something to say or to
+// write in a language is left out: how it sounded says nothing about what they know,
+// and their words are kept apart from the graph (words.ts).
 export type Exchange = {
   asked: StoredMessage & { question: Question };
   answer: Answer | null;
@@ -451,7 +474,7 @@ export function answeredExchanges(messages: StoredMessage[]) {
   const out: Exchange[] = [];
   messages.forEach((message, i) => {
     const asked = messages[i - 1];
-    if (message.role !== "user" || asked?.role !== "assistant" || !asked.question || asked.question.kind === "say") return;
+    if (message.role !== "user" || asked?.role !== "assistant" || !asked.question || asked.question.kind === "say" || asked.question.kind === "write") return;
     const answer = message.answer?.questionId === asked.question.id ? message.answer : null;
     if (!answer && !message.text?.trim() && !message.spoken && !message.drawing) return;
     const before = messages[i - 2];
@@ -482,6 +505,7 @@ export function withContext(content: string | Block[], text: string): Block[] {
 // Only the public Question fields, whatever else a stored question carries.
 export function publicQuestion(question: Question): Question {
   if (question.kind === "say") return publicSay(question);
+  if (question.kind === "write") return publicWrite(question);
   if (question.kind === "choice")
     return { id: question.id, kind: question.kind, question: question.question, options: [...question.options], confidence: Boolean(question.confidence), ...sketchOf(question) };
   return {
@@ -508,7 +532,7 @@ You are the user's teacher. Most of your turns are ordinary answers, and most te
 
 Starting a topic
 
-When the user opens a topic to learn it (a bare topic such as "polynomials", "teach me X", "I want to understand Y") and neither this chat nor their graph shows what they know about it, find out before you explain. Search the graph for the topic first. If it shows nothing they understand, reply with one well-chosen question, after a sentence or two of orientation at most. Choose one whose answer tells you where to begin: an early idea in the topic that someone who has met it could work out and a newcomer couldn't, not an advanced result, a definition to recite or a trap. Don't open with a lecture, an outline or a menu of subtopics, don't let the orientation answer the question, and don't ask in prose what their level is; the question finds out. If they answer "I don't know" or ask you to just explain, teach from the beginning in small steps. If the chat or the graph already shows what they know, start from there instead.
+When the user opens a topic to learn it (a bare topic such as "polynomials", "teach me X", "I want to understand Y") and neither this chat nor their graph shows what they know about it, find out before you explain. Search the graph for the topic first. If it shows nothing they understand, reply with one well-chosen question, after a sentence or two of orientation at most. Choose one whose answer tells you where to begin: an early idea in the topic that someone who has met it could work out and a newcomer couldn't, not an advanced result, a definition to recite or a trap. Don't open with a lecture, an outline or a menu of subtopics, don't let the orientation answer the question, and don't ask in prose what their level is; the question finds out. If they answer "I don't know" or ask you to just explain, teach from the beginning in small steps. If the chat or the graph already shows what they know, start from there instead. A language to learn starts and goes on in its own way, which "Teaching a language" says.
 
 This is only for learning a topic. A question that has an answer ("What is the degree of a constant?", "How do I factor this?") and a practical request are answered straight away, however little you know about the user.
 
@@ -520,7 +544,7 @@ Ask when the answer would change what you do next:
 - To find where their understanding ends. When they say they get it, or you can't tell how deep it goes, ask one step beyond where you've been together. Step up after a confident right answer and down after a wrong one.
 - When they ask to be quizzed or to review. Then ask one question per turn and let each answer shape the next.
 
-Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, not even as a check afterwards, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed. If they keep passing over your questions or say they'd rather not be asked, stop until they invite it.
+Otherwise, just answer. Don't ask when they want a fact, a quick answer or help getting something done, not even as a check afterwards, when they're in a hurry, or when a question would only delay what they asked for. Don't ask about something they've just shown they know, and don't ask twice in a row without teaching in between unless they're being quizzed or learning a language. If they keep passing over your questions or say they'd rather not be asked, stop until they invite it.
 
 How asking works
 
@@ -640,4 +664,5 @@ export const teacherTools = deepFreeze([
     },
   },
   sayTool(MESSAGE_FIELD),
+  writeTool(MESSAGE_FIELD),
 ]);

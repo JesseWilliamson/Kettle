@@ -11,7 +11,7 @@ import { bestVoice } from "@/lib/voice/browser-voice";
 import { judge } from "./ear";
 import { learningOf } from "./learning";
 import type { Take } from "./recorder";
-import { browserSays, speaks, type Speaks, spoken } from "./voice";
+import { browserSays, heard, speaks, type Speaks, spoken } from "./voice";
 
 /** A sound, or the part of it from one second to another. */
 type Clip = { sound: AudioBuffer; from?: number; to?: number; gain?: number };
@@ -125,7 +125,7 @@ export const useSpeaks = (lang: string): Speaks => useSyncExternalStore(onVoices
 
 export const phraseKey = ({ lang, text }: Phrase) => "phrase " + lang + " " + text;
 /** Says the whole phrase. When its voice can't be had, the browser's stands in. */
-export const playPhrase = (phrase: Phrase) =>
+export const playPhrase = (phrase: Phrase, inTurn = false) =>
   play(phraseKey(phrase), async () => {
     const own = { say: () => browserSays(phrase.text, phrase.lang) };
     if (speaks(phrase.lang) !== "voice") return own;
@@ -136,7 +136,12 @@ export const playPhrase = (phrase: Phrase) =>
         throw e;
       },
     );
-  });
+  }, { inTurn });
+
+export const questionKey = (id: string) => "question " + id;
+/** Says the sentence of a question that asks to listen. `say`: its words, only where the browser's own voice has to say them. */
+export const playQuestion = (chatId: string, { id, lang, say }: { id: string; lang: string; say?: string }, inTurn = false) =>
+  play(questionKey(id), async () => (say ? { say: () => browserSays(say, lang) } : { sound: await heard(chatId, id) }), { inTurn });
 
 /** Kept with the sound, so another voice is judged anew. */
 const readings = new WeakMap<AudioBuffer, Promise<Reading | undefined>>();

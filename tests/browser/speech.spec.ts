@@ -12,19 +12,9 @@ import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { question, sources } from "../support/lookups";
 import { ask, seen } from "../support/questions";
-import { running, say, talk, tracks } from "../support/speech";
+import { listenIn, played, running, say, talk, tracks } from "../support/speech";
 
 const released = (page: Page) => expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
-/** Every sound the page starts, by its length and where in it it starts. */
-const listenIn = `(() => {
-  const { start } = AudioBufferSourceNode.prototype;
-  window.__played = [];
-  AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, length = undefined) {
-    if (this.context instanceof AudioContext && this.buffer?.length > 1) window.__played.push({ seconds: this.buffer.duration, from, length: length ?? this.buffer.duration - from });
-    return length === undefined ? start.call(this, when, from) : start.call(this, when, from, length);
-  };
-})();`;
-const played = (page: Page) => page.evaluate(() => (window as any).__played as { seconds: number; from: number; length: number }[]);
 
 test("a phrase is said, judged, and sent with its reading", async ({ open }) => {
   const sent: string[] = [];

@@ -1,5 +1,5 @@
-// Pictures of what stood on the whiteboard and the calculator while the person
-// talked, put between their words on the clock of the list of what happened when
+// Pictures of what stood on the whiteboard and the calculator before the person said
+// something, put between their words on the clock of the list of what happened when
 // (timeline.ts). They are for one reply: they stand behind what is kept of the chat,
 // and aren't stored. The page chooses and makes them (lib/timeline). See cloud/TEACHER.md.
 import { FIDELITIES, Fidelity, Moments, MOST_IMAGES, MOST_SIDE, type Moment } from "@/lib/schema/moments";

@@ -7,6 +7,10 @@
 import { create } from "zustand";
 import { accountId, voiceHost } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
+import type { Word } from "@/lib/schema/timeline";
+import { isLearning, loadLearning } from "@/lib/speech/learning";
+import { spoken } from "@/lib/speech/voice";
+import { askFidelity } from "@/lib/timeline/shoot";
 import type { Sentence } from "./aloud";
 import { browserTranscriber, type Recognition } from "./browser-speech";
 import { browserSpeaker } from "./browser-voice";
@@ -15,6 +19,7 @@ import { createDictation, type Dictation, type DictationPhase, type VoiceEnviron
 import { elevenTranscriber } from "./elevenlabs-speech";
 import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
 import { canOpenMic, canShareMic, openMic } from "./mic";
+import { speakerWithPhrases } from "./phrases";
 import { createReading, type Reading } from "./reading";
 import { openSound } from "./sound";
 import { refuses, type Speaker, SPENT_MS, type Transcriber, type Trouble, VoiceTrouble } from "./types";
@@ -52,10 +57,16 @@ const pass = (use: "hear" | "speak") => (chat?: string) =>
   });
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<"SpeechRecognition" | "webkitSpeechRecognition", (new () => Recognition) | undefined>;
 const Recognition = SpeechRecognition || webkitSpeechRecognition;
-/** The chat that is being talked in. */
-let chatNow: () => string | undefined = () => undefined;
+/** Where somebody talks: the chat, and the languages it teaches. */
+type Place = { chat?: () => string | undefined; taught?: () => string[] };
+let place: Place = {};
+/** One to hear with. In a language lesson it also waits for what they learn. */
+const hears = async (chat?: string) => (await Promise.all([pass("hear")(chat), place.taught?.().length ? loadLearning().catch(() => {}) : undefined]))[0];
 /** What turns speech into text: the service this deployment has, or the browser. */
-const service = voiceHost && canOpenMic() ? elevenTranscriber({ host: voiceHost, language: navigator.language, pass: pass("hear"), chat: () => chatNow(), used: used.add }) : undefined;
+const service =
+  voiceHost && canOpenMic()
+    ? elevenTranscriber({ host: voiceHost, language: navigator.language, others: () => (place.taught?.() ?? []).filter(isLearning), pass: hears, chat: () => place.chat?.(), used: used.add })
+    : undefined;
 const browsers = Recognition && browserTranscriber({ Recognition, phrases: /Android/i.test(agent) });
 /** Until then the service isn't asked: it wouldn't do it. */
 let downUntil = 0;
@@ -75,7 +86,8 @@ function fallBack(trouble?: Trouble) {
 function findSpeaker(): Speaker | undefined {
   const browsers = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? browserSpeaker(speechSynthesis, SpeechSynthesisUtterance, navigator.language) : undefined;
   if (!voiceHost || typeof AudioContext === "undefined") return browsers;
-  const speaker = elevenSpeaker({ host: voiceHost, pass: () => pass("speak")(), used: used.add, sound: openSound() });
+  const sound = openSound();
+  const speaker = speakerWithPhrases(elevenSpeaker({ host: voiceHost, pass: () => pass("speak")(), used: used.add, sound }), sound, spoken);
   return browsers ? speakerWithFallback(speaker, browsers, (why) => set({ trouble: { code: why === "budget" || why === "limit" ? why : "voice" } })) : speaker;
 }
 const speaker = findSpeaker();
@@ -102,10 +114,9 @@ export type Box = {
   enabled: () => boolean;
   /** The one the shortcut uses when the focus is nowhere in particular. */
   main?: boolean;
-  put: (text: string) => void;
-  /** The chat it belongs to, for the words that are likely in it. */
-  chat?: () => string | undefined;
-};
+  /** `said`: its words with when they were said, where that is known. */
+  put: (text: string, said?: Word[]) => void;
+} & Place;
 const boxes = new Map<string, Box>();
 let dictation: Dictation | undefined;
 let conversation: Conversation | undefined;
@@ -146,14 +157,16 @@ export const voice = {
     borrower?.stop?.();
     begin();
     finishing = false;
-    chatNow = () => box.chat?.();
+    place = box;
+    // On the home page there is nobody to ask for.
+    if (accountId) askFidelity();
     // The box may be gone when the words arrive, but it still knows its text.
     const mine: Dictation = createDictation(parts, {
       phase(phase) {
         set((s) => ({ dictating: { box: box.id, phase, words: s.dictating?.words ?? "" } }));
       },
       words: (words) => set((s) => (s.dictating ? { dictating: { ...s.dictating, words } } : s)),
-      over({ text, trouble, again }) {
+      over({ text, said, trouble, again }) {
         const retry = () => {
           if (get().dictating || get().talking) return;
           dictation = mine;
@@ -166,7 +179,7 @@ export const voice = {
           // Otherwise what was said about another tab stays.
           trouble: trouble ? { code: trouble, again: again && retry } : get().trouble,
         });
-        if (text?.trim()) box.put(text);
+        if (text?.trim()) box.put(text, said);
         // Still talking: the browser listens instead.
         if (fallBack(trouble) && !finishing && box.enabled()) {
           voice.dictate(box);
@@ -189,7 +202,7 @@ export const voice = {
     if (!parts || !speaker || get().dictating || get().talking) return;
     borrower?.stop?.();
     begin();
-    chatNow = partner.chat;
+    place = partner;
     conversation = createConversation({ ...parts, speaker, sayMaths }, partner, {
       phase(phase) {
         set((s) => ({ talking: { chat, phase, muted: s.talking?.muted ?? false, lent: s.talking?.lent } }));

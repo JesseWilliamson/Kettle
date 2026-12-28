@@ -195,12 +195,10 @@ test("an evening at the board keeps what counts", () => {
   expect(work.states.all().some((s) => s.lost && has(s, first))).toBe(true);
 });
 
-test("by chat: from when somebody talks, through a new chat's id and a message that failed", () => {
+test("by chat: from when its board is open, through a new chat's id and a message that failed", () => {
   const [one, two] = [handwritten("3x", 0, 0), handwritten("1", 200, 0)];
   const step = { at: 5000, to: 5200, gone: [] };
-  stepped("new/message", "board", { scene: one }, step);
-  expect(statesOf("new/message", "board"), "nobody talks there").toEqual([]);
-  keepStates("new/message", { scene: one, sent: true }, {});
+  looksLike("new/message", "board", { scene: one }, true);
   stepped("new/message", "board", { scene: [...one, ...two] }, step);
   moveStates("new/message", "c_1/message");
   expect(statesOf("new/message", "board")).toEqual([]);
@@ -213,6 +211,22 @@ test("by chat: from when somebody talks, through a new chat's id and a message t
   expect(statesOf("c_1/message", "board").map((s) => !!s.seen), "once").toEqual([true, false]);
   forgetStates("c_1");
   expect(statesOf("c_1/message", "board")).toEqual([]);
+});
+
+test("nothing is kept of notes and of older chats, or once it is turned off", () => {
+  const keys = ["note/n_1", "home", "new/message", "c_1/message", "c_2/message", "c_3/message", "c_4/message"];
+  const open = (...keys: string[]) => keys.forEach((key) => looksLike(key, "board", { scene: handwritten("3x", 0, 0) }));
+  const kept = () => keys.filter((key) => statesOf(key, "board").length);
+  open(...keys.slice(0, 6));
+  expect(kept()).toEqual(["c_1/message", "c_2/message", "c_3/message"]);
+  open("c_1/message", "c_4/message");
+  expect(kept(), "the ones worked in last").toEqual(["c_1/message", "c_3/message", "c_4/message"]);
+  keepStates(false);
+  open("c_1/message");
+  expect(kept()).toEqual([]);
+  keepStates(true);
+  open("c_1/message");
+  expect(kept()).toEqual(["c_1/message"]);
 });
 
 const row = (latex: string, id = "r_" + latex) => ({ ...maths(latex), id });

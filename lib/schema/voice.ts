@@ -56,8 +56,9 @@ export type LibraryPage = {
   accents: Accent[];
 };
 /** One language being learnt, changed or dropped. What `set` leaves out stays as it
-    was, only the voice goes when the accent changes. A voice of ElevenLabs' library
-    is added to the account there first. */
+    was, only the voice goes when the accent changes; an empty `goal` takes it away.
+    A voice of ElevenLabs' library is added to the account there first. The words of
+    a language that is dropped are kept. */
 export type LearningChange = { set: Learning } | { drop: string };
 /** Opens one connection to the speech service. */
 export type VoicePass = {
