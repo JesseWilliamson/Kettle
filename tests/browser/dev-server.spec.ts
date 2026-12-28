@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { controls } from "../support/controls";
 import { expect, test } from "../support/app";
-import { listenIn, played } from "../support/ear";
+import { listenIn, played } from "../support/speech";
 import { freePort, noServices, whenReady } from "../support/next-site";
 import { everySound } from "../../lib/speech/sounds/all";
 
