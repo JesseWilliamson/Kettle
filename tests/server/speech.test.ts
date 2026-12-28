@@ -48,10 +48,10 @@ test("a phrase is worked out once, for everyone, however it is typed", async () 
   expect(python.mock.calls).toEqual([[{ lang: "vi", text: "Xin chào", accent: "north" }]]);
 });
 
-test("Hanoi's sounds come first in Vietnamese, unless a southern accent is asked for", async () => {
-  for (const accent of ["Hanoi", "hanoi.", "northern", "Huế", undefined, "Saigon", "Sài Gòn", "South", "Ho Chi Minh City"]) await ask({ lang: "vi", accent, text: "da " + accent });
+test("Hanoi's sounds come first in Vietnamese, unless a southern accent or Huế's is asked for", async () => {
+  for (const accent of ["Hanoi", "hanoi.", "northern", undefined, "Huế", "Saigon", "Sài Gòn", "South", "Ho Chi Minh City"]) await ask({ lang: "vi", accent, text: "da " + accent });
   await ask({ lang: "fr", accent: "Hanoi", text: "bonjour" });
-  expect(python.mock.calls.map(([r]) => r.accent)).toEqual(["north", "north", "north", "north", "north", "", "", "", "", ""]);
+  expect(python.mock.calls.map(([r]) => r.accent)).toEqual(["north", "north", "north", "north", "", "", "", "", "", ""]);
 });
 
 test("what can't be read aloud is refused with the reason, and neither kept nor logged", async () => {
