@@ -98,22 +98,45 @@ export async function route(req, env) {
 export default {
   async fetch(request, env) {
     try {
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
       if (path.startsWith("/v1/")) return await route(request, env);
       if (request.method !== "GET" && request.method !== "HEAD")
         return json(405);
-      const asset = assets[path];
+      // Keep old sample links and existing installations on the same origin.
+      const key =
+        (path === "/" && url.searchParams.get("sample") === "1") ||
+        path === "/app/"
+          ? "/app"
+          : path;
+      const asset = assets[key];
       if (!Array.isArray(asset)) return json(404);
-      const [type, content] = asset;
-      return new Response(request.method === "HEAD" ? null : content, {
-        headers: {
-          "Content-Type": type,
-          "Cache-Control": "private, no-cache",
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "no-referrer",
-          "X-Slate-Shell": "1",
+      const [type, content, binary] = asset;
+      const page = type.startsWith("text/html") && key !== "/app";
+      return new Response(
+        request.method === "HEAD"
+          ? null
+          : binary
+            ? Uint8Array.from(atob(content), (c) => c.charCodeAt(0))
+            : content,
+        {
+          headers: {
+            "Content-Type": type,
+            "Cache-Control": "private, no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Slate-Shell": "1",
+            ...(page
+              ? {
+                  "Content-Security-Policy":
+                    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'",
+                  "Permissions-Policy":
+                    "camera=(), microphone=(), geolocation=()",
+                }
+              : {}),
+          },
         },
-      });
+      );
     } catch {
       return json(503);
     }
