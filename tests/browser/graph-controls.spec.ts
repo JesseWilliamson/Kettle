@@ -76,15 +76,15 @@ test("the search unfolds from its button and folds again", async ({ open }) => {
   await expect(page.getByRole("region", { name: "Graph settings" }), "the settings stay open").toBeVisible();
 });
 
-test("searching, the settings and the key never cover each other", async ({ open }) => {
-  for (const [width, height, without] of [
-    [1440, 900, false],
-    [1106, 800, false],
-    [1024, 768, true],
-    [1024, 700, false],
-    [900, 600, false],
-    [780, 620, false],
-  ] as const) {
+for (const [width, height, without] of [
+  [1440, 900, false],
+  [1106, 800, false],
+  [1024, 768, true],
+  [1024, 700, false],
+  [900, 600, false],
+  [780, 620, false],
+] as const)
+  test(`searching, the settings and the key never cover each other, ${width} by ${height}`, async ({ open }) => {
     const { page, ui } = await open({ db: known(), at: "/graph", width, height });
     if (without) await page.getByRole("button", { name: "Hide sidebar" }).click();
     await ui.graph.waitFor();
@@ -102,8 +102,7 @@ test("searching, the settings and the key never cover each other", async ({ open
     await ui.button("Start timelapse animation").click();
     await page.getByRole("slider", { name: "Graph timeline" }).waitFor();
     await apart(page, size + ", in the timelapse");
-  }
-});
+  });
 
 test("without the sidebar its buttons and the account are where the other views have them", async ({ open }) => {
   const db = known();
@@ -192,23 +191,23 @@ test("on a phone every button has room, and the search opens over the whole widt
   }
 });
 
-test("fitting the graph keeps every dot and name clear of what floats", async ({ open }) => {
-  const words = "Foundations Consequences Assumptions Observations Definitions Measurements".split(" ");
-  const many = (n: number) => {
-    const all = Array.from({ length: n }, (_, i) => `${words[i % 6]} of the ${i}th kind`);
-    const db: any = graph(all, all.slice(3).map((name, i) => all[i] + " > " + name));
-    db.recall = { [db.nodes[0].id]: { now: 0.6, answers: 1 } };
-    return db;
-  };
-  for (const [what, n, options, prepare] of [
-    ["a few", 9, {}, []],
-    ["many", 60, {}, []],
-    ["many beside the settings", 60, { width: 1024, height: 700 }, ["Graph settings"]],
-    ["wide above the key", 40, { width: 1000, height: 900, settings: { rise: 0 } }, []],
-    ["a phone", 9, { phone: true }, []],
-    ["a small phone", 30, { phone: true, width: 320, height: 568 }, []],
-    ["a phone on its side", 9, { phone: true, width: 844, height: 390 }, []],
-  ] as const) {
+const words = "Foundations Consequences Assumptions Observations Definitions Measurements".split(" ");
+const many = (n: number) => {
+  const all = Array.from({ length: n }, (_, i) => `${words[i % 6]} of the ${i}th kind`);
+  const db: any = graph(all, all.slice(3).map((name, i) => all[i] + " > " + name));
+  db.recall = { [db.nodes[0].id]: { now: 0.6, answers: 1 } };
+  return db;
+};
+for (const [what, n, options, prepare] of [
+  ["a few", 9, {}, []],
+  ["many", 60, {}, []],
+  ["many beside the settings", 60, { width: 1024, height: 700 }, ["Graph settings"]],
+  ["wide above the key", 40, { width: 1000, height: 900, settings: { rise: 0 } }, []],
+  ["a phone", 9, { phone: true }, []],
+  ["a small phone", 30, { phone: true, width: 320, height: 568 }, []],
+  ["a phone on its side", 9, { phone: true, width: 844, height: 390 }, []],
+] as const)
+  test("fitting the graph keeps every dot and name clear of what floats: " + what, async ({ open }) => {
     const { page, button, rest, box } = await openGraph(open, many(n), options);
     await rest();
     for (const name of prepare) await button(name).click();
@@ -222,9 +221,7 @@ test("fitting the graph keeps every dot and name clear of what floats", async ({
     for (const thing of await floating(page))
       expect(drawn.filter((d) => meet(d, thing)).map((d) => d.name), what + ": under " + thing.name).toEqual([]);
     expect(dots.every((d: any) => d.x > d.r && d.x < box.width - d.r && d.y > d.r && d.y < box.height - d.r), what + ": on the screen").toBe(true);
-    await page.close();
-  }
-});
+  });
 
 test("a proposition gone to is beside the settings, and opening them only moves a graph that fits", async ({ open }) => {
   const names = ["Hub", "Ay", "Bee", "Sea"];
