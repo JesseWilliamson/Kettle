@@ -4,7 +4,7 @@
 // tests without a browser. See cloud/VOICE.md.
 import type { Question } from "@/lib/schema/chat";
 import type { Word } from "@/lib/schema/timeline";
-import { type Apart, createReader, type NameOf, type Sentence } from "./aloud";
+import { type Apart, createReader, type Find, type NameOf, type Sentence } from "./aloud";
 import type { VoiceEnvironment } from "./dictation";
 import { createHearing, createOverhearing } from "./hearing";
 import type { Mic } from "./mic";
@@ -43,6 +43,7 @@ export type Partner = {
   stop(): void;
   nameOf: NameOf;
   apart: Apart;
+  find?: Find;
 };
 
 /** This much quiet ends a turn. People who learn stop to think, so it is longer
@@ -341,7 +342,7 @@ export function createConversation(
       queue = [];
       readAloud = [];
       finished = false;
-      reader = createReader(partner.nameOf, partner.apart);
+      reader = createReader(partner.nameOf, partner.apart, partner.find);
       hearing.again();
       to("thinking");
     }

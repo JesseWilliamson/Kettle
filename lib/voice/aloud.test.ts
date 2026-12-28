@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/schema/chat";
 import { writes } from "@/tests/support/writing";
+import { forgottenIn } from "@/lib/markdown";
+import { vocabularyOf } from "@/lib/speech/forgotten";
 import { createReader as reading, hasWords, holdsMaths, onScreen, sayQuestion, sayReply, sayText, type Sentence, shortPieces } from "./aloud";
 import { sayMaths } from "./maths";
 
@@ -326,4 +328,40 @@ test("a whole reply: its text, what that never placed, and its question or that 
 test("a picture on its own has nothing to read", () => {
   expect(["[[s_Sket00000001]]", "\n[[d_Draw00000001]]\n\n[[i_Page00000001]]", "", "---", "👍"].filter(hasWords)).toEqual([]);
   expect(["Look: [[s_Sket00000001]]", "$4$", "素数"].filter((text) => !hasWords(text))).toEqual([]);
+});
+
+// Those that the teacher forgot to mark, with what the page underlines them with.
+const listed = (lang: string, words: Record<string, string>) => vocabularyOf(lang, Object.entries(words).map(([word, meaning]) => ({ word, meaning, status: "learning" as const })));
+const words = [listed("vi", { "xin chào": "hello", bạn: "you", khỏe: "well", không: "not", cảm: "feel", ơn: "favour" }), listed("es", { perro: "dog", tengo: "I have", un: "a", "¿qué tal?": "how is it going?" })];
+const find = (line: string) => forgottenIn(line, words);
+const lesson: [string, string, string[]][] = [
+  ["in bold", "The word **xin chào** means hello.", ["The word", "vi: xin chào", "means hello."]],
+  ["in quotes, with its question mark", "Ask “Bạn khỏe không?” first. Then wait.", ["Ask", "vi: Bạn khỏe không?", "first.", "Then wait."]],
+  ["of two sentences", '- "Xin chào! Bạn khỏe không?" is *how* it begins.', ["vi: Xin chào! Bạn khỏe không?", "is how it begins."]],
+  ["beside a marked one", '*Cảm ơn*, or [cảm ơn bạn](say:vi "thank you").', ["vi: Cảm ơn", "or", "vi: cảm ơn bạn"]],
+  ["in two languages", "**xin chào** is Vietnamese, **un perro** isn’t.", ["vi: xin chào", "is Vietnamese,", "es: un perro", "isn’t."]],
+  ["in bold that goes on over sentences", "**Say “xin chào”. Then** say *perro*.", ["Say", "vi: xin chào", "Then say", "es: perro"]],
+  ["not in a link, in code, or without anything around it", "See [**xin chào**](https://example.com), `“perro”` or xin chào.", ["See xin chào, “perro” or xin chào."]],
+  ["not an English word, or one that isn’t theirs", "**Listen first.** The “tạm biệt” comes *later*.", ["Listen first.", "The “tạm biệt” comes later."]],
+  ["in a table", "| Word | Means |\n|---|---|\n| **perro** | dog |", ["Word, Means.", "es: perro", "dog."]],
+];
+test.each(lesson)("a phrase that isn't marked is cut out as the page underlines it: %s", (_, text, said) => {
+  expect(pieces(sayReply({ text, shown: [], failed: false }, names, undefined, find))).toEqual(said);
+  // Every piece ends where the reply goes on, and streaming changes nothing.
+  if (text.startsWith("|")) return;
+  for (const step of [1, 3, 10]) {
+    const reader = reading(names, undefined, find);
+    const out: Sentence[] = [];
+    for (let i = step; i < text.length; i += step) out.push(...reader.read(text.slice(0, i)));
+    expect(pieces([...out, ...reader.read(text, true)]), "in steps of " + step).toEqual(said);
+  }
+});
+test("it is asked for as soon as it is complete, and without a list nothing waits or changes", () => {
+  const reader = reading(names, undefined, find);
+  const begun = "Say **perro**, then “xin";
+  expect(reader.read(begun)).toEqual([]);
+  expect(pieces(reader.coming(begun))).toEqual(["es: perro"]);
+  const unknown = "Say “Xin chào! Bạn khỏe không?” to **perro** now";
+  for (const none of [undefined, () => undefined]) expect(pieces(reading(names, undefined, none).read(unknown))).toEqual(["Say “Xin chào!", "Bạn khỏe không?”"]);
+  expect(pieces(reading(names, () => false, find).read("Say **perro**.", true)), "no voice of its own").toEqual(["Say perro."]);
 });
