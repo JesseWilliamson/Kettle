@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { Engine } from "./engine";
 import { nearLine, traced } from "./near";
 import { layersOf } from "./paint";
-import { roundest } from "./numbers";
+import { roundest, roundestOn } from "./numbers";
 import { SETTINGS, type Row } from "./state";
 import { across, down, viewOf, type Shown } from "./view";
 
@@ -61,6 +61,29 @@ test("a number that is dragged is the roundest that stays under the pointer", ()
   expect(from(4.005)).toEqual([4, 10, 12, 16, 20, 24, 30, 32, 36, 40, 44, 50]);
   expect(roundest(-0.004, 0.04)).toBe(0);
   expect(Object.is(roundest(-0.004, 0.04), 0)).toBe(true);
-  // Without a pixel to go by it stays as it is, and it always ends.
+});
+test("rounding always ends, also without a number, without a pixel, and where a pixel is less than the last digit", () => {
+  for (const v of [NaN, Infinity, -Infinity]) for (const pixel of [0.02, 0, NaN, Infinity]) expect(roundest(v, pixel)).toBe(v);
   expect([0, NaN, Infinity].map((pixel) => roundest(1.2345, pixel))).toEqual([1.2345, 1.2345, 1.2345]);
+  for (const v of [0, 0.1 + 0.2, -Math.PI / 2, 1e300 / 3, 5e-324, 1.7e308, 1234.503]) for (let k = -330; k < 309; k += 0.5) {
+    const near = roundest(v, 10 ** k);
+    expect(Math.abs(near - v), `${v} at 1e${k}`).toBeLessThanOrEqual(10 ** k / 2 + Math.abs(v) * 1e-14);
+  }
+  // On an axis of powers too, past the largest and the smallest number.
+  for (const u of [400, -400, 2, NaN]) expect(roundestOn(true, u, 1)).toBe(u);
+  expect(roundestOn(true, Infinity, 0.01)).toBe(Infinity);
+});
+test("what isn't a place on a line is passed over", () => {
+  const line = drawn("y=x");
+  const shape = line.shape as typeof line.shape & { as: "line" };
+  const holed = (bad: number) => ({ ...line, shape: { ...shape, path: { ...shape.path, at: shape.path.at.map((v, i) => (i % 40 === 6 ? bad : v)) } } });
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const layer = holed(bad);
+    for (const found of [traced(layer, s, across(s, 2) + 10, down(s, 2)), nearLine([layer], s, across(s, 2) + 10, down(s, 2), 30)]) {
+      expect(found?.x).toBeCloseTo(2 + (5 * 20) / 864, 1);
+      expect(found?.away).toBeLessThan(12);
+    }
+  }
+  for (const [X, Y] of [[NaN, 3], [3, NaN], [Infinity, 3]]) expect(traced(line, s, X, Y)).toBeUndefined();
+  expect(nearLine([line], { ...s, px: NaN }, 3, 3, 30)).toBeUndefined();
 });

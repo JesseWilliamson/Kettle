@@ -42,6 +42,8 @@ function closest(path: Path, s: Shown, X: number, Y: number, within: number, [wi
     for (let i = start(path, k); i < end(path, k) - 1; i++) {
       if (only && (i < only[0] || i > only[1])) continue;
       const [x0, y0, x1, y1] = [(across(s, at[2 * i]) - X) * wide, (down(s, at[2 * i + 1]) - Y) * high, (across(s, at[2 * i + 2]) - X) * wide, (down(s, at[2 * i + 3]) - Y) * high];
+      // Nothing is near a place that isn't one, and no comparison would say so.
+      if (!Number.isFinite(x0 + y0 + x1 + y1)) continue;
       if (Math.min(x0, x1) > least || Math.max(x0, x1) < -least || Math.min(y0, y1) > least || Math.max(y0, y1) < -least) continue;
       const [dx, dy] = [x1 - x0, y1 - y0];
       // More is drawn than is seen: the part of the piece between the canvas's edges.
