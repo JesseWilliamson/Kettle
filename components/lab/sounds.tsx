@@ -34,7 +34,7 @@ export function Sounds() {
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => preferences.setItem(HEARD, JSON.stringify(verdicts)), [verdicts]);
-  useEffect(() => list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" }), [at]);
+  useEffect(() => void list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" }), [at]);
 
   const hear = ({ about, lang }: Entry) => {
     setTrouble(undefined);

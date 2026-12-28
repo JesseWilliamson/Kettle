@@ -100,6 +100,7 @@ export const test = base.extend<{ open: (options?: OpenOptions) => Promise<Opene
       await context.addCookies([
         { name: "__Secure-neon-auth.session_token", value: "test", domain: "127.0.0.1", path: "/", secure: true },
       ]);
+      await context.addInitScript(scrollAsNow);
       if (o.speech) await context.addInitScript(fakeSpeech, o.speech);
       if (o.theme) await context.addInitScript(setTheme, { theme: o.theme, account });
       if (o.pad) await context.addInitScript((key) => localStorage.setItem(key, "off"), "slate-user-" + account + ":draw:open");
@@ -179,6 +180,19 @@ async function withService(context: BrowserContext, origin: string, service: Ele
     ws.onClose(() => end.closed());
   });
 }
+/** In today's browsers a scroll gives a promise, in the Chromium of the tests nothing.
+    An effect that returns it, such as `useEffect(() => el.scrollIntoView())`, hands
+    React a clean-up that isn't a function, and the whole app falls over. */
+function scrollAsNow() {
+  for (const of of [Element.prototype, window] as any[])
+    for (const name of ["scroll", "scrollBy", "scrollIntoView", "scrollTo"]) {
+      const before = of[name];
+      if (before) of[name] = function (...args: unknown[]) {
+        return Promise.resolve(before.apply(this, args));
+      };
+    }
+}
+
 function setTheme({ theme, account }: { theme: string; account: string }) {
   const key = "slate-user-" + account + ":learnbetter:appearance";
   if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme }));

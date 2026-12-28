@@ -42,7 +42,7 @@ export function SoundCard({ id, about, lang, accent, practised, speaks, trouble,
   const own = useOwnCurve(tones && practised, lang, accent);
   const box = useRef<HTMLDivElement>(null);
   // It may open below the edge of the screen.
-  useEffect(() => box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), []);
+  useEffect(() => void box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), []);
   const inWord = practised ? wordKey(practised.phrase, practised.index) : "";
   const mine = practised ? ownWordKey(practised.phrase, practised.index) : "";
   const key = keyOf(about, lang) ?? inWord;
