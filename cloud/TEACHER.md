@@ -217,7 +217,9 @@ recording is judged in the browser and stays there; the server gets the numbers
   lowers every number. It did so with 8 of 29 recordings by two native speakers
   (short Vietnamese phrases from Lingua Libre, December 2026), whatever the
   loudness or the quiet around them, and the single sounds don't tell such a
-  mistake from a real one. So `isOther` (`lib/speech/scores.ts`) means no result:
+  mistake from a real one. Of one to six words cut out of two native Vietnamese
+  readings it missed 124 of 330, and none of 69 out of a French one: the language
+  seems to matter more than the length. So `isOther` (`lib/speech/scores.ts`) means no result:
   the card and the summary show no numbers, nobody is told they were wrong, and
   Claude reads that it is often the program's own mistake.
 - **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
