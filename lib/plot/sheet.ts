@@ -702,7 +702,9 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
       drawFlat(entry, { as: "points", at: at.filter((p) => p.every(Number.isFinite)) });
       const { drag } = entry.row;
       const free = (axis: number) => !drag || drag === "xy"[axis];
-      const moves = node.t === "point" ? node.items.map((item, axis) => (isLiteral(item) ? (free(axis) ? "number" : { stays: literal(item) }) : isName(item) && slides(item.name) ? (free(axis) ? { slider: item.name } : { stays: item.name }) : "no")) : [];
+      // Beside a slider a number stays as it was typed: (a, 2) runs along y = 2, unless it is told to go up and down.
+      const slid = !drag && node.t === "point" && node.items.some((item) => isName(item) && slides(item.name));
+      const moves = node.t === "point" ? node.items.map((item, axis) => (isLiteral(item) ? (free(axis) && !slid ? "number" : { stays: literal(item) }) : isName(item) && slides(item.name) ? (free(axis) ? { slider: item.name } : { stays: item.name }) : "no")) : [];
       // A number is rewritten with the rest of its row, which must be as plain.
       const by = moves.some((m) => m === "no") ? moves.map((m) => (m === "number" ? "no" : m)) : moves;
       if (by.some((m) => canMove(m as Moves["by"][number])) && !space) entry.reading.moves = { ...(own ? { name: own } : {}), by: by as Moves["by"] };

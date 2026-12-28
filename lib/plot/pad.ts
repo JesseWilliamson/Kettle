@@ -439,7 +439,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           }
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
-          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(to[by])}` };
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed(to[by], row.slider))}` };
         }),
       }), "drag " + id);
     },
@@ -456,6 +456,8 @@ const seenAs = (before: Plot, now: Plot): Plot => (now.settings === before.setti
 const without = ({ in: _, ...row }: Row) => row as Row;
 export type Pad = ReturnType<typeof createPad>;
 
+/** Where a slider can be that is taken along on the plot: between the ends that somebody gave it, and on its steps if it has some. */
+const allowed = (v: number, slider?: Slider) => (!slider ? v : slider.step ? stepped(v, slider) : Math.min(slider.max, Math.max(slider.min, v)));
 /** A value on the slider's steps, or on steps that read well for its length. */
 export function stepped(v: number, { min, max, step }: Pick<Slider, "min" | "max" | "step">) {
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));

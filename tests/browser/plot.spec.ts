@@ -72,7 +72,8 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
   await plot.shows(DARK.red);
   await plot.drag([2, 3], [-3, 5]);
   await plot.drag([1, -2], [4, -3]);
-  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-3\\right)", "a=4"]);
+  // The 2 was typed and stays.
+  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-2\\right)", "a=4"]);
   // One drag is one step.
   await page.keyboard.press("Control+z");
   expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-2\\right)", "a=1"]);
@@ -85,6 +86,24 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
     await plot.move(2, 0);
     await expect(plot.readout).toHaveText("(2, 0)", { timeout: 300 });
   }).toPass();
+});
+
+test("a point that runs on a curve says where it is, not where the pointer is", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,a^2)", "a=1");
+  await plot.shows(DARK.accent);
+  await plot.move(1, 1);
+  await page.mouse.down();
+  await plot.move(2, 1.5, 4);
+  await expect(plot.readout).toHaveText("(2, 4)");
+  expect((await plot.rows())[1]).toBe("a=2");
+  // There is one dot, up there, and none by the pointer.
+  const [there, here] = [await plot.at(2, 4), await plot.at(2, 1.5)];
+  const blue = async ({ x, y }: { x: number; y: number }) => (await plot.blueAt({ x: x - 6, y: y - 6, width: 12, height: 12 })).share;
+  expect(await blue(there)).toBeGreaterThan(0.3);
+  expect(await blue(here)).toBeLessThan(0.02);
+  await page.mouse.up();
+  await expect(plot.readout).toHaveText("(2, 4)");
 });
 
 test("a trace stays near the pointer where a curve is steep, and in sight", async ({ open }) => {
