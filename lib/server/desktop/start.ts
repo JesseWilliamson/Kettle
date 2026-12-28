@@ -20,7 +20,8 @@ export async function startDesktop() {
   // On one's own computer only money needs a limit.
   process.env.AI_DAILY_TURNS = "100000";
   process.env.AI_MONTHLY_USD = String(made.budgetUsd);
-  const here = (await startDev({ ai: made.work, chat: made.chat, unpaid: made.unpaid, searches: made.searches }))!;
+  // What judges speech is Python (cloud/sounds), which isn't brought along: that comes with an account (link.ts).
+  const here = (await startDev({ ai: made.work, chat: made.chat, unpaid: made.unpaid, searches: made.searches, sounds: null }))!;
   const linked = (held.learnbetterLink = createLink({ keys, desk: made, here }));
   linked.begin();
   // desktop/server.mjs takes this for the sign that everything is there.

@@ -272,7 +272,7 @@ test("on a phone targets are big and Return adds a line", async ({ open }) => {
   await slider.tap();
   await submit.tap();
   await summary.waitFor();
-  expect(answers()).toEqual([
+  await expect.poll(answers).toEqual([
     {
       questionId: pendulum.id,
       choice: 1,

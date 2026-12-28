@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { connectedUrl, ConnectRequest } from "../../lib/schema/desktop-link";
 import { fakeS3, fakeVectors } from "../../lib/server/fakes";
+import type { SoundsRequest } from "../../lib/server/sounds";
 import { awsEnv, standInAws } from "./aws";
 import { noServices, whenReady } from "./next-site";
 
@@ -65,7 +66,9 @@ async function scripted(server: http.Server, site: string, env: Record<string, s
   // Keys that nobody takes: the site only has to say that it has these services.
   Object.assign(process.env, env, { OPENROUTER_API_KEY: "stand-in", ELEVENLABS_API_KEY: "stand-in" });
   const { fetchApp, useClients } = await import("../server/lambda");
-  useClients({ s3: s3 as any, vectors: vectors as any, ai: claude as any, enqueue: async (account, job) => void jobs.push({ account, kind: job.kind, target: job.target }) });
+  // The sounds say whose accent they were asked for in, which cloud/sounds would put into them.
+  const sounds = async ({ text, accent }: SoundsRequest) => ({ target: { words: text.split(" ").map((text) => ({ text })), warnings: [], accent } });
+  useClients({ s3: s3 as any, vectors: vectors as any, ai: claude as any, enqueue: async (account, job) => void jobs.push({ account, kind: job.kind, target: job.target }), sounds });
   // Nothing here may reach anybody else.
   const outside = globalThis.fetch;
   globalThis.fetch = (async (input: any, init: any) => {
@@ -118,7 +121,7 @@ export async function start(built = false) {
     ...awsEnv("http://127.0.0.1:" + storage),
   };
   // What the person's shell has set is never used.
-  for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|ELEVENLABS_|AWS_|NEON_|SITE_|LOCAL_|DESKTOP_|LEARNBETTER_|INTERACTIVE_|AI_|WORKER_|CHAT_ONLY$)/.test(name)) delete process.env[name];
+  for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|ELEVENLABS_|AWS_|NEON_|SITE_|LOCAL_|DESKTOP_|LEARNBETTER_|INTERACTIVE_|AI_|WORKER_|SOUNDS_|SPEECH_|CHAT_ONLY$)/.test(name)) delete process.env[name];
   if (built) {
     // The site as it is deployed, on this computer. Its Claude can't be played, and nothing here asks it.
     await new Promise((done) => server.close(done));

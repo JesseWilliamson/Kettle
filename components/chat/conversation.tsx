@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { cn } from "cn";
 import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
+import { WriteTask } from "@/components/questions/write-question";
 import { OverPad } from "@/components/draw/panel";
+import { StopReading } from "@/components/voice/read-aloud";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
 import { toast } from "@/components/toaster";
 import { onTheirWay } from "@/lib/attachments";
 import { chatPad } from "@/lib/draw/pads";
+import { hushed } from "@/lib/speech/hush";
+import { taughtAt, taughtIn } from "@/lib/speech/lesson";
 import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
@@ -28,9 +32,11 @@ export function Conversation({ session, messageId }: { session: Session; message
   const [below, setBelow] = useState(false);
   const [flash, setFlash] = useState<string>();
   const over = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(36);
   const list = useRef<HTMLDivElement>(null);
   const count = view.messages.length;
   const last = view.messages[count - 1];
+  const taught = useMemo(() => taughtAt(view.messages), [view.messages]);
   // Follow the reply as it streams, unless you scrolled up to read.
   const toEnd = useRef(() => {});
   toEnd.current = () => {
@@ -53,9 +59,10 @@ export function Conversation({ session, messageId }: { session: Session; message
     const el = scroller.current;
     if (!over.current || !el) return;
     const watch = new ResizeObserver(([entry]) => {
-      const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14) + "px";
-      if (el.style.getPropertyValue("--over") === room) return;
-      el.style.setProperty("--over", room);
+      const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14);
+      if (el.style.getPropertyValue("--over") === room + "px") return;
+      el.style.setProperty("--over", room + "px");
+      setRoom(room);
       if (pinned.current && list.current) el.scrollTop = el.scrollHeight;
     });
     watch.observe(over.current);
@@ -131,6 +138,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                   session={session}
                   highlight={flash === m.id}
                   latest={i === count - 1}
+                  taught={taught[i]}
                   answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
                 >
                   {m.map && <MessageMap message={m} session={session} />}
@@ -140,6 +148,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                       question={m.question}
                       padKey={chatPad(view.chatId)}
                       chatId={view.chatId}
+                      taught={() => taughtIn(view.messages)}
                       answered={next?.answer}
                       drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                       plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}
@@ -147,16 +156,23 @@ export function Conversation({ session, messageId }: { session: Session; message
                       waiting={view.files.length}
                       said={next?.spoken}
                       skipped={!!next && !next.answer}
+                      hushed={hushed(view.messages)}
+                      toMessage={(text) => {
+                        const { draft } = session.view;
+                        session.setDraft(draft.trim() ? draft.trimEnd() + "\n" + text : text);
+                        window.dispatchEvent(new Event("learnbetter:focus-composer"));
+                      }}
                       disabled={view.busy}
                       onSubmit={(answer, along) => {
-                        if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
+                        const { kind } = m.question!;
+                        if (kind !== "say" && kind !== "write" && onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
                         session.answer(answer, along);
                       }}
                     />
                   )}
                   {m.question && !next && (
                     <OverPad>
-                      <QuestionText text={m.question.question} />
+                      {m.question.kind === "write" ? <WriteTask question={m.question} chatId={view.chatId} /> : <QuestionText text={m.question.question} />}
                     </OverPad>
                   )}
                 </Message>
@@ -164,6 +180,20 @@ export function Conversation({ session, messageId }: { session: Session; message
             })}
           </div>
         )}
+        {/* Over the end of the messages, and above what voice says. It takes no room, and
+            nothing of it may stand out below: that would move the end of the messages. */}
+        <div className="pointer-events-none sticky bottom-[calc(var(--over,36px)+2px)] z-2 mx-auto -mt-9 h-9 w-[min(760px,calc(100%-40px))] *:pointer-events-auto max-sm:w-[calc(100%-28px)]">
+          {below && (
+            <button
+              className="absolute left-1/2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+              onClick={scrollDown}
+              aria-label="Scroll to latest message"
+            >
+              <ArrowDown className="size-[17px]" />
+            </button>
+          )}
+          <StopReading scroller={scroller} room={room} className="absolute top-1/2 right-0 -translate-y-1/2" />
+        </div>
       </div>
       <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
         <div className="absolute inset-x-0 bottom-full bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent before:to-background">
@@ -171,15 +201,6 @@ export function Conversation({ session, messageId }: { session: Session; message
             <VoiceNotes />
           </div>
         </div>
-        {below && (
-          <button
-            className="absolute -top-[74px] left-1/2 z-2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
-            onClick={scrollDown}
-            aria-label="Scroll to latest message"
-          >
-            <ArrowDown className="size-[17px]" />
-          </button>
-        )}
         <Composer
           session={session}
           view={view}

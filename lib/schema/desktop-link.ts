@@ -13,8 +13,11 @@ export const DesktopToken = z.string().regex(/^lbd_[A-Za-z0-9_-]{43}$/);
  * can be older than the site and writes to the same documents, so raise this
  * with every change that an older app would damage or misread: it is then told
  * to update, and leaves the storage alone.
+ *
+ * 2: chats hold things to say and to write in a language. Before, their answers
+ * were read as answers to open questions, and so as what somebody understands.
  */
-export const STORAGE = 1;
+export const STORAGE = 2;
 
 const base64url = (length: string) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]${length}$`));
 /** What another computer calls itself: on one line, without characters that turn

@@ -27,7 +27,7 @@ const [read, write, remove] = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"
 
 describe("the policy", () => {
   test("opens what the account keeps", () => {
-    for (const key of ["graph/graph.json", "notes/index.json", "notes/note_a/3.json", "chats/c_1.json", "manifest.json", "index.json", "pictures/a", "review/index.json"])
+    for (const key of ["graph/graph.json", "notes/index.json", "notes/note_a/3.json", "chats/c_1.json", "manifest.json", "index.json", "pictures/a", "review/index.json", "voice.json", "words/vi.json", "moments.json"])
       for (const action of [read, write, remove]) expect(both(action, object(`v2/${account}/${key}`)), action + key).toBe(true);
     for (const prefix of ["", "chats/", "notes/note_a.json"]) expect(both("s3:ListBucket", values["Vaults.Arn"], { "s3:prefix": `v2/${account}/${prefix}` }), prefix).toBe(true);
   });
@@ -40,7 +40,7 @@ describe("the policy", () => {
       }
   });
   test("closes every other account, and what belongs to none", () => {
-    const outside = [`v2/${other}/graph/graph.json`, `v2/${account}x/a`, `v2/${account}`, `v2/agent-tokens/${account}`, `v2/desktop-tokens/${account}`, `v2/desktop-codes/${account}`, "v2/sounds/a.mp3", `v1/${account}/a`, `v1/account-keys/${account}`, "a"];
+    const outside = [`v2/${other}/graph/graph.json`, `v2/${account}x/a`, `v2/${account}`, `v2/agent-tokens/${account}`, `v2/desktop-tokens/${account}`, `v2/desktop-codes/${account}`, "v2/sounds/a.mp3", `v2/speech/${account}/a.mp3`, `v1/${account}/a`, `v1/account-keys/${account}`, "a"];
     for (const key of outside) for (const action of [read, write, remove]) expect(both(action, object(key)), action + key).toBe(false);
     for (const key of outside.slice(2)) expect(byRole(read, object(key)), key).toBe(false);
     expect(both(read, `arn:aws:s3:::another/v2/${account}/a`)).toBe(false);

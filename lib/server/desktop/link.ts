@@ -16,6 +16,7 @@ import { sha256, type Account } from "../auth";
 import { everything, HERE, useClientsHere } from "../dev";
 import { Conflict, Invalid, LimitReached, Unavailable } from "../errors";
 import { useServices, type Services } from "../services";
+import type { SoundsAnswer, SoundsRequest } from "../sounds";
 import { ask, isOffline, offline, reason } from "./ask";
 import type { Desk } from "./desk";
 import { host } from "./host";
@@ -80,7 +81,8 @@ export function createLink({ keys, desk, here }: { keys: Keyring; desk: Desk; he
     process.env.ALLOWED_ACCOUNTS = next ? sha256(next.who.email.trim().toLowerCase()) + ":" + next.who.account : local.ALLOWED_ACCOUNTS;
     desk.signedIn(next?.has);
     if (!next) return void useServices(here);
-    useClientsHere({ ...accountClients(next.who.account, (not) => access(next, not), during), ai: desk.work, chat: desk.chat, unpaid: desk.unpaid, searches: desk.searches }, async () => {
+    const models = { ai: desk.work, chat: desk.chat, unpaid: desk.unpaid, searches: desk.searches };
+    useClientsHere({ ...accountClients(next.who.account, (not) => access(next, not), during), ...models, sounds: (phrase) => soundsOf(next, phrase), soundsKept: true }, async () => {
       // Work that waited its turn doesn't begin for somebody who left.
       if (next.over) throw Error("signed out");
     });
@@ -133,6 +135,23 @@ export function createLink({ keys, desk, here }: { keys: Keyring; desk: Desk; he
     if (!have || lasts < LAST_MS) return next;
     next.catch(() => {});
     return have;
+  }
+  /** The sounds of a phrase that somebody is to say (cloud/SPEECH.md). The site works them out, and keeps them. */
+  async function soundsOf(it: Session, { text, lang, accent }: SoundsRequest): Promise<SoundsAnswer> {
+    const { token } = it;
+    if (!token) throw ended();
+    const headers = { "content-type": "application/json" };
+    // It is told whose accent: "" stands for the southern one, where a language has two (orderOf in sounds.ts).
+    const body = JSON.stringify({ text, lang, accent: accent || "south" });
+    const response = await ask("/v2/speech/sounds", { token, account: it.who.account, headers, body, signal: AbortSignal.timeout(12_000) }).catch((e) => {
+      throw isOffline(e) ? e : offline();
+    });
+    if (response.ok) return (await response.json()) as SoundsAnswer;
+    if (response.status === 401) left(it, token);
+    const { error } = await reason(response);
+    // Only then is it about the phrase, and another one can do.
+    if (response.status === 400 && error) throw new Invalid(error);
+    throw error ? new Unavailable(error) : offline();
   }
   /** The site doesn't know the token any more: the computer was removed, or signed out. */
   function left(it: Session, token: string) {

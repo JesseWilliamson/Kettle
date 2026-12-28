@@ -32,6 +32,8 @@ export function watchBoard() {
       const before = known;
       known = read(scene);
       const by = new Map<Change["do"], { ids: string[]; was: Set<string> }>();
+      /** The top left corner of what was moved, as it was. */
+      let place: [number, number] | undefined;
       const add = (kind: Change["do"], id: string, was?: string) => {
         const now = by.get(kind) ?? { ids: [], was: new Set<string>() };
         by.set(kind, now);
@@ -43,11 +45,15 @@ export function watchBoard() {
         if (!old) add("add", id);
         else if (old !== now) {
           if (look(old.thing) !== look(now.thing)) add("change", id, old.thing.text !== now.thing.text ? nameOf(old.thing) : undefined);
-          else if (old.thing.x !== now.thing.x || old.thing.y !== now.thing.y) add("move", id);
+          else if (old.thing.x !== now.thing.x || old.thing.y !== now.thing.y) {
+            add("move", id);
+            const { x, y } = old.thing;
+            place = place ? [Math.min(place[0], x), Math.min(place[1], y)] : [x, y];
+          }
         }
       }
       for (const [id, { thing }] of before) if (!known.has(id)) add("remove", id, nameOf(thing));
-      return [...by].map(([kind, { ids, was }]) => ({ at, on: "board" as const, do: kind, ids: ids.slice(0, 400), ...(was.size ? { was: [...was].join(", ").slice(0, 400) } : {}) }));
+      return [...by].map(([kind, { ids, was }]) => ({ at, on: "board" as const, do: kind, ids: ids.slice(0, 400), ...(was.size ? { was: [...was].join(", ").slice(0, 400) } : {}), ...(kind === "move" ? { place } : {}) }));
     },
   };
 }

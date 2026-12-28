@@ -66,13 +66,49 @@ test("a letter without a value becomes a slider, which moves the curve and plays
   expect((await plot.rows())[1]).toBe(stopped);
 });
 
+test("a point that is taken stops the slider that moves it, and stays with the hand", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,2)", "a=1");
+  await plot.shows(DARK.accent);
+  await plot.row(1).getByRole("button", { name: "Play" }).click();
+  await expect.poll(async () => (await plot.rows())[1]).not.toBe("a=1");
+  // It comes to a finger's width of the pointer sooner or later.
+  await expect(async () => {
+    await plot.move(Number((await plot.rows())[1]!.slice(2)) + 0.1, 2);
+    await page.mouse.down();
+    await expect(plot.row(1).getByRole("button", { name: "Play" })).toBeVisible({ timeout: 200 }).finally(() => page.mouse.up());
+  }).toPass();
+  const stopped = (await plot.rows())[1];
+  await plot.wait(300);
+  expect((await plot.rows())[1]).toBe(stopped);
+});
+
+test("a slider goes out to a value beyond its ends, which a touch doesn't lose", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("a=25");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  await page.mouse.move(x + width - 8, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 4, y + height / 2);
+  expect(await plot.rows()).toEqual(["a=25"]);
+  await page.mouse.move(x + width - 28, y + height / 2);
+  await page.mouse.up();
+  const value = Number((await plot.rows())[0]!.slice(2));
+  expect(value).toBeGreaterThan(15);
+  expect(value).toBeLessThan(25);
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+});
+
 test("drag points, trace a curve and read off where curves meet", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(2,3)", "(a,-2)", "a=1", "y=x^2-4");
   await plot.shows(DARK.red);
   await plot.drag([2, 3], [-3, 5]);
   await plot.drag([1, -2], [4, -3]);
-  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-3\\right)", "a=4"]);
+  // The 2 was typed and stays.
+  expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-2\\right)", "a=4"]);
   // One drag is one step.
   await page.keyboard.press("Control+z");
   expect((await plot.rows()).slice(0, 3)).toEqual(["\\left(-3,5\\right)", "\\left(a,-2\\right)", "a=1"]);
@@ -85,6 +121,251 @@ test("drag points, trace a curve and read off where curves meet", async ({ open 
     await plot.move(2, 0);
     await expect(plot.readout).toHaveText("(2, 0)", { timeout: 300 });
   }).toPass();
+});
+
+test("places worth knowing are told exactly, and stay open until another click", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=sin(x)", "(a,-2)", "a=-5");
+  await plot.shows(DARK.accent);
+  await plot.click(1, Math.sin(1));
+  await plot.finds(Math.PI, 0, "(π, 0)");
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  const near = await plot.at(Math.PI, 0);
+  await page.mouse.move(near.x + 40, near.y + 40);
+  await expect(plot.labels).toHaveCount(0);
+  await page.mouse.move(near.x, near.y + 11.5);
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  await page.mouse.click(near.x, near.y);
+  await plot.click(Math.PI / 2, 1);
+  await plot.move(-8, 6);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  // Looking closer leaves them open.
+  await page.mouse.wheel(0, 100);
+  await plot.wait(100);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  await plot.button("Back to the start view").click();
+  await plot.wait(400);
+  // A second click closes one, also while the pointer rests there. What else is open isn't said again.
+  await plot.click(Math.PI / 2, 1);
+  await plot.wait(100);
+  await expect(plot.labels).toHaveText(["(π, 0)"]);
+  await expect(plot.readout).toBeHidden();
+  await plot.move(-8, 6);
+  await plot.move(Math.PI / 2, 1);
+  await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
+  // They stay when something else is taken, until what is typed changes. That of a point goes where the point goes.
+  await plot.click(-5, -2);
+  await plot.move(-8, 6);
+  await expect(plot.labels).toHaveText(["(−5, −2)", "(π, 0)"]);
+  await plot.row(2).getByRole("slider").press("End");
+  await expect(plot.labels).toHaveText(["(10, −2)"]);
+  await plot.click(-8, 6);
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("what is open on one curve stays while another is read off", async ({ open }) => {
+  const { plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // What is worth knowing on a curve is worked out once it is in hand.
+  await plot.click(2.5, 2.25);
+  await plot.finds(2, 0, "(2, 0)");
+  await plot.click(2, 0);
+  await plot.click(-6, 6);
+  await plot.finds(0, 0, "(0, 0)");
+  await plot.click(0, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)", "(2, 0)"]);
+  // A click closes one, though its curve isn't in hand any more.
+  await plot.click(2, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)"]);
+  await plot.click(2, 0);
+  await plot.click(-8, -6);
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("a curve that was clicked goes with Delete, and Undo brings it back", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // Nothing is in hand after a click on the paper.
+  await plot.click(-8, -6);
+  await page.keyboard.press("Delete");
+  expect(await plot.rows()).toHaveLength(2);
+  // A row that is in hand from the list wasn't clicked here.
+  await plot.row(1).locator("math-field").click();
+  await page.locator("canvas[aria-label=Plot]").focus();
+  await page.keyboard.press("Backspace");
+  expect(await plot.rows()).toEqual(["y=x^2-4", "y=-x"]);
+  for (const key of ["Delete", "Backspace"]) {
+    await plot.click(2.5, 2.25);
+    await page.keyboard.press(key);
+    expect(await plot.rows()).toEqual(["y=-x"]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(plot.rows).toEqual(["y=x^2-4", "y=-x"]);
+    await plot.shows(DARK.accent);
+  }
+});
+
+test("a point that runs on a curve says where it is, not where the pointer is", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,a^2)", "a=1");
+  await plot.shows(DARK.accent);
+  await plot.move(1, 1);
+  await page.mouse.down();
+  await plot.move(2, 1.5, 4);
+  await expect(plot.readout).toHaveText("(2, 4)");
+  expect((await plot.rows())[1]).toBe("a=2");
+  // There is one dot, up there, and none by the pointer.
+  const [there, here] = [await plot.at(2, 4), await plot.at(2, 1.5)];
+  const blue = async ({ x, y }: { x: number; y: number }) => (await plot.blueAt({ x: x - 6, y: y - 6, width: 12, height: 12 })).share;
+  expect(await blue(there)).toBeGreaterThan(0.3);
+  expect(await blue(here)).toBeLessThan(0.02);
+  await page.mouse.up();
+  await expect(plot.readout).toHaveText("(2, 4)");
+});
+
+test("a trace stays near the pointer where a curve is steep, and in sight", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x^2-4");
+  await plot.shows(DARK.accent);
+  await plot.move(3, 5);
+  await page.mouse.down();
+  await expect(plot.readout).toHaveText("(3, 5)");
+  // The curve at x = 4 is far above: the dot goes to the side of the pointer instead.
+  await plot.move(4, 5);
+  await expect(plot.readout).toHaveText(/^\(3\.0[4-8]\d*, 5\.\d+\)$/);
+  await plot.move(4, 400);
+  await expect(plot.readout).toBeInViewport({ ratio: 1 });
+  // It ends with the press, and the arrow keys go on from there, also in another view.
+  await plot.move(3, 5);
+  await expect(plot.readout).toHaveText("(3, 5)");
+  await page.mouse.up();
+  await expect(plot.labels).toHaveCount(0);
+  await page.mouse.wheel(0, 100);
+  await plot.canvas.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(plot.readout).toHaveText(/^\(2\.[89]\d*, 4\.\d+\)$/);
+  await page.keyboard.press("Escape");
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("a point that can be moved fills under the pointer, and the cursor says which ways it goes", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(2,3)", "(a,-2)", "a=-3");
+  await plot.shows(DARK.accent);
+  /** How much of the disc about it is as blue as the point itself. */
+  const full = async (x: number, y: number) => {
+    const at = await plot.at(x, y);
+    return (await plot.blueAt({ x: at.x - 8, y: at.y - 8, width: 16, height: 16 })).share;
+  };
+  const cursor = () => plot.canvas.evaluate((el) => (el as HTMLElement).style.cursor);
+  await plot.move(-8, 6);
+  const rest = await full(2, 3);
+  await plot.move(2, 3);
+  await expect.poll(() => full(2, 3)).toBeGreaterThan(0.9);
+  expect(rest).toBeLessThan(0.5);
+  expect(await cursor()).toBe("move");
+  await plot.move(-3, -2);
+  await expect.poll(cursor).toBe("ew-resize");
+  await expect.poll(() => full(2, 3)).toBeCloseTo(rest, 1);
+  // Held as long as it is dragged, and until the pointer goes.
+  await plot.move(2, 3);
+  await page.mouse.down();
+  await plot.move(4, 5, 4);
+  await page.mouse.up();
+  await expect.poll(() => full(4, 5)).toBeGreaterThan(0.9);
+  await plot.move(-8, 6);
+  await expect.poll(() => full(4, 5)).toBeCloseTo(rest, 1);
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("labels that are near each other don't cover each other", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x(x-1)(x-2)");
+  await plot.shows(DARK.accent);
+  await plot.click(2.5, 1.875);
+  await plot.finds(0, 0, "(0, 0)");
+  for (const x of [0, 1, 2]) await plot.click(x, 0);
+  await plot.move(-5, 5);
+  await expect(plot.labels).toHaveText(["(2, 0)", "(0, 0)", "(1, 0)"]);
+  const boxes = await plot.labels.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+  const covers = (a: DOMRect, b: DOMRect) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+  expect(boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => covers(a, b)))).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("what is read off isn't under the buttons", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,b)", "a=1", "b=2");
+  await plot.shows(DARK.accent);
+  const zoom = (await plot.surface.getByRole("group", { name: "Zoom" }).boundingBox())!;
+  const menu = (await plot.button("Plot in 3D").boundingBox())!;
+  await plot.move(1, 2);
+  await page.mouse.down();
+  // Beside them, under them, and up to the group above.
+  for (const [dx, dy] of [[-4, 0.5], [0.5, 0.2], [0.5, 0.8], [0.5, -0.1]]) {
+    await page.mouse.move(zoom.x + (dx < 0 ? dx : dx * zoom.width), zoom.y + dy * zoom.height, { steps: 4 });
+    await expect
+      .poll(async () => {
+        const { x, y, width, height } = (await plot.readout.boundingBox())!;
+        return [zoom, menu].some((b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height);
+      })
+      .toBe(false);
+  }
+  await page.mouse.up();
+});
+
+test("what is read off keeps off the curve, whose row comes into sight", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x", "y=2-x", "a=1", "b=1", "c=1", "d=1", "k=1", "m=1", "n=1");
+  await plot.shows(DARK.red);
+  await expect(plot.row(0)).not.toBeInViewport();
+  /** Whether it is below the place that is pressed. */
+  const below = async (x: number, y: number) => {
+    await plot.move(x, y);
+    await page.mouse.down();
+    await expect(plot.readout).toHaveText(`(${x}, ${y})`.replace("-", "−"));
+    const [label, at] = [(await plot.readout.boundingBox())!, await plot.at(x, y)];
+    await page.mouse.up();
+    return label.y > at.y;
+  };
+  expect(await below(4, 4), "where it rises").toBe(true);
+  await expect(plot.row(0)).toBeInViewport({ ratio: 1 });
+  expect(await below(-2, 4), "where it falls").toBe(false);
+  await expect(plot.row(1)).toBeInViewport({ ratio: 1 });
+});
+
+test("from near, two places that differ read differently", async ({ open }) => {
+  const { page, plot } = await start(open);
+  // It goes from corner to corner once x runs over a hundredth.
+  await plot.type("y=2000(x-1234.505)");
+  await plot.menu("Axes in detail…");
+  const axes = page.getByRole("dialog", { name: "Axes" });
+  await axes.getByRole("textbox", { name: "x to" }).fill("1234.51");
+  await axes.getByRole("textbox", { name: "x from" }).fill("1234.5");
+  // As it is, but said: y would go along with x.
+  for (const end of ["y from", "y to"]) {
+    const box = axes.getByRole("textbox", { name: end });
+    const value = await box.inputValue();
+    await box.fill("");
+    await box.fill(value);
+  }
+  await axes.getByRole("button", { name: "Done" }).click();
+  await plot.shows(DARK.accent);
+  const read: string[] = [];
+  for (const along of [2, 2.2]) {
+    await plot.move(along, along);
+    await page.mouse.down();
+    // The one before is still written there for a moment.
+    if (read.length) await expect(plot.readout).not.toHaveText(read[0]);
+    await expect(plot.readout).toHaveText(/^\(1234\.506\d*, 2(\.\d+)?\)$/);
+    read.push((await plot.readout.textContent())!);
+    await page.mouse.up();
+  }
+  expect(read[1]).not.toBe(read[0]);
 });
 
 test("points in a table, pasted ones too, and the line that fits them best", async ({ open }) => {
@@ -317,7 +598,38 @@ test("in 3D it turns about 0, 0, 0, whatever the axes hold, and goes on turning 
   await turns("without the list");
 });
 
-test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays where it is", async ({ open }) => {
+test("a notch of the wheel is a sixteenth, at once, and what it zooms at stays in its place", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(0,0)");
+  await plot.shows(DARK.accent);
+  const box = (await plot.canvas.boundingBox())!;
+  /** Turns the wheel so many pixels beside the point, which is there after two frames and doesn't go on. */
+  const turn = async (side: number, up: number, notches: number, step: number) => {
+    const from = await plot.dot();
+    await page.mouse.move(from.x + side, from.y - up);
+    for (let i = 0; i < notches; i++) {
+      await page.mouse.wheel(0, step);
+      await page.waitForTimeout(30);
+    }
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const at = await plot.dot();
+    await page.mouse.move(box.x + box.width / 2, box.y + 4);
+    await page.waitForTimeout(150);
+    const rest = await plot.dot();
+    expect(Math.hypot(rest.x - at.x, rest.y - at.y), "nothing goes on").toBeLessThan(0.5);
+    return [at.x - from.x, from.y - at.y];
+  };
+  const about = (all: number[]) => all.map((v) => expect.closeTo(v, 0));
+  // The point goes away from the pointer: 60 pixels by a sixteenth. A Mac's slowest notch is as much as any.
+  for (const step of [-120, -4.000244140625]) expect(await turn(60, 60, 1, step)).toEqual(about([-60 / 16, -60 / 16]));
+  expect(await turn(60, 0, 1, 100)).toEqual(about([60 / 17, 0]));
+  // Near 0, 0 that stays, but only on the way in.
+  expect(await turn(30, 30, 5, -120)).toEqual(about([0, 0]));
+  const out = await turn(48, 0, 2, 120);
+  expect(out[0]).toBeGreaterThan(4);
+});
+
+test("the wheel zooms a tenth a notch in 3D, about 0, 0, 0, which stays where it is", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(0,0,0)");
   const axes = page.getByRole("dialog", { name: "Axes" });
@@ -336,8 +648,7 @@ test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays wher
   const wide = async () => (await end("x to")) - (await end("x from"));
   const before = await wide();
   await notches(1, 1);
-  await page.waitForTimeout(700);
-  expect((await wide()) / before).toBeCloseTo(1.1, 2);
+  expect((await wide()) / before).toBeCloseTo(17 / 16, 4);
   await plot.button("Plot in 3D").click();
   await expect(plot.surface.getByText("Drag to turn it", { exact: false })).toBeAttached({ timeout: 20_000 });
   await plot.menu("Axes in detail…");
@@ -369,41 +680,122 @@ test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays wher
   await stays("and out again");
 });
 
-test("the plot coasts after a quick drag and glides to another zoom, until something else is done", async ({ open }) => {
+test("Shift and a drag stretches the axis that is taken, or both", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=sin(x)");
+  await plot.shows(DARK.accent);
+  await plot.click(1, Math.sin(1));
+  const cursor = () => plot.canvas.evaluate((el) => (el as HTMLElement).style.cursor);
+  const { y } = await plot.ends();
+  // The cursor says what it will be, before anything is pressed, and nothing is read off meanwhile.
+  await plot.move(Math.PI, 0);
+  await expect(plot.readout).toHaveText("(π, 0)");
+  await page.keyboard.down("Shift");
+  await expect.poll(cursor).toBe("ew-resize");
+  await expect(plot.labels).toHaveCount(0);
+  await plot.move(0, 3);
+  expect(await cursor()).toBe("ns-resize");
+  await plot.move(4, 4);
+  expect(await cursor()).toBe("nesw-resize");
+  // The number that was taken stays under the pointer: 5 comes to where 8 was.
+  await plot.drag([5, 0], [8, 0]);
+  expect(await plot.ends()).toEqual({ x: [-6.25, 6.25], y });
+  await plot.button("Back to the start view").click();
+  await plot.wait(400);
+  await plot.drag([3, 3], [6, 6]);
+  const half = await plot.ends();
+  expect(half.x).toEqual([-5, 5]);
+  expect(half.y[1]).toBeCloseTo(y[1] / 2, 3);
+  await plot.move(4, 4);
+  expect(await cursor()).toBe("nesw-resize");
+  await page.keyboard.up("Shift");
+  await expect.poll(cursor).toBe("");
+});
+
+test("the plot goes with the mouse from the first pixel and stays where it is let go", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(-2,0)");
-  const across = async () => (await plot.dot()).x;
   await expect.poll(async () => (await plot.dot()).share).toBeGreaterThan(0);
-  const swipe = async () => {
-    await plot.move(4, 4);
-    await page.mouse.down();
-    await plot.move(6, 4, 5);
-    await page.mouse.up();
-  };
+  const { x: at, y } = await plot.at(4, 4);
+  const across = async () => (await plot.dot()).x;
+  const before = await across();
+  await page.mouse.move(at, y);
+  await page.mouse.down();
+  await page.mouse.move(at + 1, y);
+  await expect.poll(across).toBeCloseTo(before + 1, 1);
+  await page.mouse.move(at + 3, y);
+  await expect.poll(across).toBeCloseTo(before + 3, 1);
+  // So little is a click, which leaves it where it was.
+  await page.mouse.up();
+  await expect.poll(across).toBeCloseTo(before, 1);
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  await page.mouse.move(at, y);
+  await page.mouse.down();
+  await page.mouse.move(at + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(across).toBeCloseTo(before + 60, 1);
+  await page.waitForTimeout(300);
+  expect(await across(), "nothing goes on").toBeCloseTo(before + 60, 1);
+  await plot.button("Back to the start view").click();
+  await page.waitForTimeout(400);
+  // A button gets to its zoom in a few steps, and presses that follow each other all count.
+  const zoomed = (times: number) => plot.at(-2 * 1.3 ** times, 0).then(({ x }) => x);
+  await plot.button("Zoom in").click();
+  await page.evaluate((frames) => new Promise<void>((done) => { const on = () => (frames-- ? requestAnimationFrame(on) : done()); on(); }), 12);
+  expect(Math.abs((await across()) - (await zoomed(1)))).toBeLessThan(1);
+  await plot.button("Zoom in").dblclick();
+  await expect.poll(async () => Math.abs((await across()) - (await zoomed(3)))).toBeLessThan(1);
+});
+
+test("two fingers on an axis stretch only that one", async ({ open }) => {
+  const { plot } = await start(open, { phone: true });
+  await plot.keypad.getByRole("button", { name: "Hide the keys" }).tap();
+  const before = await plot.ends();
+  await plot.fingers([[[-4, 0], [-8, 0]], [[4, 0], [8, 0]]]);
+  const after = await plot.ends();
+  expect(after.y).toEqual(before.y);
+  expect(after.x[0]).toBeCloseTo(-5, 1);
+  expect(after.x[1]).toBeCloseTo(5, 1);
+  await plot.button("Back to the start view").tap();
+  await plot.wait(400);
+  await plot.fingers([[[-4, 3], [-8, 3]], [[4, 3], [8, 3]]]);
+  const both = await plot.ends();
+  expect(both.x[1]).toBeCloseTo(5, 1);
+  expect(both.y[1] - both.y[0]).toBeCloseTo((before.y[1] - before.y[0]) / 2, 1);
+});
+
+test("with a finger the plot goes on after a flick, until something else is done", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  await plot.keypad.getByRole("button", { name: "Hide the keys" }).tap();
+  const { x: middle } = await plot.at(0, 0);
+  /** Where 0 is on the screen: the axis is as dark as a line gets, from the top to the bottom. */
+  const across = () =>
+    plot.canvas.evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 20, canvas.width, 1);
+      const light = Array.from({ length: canvas.width }, (_, i) => data[4 * i] + data[4 * i + 1] + data[4 * i + 2]);
+      const paper = [...light].sort((a, b) => a - b)[Math.floor(light.length / 2)];
+      const far = light.map((l) => Math.abs(l - paper));
+      return canvas.getBoundingClientRect().x + (far.indexOf(Math.max(...far)) * canvas.clientWidth) / canvas.width;
+    });
+  await expect.poll(async () => Math.abs((await across()) - middle)).toBeLessThan(2);
+  const swipe = () => plot.fingers([[[-6, 4], [-2, 4]]]);
+  const { x: released } = await plot.at(4, 0);
   await swipe();
-  // Where the drag alone takes it: by the time a picture is taken it may have come to rest.
-  const { x: released } = await plot.at(0, 0);
   await page.waitForTimeout(900);
   const rest = await across();
   expect(rest, "it goes on the same way").toBeGreaterThan(released + 5);
   await page.waitForTimeout(150);
   expect(await across(), "and comes to rest").toBe(rest);
-  await plot.button("Back to the start view").click();
+  await plot.button("Back to the start view").tap();
   await page.waitForTimeout(400);
-  for (const stop of [() => page.mouse.down(), () => page.keyboard.press("Shift")]) {
-    await swipe();
-    await stop();
-    const there = await across();
-    await page.waitForTimeout(250);
-    expect(await across(), "a press or a key ends it").toBe(there);
-    await page.mouse.up();
-    await plot.button("Back to the start view").click();
-    await page.waitForTimeout(400);
-  }
-  // It gets to its zoom in steps, and two presses that follow each other count both.
-  const { x: near } = await plot.at(-2 * 1.3 ** 2, 0);
-  await plot.button("Zoom in").dblclick();
-  await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
+  await swipe();
+  await page.keyboard.press("Shift");
+  const there = await across();
+  await page.waitForTimeout(250);
+  expect(await across(), "a key ends it").toBe(there);
+  await plot.button("Back to the start view").tap();
+  await page.waitForTimeout(400);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await swipe();
   const last = await across();
@@ -469,6 +861,48 @@ test("zoom, move, the axes in detail and the way back", async ({ open }) => {
   await expect(plot.button("Back to the start view")).toBeDisabled();
   await plot.menu("Angles in degrees");
   await plot.menu("Polar grid");
+});
+
+test("each drag of the paper and each turn of the wheel is a step to undo, and a click isn't", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x");
+  await plot.shows(DARK.accent);
+  const home = plot.button("Back to the start view");
+  const near = async (x: number) => expect.poll(async () => (await plot.ends()).x[0]).toBeCloseTo(x, 1);
+  const undo = () => plot.canvas.press("Control+z");
+  await plot.drag([-6, 4], [-4, 4]);
+  await near(-12);
+  await plot.drag([-6, 4], [-3, 4]);
+  await near(-15);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+  await undo();
+  await near(-15);
+  await undo();
+  await near(-12);
+  // The button does the same.
+  await plot.button("Undo").click();
+  await expect(home).toBeDisabled();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  // A press that shakes by a pixel or two leaves neither a trace nor a step.
+  const { x, y } = await plot.at(-6, 4);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y + 1);
+  await page.mouse.up();
+  await expect(home).toBeDisabled();
+  await expect(plot.button("Redo")).toBeEnabled();
+  await undo();
+  expect(await plot.rows()).not.toEqual(["y=x"]);
+  await plot.button("Redo").click();
+  await plot.button("Redo").click();
+  await near(-12);
+  // Nor does undoing a formula move the view.
+  await plot.row(0).locator("math-field").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("+1");
+  await plot.button("Undo").click();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  await near(-12);
 });
 
 test("axes in parts of π and in powers of ten, with the same numbers in view", async ({ open }) => {
@@ -626,6 +1060,28 @@ test("copy the plot as an image", async ({ open }) => {
     return [image.width, image.height];
   });
   expect(Math.min(...size)).toBeGreaterThan(400);
+});
+
+test("a finger that scrolls the list from a slider leaves its value, and one along it moves it", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  await plot.type("a=1", "y=ax", "b=2", "c=3", "d=4", "k=5");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (dx: number, dy: number) => {
+    const [x, y] = [box.x + box.width * 0.2, box.y + box.height / 2];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(0, -60);
+  await expect.poll(async () => (await slider.boundingBox())!.y).toBeLessThan(box.y - 20);
+  expect((await plot.rows())[0]).toBe("a=1");
+  await slider.scrollIntoViewIfNeeded();
+  Object.assign(box, await slider.boundingBox());
+  await swipe(box.width * 0.6, 0);
+  await expect.poll(async () => Number((await plot.rows())[0]!.slice(2))).toBeGreaterThan(4);
 });
 
 test("on a phone: typed with its own keys, over the chat, and done", async ({ open }) => {

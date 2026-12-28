@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { MicOff, TriangleAlert, VolumeX, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { device, isLocal } from "@/lib/account";
 import { type Trouble, useVoice, voice } from "@/lib/voice";
 
 const troubles = (): Record<Trouble, string> => ({
-  blocked: "Your browser is blocking the microphone. Allow it in the site settings, then try again.",
+  blocked: device === "computer" ? "The microphone is blocked. Allow Learnbetter to use it in this computer’s settings, then try again." : "Your browser is blocking the microphone. Allow it in the site settings, then try again.",
   device: "No microphone found. Connect one, then try again.",
   busy: "Another app is using the microphone. Close it there, then try again.",
   taken: "Something else took the microphone, so recording stopped.",
@@ -24,9 +25,9 @@ const troubles = (): Record<Trouble, string> => ({
   unheard: "No words were heard. Check that the right microphone is on.",
   quiet: "The conversation ended because nothing was said for a while.",
   away: "The conversation ended when you left the page.",
-  mute: "Your browser can’t read aloud, so replies are only shown.",
+  mute: device === "computer" ? "This computer has no voice to read aloud with." + (isLocal ? " How to get one is in Settings, under Voice." : "") : "Your browser can’t read aloud, so replies are only shown.",
   down: voice.canFallBack ? "The speech service isn’t available, so your browser listens for now." : "Voice isn’t available right now. You can go on by typing.",
-  voice: "The usual voice isn’t available, so your browser reads aloud for now.",
+  voice: `The usual voice isn’t available, so your ${device} reads aloud for now.`,
 });
 /** Nothing went wrong; it only needs saying. */
 const calm = new Set<Trouble>(["elsewhere", "quiet", "away", "unheard", "mute", "taken", "cut", "limit", "budget", "long", "silence", "down", "voice"]);

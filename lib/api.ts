@@ -7,6 +7,7 @@ import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from 
 import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
+import type { Fidelity } from "./schema/moments";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Review, Today } from "./schema/review";
 import type { Agent } from "./schema/agents";
@@ -14,7 +15,10 @@ import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Computer } from "./schema/desktop-link";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
-import type { LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
+import type { Learning, Phrase } from "./schema/speech";
+import type { LearningChange, LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
+import type { WordList, WordsChange } from "./schema/words";
+import type { SpeechFiles, Target } from "./speech/judged";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -25,6 +29,7 @@ export type * from "./schema/knowledge";
 export type * from "./schema/notes";
 export type * from "./schema/usage";
 export type * from "./schema/voice";
+export type * from "./schema/words";
 
 /** The longest text one import accepts (cloud/GRAPH.md: ≤ 2 MB). */
 export const importLimit = 2 * 1024 * 1024;
@@ -58,6 +63,11 @@ const fallback = (status: number) =>
             : "That didn’t work. Try again.";
 
 export async function call<T>(path: string, body: object = {}, timeout = 20000, signal?: AbortSignal): Promise<T> {
+  const unreachable = (e: unknown) => {
+    if (signal?.aborted) return e;
+    const late = e instanceof DOMException && e.name === "TimeoutError";
+    return new ApiError(late ? "Learnbetter took too long to respond. Try again." : "Couldn’t reach Learnbetter. Check your connection.", 0);
+  };
   let r: Response;
   try {
     r = await accountFetch(path, {
@@ -69,15 +79,13 @@ export async function call<T>(path: string, body: object = {}, timeout = 20000, 
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     });
   } catch (e) {
-    if (signal?.aborted) throw e;
-    throw new ApiError(
-      e instanceof DOMException && e.name === "TimeoutError"
-        ? "Learnbetter took too long to respond. Try again."
-        : "Couldn’t reach Learnbetter. Check your connection.",
-      0,
-    );
+    throw unreachable(e);
   }
-  const data = await r.json().catch(() => ({}));
+  // An answer that breaks off halfway is none, or whoever reads it finds nothing in it.
+  const data = await r.json().catch((e) => {
+    if (r.ok) throw unreachable(e);
+    return {};
+  });
   if (!r.ok) {
     if (r.status === 401) window.dispatchEvent(new Event("learnbetter:signed-out"));
     throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status, data);
@@ -287,12 +295,34 @@ export const api = {
     if (!r.ok) throw new ApiError(fallback(r.status), r.status);
     return r.arrayBuffer();
   },
+  /** `/v2/voice/learning` — the languages being learnt, after a change when one is given. */
+  learning: (change?: LearningChange) => call<{ learning: Learning[] }>("/v2/voice/learning", { change }, 30_000),
+  /** `/v2/voice/say` — a phrase in its language's voice (MP3). */
+  async say({ lang, text }: Phrase) {
+    const r = await accountFetch("/v2/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang, text }), signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new ApiError((await r.json().catch(() => ({}))).error || fallback(r.status), r.status);
+    return r.arrayBuffer();
+  },
+  /** `/v2/voice/say` — what an open question has them listen to (MP3). The page never gets its words. */
+  async sayQuestion(chatId: string, questionId: string) {
+    const r = await accountFetch("/v2/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId, questionId }), signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new ApiError((await r.json().catch(() => ({}))).error || fallback(r.status), r.status);
+    return r.arrayBuffer();
+  },
+  /** `/v2/words` — the words somebody has met of a language, after a change when one is given. */
+  words: (lang: string, change?: WordsChange) => call<WordList>("/v2/words", { lang, change }, 30_000),
+  /** `/v2/speech/sounds` — the sounds a phrase should have. */
+  phraseSounds: ({ lang, text }: Phrase, accent?: string) => call<{ target: Target }>("/v2/speech/sounds", { lang, text, accent }).then((r) => r.target),
+  /** `/v2/speech/files` — where to get what judges a language. */
+  speechFiles: (lang: string) => call<SpeechFiles>("/v2/speech/files", { lang }),
   /** `/v2/voice/maths` — a sentence with maths as it is said, or null. */
   spokenMaths: (text: string) => call<{ said: string | null }>("/v2/voice/maths", { text }, 6_000),
   /** `/v2/handwriting` — what was just written by hand on the whiteboard, or null when that isn't certain. Pictures are PNGs in base64. */
   readHandwriting: (part: { before?: string; after: string; changes: string; last?: string }) => call<{ text: string | null; off?: true }>("/v2/handwriting", part, 10_000),
   /** `/v2/handwriting/settings` — whether that is done, after changing it when `on` is given. */
   handwritingSettings: (on?: boolean) => call<{ on: boolean }>("/v2/handwriting/settings", { on }),
+  /** `/v2/moments` — how much of what stood on the whiteboard and the calculator goes with what is said, after changing it when `level` is given. */
+  moments: (level?: Fidelity) => call<{ level: Fidelity }>("/v2/moments", { level }),
   /** `/v2/agents` */
   agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
   /** `/v2/agents` — the token is only ever sent here. */

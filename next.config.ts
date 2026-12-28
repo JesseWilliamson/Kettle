@@ -54,7 +54,7 @@ export default {
   env: { PDFJS: pdfjs(), LOCAL_SITE: signsEverybodyIn ? "1" : "", DESKTOP_SITE: desktop ? "1" : "" },
   // What the desktop app has no use for: the browser that looks over interactive pages, and resizing pictures.
   ...(desktop ? { outputFileTracingExcludes: { "/*": ["node_modules/@sparticuz/**", "node_modules/playwright-core/**", "node_modules/sharp/**", "node_modules/@img/**"] } } : {}),
-  headers: async () => [{ source: "/pdfjs/:path*", headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] }],
+  headers: async () => ["/pdfjs/:path*", "/sounds/:path*"].map((source) => ({ source, headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] })),
   poweredByHeader: false,
   // CLAUDE.md points agents at the bundled docs.
   agentRules: false,

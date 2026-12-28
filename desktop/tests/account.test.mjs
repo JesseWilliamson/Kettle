@@ -103,6 +103,28 @@ test("is there to be used at once, without a word about an account outside its s
   await page.getByRole("heading", { name: "Models", exact: true }).waitFor();
   await page.getByRole("button", { name: "Show sidebar" }).click();
 });
+test("says in its settings what of speech comes with an account, and offers none of it", async () => {
+  await settings(page, "Voice");
+  await text("this computer’s own voice reads the reply, if it has one").waitFor();
+  assert.equal(await page.getByRole("switch").count(), 0, "Nobody talks here, so there is nothing to read or to see meanwhile");
+  await shot("voice-without-account");
+  await settings(page, "Languages");
+  await text("A native voice, and practising how you say them, come with a Learnbetter account").waitFor();
+  await page.getByRole("button", { name: "Add a language" }).click();
+  await page.getByRole("menuitem", { name: "Vietnamese" }).click();
+  const card = page.getByLabel("Vietnamese", { exact: true });
+  await card.getByText("Your teacher uses it.", { exact: true }).waitFor();
+  assert.equal(await card.getByRole("button", { name: /voice/i }).count(), 0);
+  await shot("languages-without-account");
+  await listed("LOOK here").click();
+  await text(/Found: /).waitFor();
+  assert.equal(await page.getByRole("button", { name: /dictate|conversation/i }).count(), 0);
+  // This one has no voice: Chromium has none of its own on Linux.
+  await page.getByRole("button", { name: "Read aloud" }).last().click();
+  await text("This computer has no voice to read aloud with. How to get one is in Settings, under Voice.").waitFor();
+  await noAccount();
+  assert.deepEqual(await site.log(), []);
+});
 async function noAccountButItsSection() {
   const names = await page.getByRole("navigation", { name: "Settings" }).getByRole("link").allInnerTexts();
   assert.deepEqual(names.slice(0, 3).map((n) => n.trim()), ["Models", "This computer", "Account"]);
@@ -159,6 +181,23 @@ test("an agent of one's own answers in a chat of the account, which the browser 
   await say(page, "And yours?");
   await text("Hello from the site.").waitFor();
   assert.equal((await site.log()).filter(({ path }) => path === "/chat").length, 1);
+});
+
+test("an agent of one's own can ask for something to be said, which the site knows the sounds of", async () => {
+  await settings(page, "Languages");
+  // Those of the account, not those of this computer.
+  await text("A native voice with the accent you choose says them.").waitFor();
+  assert.equal(await page.getByLabel("Vietnamese", { exact: true }).count(), 0);
+  await newChat(page);
+  await choose(page, /^Small/);
+  await say(page, "PRONOUNCE");
+  await text("Let your voice fall gently.").waitFor();
+  await page.getByRole("button", { name: "Listen" }).waitFor();
+  await page.getByRole("button", { name: /^(Record|Say it)/ }).waitFor();
+  assert.ok((await site.log()).some(({ path, status }) => path === "/v2/speech/sounds" && status === 200));
+  await shot("something-to-say");
+  // The next ones go on with the site's.
+  await choose(page, /^Opus 5\.6/);
 });
 
 test("nothing that opens the account is readable anywhere", async () => {

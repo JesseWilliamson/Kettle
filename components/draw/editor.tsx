@@ -16,6 +16,7 @@ import { watchBoard } from "@/lib/timeline/board";
 import { note } from "@/lib/timeline/log";
 import { pointed, pointedAway } from "@/lib/timeline/pointer";
 import { mayRead, stillWriting } from "@/lib/timeline/reader";
+import { looksLike, showsAnother, stepped } from "@/lib/timeline/states";
 import { covered, layout } from "@/lib/draw/layout";
 import { keepOptions, optionsOf, readOptions } from "@/lib/draw/options";
 import { Tools, type Asked } from "./tools";
@@ -187,12 +188,19 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
   function remember() {
     seen = signature(all());
     own = signature(all().filter((e) => !isTeachers(e)));
+    know();
+  }
+  function know() {
     watch.know(scene());
+    looksLike(key(), "board", { scene: scene() }, drawings.state(key()).sent);
   }
   function tell() {
     const [at, to] = [begun, Date.now()];
     begun = 0;
-    for (const change of watch.see(scene(), at)) {
+    const changes = watch.see(scene(), at);
+    const idsOf = (...kinds: string[]) => changes.flatMap((c) => (kinds.includes(c.do) ? c.ids : []));
+    if (changes.length) stepped(key(), "board", { scene: scene() }, { at, to, gone: idsOf("remove", "change"), moved: idsOf("move") });
+    for (const change of changes) {
       note(key(), { ...change, to });
       mayRead(key(), change, scene());
     }
@@ -298,7 +306,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
         const something = elements.some((e) => !blank(e));
         // The first call only reports what was loaded.
         if (seen === undefined) {
-          watch.know(scene());
+          know();
           if (something) api?.scrollToContent(undefined, { fitToContent: true });
           setTimeout(replay);
         } else dirty = true;
@@ -347,6 +355,7 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
         dirty = theirs = false;
         after = START;
         remember();
+        showsAnother(key(), "board", { scene: scene() });
         onHint(next ? "" : after);
       }
       if (next) api?.scrollToContent(undefined, { fitToContent: true });

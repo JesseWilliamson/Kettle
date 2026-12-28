@@ -122,6 +122,9 @@ export async function renderPlot(plot: Plot): Promise<PlotDraft | undefined> {
   }
 }
 
+/** Its picture alone, dark on white, at a scale of the small pad's size. */
+export const paintAlone = async (plot: Plot, scale: number) => (await draw(plot, colors({ dark: false, accent: currentAppearance().accent }), scale)).canvas;
+
 /** A picture to keep, in the colours it is seen in. */
 async function picture(plot: Plot): Promise<Blob> {
   const appearance = currentAppearance();

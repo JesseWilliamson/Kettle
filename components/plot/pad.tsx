@@ -17,7 +17,7 @@ import { pictureFrom } from "@/lib/plot/pictures";
 import { keep, type Keeper } from "@/lib/plot/keep";
 import { createPad, type Pad } from "@/lib/plot/pad";
 import { emptyPlot, isEmptyRow, MOST_PICTURES, pictured, START_BOX, type Folder, type Maths, type Picture, type Table } from "@/lib/plot/state";
-import { isHome, type Sides } from "@/lib/plot/view";
+import { isHome, STEP, type Sides } from "@/lib/plot/view";
 import { pointed, pointedAway } from "@/lib/timeline/pointer";
 import { Graph, type GraphHandle } from "./graph";
 import { Keypad } from "./keypad";
@@ -213,7 +213,7 @@ function Layout({ room, graph, onAxes, onHelp }: { room: Room; graph: React.RefO
         <Graph covered={EDGE} middle={(room.h - (wide ? 0 : keys + taken)) / 2} ref={graph} />
         <div className="pointer-events-none absolute inset-0 z-4">
           {folded && (
-            <div className={cn(bar, "absolute left-2 p-0.5", wide ? "top-2" : "bottom-2")}>
+            <div data-buttons className={cn(bar, "absolute left-2 p-0.5", wide ? "top-2" : "bottom-2")}>
               <Act name="Show the list" onClick={() => fold(false)}>
                 {wide ? <PanelLeftOpen /> : <PanelBottomOpen />}
               </Act>
@@ -321,21 +321,21 @@ function Beside({ onAxes, onHelp, small }: { onAxes: () => void; onHelp: () => v
   );
   return (
     <div className="absolute top-2 right-2 flex flex-col gap-2">
-      <div className={cn(bar, "flex flex-col gap-0.5 p-0.5")}>
+      <div data-buttons className={cn(bar, "flex flex-col gap-0.5 p-0.5")}>
         <Menu onAxes={onAxes} onHelp={onHelp} />
         <Act name="Plot in 3D" hint={small ? undefined : "Alt+3"} aria-pressed={space} className="text-[12.5px] font-medium pointer-coarse:text-[14px]" onClick={() => pad.change({ space: !space })}>
           3D
         </Act>
       </div>
       {small ? (
-        away && <div className={cn(bar, "animate-in p-0.5 duration-120 fade-in-0")}>{home}</div>
+        away && <div data-buttons className={cn(bar, "animate-in p-0.5 duration-120 fade-in-0")}>{home}</div>
       ) : (
-        <div className={cn(bar, "flex flex-col gap-0.5 p-0.5")} role="group" aria-label="Zoom">
-          <Act name="Zoom in" hint="+" onClick={() => by(1 / 1.3)}>
+        <div data-buttons className={cn(bar, "flex flex-col gap-0.5 p-0.5")} role="group" aria-label="Zoom">
+          <Act name="Zoom in" hint="+" onClick={() => by(1 / STEP)}>
             {ZoomInIcon}
           </Act>
           {home}
-          <Act name="Zoom out" hint="−" onClick={() => by(1.3)}>
+          <Act name="Zoom out" hint="−" onClick={() => by(STEP)}>
             {ZoomOutIcon}
           </Act>
         </div>

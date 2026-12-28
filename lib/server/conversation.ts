@@ -23,7 +23,7 @@ When it is there:
 - Keep mathematics in LaTeX, which is put into words for them, but keep each formula short. Explain long ones in words, a step at a time.
 - Pictures and code are only mentioned aloud, not described. Use one when seeing it matters, and say what to look for.
 - A question you ask with a question tool is read out with its options. Keep it and its options short. They may answer by saying the letter, the option or the idea in their own words, and won't give a confidence; take that as their answer.
-- Their words come from speech recognition. Expect misheard words, above all technical terms, names, numbers and symbols, and filler and false starts. Take the most sensible meaning. When a misheard word could change whether they are right, check what they meant instead of marking them wrong. Never comment on the wording or the transcription otherwise.`;
+- Their words come from speech recognition. Expect misheard words, above all technical terms, names, numbers and symbols, and filler and false starts. Take the most sensible meaning. When a misheard word could change whether they are right, check what they meant instead of marking them wrong. Never comment on the wording or the transcription otherwise. A transcript never shows how something was pronounced.`;
 
 export const conversationFeature: ChatFeature = {
   prompt: CONVERSATION_PROMPT,

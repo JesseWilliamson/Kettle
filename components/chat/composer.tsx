@@ -11,12 +11,16 @@ import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/comp
 import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
 import { onTheirWay } from "@/lib/attachments";
 import { chatAvailable } from "@/lib/account";
+import { composing } from "@/lib/composing";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
 import { useMind } from "@/lib/mind";
-import { plots, takeAlong } from "@/lib/plot/drafts";
+import { plots } from "@/lib/plot/drafts";
 import { ownModel } from "@/lib/schema/models";
+import type { Word } from "@/lib/schema/timeline";
 import type { Session, SessionView } from "@/lib/sessions";
+import { taughtIn } from "@/lib/speech/lesson";
 import { useApp } from "@/lib/store";
+import { getReady, takeSaid } from "@/lib/timeline/along";
 import { useVoice, voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
 import { GoingFiles } from "./attachments";
@@ -108,14 +112,16 @@ export function Composer({
     root: () => form.current,
     enabled: () => !disabled,
     chat: () => session.view.chatId ?? undefined,
+    taught: () => taughtIn(session.view.messages),
     // Here also after this box is gone: the draft belongs to the chat.
-    put: (said: string) => {
+    put: (heard: string, said?: Word[]) => {
       const el = box.current;
       const { draft } = session.view;
-      const { text, caret } = insert(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length, said);
+      const { text, caret } = insert(draft, el?.selectionStart ?? draft.length, el?.selectionEnd ?? draft.length, heard);
       place.current = caret;
       setCaret(caret);
-      session.setDraft(text);
+      session.setDraft(text, said);
+      getReady(chatPad(session.view.chatId), session.said());
       if (!onTouch()) el?.focus();
     },
   };
@@ -125,7 +131,8 @@ export function Composer({
   const speaking = useVoice((s) => s.talking?.phase === "speaking");
   const send = async () => {
     if (!canSend) return;
-    const along = more ? await takeAlong(pad) : {};
+    const said = session.said();
+    const along = more || said ? await takeSaid(pad, said) : {};
     if (!session.send(undefined, undefined, along)) return;
     box.current?.focus();
   };
@@ -240,13 +247,13 @@ export function Composer({
               else if (mention && e.key === "Escape") {
                 e.preventDefault();
                 setRefused(mention.start);
-              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
+              } else if (e.key === "Enter" && !e.shiftKey && !composing(e) && !onTouch()) {
                 e.preventDefault();
                 void send();
               } else if (e.key === "Escape" && status && speaking) {
                 e.preventDefault();
                 voice.interrupt();
-              } else if (e.key === "Escape" && view.busy) {
+              } else if (e.key === "Escape" && view.busy && !useVoice.getState().reading) {
                 e.preventDefault();
                 session.stop();
               }

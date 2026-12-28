@@ -5,7 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { scopeOf } from "../../lib/account";
 import { account, iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
-import { voice } from "../support/controls";
+import { reading, voice } from "../support/controls";
 import { elevenService } from "../support/elevenlabs";
 import { listNote, readingList, rowNote } from "../support/databases";
 import { graph } from "../support/graph";
@@ -26,8 +26,11 @@ import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswe
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
 import { connectPath } from "../../lib/schema/desktop-link";
+import { askToSay, early, greeted, learner, longPhrase, longSaid, mismatched, speaking, speakStill, still, teach } from "../support/ear";
+import { askToWrite } from "../support/lesson";
 import { plotting } from "../support/plot";
 import { say } from "../support/speech";
+import { checkOf, writes } from "../support/writing";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
 const now = Date.parse("2026-12-26T10:00:00+11:00");
@@ -48,6 +51,12 @@ type Tools = {
   shot: (page: Page, name: string) => Promise<void>;
   phone: boolean;
 };
+/** Parts of the page that load late are only shown once the clock goes on. */
+const shown = (page: Page, what: Locator) =>
+  expect(async () => {
+    await page.clock.runFor(50);
+    expect(await what.isVisible()).toBe(true);
+  }).toPass({ timeout: 15_000 });
 function state(name: string, run: (t: Tools) => Promise<void>) {
   for (const { look, phone, theme } of looks)
     base(name + ", " + look, async ({ open }) => {
@@ -76,6 +85,30 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
       });
     });
 }
+
+/** Longer than the window. */
+const primeLesson = `A **prime** has exactly two divisors: 1 and itself. There is no largest one, and Euclid’s argument for it needs nothing but division.
+
+## The argument
+
+1. Take any finite list of primes $p_1, \\dots, p_n$.
+2. Multiply them all and add one: $N = p_1 p_2 \\cdots p_n + 1$.
+3. Dividing $N$ by any prime on the list leaves 1, so none of them divides it.
+
+$N$ is greater than 1, so [[n_PrimeFactor1]] applies to it: some prime divides $N$, and that prime isn’t on the list.
+
+## What it doesn’t say
+
+- $N$ needn’t be prime itself. $2 \\cdot 3 \\cdot 5 \\cdot 7 \\cdot 11 \\cdot 13 + 1 = 30031$, which is $59 \\cdot 509$.
+- It gives no rule for the next prime. It only promises that there is one.
+
+| List | $N$ | A new prime |
+| --- | --- | --- |
+| 2, 3 | 7 | 7 |
+| 2, 3, 5 | 31 | 31 |
+| 3, 5 | 16 | 2 |
+
+So no finite list holds every prime: however far you have counted, there is another one further on.`;
 
 state("start", async ({ open, shot, phone }) => {
   const { page, ui } = await open({ db: { ...seed(), totals: { sent: 1204, answered: 318 } } });
@@ -202,6 +235,119 @@ state("questions", async ({ open, options, shot }) => {
   await shot(open_.page, "question-open");
   await shot((await asked(limit)).page, "question-maths");
 });
+/** Opens a sound of the chosen word, and waits until it was heard: its tile shows that it plays. */
+async function openSound({ page, card: c }: any, name: RegExp) {
+  const tile = c.root.getByRole("list", { name: /^Sounds in/ }).getByRole("button", { name });
+  await tile.click();
+  await c.root.getByRole("group", { name: /^About/ }).waitFor();
+  await page.clock.runFor(100);
+  await expect(c.root.locator(".text-brand-ink").and(tile.locator("span"))).toHaveCount(0);
+  await page.mouse.move(0, 0);
+}
+/** Says the phrase of a card, and holds the picture of the recording still. */
+async function said({ page, card: c }: any) {
+  await c.record.click();
+  await speakStill(page, c);
+  await page.clock.runFor(1_000);
+  await still(page);
+}
+state("saying a phrase", async ({ open, options, shot }) => {
+  const asked = (script?: any, more = {}) => askToSay(open as any, { ...options, ...speaking(script), ...more });
+  const short = await asked({ readings: [early(greeted)] });
+  await shot(short.page, "say-ask");
+  await said(short);
+  await shot(short.page, "say-result");
+  await short.card.details.click();
+  await still(short.page);
+  await shot(short.page, "say-details");
+  const long = await asked({ readings: [early(longSaid)] }, { phrase: longPhrase });
+  await said(long);
+  await shot(long.page, "say-long");
+  const offline = await asked({ state: { at: "failed", why: "offline" } });
+  await said(offline);
+  await shot(offline.page, "say-offline");
+  const unmatched = await asked({ readings: [mismatched] });
+  await said(unmatched);
+  await shot(unmatched.page, "say-unmatched");
+  const answered = await asked(undefined, { answer: { reading: greeted, tries: 2 } });
+  await answered.card.root.page().getByRole("radio").nth(1).check({ force: true });
+  await shot(answered.page, "say-answered");
+  await shot((await asked(undefined, { answer: {} })).page, "say-not-now");
+});
+state("the sounds of a word", async ({ open, options, shot }) => {
+  // The words lie where the voice is, so that it has a pitch.
+  // The card grows while it glides into sight, and where that ends is never quite the same: here it jumps.
+  const later = <T extends { start: number; end: number }>(part: T): T => ({ ...part, start: part.start + 0.7, end: part.end + 0.7 });
+  const sung = early(greeted);
+  const { page, card: c } = await askToSay(open as any, { ...options, ...speaking({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] }), reducedMotion: "reduce" });
+  await said({ page, card: c });
+  await openSound({ page, card: c }, /^long a/);
+  await shot(page, "say-sound");
+  await openSound({ page, card: c }, /^huyền tone/);
+  // Their own line is found in what was recorded, which is never quite the same.
+  const own = page.locator("[data-own]");
+  await expect(own.first()).toBeAttached();
+  await own.evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
+  await shot(page, "say-tone");
+});
+state("phrases in a reply", async ({ open, options, shot }) => {
+  const { page, phrase, about, practice: c } = await teach(open as any, { ...options, ...speaking({ readings: [early(greeted)] }) });
+  await phrase("xin chào anh").click();
+  await about.waitFor();
+  await page.clock.runFor(2_000);
+  await shot(page, "phrase");
+  await about.getByRole("button", { name: "Practise" }).click();
+  await c.record.click();
+  await speakStill(page, c);
+  await page.clock.runFor(1_000);
+  await still(page);
+  await page.mouse.move(0, 0);
+  await shot(page, "phrase-practised");
+});
+
+state("writing in a language", async ({ open, options, shot }) => {
+  const asked = (task: keyof typeof writes, more = {}) => askToWrite(open as any, task, { ...options, ...more });
+  const typing = await asked("translate");
+  await typing.field.fill("Tôi uông cà phê sửa");
+  await shot(typing.page, "write-translate");
+  for (const task of ["gap", "listen", "copy", "own"] as const) await shot((await asked(task)).page, "write-" + task);
+  const answered = async (picture: string, task: keyof typeof writes, text: string) =>
+    shot((await asked(task, { answer: { text, check: checkOf(writes[task], { text }) } })).page, "write-" + picture);
+  await answered("marks", "translate", "Tôi uông cà phê sửa");
+  await answered("compare", "translate", "Tôi muốn sữa");
+  await answered("right", "understand", "I don't drink water");
+  const left = await asked("own");
+  await left.field.fill("Buổi sáng tôi uống cà phê.\nMẹ tôi");
+  await left.ui.message.fill("How do I say tea?");
+  await left.ui.send.click();
+  await left.summary.getByText("Not sent").waitFor();
+  await shot(left.page, "write-left");
+});
+state("new words", async ({ open, options, shot }) => {
+  const { page } = await askToWrite(open as any, "translate", { ...options, fresh: true });
+  await shot(page, "words-new");
+  const db: any = learner();
+  db.words.vi = Object.entries({ sữa: "milk", cô: "you (a woman)", uống: "to drink", không: "not" }).map(([word, meaning]) => ({ word, meaning, status: word === "sữa" ? "new" : "learning" }));
+  const text = 'The word **sữa** is milk, and [cà phê](say:vi "coffee") is coffee. To offer a woman milk, ask “Cô uống sữa không?”\n\n- **không** at the end makes it a question\n- **no**, the rest doesn’t change its place';
+  const at = iso(now - 60_000);
+  const messages = [{ id: "m_milk1", role: "user", text: "How do I offer milk? And I’d rather learn the southern accent.", at }, { id: "m_milk2", role: "assistant", text, at, usd: 0.01, learning: [{ lang: "vi", did: "changed", accent: "Saigon" }] }];
+  db.chats.push({ id: "c_OfferMilk001", title: "Offering milk", createdAt: at, updatedAt: at, messages });
+  const reply = await open({ ...speaking(), ...options, db, at: "/c/c_OfferMilk001" });
+  await reply.page.getByRole("button", { name: "sữa", exact: true }).click();
+  await reply.page.getByRole("dialog").getByRole("button", { name: "I know this" }).waitFor();
+  await reply.page.clock.runFor(2_000);
+  await shot(reply.page, "words-reply");
+});
+state("the words of a language", async ({ open, options, shot }) => {
+  const { page } = await open({ ...speaking(), ...options, at: "/settings/languages" });
+  const card = page.getByRole("region", { name: "Vietnamese", exact: true });
+  await card.getByRole("button", { name: "Show your Vietnamese words" }).click();
+  const list = card.getByRole("list", { name: "Your Vietnamese words" });
+  await list.waitFor();
+  await list.evaluate((el: Element) => el.scrollIntoView({ block: "center" }));
+  await shot(page, "words-list");
+});
+
 state("answered questions", async ({ open, options, shot }) => {
   const asked = (question: any, more = {}) => ask(open as any, question, { ...options, ...more });
   const done = await asked(pendulum, { answer: ramblingAnswer });
@@ -331,6 +477,25 @@ state("conversation", async ({ open, shot }) => {
   await shot(page, "voice-speaking");
   await ui.message.fill("Typed meanwhile");
   await shot(page, "voice-typing");
+});
+state("reading aloud", async ({ open, shot, phone }) => {
+  const db = seed();
+  db.chats[0].messages[1].text = primeLesson;
+  const { page, ui } = await open({ db, at: "/c/c_PrimeSeed001" });
+  await page.evaluate(() => void (window.__speech.pace = 1e6));
+  const { read, sounds, pill } = reading(page);
+  await read(ui.replies.last()).click();
+  await sounds.waitFor();
+  await page.mouse.move(1, 1);
+  // The formulas' letters can come after the page was scrolled to its end.
+  await page.evaluate(() => document.fonts.ready);
+  await ui.scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await shot(page, "voice-reading");
+  // So that the button is far enough away for a second one.
+  if (!phone) await page.setViewportSize({ ...page.viewportSize()!, height: 640 });
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  await pill.waitFor();
+  await shot(page, "voice-reading-above");
 });
 state("voice in trouble", async ({ open, shot }) => {
   const { page } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });
@@ -528,12 +693,7 @@ state("PDF", async ({ open, shot, phone }) => {
   const { page } = await open({ db, at: "/library", routes: { "/v2/pdf/page": async (_: any, { letters }: any) => (await written, [200, { text: letters.split("\n\n")[0] + "\n\n$$v = \\frac{Q}{A}$$", done: true }]) } });
   const titles: [string, number][] = [["The shape of a river", 5], ["Sand and stones", 21], ["Deltas", 48], ["What people build on them, and how that ends", 80]];
   await files(page).setInputFiles([pdf("The book of rivers.pdf", makePdf({ pages: Array.from({ length: 90 }, (_, n) => sheet(n)), outline: titles.map(([title, page]) => ({ title, page })) }))]);
-  // Parts of the page that load late are shown on the next frame.
-  const seen = (what: Locator) =>
-    expect(async () => {
-      await page.clock.runFor(50);
-      expect(await what.isVisible()).toBe(true);
-    }).toPass({ timeout: 15_000 });
+  const seen = (what: Locator) => shown(page, what);
   await seen(page.getByRole("dialog"));
   await page.getByRole("checkbox", { name: /Sand and stones/ }).uncheck();
   await page.mouse.move(1, 1);
@@ -608,7 +768,7 @@ The end.`;
 state("notes", async ({ open, shot }) => {
   const db = fullLibrary();
   const { page, ui } = await open({ db, at: "/note/note_Seed00000001", allowErrors: [/409/] });
-  await expect(ui.noteText).toContainText("atoms");
+  await shown(page, ui.noteText.getByText("atoms"));
   await shot(page, "note");
   Object.assign(db.notes[0], { text: "Changed", rev: 9 });
   await ui.noteText.fill("They are the atoms of arithmetic.");
@@ -616,14 +776,14 @@ state("notes", async ({ open, shot }) => {
   await page.getByRole("button", { name: "Keep both" }).waitFor();
   await shot(page, "note-conflict");
   const file = await open({ db: fullLibrary(), at: "/note/" + sourceId("Maths/Primes.md") });
-  await file.page.getByRole("heading", { name: "Euclid’s argument" }).waitFor();
+  await shown(file.page, file.page.getByRole("heading", { name: "Euclid’s argument" }));
   await file.page.getByRole("button", { name: "Details" }).click();
   await file.page.getByRole("region", { name: "In your graph" }).waitFor();
   await shot(file.page, "note-imported");
   const blocks = fullLibrary();
   Object.assign(blocks.notes[0], { title: "Integration by parts", text: EVERY });
   const all = await open({ db: blocks, at: "/note/note_Seed00000001" });
-  await all.ui.noteText.locator(".katex-display").waitFor();
+  await shown(all.page, all.ui.noteText.locator(".katex-display").first());
   await all.page.mouse.move(700, 1);
   await shot(all.page, "note-blocks");
   await all.ui.noteText.getByText("The end.").scrollIntoViewIfNeeded();
@@ -762,6 +922,15 @@ state("settings", async ({ open, shot }) => {
   const voices = await open({ at: "/settings/voice", service: elevenService() });
   await voices.page.getByText("100 voices").waitFor();
   await shot(voices.page, "settings-voice");
+  const db: any = seed();
+  db.learning = [{ lang: "vi", accent: "Hanoi", voice: "v_hien" }, { lang: "pt", accent: "Brazilian" }, { lang: "fr" }];
+  db.voices.voices.push({ id: "v_hien", name: "Hien", about: "Warm and deep broadcaster · Vietnamese, Northern accent", sample: true, removable: true });
+  const languages = await open({ at: "/settings/languages", service: elevenService(), db });
+  await languages.page.getByRole("button", { name: "Change the voice for Vietnamese" }).waitFor();
+  await shot(languages.page, "settings-languages");
+  await languages.page.getByRole("button", { name: "Change the voice for Vietnamese" }).click();
+  await languages.page.getByText("2 voices").waitFor();
+  await shot(languages.page, "settings-languages-voices");
 });
 
 state("account and usage", async ({ open, shot, phone }) => {

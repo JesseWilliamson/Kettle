@@ -8,7 +8,7 @@
 //   /note[/<id>]            a new note; a written one (note_…) or an imported file (src_…)
 //   /settings[/<section>]   settings
 /** "models" and "computer" are only in the desktop app. */
-export const sections = ["account", "models", "computer", "usage", "notes", "voice", "agents", "appearance"] as const;
+export const sections = ["account", "models", "computer", "usage", "notes", "voice", "languages", "agents", "appearance"] as const;
 export type Section = (typeof sections)[number];
 /** Where Settings opens. In the desktop app the models matter most, and nobody needs an account. */
 export const firstSection: Section = process.env.DESKTOP_SITE === "1" ? "models" : "account";

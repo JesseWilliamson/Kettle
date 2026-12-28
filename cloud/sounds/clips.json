@@ -1,0 +1,674 @@
+[
+  {
+    "sound": "p",
+    "title": "Voiceless bilabial plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "93467181585c45a89a55070411d54e80bcb16e62",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Voiceless_bilabial_plosive.ogg"
+  },
+  {
+    "sound": "b",
+    "title": "Voiced bilabial plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "67978441b5165b5ea3663d0090822509c8399489",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Voiced_bilabial_plosive.ogg"
+  },
+  {
+    "sound": "t",
+    "title": "Voiceless alveolar plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "1c4c92df805583d5584ac4b92ace40f32cca675b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/02/Voiceless_alveolar_plosive.ogg"
+  },
+  {
+    "sound": "d",
+    "title": "Voiced alveolar plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "1064d586cd6b2cba715833eabf933784e8e7b668",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/01/Voiced_alveolar_plosive.ogg"
+  },
+  {
+    "sound": "ʈ",
+    "title": "Voiceless retroflex stop.oga",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "a8435c4df6ca0cde15dd724e2df78402f6f2dc38",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Voiceless_retroflex_stop.oga"
+  },
+  {
+    "sound": "ɖ",
+    "title": "Voiced retroflex stop.oga",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "5022e0247faaef007f059435379cc53cdb47c854",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/27/Voiced_retroflex_stop.oga"
+  },
+  {
+    "sound": "c",
+    "title": "Voiceless palatal plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "e392811ad55db4dc20960432822f5619c4204a99",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Voiceless_palatal_plosive.ogg"
+  },
+  {
+    "sound": "ɟ",
+    "title": "Voiced palatal plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "d9b1f8901da98f6c210733cef9de3febc12df3db",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/1d/Voiced_palatal_plosive.ogg"
+  },
+  {
+    "sound": "k",
+    "title": "Voiceless velar plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "7bf30f4f53de17f555289d4d099fcc7b7da71392",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Voiceless_velar_plosive.ogg"
+  },
+  {
+    "sound": "g",
+    "title": "Voiced velar plosive 02.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "9d2f233d4c383d4ce4367738f77e4e3fb87dc140",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Voiced_velar_plosive_02.ogg"
+  },
+  {
+    "sound": "q",
+    "title": "Voiceless uvular plosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ba4efa2b876b27bd27ff24d07a4e17b1d0a66890",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/19/Voiceless_uvular_plosive.ogg"
+  },
+  {
+    "sound": "ʔ",
+    "title": "Glottal stop.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "7bbefb6081d43fae430bf932419a72d10b96f172",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Glottal_stop.ogg"
+  },
+  {
+    "sound": "m",
+    "title": "Bilabial nasal.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "9aa284e454f590dd1cce25dbd4da61faef2f1af7",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Bilabial_nasal.ogg"
+  },
+  {
+    "sound": "n",
+    "title": "Alveolar nasal.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "086d166308ec025f1c92de3021f54bc2d80562fc",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/29/Alveolar_nasal.ogg"
+  },
+  {
+    "sound": "ɳ",
+    "title": "Retroflex nasal.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "d5ac1bf4c0d168904f524902ee8641dffc6b0ae6",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Retroflex_nasal.ogg"
+  },
+  {
+    "sound": "ɲ",
+    "title": "Palatal nasal.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "53434daa0dbf23cb2fa830c058bfa7270be41e52",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Palatal_nasal.ogg"
+  },
+  {
+    "sound": "ŋ",
+    "title": "Velar nasal.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "2a61afbbfddff3ee4c9caf9827bd0829dd7b44de",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/39/Velar_nasal.ogg"
+  },
+  {
+    "sound": "r",
+    "title": "Alveolar trill.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "3bce8f650d55733a8b4513847742fe5309f6a59b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Alveolar_trill.ogg"
+  },
+  {
+    "sound": "ʀ",
+    "title": "Uvular trill.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ef4a3e09e1b261e0093cb0e4353bb6c861dfeee4",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Uvular_trill.ogg"
+  },
+  {
+    "sound": "ɾ",
+    "title": "Alveolar tap.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "b53f766d393be631c431af64aef226a2fce6209e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a0/Alveolar_tap.ogg"
+  },
+  {
+    "sound": "ɽ",
+    "title": "Retroflex flap.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "614f67d88605c9de1a15627eed039ee6cb653c5f",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Retroflex_flap.ogg"
+  },
+  {
+    "sound": "β",
+    "title": "Voiced bilabial fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "8b94c8ebd36d6301f1eb26a8699cce0c6f082283",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/37/Voiced_bilabial_fricative.ogg"
+  },
+  {
+    "sound": "f",
+    "title": "Voiceless labiodental fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ee060dc62b68ac348f87ab6afb511460855226b3",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Voiceless_labiodental_fricative.ogg"
+  },
+  {
+    "sound": "v",
+    "title": "Voiced labiodental fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "317301036b1d806633252ca25045dcb201409c98",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/8/85/Voiced_labiodental_fricative.ogg"
+  },
+  {
+    "sound": "θ",
+    "title": "Voiceless dental fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "e051a6c6a050e6a1b9741f1e53ea92a421d0374a",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/8/80/Voiceless_dental_fricative.ogg"
+  },
+  {
+    "sound": "ð",
+    "title": "Voiced dental fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "7c897f55a3b92c8fb4edcc7946c51c7f5ae787e9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Voiced_dental_fricative.ogg"
+  },
+  {
+    "sound": "s",
+    "title": "Voiceless alveolar sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c5a301584e344664dccbc9e7d926bac07df827c9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/ac/Voiceless_alveolar_sibilant.ogg"
+  },
+  {
+    "sound": "z",
+    "title": "Voiced alveolar sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "aa501c317e153a943b6bba1c41e3e7fd92edc956",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/Voiced_alveolar_sibilant.ogg"
+  },
+  {
+    "sound": "ʃ",
+    "title": "Voiceless palato-alveolar sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "20ce826513209ab58056a7978a368050d384c252",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/c/cc/20240330184525%21Voiceless_palato-alveolar_sibilant.ogg"
+  },
+  {
+    "sound": "ʒ",
+    "title": "Voiced palato-alveolar sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "553504ed33fe5a7a8565ceef4acc75aa08caf6d3",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/3/30/20240330184134%21Voiced_palato-alveolar_sibilant.ogg"
+  },
+  {
+    "sound": "ʂ",
+    "title": "Voiceless retroflex sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "623aebb2e4adac8522e840c79e08f31baf8864fd",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/b/b1/20240330183924%21Voiceless_retroflex_sibilant.ogg"
+  },
+  {
+    "sound": "ʐ",
+    "title": "Voiced retroflex sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "deb377d1483568ec897ed81fc0caf4887dbfd488",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/7/7f/20240330183811%21Voiced_retroflex_sibilant.ogg"
+  },
+  {
+    "sound": "ɕ",
+    "title": "Voiceless alveolo-palatal sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "db0e8775424140acdaf201ff5553c0288b44c5d0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Voiceless_alveolo-palatal_sibilant.ogg"
+  },
+  {
+    "sound": "ʑ",
+    "title": "Voiced alveolo-palatal sibilant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ab81bd8286426d585689bff63ce674ce4ff7f1fb",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Voiced_alveolo-palatal_sibilant.ogg"
+  },
+  {
+    "sound": "ç",
+    "title": "Voiceless palatal fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "28ea2a26ccdfe69ae686d3b5603602695c352ad8",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/a/ab/20251027134056%21Voiceless_palatal_fricative.ogg"
+  },
+  {
+    "sound": "x",
+    "title": "Voiceless velar fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "b03bd6116613b536f386fb53d51491a72d38db28",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Voiceless_velar_fricative.ogg"
+  },
+  {
+    "sound": "ɣ",
+    "title": "Voiced velar fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "9627b26b9b1df9705c33124f803b337d8864ec3f",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Voiced_velar_fricative.ogg"
+  },
+  {
+    "sound": "χ",
+    "title": "Voiceless uvular fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "0f215661b3f08c4836a872ab93386c292f2f10d8",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Voiceless_uvular_fricative.ogg"
+  },
+  {
+    "sound": "ʁ",
+    "title": "Voiced uvular fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "31d014e861e78c2c7b95352c15ef6b877d49dfda",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Voiced_uvular_fricative.ogg"
+  },
+  {
+    "sound": "ħ",
+    "title": "Voiceless pharyngeal fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "beecd2cce4cfe6bb06fa2e7250c3d37282c8800e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Voiceless_pharyngeal_fricative.ogg"
+  },
+  {
+    "sound": "ʕ",
+    "title": "Voiced pharyngeal fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "745ae737c9a8adb95d9f7386e181f6cd12e44328",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Voiced_pharyngeal_fricative.ogg"
+  },
+  {
+    "sound": "h",
+    "title": "Voiceless glottal fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "82a56b02f8411629dcee4a61b5b2fb88cf41dc75",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Voiceless_glottal_fricative.ogg"
+  },
+  {
+    "sound": "ɦ",
+    "title": "Voiced glottal fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "26c650a7dd4835d4912cf54efc03299f326e224b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e2/Voiced_glottal_fricative.ogg"
+  },
+  {
+    "sound": "ɧ",
+    "title": "Voiceless dorso-palatal velar fricative.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "7409a33b51a4c72386f1ce4af31f8a9035257492",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/4/42/20240330183322%21Voiceless_dorso-palatal_velar_fricative.ogg"
+  },
+  {
+    "sound": "ʋ",
+    "title": "Labiodental approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "e9b7f26732d223d619d3d2576cb9ca6ee51f16b9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/ee/Labiodental_approximant.ogg"
+  },
+  {
+    "sound": "ɹ",
+    "title": "Alveolar approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "489abf119604c6af5fe438964782552289a2dae1",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/1/1f/20230417083159%21Alveolar_approximant.ogg"
+  },
+  {
+    "sound": "ɻ",
+    "title": "Retroflex approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ff5a3ac7231aa747f8f880ced074b4abf7f5a84d",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Retroflex_approximant.ogg"
+  },
+  {
+    "sound": "j",
+    "title": "Palatal approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "f9a1154118babeb39f1bd63785b5259a11431b0b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Palatal_approximant.ogg"
+  },
+  {
+    "sound": "w",
+    "title": "Voiced labio-velar approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "fc084012c3a164140f17149502fde6badc2a026c",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Voiced_labio-velar_approximant.ogg"
+  },
+  {
+    "sound": "l",
+    "title": "Alveolar lateral approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c72c45678fbca0aca52b98fed9b1977b648de3b9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Alveolar_lateral_approximant.ogg"
+  },
+  {
+    "sound": "ɭ",
+    "title": "Retroflex lateral approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "6f3fb60a4161d7b0c7e25edb6d85aa18174e6725",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/Retroflex_lateral_approximant.ogg"
+  },
+  {
+    "sound": "ʎ",
+    "title": "Palatal lateral approximant.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "95da203ece620ec59735fbfe5f348f0b26ba6d53",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/d/d9/20210914153409%21Palatal_lateral_approximant.ogg"
+  },
+  {
+    "sound": "ɓ",
+    "title": "Voiced bilabial implosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c40f1e92f9afc03f5e0564699789ae546387fe9d",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/31/Voiced_bilabial_implosive.ogg"
+  },
+  {
+    "sound": "ɗ",
+    "title": "Voiced alveolar implosive.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "5174bd72514197d4763139776c555ce0b614c322",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/Voiced_alveolar_implosive.ogg"
+  },
+  {
+    "sound": "ts",
+    "title": "Voiceless alveolar sibilant affricate.oga",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "a68c6f601d29c736f010acb187643e23758b2eb2",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Voiceless_alveolar_sibilant_affricate.oga"
+  },
+  {
+    "sound": "dz",
+    "title": "Voiced alveolar sibilant affricate.oga",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "0fd1e73033eb7fa0a271dec28e4c1406ca331bf4",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Voiced_alveolar_sibilant_affricate.oga"
+  },
+  {
+    "sound": "tʃ",
+    "title": "Voiceless palato-alveolar affricate.ogg",
+    "by": "Peter Isotalo",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "d6d7ff4b51d6de90994dd1fe0e50c6af7c7e7c54",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/9/97/Voiceless_palato-alveolar_affricate.ogg"
+  },
+  {
+    "sound": "dʒ",
+    "title": "Voiced palato-alveolar affricate.ogg",
+    "by": "Octane",
+    "licence": "Public domain",
+    "sha1": "d2e571840ad18da9f297915a2de9dc26c4d4da56",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e6/Voiced_palato-alveolar_affricate.ogg"
+  },
+  {
+    "sound": "tɕ",
+    "title": "Voiceless alveolo-palatal affricate.ogg",
+    "by": "Halibutt",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "63a07df892f0520319bee431676b699dc530afc9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Voiceless_alveolo-palatal_affricate.ogg"
+  },
+  {
+    "sound": "dʑ",
+    "title": "Voiced alveolo-palatal affricate.ogg",
+    "by": "Halibutt",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "8e97474c1ba7dfbcbed3d649e11569225c1d0afa",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Voiced_alveolo-palatal_affricate.ogg"
+  },
+  {
+    "sound": "ʈʂ",
+    "title": "Voiceless retroflex affricate.ogg",
+    "by": "Halibutt",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c48c97321b16f296f407f771fdaf94f74230e1ae",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Voiceless_retroflex_affricate.ogg"
+  },
+  {
+    "sound": "ɖʐ",
+    "title": "Voiced retroflex affricate.ogg",
+    "by": "Halibutt",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c4adef3719a9276c8ad5ec26c1c6fe7cdb128a04",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/58/Voiced_retroflex_affricate.ogg"
+  },
+  {
+    "sound": "i",
+    "title": "Close front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "b474c0a364f4d3f7830df7cab1887ef3b9205d6e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Close_front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ɪ",
+    "title": "Near-close near-front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "90b0522dcb269043398b5c841cad38cc83083621",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Near-close_near-front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "e",
+    "title": "Close-mid front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "a7d6ea1cac2b7886ea2b4f103cb5ba1833df940c",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Close-mid_front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ɛ",
+    "title": "Open-mid front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "2072ac51e95391966ef83de9f5c579d774e30df9",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/7/71/20110514201025%21Open-mid_front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "æ",
+    "title": "Near-open front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "41e46eb572f0000e1da0ef99458f48fd195aa6da",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/c/c9/20260417171623%21Near-open_front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "a",
+    "title": "Open front unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ee33026172662d8e770c2965cc0958938cbec25e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Open_front_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "y",
+    "title": "Close front rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "1be48b361894a9e7a5524c8d25102dc26468ff3e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Close_front_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ʏ",
+    "title": "Near-close near-front rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "1083060fc3433784c18c3b9a8a8553ca6dd40d7a",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Near-close_near-front_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ɨ",
+    "title": "Close central unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "38572d96691ef0d26d03847cb58bbb658f322e1b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/5/53/20150703185828%21Close_central_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ʉ",
+    "title": "Close central rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "5f7d757b2f35cbd1fef91c75faf69e7a722c2650",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/66/Close_central_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ɵ",
+    "title": "Close-mid central rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "c1e29f357588c5b8619c01e7ff53490837ba373d",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Close-mid_central_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ə",
+    "title": "Mid-central vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "7b61f8e609034240f0fa03343a186ed24acc10dd",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/d/d9/20210922090037%21Mid-central_vowel.ogg"
+  },
+  {
+    "sound": "ɜ",
+    "title": "Open-mid central unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "05536b10548e13bca862e9789380ed9cc439a16b",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/01/Open-mid_central_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ɐ",
+    "title": "Near-open central unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "22ba4684bc7974a6d8249ca64c20747c5d4b642e",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Near-open_central_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ɯ",
+    "title": "Close back unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "fd21d4e105075953cd5e897f38152753cfd47d70",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Close_back_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "u",
+    "title": "Close back rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "ec885fb9088c69e0ceed6c41cec7deb86dce4275",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Close_back_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ʊ",
+    "title": "Near-close near-back rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "a13e1766302a657f906d31104975c87e0b5a3587",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Near-close_near-back_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ɤ",
+    "title": "Close-mid back unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "aba8561b2e66e357f8a7e6c323b73eed2014ce2d",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Close-mid_back_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "o",
+    "title": "Close-mid back rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "6e648d7e4aaa94eb9332d5b92e2e9f802213c494",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Close-mid_back_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ʌ",
+    "title": "Open-mid back unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "6e6b41858a4508a35aa3bce53dbee0665ae5002a",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/archive/9/92/20260711223729%21Open-mid_back_unrounded_vowel.ogg"
+  },
+  {
+    "sound": "ɔ",
+    "title": "Open-mid back rounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "65ccf8f231e7d05a8a06b7522b7b24e040d1d0dc",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/02/Open-mid_back_rounded_vowel.ogg"
+  },
+  {
+    "sound": "ɑ",
+    "title": "Open back unrounded vowel.ogg",
+    "by": "Denelson83",
+    "licence": "CC BY-SA 3.0",
+    "sha1": "2092f4fb872817eaa00a6df73cb0828038dd5462",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Open_back_unrounded_vowel.ogg"
+  }
+]

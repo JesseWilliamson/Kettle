@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { STORAGE } from "../../lib/schema/desktop-link";
 import { startSite } from "../support/account-site.mjs";
 import { id, LOCAL, startApp, type App } from "../support/desktop-app";
 
@@ -238,6 +239,17 @@ const STEPS: [path: string, input: (known: Known) => unknown, learn?: (answer: a
   ["/v2/voice/library", () => ({ search: "" })],
   ["/v2/voice/sample", () => ({ voice: "v" })],
   ["/v2/voice/maths", () => ({ text: "x^2" })],
+  // A language that is learnt, its phrases, and how they are said.
+  ["/v2/voice/learning", () => ({ change: { set: { lang: "vi", accent: "Hanoi" } } })],
+  ["/v2/voice/learning", () => ({})],
+  ["/v2/voice/say", () => ({ lang: "vi", text: "xin chào" })],
+  ["/v2/voice/say", ({ chat }) => ({ chatId: chat, questionId: "q_abcdefabcdef" })],
+  ["/v2/speech/files", () => ({ lang: "vi" })],
+  ["/v2/speech/sounds", () => ({ lang: "vi", text: "tạm biệt", accent: "Hanoi" })],
+  ["/v2/words", () => ({ lang: "vi", change: { add: [{ word: "xin chào", meaning: "hello" }] } })],
+  ["/v2/words", () => ({ lang: "vi" })],
+  ["/v2/moments", () => ({ level: "few" })],
+  ["/v2/moments", () => ({})],
   ["/v2/handwriting/settings", () => ({ on: true })],
   ["/v2/handwriting", () => ({ after: png, changes: png })],
   ["/v2/agents", () => ({ action: "create", name: "Mine", scope: "read" }), ({ agent }, known) => void (known.agent = agent.id)],
@@ -325,7 +337,7 @@ describe("what goes on to the site", () => {
   test("is never asked for credentials by the page", async () => {
     await signIn();
     await site.forget();
-    for (const body of [{ action: "open", storage: 1 }, { action: "OPEN" }, {}, '{"action":"list","action":"open"}', "[]", "null"]) {
+    for (const body of [{ action: "open", storage: STORAGE }, { action: "OPEN" }, {}, '{"action":"list","action":"open"}', "[]", "null"]) {
       for (const path of ["/v2/desktop-link", "/v2/desktop/site/v2/desktop-link"]) {
         const answer = await app.ask(path, body);
         expect(answer.status, JSON.stringify(body)).toBe(403);
@@ -333,7 +345,7 @@ describe("what goes on to the site", () => {
       }
     }
     expect((await app.ask("/v2/desktop-link", "nonsense")).status).toBe(400);
-    expect((await app.ask("/v2/desktop%2Dlink", { action: "open", storage: 1 })).status).not.toBe(200);
+    expect((await app.ask("/v2/desktop%2Dlink", { action: "open", storage: STORAGE })).status).not.toBe(200);
     expect(await site.log()).toEqual([]);
     const list = await app.json("/v2/desktop-link", { action: "list" });
     expect(list.json.computers).toEqual([expect.objectContaining({ current: true })]);
@@ -391,8 +403,55 @@ describe("a chat", () => {
   });
 });
 
+describe("something to say aloud", () => {
+  const sounds = async () => Object.entries(await site.objects()).filter(([key]) => key.startsWith("v2/sounds/")).map(([, text]) => JSON.parse(text as string));
+  const asked = async () => (await site.log()).filter((r: { path: string }) => r.path === "/v2/speech/sounds");
+  test("isn't asked for without an account, where nothing can judge it", async () => {
+    const small = await connectAgent();
+    const { tools, prompt, session } = JSON.parse(textOf(await app.say({ text: "WHO ARE YOU", model: small })));
+    expect(tools).toEqual(expect.arrayContaining(["ask_to_write", "ask_open"]));
+    expect(tools).not.toContain("ask_to_say");
+    expect(JSON.stringify([prompt, session])).toContain("Nothing here can judge how something is said");
+    expect(await app.json("/v2/speech/sounds", { lang: "vi", text: "xin chào" })).toMatchObject({ status: 503, json: { error: expect.stringContaining("isn’t set up here") } });
+    // Reading aloud, too, is the computer's own then, and nobody is asked.
+    expect((await app.ask("/v2/voice/say", { lang: "vi", text: "xin chào" })).status).toBe(404);
+    expect(await site.log()).toEqual([]);
+  });
+  test("is asked for by an agent of one's own in an account, whose site knows the sounds and keeps them", async () => {
+    const small = await connectAgent();
+    await signIn();
+    const { tools, prompt, session } = JSON.parse(textOf(await app.say({ text: "WHO ARE YOU", model: small })));
+    expect(tools).toContain("ask_to_say");
+    expect(JSON.stringify([prompt, session])).not.toContain("Nothing here can judge how something is said");
+    // Only words they know are asked for once they learn the language, and the agent has those from the account.
+    await app.json("/v2/words", { lang: "vi", change: { add: [{ word: "xin chào", meaning: "hello" }] } });
+    for (const [accent, order] of [["Hanoi", "north"], ["Saigon", ""]]) {
+      await app.json("/v2/voice/learning", { change: { set: { lang: "vi", accent } } });
+      await site.forget();
+      const events = await app.say({ text: "PRONOUNCE this", model: small });
+      expect(events.find((e) => e.type === "question")?.question).toMatchObject({ kind: "say", phrase: { lang: "vi", text: "xin chào" } });
+      expect(await asked()).toHaveLength(1);
+      expect((await sounds()).at(-1)).toMatchObject({ accent: order, words: [{ text: "xin" }, { text: "chào" }] });
+    }
+    expect(await sounds()).toHaveLength(2);
+    // Nothing outside the account was tried from here.
+    expect((await site.asked()).filter((r: { key: string }) => /sounds|speech/.test(r.key))).toEqual([]);
+    expect(logged.join("\n")).not.toMatch(/sounds|xin chào/);
+  });
+  test("goes back to the agent when the site can't read it aloud, and is shown when the site is busy", async () => {
+    const small = await connectAgent();
+    await signIn();
+    await site.instead("/v2/speech/sounds", { status: 400, body: JSON.stringify({ error: "“chào” can’t be read aloud in that language." }) });
+    const refused = await app.say({ text: "PRONOUNCE this", model: small });
+    expect(refused.some((e) => e.type === "question")).toBe(false);
+    expect(textOf(refused)).toContain("“chào” can’t be read aloud in that language.");
+    await site.instead("/v2/speech/sounds", { status: 503, body: "" });
+    expect((await app.say({ text: "PRONOUNCE this", model: small })).some((e) => e.type === "question")).toBe(true);
+  });
+});
+
 describe("the account's storage", () => {
-  const link = async () => (await fetch(site.site + "/v2/desktop-link", { method: "POST", headers: { origin: site.site, "x-learnbetter-desktop": app.kept.account, "x-slate-account": ada }, body: JSON.stringify({ action: "open", storage: 1 }) })).json();
+  const link = async () => (await fetch(site.site + "/v2/desktop-link", { method: "POST", headers: { origin: site.site, "x-learnbetter-desktop": app.kept.account, "x-slate-account": ada }, body: JSON.stringify({ action: "open", storage: STORAGE }) })).json();
   /** What a computer of the account has, with credentials of its own. */
   const computer = async () => {
     const { accessWith } = await import("../../lib/server/desktop/storage");

@@ -5,7 +5,7 @@ import { law } from "./chance";
 import { end, start, type Path, type View } from "./curves";
 import { describe } from "./describe";
 import { Engine, type Drawn } from "./engine";
-import { axisStep, marks, snappedOn, stepFrom, told } from "./numbers";
+import { axisStep, marks, partOfPi, readOff, roundestOn, stepFrom, told } from "./numbers";
 import { layersOf, thingsOf } from "./paint";
 import { emptyPlot, readPlot, SETTINGS, type Maths, type Row, type Settings, type Table } from "./state";
 import { homeOf, isHome, logsOf, rescaled } from "./view";
@@ -66,7 +66,32 @@ group("the numbers along an axis", () => {
     expect(texts([0, 30], 5, { log: true })).toEqual(["1", "10⁵", "10¹⁰", "10¹⁵", "10²⁰", "10²⁵", "10³⁰"]);
     expect(texts([Math.log10(20), Math.log10(30)], 0.05, { log: true })).toEqual(["20", "25", "30"]);
     expect(told(0, 1, { pi: true })).toBe("0");
-    expect(10 ** snappedOn(true, Math.log10(2.0004), 0.001)).toBeCloseTo(2, 9);
+    expect([Math.PI / 2, -Math.PI, (-7 * Math.PI) / 12, (3 * Math.PI) / 8, 0].map((v) => partOfPi(v))).toEqual(["π/2", "−π", "−7π/12", "3π/8", "0"]);
+    // Only what is one: not what comes close, and no part that nobody writes.
+    expect([1.5708, 3.14159265, 2, Math.PI / 24, Math.sqrt(3), NaN, Infinity].map((v) => partOfPi(v))).toEqual(Array(7).fill(undefined));
+    expect(10 ** roundestOn(true, Math.log10(2.0004), 0.001)).toBeCloseTo(2, 9);
+  });
+});
+
+group("what is read off", () => {
+  test("has as many digits as the zoom tells apart", () => {
+    // As read in Desmos: 5 decimals where a pixel is 0.023, 6 at 0.0027, 7 at 0.00023, none at 1459.
+    expect([0.023, 0.0027, 0.00023].map((pixel) => readOff(Math.sin(2), pixel))).toEqual(["0.9093", "0.909297", "0.9092974"]);
+    expect([readOff(1234.503, 1.2e-5), readOff(1234.503 ** 2, 0.039)]).toEqual(["1234.503", "1523997.65701"]);
+    expect([readOff(1523997.657, 1459), readOff(-1e6, 2315), readOff(2.5, 0.025), readOff(1e-9, 0.025), readOff(-1e-9, 0.025)]).toEqual(["1523998", "−1000000", "2.5", "0", "0"]);
+    // Very large and very small ones, seen from far and from near.
+    expect([readOff(1e10, 1e7), readOff(12345678901, 2.5e7), readOff(12345678901.25, 0.01)]).toEqual(["1 × 10¹⁰", "1.234568 × 10¹⁰", "12345678901.25"]);
+    expect([readOff(1.2345678e-7, 1e-9), readOff(1.2345678e-7, 1e-12)]).toEqual(["1.23457 × 10⁻⁷", "1.2345678 × 10⁻⁷"]);
+    expect([readOff(NaN, 1), readOff(Infinity, 1), readOff(2.123456789, 0), readOff(2.123456789, NaN)]).toEqual(["undefined", "∞", "2.12346", "2.12346"]);
+  });
+  test("is never the same at two places beside each other", () => {
+    // Down to the nearest that the plot goes.
+    for (const far of [0, 1.5, -1234.5, 7e8, 3e13, 2e-9])
+      for (const share of [1e-3, 1e-6, 1e-9, 1.1e-12]) {
+        const pixel = Math.max(1e-15, (Math.abs(far) || 1) * share);
+        const all = Array.from({ length: 50 }, (_, i) => readOff(far + i * pixel, pixel));
+        expect(new Set(all).size, `${far}, ${pixel}`).toBe(50);
+      }
   });
 });
 

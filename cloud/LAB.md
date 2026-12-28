@@ -16,6 +16,7 @@ are made. So the page asks the server for them.
 | `lib/figures/issues.ts`, `look.ts` | Finds places that are hard to read; `look.ts` measures labels in the browser |
 | `lib/server/lab.ts`, `app/v2/lab` | The drawings, laying them out in a style, notes, what the teacher is told |
 | `lib/lab.ts`, `components/lab`, `app/lab` | The page |
+| `lib/speech/sounds/all.ts` | The speech sounds that can be listened to |
 
 `npm run test:area dev` runs its tests with those of the dev server.
 
@@ -34,6 +35,20 @@ are made. So the page asks the server for them.
   teacher would hear about it. It is stored nowhere.
 - **The teacher**: its instructions, tools and limits, read from the running
   server. Instructions are changed in `lib/server/*-prompt.ts` and `teacher.ts`.
+- **Speech sounds**: every sound that a card of the speaking practice can show
+  ([speaking practice](SPEECH.md)), to be listened to by somebody who can.
+
+## Listening to the speech sounds
+
+http://localhost:8787/lab/sounds shows one card after the other with its recording,
+hum or example word. Vietnamese comes first, then its tones, then the sounds of other
+languages by how often they come up. "Fine" goes on to the next and plays it; "Bad"
+asks what is wrong. By keyboard: F, B, Space to hear it again, ↑ and ↓ for others.
+
+What you said stays in this browser. The bad ones are listed at the bottom right,
+and "Copy the list" copies them as text. When a sound gets another recording, it is
+to be listened to again. Behind it are `components/lab/sounds.tsx` and
+`lib/speech/sounds/all.ts`, which puts the list together.
 
 ## What a kept style changes
 

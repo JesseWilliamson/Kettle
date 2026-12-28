@@ -20,6 +20,8 @@ export const otherModels = meta("models") === "1";
 export const onComputer: OnComputer | undefined = process.env.DESKTOP_SITE === "1" && meta("desktop") ? JSON.parse(meta("desktop")) : undefined;
 /** What the page shows is on this computer alone, and in no account. */
 export const isLocal = !!onComputer && !onComputer.link;
+/** What the page is on, in words for the person: "This browser has no voice for French." */
+export const device = process.env.DESKTOP_SITE === "1" ? "computer" : "browser";
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
 

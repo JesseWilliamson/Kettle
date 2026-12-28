@@ -6,6 +6,7 @@
 // question is open nothing is added from the graph, where being near it could
 // give the answer away. By rules: no model is asked.
 import type { Proposition } from "@/lib/schema/graph";
+import { marksIn, unmarked } from "@/lib/speech/marks";
 import { rank } from "../../dense.mjs";
 import type { StoredChat } from "./chats";
 import type { createGraph } from "./graph";
@@ -33,9 +34,9 @@ const ORDINARY = new Set(
 /** What a name makes a term with: "Bayes' theorem", "Krebs cycle". */
 const NAMED = "theorem|theorems|law|laws|lemma|rule|equation|equations|formula|identity|inequality|cycle|effect|principle|method|test|distribution|series|transform|conjecture|constant|number|numbers|model|matrix|space|algorithm|reaction|force|field|diagram|sequence|product|process|paradox|hypothesis";
 
-/** Prose only: no code, maths, links, ids or tables. */
+/** Prose only: no code, maths, links, ids, tables or phrases of a language being learnt. */
 const prose = (markdown: string) =>
-  markdown
+  unmarked(markdown, " | ")
     .replace(/```[\s\S]*?(?:```|$)/g, "\n")
     .replace(/\$\$[\s\S]*?(?:\$\$|$)|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+\$/g, " | ")
     .replace(/`[^`\n]*`/g, " | ")
@@ -173,6 +174,9 @@ export function keyTerms(stored: StoredChat, graph: Graph, email = ""): string[]
     for (const { id } of message.added ?? []) near.add(id);
   }
   const newest = replies.slice(-NEWEST).reverse();
+  // One of them may be the answer to the question that is open.
+  const phrases = (open && last.question!.kind !== "say" ? [] : newest).flatMap((m) => [...(m.question?.kind === "say" ? [m.question.phrase] : []), ...marksIn(m.text)]).map((p) => p.text.replace(/[.,;:!?…]+$/, ""));
+  take([...new Set(phrases)].filter((text) => text.length <= 40 && text.split(" ").length <= PHRASE_WORDS).slice(0, PHRASES));
   newest.forEach(read);
   const { pathway } = chat;
   if (pathway) {

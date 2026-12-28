@@ -14,6 +14,12 @@ goal is a detailed picture of how the user reasons, not a score. This extends
 - **Open question**: a question the user answers in free text (or dictation),
   with an optional confidence slider, required when shown. Used when Claude wants the user's own
   explanation, prediction or working, not a pick from options.
+- **Something to say**: a phrase of a language the user is learning, which they
+  say aloud and get judged. It shows how it sounded, not what they know. See
+  "Saying a phrase".
+- **Something to write** in such a language: a translation, what a sentence means,
+  what they hear, a gap, or sentences of their own. The app compares what it can
+  and shows the result before Claude replies. See "Teaching a language".
 
 **Opening a topic.** When the user opens a topic to learn it ("polynomials",
 "teach me X") and neither the chat nor the graph shows what they know, Claude
@@ -54,6 +60,28 @@ ask_open({
   placeholder?: string,         // hint shown in the answer box, one line, ≤ 200 chars
   explanation?: string,         // private note: what a good answer contains; NEVER sent to the client
   confidence?: boolean          // default false
+})
+ask_to_say({
+  message: string,              // as above
+  instruction: string,          // the one thing to work on and how it is made, ≤ 600 chars
+  phrase: string,               // two to six words, at most 12 and 90 chars, in normal spelling
+  language: string,             // one of the 35 codes in lib/speech/languages.ts
+  meaning: string,
+  last_answer, new              // about their words, as in ask_to_write
+})
+ask_to_write({                  // "Teaching a language"
+  message: string,              // as above
+  language: string,
+  last_answer: {                // how the last answer went, where the app couldn't tell
+    went: "right" | "partly" | "wrong" | "none",
+    missed?: { word, went: "slip" | "wrong", note? }[],
+    knows?: string[],           // "ngày = day": known before it came up here
+    wrote?: string              // handwriting, copied as it stands
+  },
+  new: { word, meaning, as?, kind?: "word" | "grammar" | "name" }[],  // what the sentence has that they haven't met
+  task: "translate" | "understand" | "listen" | "dictation" | "gap" | "copy" | "own",
+  sentence: string, meaning: string,        // NEVER sent to the client before they answered
+  also?: string[], gaps?: string[], ask?: string, by?: "keyboard" | "hand" | "either", grammar?: string[]
 })
 ```
 
@@ -173,6 +201,207 @@ what a fact check disputes, which it must not teach or test as true.
 On a learning pathway the question tools also take `piece` and `shown`, and a
 broad topic starts with a map and one question: see [PATHWAYS.md](PATHWAYS.md).
 
+## Saying a phrase
+
+For someone who learns a language (`lib/server/saying.ts`, `say-feature.ts`). The
+recording is judged in the browser and stays there; the server gets the numbers
+(`Reading` in `lib/schema/speech.ts`), checks them, and rounds them to three digits.
+
+- **Marked phrases.** Claude writes what it teaches of the language as
+  `[xin chào](say:vi "hello")`: a link in Markdown with the language and the
+  meaning. The page makes it something to hear and practise.
+  `lib/speech/marks.ts` reads marks, and `unmarked` leaves only their words where a
+  link can't work: titles, copies, extraction, reading aloud. An old page shows
+  the words as well, as it follows no such address.
+- **Refusing a phrase.** Before the card is shown, `refuse` (a hook of
+  `ChatFeature`) has the phrase turned into the sounds it is judged by. If it has
+  none, the call gets an `is_error` result with the reason. If that can't be found
+  out now (`Unavailable`), the phrase is asked for all the same: it can still be
+  heard and compared by ear, and the card says what is missing.
+- **The answer** has a `reading` and the number of `tries`. Without a reading it
+  means "Not now". What Claude reads of it is always the same for the same answer,
+  so the prompt cache holds:
+
+  ```
+  The user said "xin chào" (Vietnamese) for q_… and sent it after 3 tries.
+  A program judged the recording. The chance that a listener would accept each word: xin 91 %, chào 31 %.
+  Weakest sounds: [tɕ] in chào 22 %, [w] in chào 44 %.
+  The program can't tell what was said instead of a weak sound, and it didn't judge the tones: a wrong tone scores as well as a right one.
+  ```
+
+  The number for the whole phrase is added from five words on. The remark about
+  tones goes away by itself when the judge fills `SpokenWord.tone`.
+- **No match.** Pronunciada sometimes takes a recording for another text and then
+  lowers every number, also for what natives say. Where the single sounds fit the
+  phrase after all, `lib/speech/doubt.ts` drops the doubt and gives the numbers of
+  the sounds ([SPEECH.md](SPEECH.md), "When the judge doubts"). What is left has no
+  result (`isOther` in `lib/speech/scores.ts`): the card and the summary show no
+  numbers, nobody is told they were wrong, and Claude reads that it can be the
+  program's own mistake.
+- **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
+  back, so neither the graph nor the memory nor a pathway counts them as a mistake
+  or a gap. They can still belong to a piece of a pathway (`piece`, `shown`), but
+  have no `tests` and no `sketch`. Words and rules are checked with the other tools.
+- **The accent** the user chose stands in the `<language>` note ("Teaching a
+  language"). Without one it is the first of its language in `languages.ts`, which
+  the constant prompt names. Chats from before had a `<language_lesson>` note.
+- The tool isn't `strict`: Fable 5.2, Haiku 5.5 and older models take 24 fields that
+  may be left out over all strict tools, and the others use them up. Neither is
+  `ask_to_write`.
+
+Who says the phrases, and what that costs: [VOICE.md](VOICE.md), "Phrases of a language".
+
+## Teaching a language
+
+Whoever learns a language here gets sentences made of words they have met, writes
+and says them, and finds their words again on a list. Claude makes the sentences and
+judges what needs a judge. The app keeps the list, compares what was typed, and sends
+a sentence back that has words they don't know.
+
+| File in `lib/server` | What it does |
+| --- | --- |
+| `lesson-feature.ts` | Ties it together: a `ChatFeature` with the prompt, `learn_language`, and what happens before, with and after a question |
+| `lesson-notes.ts` | What Claude reads about their words |
+| `writing.ts` | The card: the tool, the check of an answer, what Claude reads of it |
+| `words.ts` | The list, how well each word is remembered, what is due |
+| `word-check.ts` | Whether they can be given a sentence |
+| `word-evidence.ts` | What an answer shows about each word |
+| `compare.ts`, `pronouns.ts`, `lib/speech/text.ts` | Comparing two sentences, also with a subject pronoun more or less; finding the words of a list in one |
+
+**Which language.** Claude saves it with `learn_language`: when they say that they
+learn one, or say yes after it asked once. "No" and "stop" are saved too
+(`declined`), so that no chat offers it again. It is kept with the voices in
+`v2/<account>/voice.json` (`Learning` in `lib/schema/speech.ts`): the accent, how much
+they knew, what they want it for, how many new words a day. The reply has a field and
+an event `learning`, because they should see that something was saved, and where to
+change it.
+
+**A word** is what a dictionary has, or a set phrase that is learnt as one: `uống`,
+`cà phê`, `xin chào`. Another meaning has it in brackets: `năm (year)`. Patterns such
+as `đang + verb` are on the same list with `k: "grammar"`, and names so that nobody is
+asked about them twice. The list is `v2/<account>/words/<lang>.json`, by word, with
+short field names (`StoredWord`): meaning, forms that came up, and two memories as
+FSRS-7 keeps them, `u` for understanding it and `p` for using it. How clearly it was
+said (`s`) is apart, because that says nothing about knowing it.
+
+**Finding words in a sentence** (`cover`) takes the longest entry first and knows
+other forms only as far as the spelling shows them, by endings. A form that looks
+different (`hablar`, `soy`) counts when Claude names it in `as`; it is then remembered.
+Vietnamese has no endings, so there it is exact, apart from where a tone mark stands
+(`hòa` and `hoà`). Chinese, Japanese and Thai are written without spaces, so entries
+are looked for anywhere in the sentence. A word is `sure` when nothing else could be meant.
+Only what is sure counts as evidence.
+
+**What an answer shows.** A word that is new on the card was given away by it, so it
+isn't graded there. What isn't certain counts for nothing.
+
+| | Who judges | Understanding | Using |
+| --- | --- | --- | --- |
+| `understand`, `listen` | the app when it says the same as the meaning, else Claude | right or wrong | |
+| `translate`, `gap` typed: right, a mark, a letter, the order | the app | right | right, or a slip on that word |
+| the same in other words, by hand, `own`, or typed in the chat | Claude, in `last_answer` | right, unless the word was wrong | right, a slip, or wrong |
+| `dictation`, `copy` | the app | | (the slip is noted) |
+| "Show answer", or a gap left empty | the app | wrong for `understand` and `listen` | wrong for `translate` and `gap`, only for words that aren't known yet |
+| said aloud | the browser | | (how clear it was) |
+
+`last_answer` comes with Claude's next question, so judging costs no extra round. It
+is left out, or ignored, where the app has judged already. What they write in the chat
+counts only when it says how that went: a question about a word is no use of it. "Wrong"
+about a whole sentence doesn't take away words that were known: one hard sentence is no
+proof against them.
+
+What a sentence means they write in their own language, so nothing there is a mistake of
+spelling (`compareMeaning`). Short forms, apostrophes, marks left out and spaces make no
+difference, and neither does a note in brackets. For everything else, a single letter
+too, there is no verdict: nobody here can tell "coffe" from "horse" for "house". Claude
+hears which word it was.
+
+In the language itself a subject pronoun may be said or left out where the verb shows it
+(Spanish, Italian and others, `pronouns.ts`). In a gap a short word can have a wrong
+letter too, but not in Vietnamese, where that is another word. With a capital, a word is
+a name, which nobody has to know; in Vietnamese only when the meaning has it as well.
+
+**What they knew before.** `knows`, in `learn_language` and `last_answer`, puts words on
+the list as known (`o`). It can't do that to a word that is there already, nor to a
+sentence made of such words (`knewBefore`). Whoever said that they knew some or a good
+deal isn't stopped at words nobody has listed: sentences to understand may have any, and
+when they got one right, its words go on the list as understood, not as used. Claude reads
+which are still missing. It gives those they knew in `knows`, and the others in `new` when
+a sentence uses them again. One right answer isn't much of a proof, so a word known by that
+comes back within a week, and one that they said they know after about two months.
+
+A word is `new` until it was right once, then `learning`, and `known` when it lasts for
+three weeks. Its card shows a slip only when this answer made it.
+
+**Sentences.** `refuse` sends one back when it has words that are neither on the list
+nor in `new`, or more than three new ones (two from 30 words on). The answer names the
+words, what to do, and words they know. It does so once in a reply; the next one is
+shown whatever it has, and the note with their answer says what they hadn't met. Whoever
+knew some of the language before has a list with gaps: with `level: "some"` everything is
+let through until there are 100 words, then two unknown ones; with `"good"` nothing is
+checked. A sentence they wrote themselves never goes back. Other right answers (`also`)
+that have too many unknown words are left out.
+
+It also goes back when there is nothing to find out (`isKnownAlready`): they have just had
+it and still see its answer, they got it right before in this chat, the message above the
+card shows it, or it is one new word whose meaning they are asked for, which stands on the
+card. To copy or to say it is allowed, and a set phrase that they had right, such as a
+greeting, may come back: there is no other sentence with it.
+
+**What Claude reads.** With the first message about the language, `<language>`: how much
+they knew, what for, their words (at most 400), what is shaky, what is due, how many new
+words today, and what is true of this language or accent alone (`OWN`). After that
+`<words>`: what they learn it for, new words to bring back (until each was used three
+times), what is due, and the count, or what to do when today's new words are used up. The
+long one comes again after 60 messages, half a
+day, or for another accent. A chat about something else gets one line in its first
+message, and whoever learns nothing gets none. Notes are stored as `context`, so old
+turns don't change and the prompt cache holds. Of its own earlier calls Claude reads what
+it wrote: a judgement that it left out is stored as `none`, but not shown (`asCalled`).
+
+**New words a day**: eight unless they choose (`pace`), and fewer while more than thirty
+wait to be asked again.
+
+**The card.** `question` is a heading that the server writes. The page never has the
+answer before it was given: `shown` is what the task lets them read, `listen` and
+`dictation` are fetched by question from `/v2/voice/say`. Only without a voice service
+do the words go out (`say`), because the browser has to speak them. The answer has
+`check` (`Checked` in `lib/schema/words.ts`): the difference, word by word. It is sent as
+a `checked` event before Claude begins, and `words` says how the words stand.
+
+**On the page** the card is `components/questions/write-question.tsx`, and what came of
+it `written.tsx`. What these do is in `lib/speech`:
+
+- `forgotten.ts`: Claude often puts a phrase in bold or in quotation marks instead of
+  marking it. Such text is a phrase all the same when every word of it is on their list or
+  comes with the card under the reply, in a language that they learn and the replies
+  around it teach (`taughtAt` in `lesson.ts`). An English word must never become one. A
+  word that is also English (`ENGLISH` there: once, son, pan) needs the marks of its
+  language, other words beside it, or to be new on that very card.
+- The line under a phrase is solid while it is new or has a word they haven't met, else
+  dotted. Pressing it says how well they know it, and they can correct that.
+- `letters.ts`: the keys under the field. A number after a letter does the same (`e6` is
+  ê, as in VNI; in other languages the first, second … form), and a tone moves to where it
+  belongs as the word grows.
+- `by-itself.ts`: new words and what is to be listened to say themselves once. After "Can't
+  listen now" nothing does for an hour, or until they press something to hear it, answer
+  by ear or aloud, or start a conversation (`hush.ts`).
+- `unsent.ts`: what isn't sent yet is kept in the browser, for twelve cards. When a message
+  closed the card, it still shows it, to be moved into the message box.
+- `word-lines.ts`: reads pasted words, one a line, with their meaning after a dash, a colon,
+  a tab or in brackets.
+
+**When the list can't be read**, the lesson goes on without it.
+
+**In the log**: `words refused` with the language and how many words were unknown, and
+`lesson` with each question: its task, how often it went back, how many new words, and what
+`last_answer` said. Never a word, a sentence or an answer.
+
+**Limits.** A sentence can be wrong, and only Claude can notice; the page shows theirs
+beside its own without a verdict where the app can't tell. Forms of Korean, Indonesian and
+Malay are known by their endings alone. Whether a sentence is natural isn't checked. In a
+voice conversation speech recognition can mishear the language they learn, so nothing said
+there is evidence (`HEARING` in `writing.ts` is what Claude reads of it).
 
 ## Data shapes
 
@@ -180,6 +409,9 @@ broad topic starts with a map and one question: see [PATHWAYS.md](PATHWAYS.md).
 type Question =
   | { id: string; kind: "choice"; question: string; options: string[]; confidence: boolean; sketch?: true }
   | { id: string; kind: "open"; question: string; placeholder?: string; confidence: boolean; sketch?: true }
+  | { id: string; kind: "say"; question: string; phrase: Phrase; fresh?: Fresh[] }   // question: the instruction
+  | { id: string; kind: "write"; task: WriteTask; lang: string; question: string;   // question: the heading
+      shown?: string; meaning?: string; by: "keyboard" | "hand" | "either"; fresh?: Fresh[]; say?: string };
 type Answer = {
   questionId: string;
   choice?: number | "unknown"; // choice questions: option index or "I don't know"
@@ -187,6 +419,10 @@ type Answer = {
   confidence?: number;         // 0–100, rounded; dropped for "unknown" and when the slider is off
   thinking?: string;           // typed or dictated, may be long and messy, ≤ 10,000 chars
   dictated?: boolean;          // older answers: some of the words came from the mic
+  reading?: Reading;           // something to say: how it was judged; left out for "Not now"
+  tries?: number;              // and how often they said it, 1–99
+  pass?: "show" | "later";     // something to write: "Show answer", "Can’t listen now"
+  check?: Checked;             // and what the server made of it
 };
 type Drawing = {               // on the user message, beside `answer` or `text`
   id: string;
@@ -208,6 +444,10 @@ An open answer may have no `text` when a drawing or a plot comes with it.
   and on the server only, `hidden?: { correct?: number; explanation?: string;
   toolUseId: string }` (`toolUseId` is the id of the `tool_use` block that
   asked; `hidden` is stripped from every API response).
+- `hidden` of something to write also has `write`, the call as it was accepted,
+  and of something to say `lesson`, what it said about their words.
+- assistant message: `learning?: { lang, did, accent? }[]`, the languages that were
+  saved, changed, stopped or declined in it.
 - assistant message: `sources?: { id, title, url, site }[]`, the web pages
   looked up for it, in the order of their numbers.
 - user message: `spoken?: string` (older messages: what a microphone left on
@@ -227,6 +467,9 @@ something else; the app doesn't guess which, and no flag is stored.
 - `{ type: "lookup", question }` when something begins to be looked up, and again
   with `sources` when that is over, empty if nothing came of it. The ordinary
   `tool` event follows.
+- `{ type: "checked", answer }` before anything else of a reply to something written,
+  `{ type: "words", lang, words }` with the words of a question that are new or now
+  stand differently, and `{ type: "learning", learning }`: "Teaching a language".
 - The chat turn request body carries `answer: Answer` (from the question card)
   or `text`. With `answer`, the server checks `answer.questionId` matches the
   last assistant message's open question (otherwise 400 "That question is no
@@ -322,7 +565,13 @@ The teacher works on the same pad, with one tool, `use_whiteboard`
 
 What the person changes on the whiteboard and the calculator is noted in the page as
 it happens (`lib/timeline`): when, what, in which order, and what it was before.
-Strokes that follow each other are one change. It is only in memory, so it is lost
+Strokes that follow each other are one change, and so are deletions within a second, such
+as undo pressed ten times. A slider or formula says what it was and what it became: "changed
+row 2 from $c=1$ to $c=4$". When it stood for a second it stopped there, and the next move is
+a line of its own; so is the way back of a slider that turns, up to three times on end. The
+part of the calculator that is shown and its settings (degrees, axes, grid, 3D) are told the
+same way, and of a thing that was moved, where it was. What was said has the time of its first
+and its last word. All of it is only in memory, so it is lost
 when the page is reloaded before a message is sent. It goes with the next message as `timeline`,
 and `lib/server/timeline.ts` makes at most 60 lines of it, with the names of the
 lists. That text is stored with the message and deleted with the chat. A pad that
@@ -332,9 +581,42 @@ is left out isn't told of.
   from ElevenLabs' `include_timestamps` or else from when they arrived. The list then has them
   between the changes, so that "this side here" meets the side. Where the mouse or pen
   rests for a third of a second counts too, by the name of the thing and its place.
+- **A dictated message or answer** has its words with their times too, but only those that
+  are still in the text that is sent (`lib/voice/said.ts`), as it is written there: nobody is
+  told what somebody deleted first. The draft keeps them (`lib/sessions.ts`, and the card
+  for an answer). When less than half of them are left, or the times aren't known, it is a
+  message like any that is typed.
 - **The teacher's marks wait for its voice**: what a reply does on the two pads is shown when the
   sentence before the call begins to be read (`show` in `lib/voice/conversation.ts`),
   and at once when nothing is read, or when somebody talks over it.
+- **Pictures from in between**: what somebody says may be about something they have
+  erased since. From when a chat's whiteboard or calculator is open, the page keeps each
+  state of it since the last message, for the three chats worked in last
+  (`lib/timeline/states.ts`): as elements and only in memory. What didn't change is
+  shared, so a state costs next to nothing. When they have probably finished, or their
+  dictated words stand in the box, it chooses
+  the states to show (`moments.ts`): what they took back or altered after it had stood for a
+  second, as it was just before, then the same for what they moved and for another view of the
+  calculator, then what was there when a sentence began and where they
+  stopped, never two alike and never the newest. Changes less than a second apart are one act,
+  with a picture from before the first. While a slider is dragged a state stays every quarter
+  of a second, so there is one for what is said meanwhile. A picture has only the part that was
+  worked on, in a size in which the writing can be read (`shots`). They are painted one at a
+  time while the pen is up (`shoot.ts`), on the calculator also while a slider is held, and a message waits 250 ms for them at most: what
+  isn't ready stays away. The turn's `moments` has them, and `lib/server/moments.ts` puts them
+  behind the message, on the clock of the list, between the words said before and after.
+  They are for that reply: not stored, and not sent again, so what matters later the
+  teacher has to say in words. A typed message has none, and where nobody speaks, none is
+  ever painted.
+- **How many** is chosen in Settings → Voice (`LEVELS` in `lib/schema/moments.ts`): none, or at
+  most 3, 8 (the usual) or 16 with a message. That is at most 900, 3,200 or 12,800 tokens: with the
+  list prices of 28 December 2026 $0.002, $0.006 or $0.03 with Kimi, the usual model where
+  OpenRouter is connected, and $0.005, $0.02 or $0.06 with Claude Opus. This counts a token for
+  28 × 28 pixels, as Claude does; other makers may count pictures differently. Tried
+  with none of them yet: there was no key. The figures in Settings are measured with simulated
+  handwriting, with the words between the pictures: about 450, 1,100 and 1,900 tokens for a
+  minute of work, and 1,200, 3,100 and 10,800 for a board that was filled in three. "Off" sends no
+  pictures, but the list stays.
 - **A small model reads handwriting** (`lib/timeline/reader.ts`, `lib/server/handwriting.ts`):
   only freehand, only in a voice conversation, 1.5 s after the pen stopped, one at a time. It
   gets the part of the board that has changed, before and after, and what it said last.
@@ -447,7 +729,7 @@ calls `lib/server/teacher.ts` at these points:
    tools followed by `teacherTools`, on every request of every chat, in a fixed
    order, never added or dropped mid-chat. `tool_choice` stays `auto` (forced
    tool use returns 400 on Opus 5.5 and later). The teacher tools set `strict`
-   and `eager_input_streaming`; `teacherRound` validates every input itself.
+   (all but `ask_to_say`) and `eager_input_streaming`; `teacherRound` validates every input itself.
 2. **History.** After appending the new user message, build `messages` with
    `replay(chat.messages)`. A stored question becomes the question's `tool_use`
    (id `hidden.toolUseId`, input rebuilt from the message's text as `message`,
@@ -494,7 +776,13 @@ calls `lib/server/teacher.ts` at these points:
    for an hour, since people often think or draw for more than five minutes, and
    writing a long chat to the cache again costs many times what keeping it does.
    What tools add within a turn isn't sent again later and is kept for five
-   minutes. Anything that changes earlier messages (old pictures, trimming)
+   minutes; so are the pictures from in between, which stand behind the message.
+   The cache also goes by whether there are pictures in the messages. Usually a drawing
+   or a plot is there before them and stays for the next turns. Where these would be the
+   only ones, say because the board was emptied, everything said so far is written anew,
+   now and with the next turn. So from about 15,000 tokens on (`LONG_CHARS` in `ai.ts`, with
+   the reckoning) they are left out then, and only the list says what was erased.
+   Anything that changes earlier messages (old pictures, trimming)
    does so rarely and a lot at a time. The person chooses the model and its
    effort in the message box (`lib/schema/models.ts`, `lib/mind.ts`); each
    model has a cache of its own, so changing it mid-chat writes the chat once more.

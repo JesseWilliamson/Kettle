@@ -7,7 +7,7 @@ import { join } from "node:path";
 /** Words that stay as they are in a build, each from another part of that code:
     first of the local site, then of the desktop app, which is one too. */
 export const marks = [
-  ...["fillament-dev", "dev@localhost", "kettle-dev", "learnbetterDev", "Claude isn't connected in local dev", "The local site signs everybody in"],
+  ...["fillament-dev", "dev@localhost", "kettle-dev", "learnbetterDev", "learnbetterSounds", "Claude isn't connected in local dev", "The local site signs everybody in"],
   ...["x-learnbetter-window", "learnbetterDesk", "learnbetterHost", "connections.json", "CLAUDE_CODE_EXECUTABLE", "TOOLS_PASSWORD", "state-before-import.bin"],
   ...["learnbetterLink", "account.json", "Go on without the account"],
 ];

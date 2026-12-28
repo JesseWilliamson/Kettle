@@ -16,14 +16,20 @@ import { checkJobs, countSent, loadGraph, loadReview, loadUsage, lookup, setBusy
 import { toast } from "@/components/toaster";
 import { chatPad, drawings, drawingTurn, forgetDrafts, giveBack, moveDraft, type PadDraft, type Sendable } from "./draw/pads";
 import { bringBack } from "./draw/reopen";
-import { plots, type Along, type PlotDraft } from "./plot/drafts";
+import { leftOut, plots, type Along, type PlotDraft } from "./plot/drafts";
 import { calculatorNow, moveLesson, teach } from "./plot/teach";
 import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
 import { newTurn } from "./draw/hands";
+import { learningChanged } from "./speech/learning";
+import { wordsMet } from "./speech/words";
 import type { Word } from "./schema/timeline";
+import type { AlongSaid } from "./timeline/along";
 import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
 import { pointedAway } from "./timeline/pointer";
 import { messageSent } from "./timeline/reader";
+import { forgetStates, giveStatesBack, moveStates, statesSent } from "./timeline/states";
+import { voice } from "./voice";
+import { stillIn } from "./voice/said";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -70,6 +76,10 @@ export class Session {
   private unassessed = false;
   private pendingText = "";
   private frame = 0;
+  /** What was told of the work before the last message sent from here, in case it is sent again. */
+  private told?: { id: string; words?: Word[] } & Pick<ChatTurn, "timeline" | "moments">;
+  /** What was dictated into the draft. It stays with the draft, which outlives its box. */
+  private dictated: Word[][] = [];
   /** A voice conversation is on: the replies are read aloud (lib/voice/partner.ts). */
   aloud = false;
   /** Runs something when that voice comes to it. */
@@ -122,9 +132,15 @@ export class Session {
   private show({ title, pathway, messages }: Chat) {
     this.set({ status: "ready", title, pathway, messages: messages.map((m) => (m.error ? { ...m, state: "error" } : m)) });
   }
-  setDraft(draft: string) {
+  /** `said`: what of it was just dictated. */
+  setDraft(draft: string, said?: Word[]) {
+    // Another text begins.
+    if (!draft.trim()) this.dictated = [];
+    if (said) this.dictated = [...this.dictated, said];
     this.set({ draft });
   }
+  /** What is still in the draft of what was dictated. */
+  said = () => stillIn(this.dictated, this.view.draft);
   attach(node: Proposition) {
     if (this.view.attachments.some((a) => a.id === node.id) || this.view.attachments.length >= 10) return;
     this.set({ attachments: [...this.view.attachments, node] });
@@ -150,11 +166,12 @@ export class Session {
   }
 
   /** Sends a message. Returns false when nothing could be sent. `spoken`: it
-      was said in a conversation, with the times of its `words`. */
+      was said in a conversation. `words`: when they were said, also when they were
+      dictated, and `moments`: pictures of what stood there meanwhile. */
   send(
     text = this.view.draft,
     attachments = this.view.attachments,
-    { jump, drawn, plotted, spoken = false, words, keepDraft = !!jump, files = keepDraft ? [] : readyFiles(this.view.files) }: { jump?: string; spoken?: boolean; words?: Word[]; keepDraft?: boolean; files?: Attached[] } & Along = {},
+    { jump, drawn, plotted, spoken = false, words = text === this.view.draft ? this.said() : undefined, moments, keepDraft = !!jump, files = keepDraft ? [] : readyFiles(this.view.files) }: { jump?: string; spoken?: boolean; keepDraft?: boolean; files?: Attached[] } & AlongSaid = {},
   ) {
     const message = text.trim();
     if (!(message || drawn || plotted || files.length) || this.view.busy || !chatAvailable) return false;
@@ -171,7 +188,8 @@ export class Session {
       ...(files.length ? { files } : {}),
       ...sentDrawing({ drawn, plotted }),
     };
-    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnFiles(files), ...turnDrawing({ drawn, plotted }) };
+    const turn = { chatId: this.view.chatId, text: message, attachments: attachments.map((a) => a.id), ...(jump ? { jump } : {}), ...turnFiles(files), ...turnDrawing({ drawn, plotted }), ...(words && moments ? { moments } : {}) };
+    if (!keepDraft && !spoken) this.dictated = [];
     // Choosing a piece leaves what is being written alone, and so does speech.
     this.begin(user, turn, keepDraft ? {} : { ...(spoken ? {} : { draft: "" }), attachments: [], files: this.without(files) }, spoken, words);
     return true;
@@ -208,23 +226,29 @@ export class Session {
     if (id) upsertChat({ id, pathway: { topic: pathway.topic, shown: pathway.shown, total: pathway.total } });
   }
   /** Answers the question the last reply ended with. Returns whether it was sent. */
-  answer(answer: Answer, along: Along = {}) {
+  answer(answer: Answer, along: AlongSaid = {}) {
     const { chatId, busy, messages } = this.view;
     if (!chatId || busy || !chatAvailable || messages.at(-1)?.question?.id !== answer.questionId) return false;
     const id = localId("m_");
-    const files = readyFiles(this.view.files);
+    // Files don't go with something said or written in a lesson: they wait for the next message.
+    const files = /^(say|write)$/.test(messages.at(-1)!.question!.kind) ? [] : readyFiles(this.view.files);
     // The answered card shows this message, so it needs no text of its own.
     const user: LocalMessage = { id, key: id, role: "user", text: "", at: new Date().toISOString(), answer, ...(files.length ? { files } : {}), ...sentDrawing(along) };
-    this.begin(user, { chatId, answer, ...turnFiles(files), ...turnDrawing(along) }, { files: this.without(files) });
+    const { words, moments } = along;
+    this.begin(user, { chatId, answer, ...turnFiles(files), ...turnDrawing(along), ...(moments ? { moments } : {}) }, { files: this.without(files) }, false, words);
     return true;
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false, words?: Word[]) {
+    // Who writes has moved on from the reply that is read aloud. What was said just before that began is only sent now.
+    if (!spoken) voice.stopReading();
     const pad = chatPad(this.view.chatId);
     newTurn();
     pointedAway();
-    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, { board: drawings.state(pad).out, plot: plots.state(pad).out }) };
+    turn = { ...turn, ...currentMind(), ...calculatorNow(pad), ...boardNow(pad), ...takeTimeline(pad, words, leftOut(pad)) };
     messageSent();
+    statesSent(pad);
+    this.told = { id: user.id, words, timeline: turn.timeline, moments: turn.moments };
     if (!user.opens) countSent(!!user.answer);
     if (this.aloud) turn = { ...turn, aloud: spoken ? "spoken" : "typed" };
     const now = user.at;
@@ -269,7 +293,7 @@ export class Session {
     // and an entry in ChatEvent (lib/schema/chat.ts).
     const onEvent = (event: ChatEvent) => {
       if (this.controller !== controller) return;
-      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "board" || event.type === "lookup" || (event.type === "done" && event.messageId))
+      if (event.type === "heard" || event.type === "text" || event.type === "tool" || event.type === "question" || event.type === "interactive" || event.type === "diagram" || event.type === "sketch" || event.type === "calculator" || event.type === "board" || event.type === "lookup" || event.type === "checked" || (event.type === "done" && event.messageId))
         taken = true;
       switch (event.type) {
         case "chat":
@@ -291,6 +315,21 @@ export class Session {
         case "question":
           flush();
           this.patchMessage(replyId, { question: event.question });
+          break;
+        case "checked": {
+          // Theirs, with what the app made of it.
+          const theirs = this.sentWith(replyId);
+          if (theirs?.answer) this.patchMessage(theirs.id, { answer: { ...theirs.answer, ...event.answer } });
+          break;
+        }
+        case "words":
+          wordsMet(event.lang, event.words);
+          break;
+        case "learning":
+          flush();
+          // The newest of a language counts.
+          this.patchMessage(replyId, (m) => ({ learning: [...(m.learning ?? []).filter((l) => l.lang !== event.learning.lang), event.learning] }));
+          learningChanged();
           break;
         case "interactive":
           flush();
@@ -376,7 +415,11 @@ export class Session {
     this.controller = undefined;
     this.set({ busy: false });
     if (!taken && turn.chatId) returnUsed(turn.chatId, turn.interactives);
-    if (!taken) giveTimelineBack(chatPad(this.view.chatId), turn.timeline);
+    if (!taken) {
+      giveTimelineBack(chatPad(this.view.chatId), turn.timeline);
+      giveStatesBack(chatPad(this.view.chatId));
+      this.told = { ...this.told!, timeline: undefined };
+    }
     const unseen = taken ? undefined : this.sentWith(replyId);
     if (unseen?.plotted) plots.giveBack(chatPad(this.view.chatId), unseen.plotted);
     if (unseen?.drawn) giveBack(chatPad(this.view.chatId), unseen.drawn);
@@ -412,6 +455,7 @@ export class Session {
       moveLesson(chatPad(), chatPad(id));
       moveBoardLesson(chatPad(), chatPad(id));
       moveTimeline(chatPad(), chatPad(id));
+      moveStates(chatPad(), chatPad(id));
       if (fresh === this) fresh = undefined;
       const route = getRoute();
       if (route.view === "chat" && !route.chatId) navigate({ view: "chat", chatId: id }, { replace: true });
@@ -444,6 +488,13 @@ export class Session {
     // Answered elsewhere: show the chat as it is now.
     if (/no longer open/.test(reply.error || "")) void this.load();
   }
+  /** What was told with a message that goes again. The pictures aren't kept on the
+      server, and stand on the clock of the list. */
+  private tellAgain({ id }: LocalMessage) {
+    const told = this.told?.id === id ? this.told : undefined;
+    giveTimelineBack(chatPad(this.view.chatId), told?.timeline);
+    return told;
+  }
   retry(replyId: string) {
     if (this.view.busy) return;
     // The server already has the answer and takes only one, or has words that
@@ -454,13 +505,18 @@ export class Session {
     if (sent?.answer || sent?.spoken || (sent?.drawing && !sent.drawn && !sent.plotted)) return void this.send("Please continue.", [], { files: [] });
     const question = this.takeBack(replyId);
     if (question?.opens) this.open();
-    else if (question) this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, files: question.files ?? [] });
+    else if (question) {
+      const told = this.tellAgain(question);
+      this.send(question.text, attachedTo(question), { jump: question.jump, drawn: question.drawn, plotted: question.plotted, words: told?.words, moments: told?.moments, files: question.files ?? [] });
+    }
   }
   edit(replyId: string) {
     if (this.view.busy) return;
     const question = this.takeBack(replyId);
     if (!question) return;
     this.set({ draft: question.text, attachments: attachedTo(question), files: [...(question.files ?? []).map(againGoing), ...this.view.files] });
+    const words = this.tellAgain(question)?.words;
+    this.dictated = words ? [words] : [];
     if (question.drawn) giveBack(chatPad(this.view.chatId), question.drawn);
     if (question.plotted) plots.giveBack(chatPad(this.view.chatId), question.plotted);
     if (!question.drawn && !question.plotted && question.drawing) void bringBack(this.view.chatId, question.drawing);
@@ -537,6 +593,7 @@ export function forgetSession(chatId: string) {
   forgetDrafts(chatId);
   plots.forget(chatId);
   forgetTimeline(chatId);
+  forgetStates(chatId);
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
 

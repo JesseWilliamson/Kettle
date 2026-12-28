@@ -63,11 +63,15 @@ test("the page may reach the speech service only where one is set up", () => {
   }
 });
 
-test("no page and no worker may run WebAssembly or reach another host", () => {
-  for (const path of ["/", "/graph", "/v2/nothing", "/icon.svg", "/notes-sw.js", "/_next/static/chunks/turbopack-worker-a.js"]) {
+test("only a worker may run WebAssembly and fetch what judges speech, never the page", () => {
+  for (const path of ["/", "/graph", "/v2/nothing", "/icon.svg", "/notes-sw.js"]) {
     expect(policy(path), path).not.toContain("wasm");
-    expect(policy(path), path).not.toMatch(/https:/);
+    expect(policy(path), path).not.toMatch(/huggingface|hf\.co/);
   }
+  const chunk = policy("/_next/static/chunks/turbopack-worker-a.js");
+  expect(chunk).toContain("script-src 'self' 'wasm-unsafe-eval';");
+  expect(chunk).toContain("connect-src 'self' https://huggingface.co https://*.hf.co");
+  expect(chunk).not.toMatch(/'unsafe-eval'|'unsafe-inline'|\*(?!\.hf\.co)/);
 });
 
 test("the interactive pages' domain serves their one page and nothing else, and the app never serves it", async () => {

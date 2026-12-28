@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { controls } from "../support/controls";
 import { expect, test } from "../support/app";
+import { listenIn, played } from "../support/speech";
 import { freePort, noServices, whenReady } from "../support/next-site";
+import { everySound } from "../../lib/speech/sounds/all";
 
 test.skip(process.env.TEST_APP === "old", "The dev server is the Next app's.");
 
@@ -176,4 +178,43 @@ test("the drawing lab shows what the teacher drew, tries a style on it and says 
   await expect(page.getByRole("main").getByRole("article")).toHaveCount(5);
   expect(thrown).toEqual([]);
   await page.close();
+});
+
+test("the lab plays the speech sounds one after the other, and keeps and copies the bad ones", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  await page.addInitScript(listenIn);
+  const all = everySound();
+  const heard = all.filter((e) => e.about.plays).length;
+  const card = (n: number) => page.getByRole("region", { name: "The sound" }).getByRole("group", { name: "About " + all[n].about.name, exact: true });
+  const sounds = async () => (await played(page)).length;
+  await page.goto(origin + "/lab");
+  await page.getByRole("navigation", { name: "Drawings" }).getByRole("link", { name: "Speech sounds" }).click();
+  await expect(page).toHaveURL(origin + "/lab/sounds");
+  await expect(card(0)).toBeVisible();
+  expect(await sounds(), "nothing before somebody asks").toBe(0);
+  await page.keyboard.press("Space");
+  await expect.poll(sounds).toBe(1);
+  await page.keyboard.press("f");
+  await expect(card(1)).toBeVisible();
+  await expect.poll(sounds, "the next one plays by itself").toBe(2);
+  await page.keyboard.press("b");
+  await expect(page.getByRole("textbox", { name: "What is wrong with it" })).toBeFocused();
+  // Letters are words now, and not answers.
+  await page.keyboard.type("buzzes, far too loud");
+  await page.keyboard.press("Enter");
+  await expect(card(2)).toBeVisible();
+  await expect.poll(sounds).toBe(3);
+
+  await page.reload();
+  await expect(card(2), "where one stopped").toBeVisible();
+  await expect(page.getByText(`2 of ${heard} heard, 1 bad`)).toBeVisible();
+  const bad = page.getByRole("region", { name: "The bad ones" });
+  const { shown, name } = all[1].about;
+  await expect(bad.getByRole("listitem")).toHaveText(`${shown} ${name} (${all[1].where}): buzzes, far too loud`);
+  await bad.getByRole("button", { name: "Copy the list" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${shown} (${all[1].where}) ${name}: buzzes, far too loud`);
+  await context.close();
 });

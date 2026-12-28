@@ -22,7 +22,7 @@ const fail = (e) => {
 
 async function start({ app, folder, port, pagesPort, secret, keys, keychain, version, person, site, storage }) {
   // What the person's shell has set isn't meant for this program. A key there is never used, let alone billed, unseen.
-  for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|ELEVENLABS_|AWS_|NEON_|SITE_|LOCAL_|LEARNBETTER_|AI_|CHAT_ONLY$|NODE_OPTIONS$)/.test(name)) delete process.env[name];
+  for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|ELEVENLABS_|AWS_|NEON_|SITE_|LOCAL_|LEARNBETTER_|SOUNDS_|SPEECH_|AI_|CHAT_ONLY$|NODE_OPTIONS$)/.test(name)) delete process.env[name];
   Object.assign(process.env, {
     NODE_ENV: "production",
     PORT: String(port),

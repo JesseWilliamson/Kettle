@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Learning } from "./speech";
 
 /** A voice that can read aloud. */
 export type VoiceChoice = {
@@ -9,8 +10,9 @@ export type VoiceChoice = {
   /** Whether there is a sample of it to play. */
   sample: boolean;
 };
-/** One in the account at ElevenLabs. `removable`: it can be taken out of it here. */
-export type OwnVoice = VoiceChoice & { removable: boolean };
+/** One in the account at ElevenLabs. `removable`: it can be taken out of it here.
+    `languages`: the codes of those being learnt whose phrases it says. */
+export type OwnVoice = VoiceChoice & { removable: boolean; languages?: string[] };
 export type VoiceSettings = {
   /** The one that reads, always one of `voices` when there are any. */
   voice: string;
@@ -18,8 +20,11 @@ export type VoiceSettings = {
   voices: OwnVoice[];
 };
 
-/** Languages with many voices in ElevenLabs' library, in its codes. */
-export const voiceLanguages = "en ar bg cs da de el es fi fil fr he hi hr hu id it ja ko ms nl no pl pt ro ru sk sv ta th tr uk vi zh".split(" ");
+/** Languages of ElevenLabs' library, in its codes: those with many voices, and all
+    that can be learnt here. */
+export const voiceLanguages = "en ar bg ca cs da de el es fi fil fr he hi hr hu id it ja ko ms nl no pl pt ro ru sk sv sw ta th tr uk vi zh".split(" ");
+/** ElevenLabs' code for a language that can be learnt here. */
+export const voiceLanguage = (lang: string) => (lang === "nb" ? "no" : lang);
 const names = new Intl.DisplayNames("en", { type: "language", fallback: "code" });
 export function languageName(code: string) {
   try {
@@ -50,6 +55,11 @@ export type LibraryPage = {
   /** Those of the language, to filter by. */
   accents: Accent[];
 };
+/** One language being learnt, changed or dropped. What `set` leaves out stays as it
+    was, only the voice goes when the accent changes; an empty `goal` takes it away.
+    A voice of ElevenLabs' library is added to the account there first. The words of
+    a language that is dropped are kept. */
+export type LearningChange = { set: Learning } | { drop: string };
 /** Opens one connection to the speech service. */
 export type VoicePass = {
   token: string;

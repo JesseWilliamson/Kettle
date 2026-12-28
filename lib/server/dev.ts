@@ -27,6 +27,7 @@ import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
 import { useClients, type Services } from "./services";
 import { hold, onlyHere } from "./own-computer";
+import { localSounds } from "./sounds-local";
 import { work } from "./worker";
 
 type Bucket = ReturnType<typeof fakeS3>;
@@ -215,7 +216,7 @@ export function useClientsHere(clients: Omit<Partial<Clients>, "enqueue">, befor
   return its;
 }
 /** `desktop`: the app of its own (lib/server/desktop/start.ts) brings the models. */
-export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" | "searches">) {
+export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" | "searches" | "sounds">) {
   if (held.learnbetterDev) return;
   const folder = dataFolder();
   let release: () => void;
@@ -242,6 +243,8 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
 
   await interactivePages(origin);
 
+  // A model of one's own for judging speech (cloud/SPEECH.md). The desktop app has what the site has.
+  if (!desktop) process.env.SPEECH_FILES ||= join(folder, "speech");
   const file = join(folder, "state.bin");
   const bucket = fakeS3();
   const vectors = fakeVectors();
@@ -278,7 +281,7 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
   });
 
   const { ai, connect, isConnected } = desktop ? { ai: desktop.ai, connect: async () => {}, isConnected: () => true } : claude();
-  const its = useClientsHere({ s3, vectors: kept(vectors) as any, sign: fakeSign(origin + "/s3"), ...(desktop ?? { ai, verify: verifyPage }) }, connect);
+  const its = useClientsHere({ s3, vectors: kept(vectors) as any, sign: fakeSign(origin + "/s3"), ...(desktop ?? { ai, verify: verifyPage, sounds: localSounds }) }, connect);
   await connect();
   if (!isConnected())
     console.log(

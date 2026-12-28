@@ -2,11 +2,13 @@
 // reply aloud and listens again. The rules for when are tested without a
 // browser in lib/voice/conversation.test.ts.
 import type { Page } from "@playwright/test";
+import { silent } from "../support/account";
+import { learner, teach } from "../support/ear";
 import { elevenService } from "../support/elevenlabs";
 import { at, expect, noOverflow, stream, test } from "../support/app";
 import { voice } from "../support/controls";
 import { ask, pendulum } from "../support/questions";
-import { maybe, readAloud, running, say, talk, tracks } from "../support/speech";
+import { listenIn, maybe, played, readAloud, running, say, talk, tracks, whoReads } from "../support/speech";
 
 const primes = { at: "/c/c_PrimeSeed001" };
 const released = async (page: Page) => {
@@ -292,6 +294,7 @@ test("the service hears and reads: connected only while someone talks", async ({
   expect(service.state.broken).toEqual([]);
   expect(service.state.connections).toHaveLength(2);
   expect(service.state.terms).toEqual([["Euclid", "Prime"], ["Euclid", "Prime"]]);
+  expect(service.state.others, "nothing here is about a language").toEqual([[], []]);
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "turn_prediction", vad_silence_threshold_secs: "3" });
 });
 
@@ -313,6 +316,59 @@ test("interrupted, the service isn't asked for the rest", async ({ open }) => {
   await page.waitForTimeout(500);
   expect(service.state.read).toEqual([["The first sentence.", "The second one."]]);
   expect(service.state).toMatchObject({ broken: [], open: 0 });
+  await v.stop.click();
+  await released(page);
+});
+
+test("in a language lesson it hears both languages, and says each in its own voice", async ({ open }) => {
+  const service = elevenService({ sentences: ["how do I say goodbye", "tạm biệt"], pace: 20 });
+  const { page, ui, db } = await teach(open, { service, db: learner(), init: listenIn, live: true });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await page.waitForTimeout(1200);
+  await talk(page, false);
+  await v.says("Thinking…").waitFor();
+  expect(service.state.others, "French is in that chat too, but they don't learn it").toEqual([["vi"]]);
+  await stream(page, { type: "text", text: 'You say [tạm biệt](say:vi "goodbye") to ' });
+  await expect.poll(() => db.said, "made while the rest of its sentence is still being written").toEqual(["vi: tạm biệt"]);
+  expect(await whoReads(page)).toEqual([]);
+  await stream(page, { type: "text", text: "anyone. Or **cà phê**. Now you." }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
+  await v.says(/^Speaking…/).waitFor();
+  await v.says("Listening…").waitFor();
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
+  expect(service.state.read).toEqual([["You say", "to anyone.", "Or", "Now you."]]);
+  expect(db.said, "a word of theirs that isn't marked, too").toEqual(["vi: tạm biệt", "vi: cà phê"]);
+  await page.waitForTimeout(400);
+  await talk(page, true);
+  await page.waitForTimeout(700);
+  await talk(page, false);
+  await expect(ui.sent.last()).toContainText("tạm biệt");
+  await v.stop.click();
+  await released(page);
+  expect(service.state).toMatchObject({ broken: [], others: [["vi"], ["vi"]] });
+});
+
+test("a tap in the middle of a phrase interrupts too", async ({ open }) => {
+  const service = elevenService({ sentences: ["how do I say goodbye"], pace: 20 });
+  const { page } = await teach(open, { service, db: learner(), init: listenIn, live: true, routes: { "/v2/voice/say": () => [200, silent(20)] } });
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await page.waitForTimeout(500);
+  await talk(page, true);
+  await page.waitForTimeout(1200);
+  await talk(page, false);
+  await v.says("Thinking…").waitFor();
+  await stream(page, { type: "text", text: 'You say [tạm biệt](say:vi "goodbye") to anyone. Now you.' }, { type: "done", messageId: "m_live1", usd: 0.01 }, null);
+  await expect.poll(() => whoReads(page)).toEqual(["usual", "phrase", "usual"]);
+  await v.says(/^Speaking…/).click();
+  await v.says("Listening…").waitFor();
+  expect((await played(page)).slice(-2).map((sound) => sound.stopped), "the phrase, and what was ready after it").toEqual([true, true]);
+  await page.waitForTimeout(400);
+  expect(service.state).toMatchObject({ read: [["You say", "to anyone."]], broken: [], open: 0 });
   await v.stop.click();
   await released(page);
 });

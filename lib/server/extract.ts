@@ -12,6 +12,7 @@ import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { APIError, CredentialsError } from "@anthropic-ai/sdk";
 import type { Answer, Drawing, Question } from "@/lib/schema/chat";
 import type { Proposition, Source } from "@/lib/schema/graph";
+import { unmarked } from "@/lib/speech/marks";
 import { createLoop, fatal, Gone, isObject, tool, Unusable, type Block, type Run, type Verdict } from "./agent-loop";
 import type { createChats, StoredChat, StoredMessage } from "./chats";
 import type { Clients, Storage } from "./clients";
@@ -682,8 +683,8 @@ export function within({ propositions, chains }: Proposed, at: (messageId?: stri
   return { propositions: propositions.map(move), chains: chains.map(move) };
 }
 
-// Citations are links, not content.
-const uncited = (text: string) => text.replace(/[ \t]?\[\[n_[0-9A-Za-z]{12}\]\]/g, "");
+// Citations are links, not content, and of a marked phrase only its words are.
+const uncited = (text: string) => unmarked(text).replace(/[ \t]?\[\[n_[0-9A-Za-z]{12}\]\]/g, "");
 const start = (text: string, max: number) => (text.length > max ? text.slice(0, max).toWellFormed() + "…" : text);
 const end = (text: string, max: number) => (text.length > max ? "…" + text.slice(-max).toWellFormed() : text);
 // Where a drawing's pictures go in an exchange's text. Nothing quoted can pose

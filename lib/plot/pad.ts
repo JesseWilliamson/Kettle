@@ -5,13 +5,17 @@ import { createStore } from "zustand";
 import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
 import { latexOf, snapped } from "./numbers";
 import { nameLatex } from "./read";
-import type { Reading } from "./sheet";
+import { sliderLine, type Reading } from "./sheet";
 import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Picture, type Plot, type Row, type Slider, type Table } from "./state";
 import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
 
-/** What Undo goes back to: not where somebody looked. */
-type Step = Pick<Plot, "rows" | "settings" | "space">;
+/** What a change is made of. */
+type Change = Partial<Pick<Plot, "rows" | "settings" | "space">>;
+/** What Undo goes back to: what was written, or else where the person looked. Neither takes the other with it. */
+type Step = Change | Pick<Plot, "view">;
+/** What goes on as one step, and what could be done again before it. */
+type Going = { key: string; at: number; on: Step[] };
 type History = { back: Step[]; on: Step[] };
 /** Where the caret is to go: in a formula, or a cell of a table. `n` makes each time a new one. */
 export type Focus = { id: string; at: "start" | "end" | "all"; cell?: [column: number, row: number]; n: number };
@@ -28,6 +32,8 @@ export type PadState = {
   /** Too much is on it to be worked out. */
   stuck: boolean;
   playing: ReadonlySet<string>;
+  /** How far the sliders go whose ends nobody has set, once a value was beyond the usual ones. */
+  reach: Record<string, Slider>;
   canUndo: boolean;
   canRedo: boolean;
 };
@@ -36,12 +42,15 @@ const MOST_STEPS = 200;
 /** Typing and dragging become one step as long as they go on. */
 const TOGETHER_MS = 1200;
 const stepOf = ({ rows, settings, space }: Plot): Step => ({ rows, settings, space });
+/** What a hand holds goes on for as long as it does. */
+const inHand = (key: string) => key.startsWith("hand");
+const alike = (a: Plot["view"], b: Plot["view"]) => a.x[0] === b.x[0] && a.x[1] === b.x[1] && a.y[0] === b.y[0] && a.y[1] === b.y[1] && a.ratio === b.ratio;
 /** There is always a row to type in. */
 const withRow = (plot: Plot): Plot => (plot.rows.length ? plot : { ...plot, rows: [maths("")] });
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function createPad(initial: Plot, on: { /** The person changed something. */ changed(): void; /** There is something new to paint. */ drawn(): void }) {
-  const store = createStore<PadState>(() => ({ plot: withRow(initial), readings: {}, wrong: {}, draws: new Set(), stuck: false, playing: new Set(), canUndo: false, canRedo: false }));
+  const store = createStore<PadState>(() => ({ plot: withRow(initial), readings: {}, wrong: {}, draws: new Set(), stuck: false, playing: new Set(), reach: {}, canUndo: false, canRedo: false }));
   const { getState: get, setState: set } = store;
   const work = new Work((read) => {
     if (read) {
@@ -59,37 +68,67 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   });
 
   const history: History = { back: [], on: [] };
-  let merging: { key: string; at: number } | undefined;
+  let merging: Going | undefined;
+  /** The same for the view, which can be moved while a slider plays. */
+  let moving: Going | undefined;
   let count = 0;
   const steps = () => ({ canUndo: history.back.length > 0, canRedo: history.on.length > 0 });
 
+  /** Keeps how it was, unless this goes on with what was being done. */
+  function keep(step: Step, was: Going | undefined, key?: string): Going | undefined {
+    const now = performance.now();
+    const { on } = history;
+    history.on = [];
+    if (key && was?.key === key && (inHand(key) || now - was.at < TOGETHER_MS)) return { ...was, at: now };
+    history.back.push(step);
+    if (history.back.length > MOST_STEPS) history.back.shift();
+    return key ? { key, at: now, on } : undefined;
+  }
   /** What the person does. Changes with the same `merge` that follow each other are one step. */
-  function change(next: Partial<Step> | ((plot: Plot) => Partial<Step>), merge?: string) {
+  function change(next: Change | ((plot: Plot) => Change), merge?: string) {
     const { plot } = get();
     const made = seenAs(plot, { ...plot, ...(typeof next === "function" ? next(plot) : next) });
-    const now = performance.now();
-    if (!(merge && merging?.key === merge && now - merging.at < TOGETHER_MS)) {
-      history.back.push(stepOf(plot));
-      if (history.back.length > MOST_STEPS) history.back.shift();
+    // A slider that plays goes along with what a hand does meanwhile. By turns, every frame would be a step of its own.
+    const along = merge === "play" && !!merging && merging.key !== merge && (inHand(merging.key) || performance.now() - merging.at < TOGETHER_MS);
+    if (!along) {
+      if (!merge || merging?.key !== merge) moving = undefined;
+      merging = keep(stepOf(plot), merging, merge);
     }
-    history.on = [];
-    merging = merge ? { key: merge, at: now } : undefined;
     set({ plot: made, ...steps() });
     on.changed();
   }
-  /** Moves the view, which is no step to undo. */
-  function look(next: Partial<Pick<Plot, "view" | "box">>) {
-    set({ plot: { ...get().plot, ...next } });
+  /** Moves the view. That is a step to undo, as in Desmos, if the person does it: `as` says what goes on with it.
+      What may still be a click that shook isn't told: the teacher would hear of it, with a picture. */
+  function look(next: Partial<Pick<Plot, "view" | "box">>, as?: string, mayBeClick = false) {
+    const { plot } = get();
+    if (as && next.view && !alike(next.view, plot.view)) {
+      moving = keep({ view: plot.view }, moving, as);
+      // What is typed after it is a step of its own, and a slider that plays still the same.
+      if (merging?.key !== "play") merging = undefined;
+    }
+    set({ plot: { ...plot, ...next }, ...steps() });
+    if (!mayBeClick) on.changed();
+  }
+  /** Takes back what is still going on, as if it had never been. */
+  function forget(key: string) {
+    const going = [merging, moving].find((g) => g?.key === key);
+    const step = going && history.back.pop();
+    if (!step) return;
+    history.on = going.on;
+    merging = moving = undefined;
+    set({ plot: seenAs(get().plot, { ...get().plot, ...step }), ...steps() });
     on.changed();
   }
   function travel(from: "back" | "on", to: "back" | "on") {
     const step = history[from].pop();
     if (!step) return;
     pause();
-    history[to].push(stepOf(get().plot));
-    merging = undefined;
-    const { lead } = get();
-    set({ plot: withRow(seenAs(get().plot, { ...get().plot, ...step })), lead: step.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
+    const { plot, lead } = get();
+    if ("view" in step) cancelAnimationFrame(gliding);
+    history[to].push("view" in step ? { view: plot.view } : stepOf(plot));
+    merging = moving = undefined;
+    const next = withRow(seenAs(plot, { ...plot, ...step }));
+    set({ plot: next, lead: next.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
     on.changed();
   }
 
@@ -158,6 +197,14 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   }
 
   // Sliders that play, and actions that go on ---------------------------------------------------------------------------------------------------------
+  /** A row's slider with its ends out at the value. They stay there: under a hand that goes back they would shrink. */
+  function reaching(row: Maths, value: number) {
+    const { reach } = get();
+    const slider = sliderOf(row, value, reach[row.id]);
+    const { min, max } = reach[row.id] ?? SLIDER;
+    if (!row.slider && (slider.min < min || slider.max > max)) set({ reach: { ...reach, [row.id]: slider } });
+    return slider;
+  }
   let frame = 0;
   let before = 0;
   const ways = new Map<string, { way: 1 | -1; /** Between its steps. */ at: number }>();
@@ -178,7 +225,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const value = readings[row.id]?.slider;
       const name = readings[row.id]?.name;
       if (value === undefined || !name) return done.push(row.id), row;
-      const { min, max, step, time = 4, once } = { ...SLIDER, ...row.slider };
+      const { min, max, step, time = 4, once } = reaching(row, value);
       const own = ways.get(row.id) ?? { way: 1 as const, at: value >= max && once ? min : value };
       let at = own.at + (own.way * passed * (max - min)) / time;
       let { way } = own;
@@ -196,8 +243,11 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   }
   function play(id: string, on = !get().playing.has(id)) {
     const playing = new Set(get().playing);
-    if (on) playing.add(id);
-    else playing.delete(id);
+    if (on) {
+      playing.add(id);
+      // What was typed just before is a step of its own.
+      merging = undefined;
+    } else playing.delete(id);
     ways.delete(id);
     set({ playing });
     cancelAnimationFrame(frame);
@@ -209,16 +259,16 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
   // Moving the view by itself -----------------------------------------------------------
   let gliding = 0;
-  function glide(to: Plot["view"]): void {
+  function glide(to: Plot["view"], ms = 220, as?: string): void {
     made.halt?.();
     cancelAnimationFrame(gliding);
-    if (still.matches) return look({ view: to });
+    if (still.matches) return look({ view: to }, as);
     const from = get().plot.view;
     let began: number | undefined;
     const go = (now: number) => {
       began ??= now;
-      const t = Math.min(1, (now - began) / 220);
-      look({ view: between(from, to, 1 - (1 - t) ** 3) });
+      const t = Math.min(1, (now - began) / ms);
+      look({ view: between(from, to, 1 - (1 - t) ** 3) }, as);
       if (t < 1) gliding = requestAnimationFrame(go);
     };
     gliding = requestAnimationFrame(go);
@@ -228,30 +278,34 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     store,
     work,
     change,
-    look(next: Parameters<typeof look>[0]) {
+    look(...next: Parameters<typeof look>) {
       cancelAnimationFrame(gliding);
-      look(next);
+      look(...next);
     },
-    glide,
-    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings))),
+    /** The view as it was before something that is still going on: a click that shook. */
+    unlook: forget,
+    glide: (to: Plot["view"]) => glide(to),
+    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120, "home")),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
     halt: undefined as (() => void) | undefined,
+    /** Brings a row into sight in the list, if that is open. The list says how. */
+    reveal: undefined as ((id: string) => void) | undefined,
     /** Stops a view that is on its way somewhere. */
     stay: () => cancelAnimationFrame(gliding),
     undo: () => travel("back", "on"),
     redo: () => travel("on", "back"),
     /** What follows is a step of its own. */
-    settle: () => void (merging = undefined),
+    settle: () => void (merging = moving = undefined),
     /** Another plot, from outside: nothing the person did. */
     show(plot?: Plot) {
       pause();
       cancelAnimationFrame(gliding);
       history.back = [];
       history.on = [];
-      merging = undefined;
-      set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, ...steps() });
+      merging = moving = undefined;
+      set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, reach: {}, ...steps() });
     },
     clear() {
       pause();
@@ -264,12 +318,28 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
     find,
     patch,
-    setLatex: (id: string, latex: string) => patch<Maths>(id, { latex }, "type " + id),
-    slide(id: string, value: number) {
-      const name = get().readings[id]?.name;
-      if (name) patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
+    setLatex(id: string, latex: string) {
+      // Another number typed: how far the slider had to reach for the last one is over.
+      const { [id]: reached, ...reach } = get().reach;
+      if (reached) set({ reach });
+      patch<Maths>(id, { latex }, "type " + id);
     },
+    slide(id: string, value: number) {
+      const { name, slider } = get().readings[id] ?? {};
+      const row = find(id);
+      if (!name || row?.kind !== "maths") return;
+      if (slider !== undefined) reaching(row, slider);
+      patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
+    },
+    /** It wasn't meant: a finger that began on the slider scrolls the list. */
+    unslide: (id: string) => forget("slide " + id),
     act,
+    /** A point is taken: the sliders it goes with stop, or it would run away from the hand. */
+    grasp(id: string) {
+      const { readings, playing } = get();
+      const names = readings[id]?.moves?.by.map((m) => typeof m === "object" && "slider" in m && m.slider) ?? [];
+      for (const row of playing) if (names.includes(readings[row]?.name ?? "")) play(row, false);
+    },
     setSlider: (id: string, slider: Slider) => patch<Maths>(id, { slider }),
     play,
     /** An empty row after this one, or at the end, with the caret in it. */
@@ -439,7 +509,10 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           }
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
-          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(to[by])}` };
+          const [times, plus] = sliderLine(moves.by[by]);
+          const value = allowed((to[by] - plus) / times, row.slider);
+          reaching(row, value);
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(value)}` };
         }),
       }), "drag " + id);
     },
@@ -456,6 +529,10 @@ const seenAs = (before: Plot, now: Plot): Plot => (now.settings === before.setti
 const without = ({ in: _, ...row }: Row) => row as Row;
 export type Pad = ReturnType<typeof createPad>;
 
+/** Where a slider can be that is taken along on the plot: between the ends that somebody gave it, and on its steps if it has some. */
+const allowed = (v: number, slider?: Slider) => (!slider ? v : slider.step ? stepped(v, slider) : Math.min(slider.max, Math.max(slider.min, v)));
+/** A slider as it is shown and as it plays. Ends that nobody has set go out to a value beyond them, as in Desmos: it would say another value, and lose it with the first touch. */
+export const sliderOf = (row: Maths, value: number, reach: Slider = SLIDER): Slider => row.slider ?? { min: Math.min(reach.min, value), max: Math.max(reach.max, value) };
 /** A value on the slider's steps, or on steps that read well for its length. */
 export function stepped(v: number, { min, max, step }: Pick<Slider, "min" | "max" | "step">) {
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));

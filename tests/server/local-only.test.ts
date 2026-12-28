@@ -24,7 +24,7 @@ describe("what is deployed", () => {
     expect(localCode(join(root, ".next/static"))).toEqual([]);
   });
   test("is looked through for words that the code really has", () => {
-    const code = ["lib/server/dev.ts", "lib/server/auth.ts", "lib/server/own-computer.ts", "proxy.ts", "lib/desktop.ts", "components/desktop/trouble.tsx", ...["start", "host", "desk", "agents", "agent", "archive", "link"].map((f) => `lib/server/desktop/${f}.ts`)].map((f) => readFileSync(join(root, f), "utf8")).join("");
+    const code = ["lib/server/dev.ts", "lib/server/auth.ts", "lib/server/own-computer.ts", "lib/server/sounds-local.ts", "proxy.ts", "lib/desktop.ts", "components/desktop/trouble.tsx", ...["start", "host", "desk", "agents", "agent", "archive", "link"].map((f) => `lib/server/desktop/${f}.ts`)].map((f) => readFileSync(join(root, f), "utf8")).join("");
     for (const mark of marks) expect(code).toContain(mark);
   });
   test("isn't packed with any of it", () => {

@@ -399,12 +399,16 @@ describe("by hand", () => {
   });
   test("a flick of the wheel takes it no further than half as much again, a pinch as far as the fingers go", () => {
     const { told, fire } = held();
+    // All within a frame is one notch.
     for (let i = 0; i < 50; i++) fire("wheel", { deltaY: 900 });
     for (let i = 0; i < 90; i++) frame();
-    expect(told.at(-1)!.box.x[1]).toBeCloseTo(7.5, 3);
+    expect(told.at(-1)!.box.x[1]).toBeCloseTo(5.5, 3);
+    for (let i = 1; i < 50; i++) fire("wheel", { deltaY: 900, later: 16 * i });
+    for (let i = 0; i < 90; i++) frame();
+    expect(told.at(-1)!.box.x[1]).toBeCloseTo(8.25, 3);
     for (let i = 0; i < 50; i++) fire("wheel", { deltaY: -4, ctrlKey: true });
     for (let i = 0; i < 90; i++) frame();
-    expect(told.at(-1)!.box.x[1]).toBeCloseTo(7.5 / Math.E ** 2, 3);
+    expect(told.at(-1)!.box.x[1]).toBeCloseTo(8.25 / Math.E ** 2, 3);
   });
   test("a box from elsewhere counts from then on, one that comes back late doesn't", () => {
     const { hand, told, pointer } = held();

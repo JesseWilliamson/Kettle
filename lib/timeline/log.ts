@@ -2,23 +2,50 @@
 // their last message, and when. It goes with the next one, and is kept only as
 // what the server writes into that message (lib/server/timeline.ts), so it is
 // deleted with the chat. Nothing is sent before.
-import type { Change, Timeline, Word } from "@/lib/schema/timeline";
+import { VIEW, type Change, type Timeline, type Word } from "@/lib/schema/timeline";
+import { STOOD_MS } from "./states";
 
 /** More would be a whole evening: the oldest go first. */
 const MOST = 400;
 const MOST_POINTS = 30;
+/** Somebody may look around for minutes. The list is kept with the chat, so the last few places are enough. */
+const MOST_VIEWS = 8;
 /** In characters, since a message has a limit: moving a full board names all that is on it. */
 const MOST_SENT = 100_000;
 const MOST_WORDS = 3_000;
 /** So soon after the last one a change is part of it: the next stroke of a letter, */
 const PART_MS = 700;
-/** or the next letter of a formula and step of a slider. */
+/** or the next letter of a formula. A slider that rests for a second has stopped there (STOOD_MS). */
 const CHANGING_MS = 2_000;
+/** Where a slider turns back is told so many times on end. One that plays goes to and fro for minutes. */
+const MOST_TURNS = 3;
 
 const logs = new Map<string, Change[]>();
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
-export function note(key: string, change: Change) {
+/** The number that a slider is set to, or NaN. */
+const numberIn = (text?: string) => Number(/=\s*(-?[\d.]+)\$$/.exec(text ?? "")?.[1] ?? NaN);
+/** The furthest that a slider has come in a change, and how often it turned before. */
+const furthest = new WeakMap<Change, { now?: string; at: number; turns: number }>();
+/** It goes on. Gives a change of its own when a slider goes back a good way from where it had come to. */
+function goOn(before: Change, change: Change, till: number): Change | undefined {
+  const far = furthest.get(before) ?? { now: before.now, at: before.to ?? before.at, turns: 0 };
+  const [from, most, now] = [before.was, far.now, change.now].map(numberIn);
+  const back = (most - from) * (most - now) > 0;
+  if (back && Math.abs(most - now) > Math.abs(most - from) / 4 && far.turns < MOST_TURNS) {
+    Object.assign(before, { now: far.now, to: far.at });
+    const next = { ...change, at: far.at, to: till, was: far.now };
+    furthest.set(next, { now: change.now, at: till, turns: far.turns + 1 });
+    return next;
+  }
+  if (!back) furthest.set(before, { ...far, now: change.now, at: till });
+  // What it was before the first of them stays.
+  before.to = till;
+  if (before.do === "change" && change.now) before.now = change.now;
+}
+
+/** `anew`: it shows something else now, and isn't only gone on with. */
+export function note(key: string, change: Change, anew = false) {
   const log = logs.get(key) ?? [];
   logs.set(key, log);
   const last = log.findLast((c) => c.do !== "read" && c.do !== "point");
@@ -29,16 +56,19 @@ export function note(key: string, change: Change) {
   if (last && change.on === "board" && change.do === "add" && last.do === "add" && gap(last) < PART_MS) {
     last.to = till;
     last.ids = [...last.ids, ...change.ids].slice(0, 400);
-  } else if (before && gap(before) < CHANGING_MS && (change.do === before.do || (before.do === "add" && change.do === "change"))) {
-    // What it was before the first of them stays.
-    before.to = till;
+  } else if (last && change.on === "board" && change.do === "remove" && last.do === "remove" && gap(last) < STOOD_MS) {
+    // Undo pressed ten times, or the eraser going on.
+    last.to = till;
+    last.ids = [...last.ids, ...change.ids].slice(0, 400);
+    if (change.was && !last.was?.includes(change.was)) last.was = [last.was, change.was].filter(Boolean).join(", ").slice(0, 400);
+  } else if (before && gap(before) < (anew ? STOOD_MS : CHANGING_MS) && (change.do === before.do || (before.do === "add" && change.do === "change"))) {
+    const next = goOn(before, change, till);
+    if (next) log.push(next);
   } else log.push({ ...change });
   if (log.length > MOST) log.splice(0, log.length - MOST);
-  if (change.do === "point" && log.filter((c) => c.do === "point").length > MOST_POINTS)
-    log.splice(
-      log.findIndex((c) => c.do === "point"),
-      1,
-    );
+  const atMost = (most: number, which: (c: Change) => boolean) => void (which(change) && log.filter(which).length > most && log.splice(log.findIndex(which), 1));
+  atMost(MOST_POINTS, (c) => c.do === "point");
+  atMost(MOST_VIEWS, (c) => c.ids[0] === VIEW);
 }
 
 /** For the message that is being sent. `out`: what is left out isn't told, not as words either. */

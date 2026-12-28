@@ -9,6 +9,7 @@ import { GetWebIdentityTokenCommand, STSClient } from "@aws-sdk/client-sts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Job } from "@/lib/schema/graph";
 import type { Check, Verified } from "./interactive/types";
+import type { SoundsAnswer, SoundsRequest } from "./sounds";
 
 export type Storage = Pick<S3Client, "send">;
 export type Clients = {
@@ -27,6 +28,11 @@ export type Clients = {
   /** Runs an interactive page in a browser that can reach nothing. Production
       has none yet (cloud/INTERACTIVE-PRODUCTION.md). */
   verify?: (html: string, checks: Check[], signal: AbortSignal) => Promise<Verified>;
+  /** Works out the sounds of a phrase, in Python (cloud/SPEECH.md). null: speech
+      is never judged here, so nobody is asked to say anything (say-feature.ts). */
+  sounds?: ((request: SoundsRequest) => Promise<SoundsAnswer>) | null;
+  /** They are kept where they come from, and not in this storage as well. */
+  soundsKept?: boolean;
 };
 
 // Workload identity federation: the Lambda role's short-lived AWS STS token is
@@ -71,10 +77,20 @@ const invokeWorker: Clients["enqueue"] = async (account, job, extra = {}) => {
   );
 };
 
+/** A small function of its own, with no address and no rights. */
+const invokeSounds: NonNullable<Clients["sounds"]> = async (request) => {
+  lambda ??= new LambdaClient({});
+  const { FunctionError, Payload } = await lambda.send(new InvokeCommand({ FunctionName: process.env.SOUNDS_FUNCTION, Payload: Buffer.from(JSON.stringify(request)) }));
+  // Only that it failed: what it says could repeat the phrase.
+  if (FunctionError || !Payload) return { error: "failed" };
+  return JSON.parse(Buffer.from(Payload).toString());
+};
+
 export const productionClients = (): Clients => ({
   s3: new S3Client({ requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" }),
   vectors: new S3VectorsClient({}),
   sign: getSignedUrl,
   ai: claude(),
   enqueue: invokeWorker,
+  ...(process.env.SOUNDS_FUNCTION && { sounds: invokeSounds }),
 });

@@ -47,7 +47,7 @@ async function prompt({ sessionId, prompt }) {
   };
   const said = (result) => result.content.map((c) => (c.type === "image" ? `<${c.mimeType}>` : c.text)).join(" ") + (result.isError ? " (error)" : "");
   const wants = (what) => text.includes(what);
-  if (wants("WHO ARE YOU")) say(JSON.stringify({ session: session.params, options: session.options, child, env: Object.keys(process.env), cwd: process.cwd(), prompt }));
+  if (wants("WHO ARE YOU")) say(JSON.stringify({ session: session.params, tools: session.server?.tools.map((t) => t.name), options: session.options, child, env: Object.keys(process.env), cwd: process.cwd(), prompt }));
   if (wants("LOOK")) {
     say("Let me look.");
     if (wants("SLOWLY")) await new Promise((r) => setTimeout(r, 700));
@@ -60,6 +60,11 @@ async function prompt({ sessionId, prompt }) {
   if (wants("QUIZ")) {
     await use("ask_multiple_choice", { message: "Try this.", question: "Which is prime?", options: ["4", "7"], correct: 1 }).catch(() => {});
     say("This comes too late.");
+  }
+  if (wants("PRONOUNCE")) {
+    const answer = await use("ask_to_say", { message: "Now you.", instruction: "Let your voice fall gently.", phrase: "xin chào", language: "vi", meaning: "hello" }).catch(() => {});
+    // Only when it was refused is there anything more to say.
+    if (answer) say(said(answer));
   }
   if (wants("SHELL")) {
     update(sessionId, { sessionUpdate: "tool_call", toolCallId: "sh", title: "echo mcp__learnbetter__search_graph", kind: "execute", status: "pending", rawInput: { command: "echo mcp__learnbetter__search_graph" } });

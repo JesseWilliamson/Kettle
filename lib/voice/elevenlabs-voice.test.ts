@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { elevenService, fakeSocket, HOST, type Script } from "../../tests/support/elevenlabs";
 import { elevenSpeaker, speakerWithFallback } from "./elevenlabs-voice";
 import { SOUND_RATE, type Sound } from "./sound";
-import { type Speaker, VoiceTrouble } from "./types";
+import { type Speaker, type Trouble, VoiceTrouble } from "./types";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] }));
 afterEach(() => void vi.useRealTimers());
@@ -23,6 +23,7 @@ function setUp(script: Script = {}) {
       const from = Math.max(end, now());
       return (end = from + samples.length / SOUND_RATE);
     },
+    whole: (sound) => (end = Math.max(end, now()) + sound.duration),
     stop: () => ((end = 0), void t.stops++),
   };
   /** What was reported must be what it was sent, and each pass once. */
@@ -89,6 +90,26 @@ test("stopping is at once, and what comes after is not asked for", async () => {
   expect(reported["id-3"]).toBe(0);
 });
 
+test("it says when a sentence can be heard: the first after a moment, the next at once", async () => {
+  const { speaker } = setUp();
+  const heard: string[] = [];
+  const first = speaker.say("One is no prime.", () => heard.push("first"));
+  speaker.next!("It has one divisor.");
+  await wait(100);
+  expect(heard, "it is still being made").toEqual([]);
+  await wait(200);
+  expect(heard).toEqual(["first"]);
+  await vi.waitFor(() => first);
+  void speaker.say("It has one divisor.", () => heard.push("second"));
+  await wait(50);
+  expect(heard).toEqual(["first", "second"]);
+  speaker.stop();
+  void speaker.say("Never heard.", () => heard.push("third"));
+  speaker.stop();
+  await wait(1000);
+  expect(heard).toEqual(["first", "second"]);
+});
+
 test("a model that thinks for long keeps the line, and nobody keeps it for ever", async () => {
   const { state, speaker } = setUp();
   void speaker.say("Hm.");
@@ -124,12 +145,52 @@ test("a refusal is tried once more, then it can't read", async () => {
   expect(reported, "each try").toEqual(state.amounts);
 });
 
+test("a connection that breaks off while it reads is replaced once in a reply", async () => {
+  const { state, speaker, reported } = setUp({ pace: 40 });
+  const heard: string[] = [];
+  const read = async (text: string, next?: string) => {
+    const said = speaker.say(text);
+    if (next) speaker.next!(next);
+    const ok = await said;
+    if (ok) heard.push(text);
+  };
+  const all = (async () => {
+    await read("The first sentence.", "The second one.");
+    await read("The second one.", "The third one.");
+    await read("The third one.");
+  })();
+  await wait(1_200);
+  expect(heard).toEqual(["The first sentence."]);
+  state.cut();
+  await wait(3_000);
+  await all;
+  expect(heard).toEqual(["The first sentence.", "The second one.", "The third one."]);
+  expect(state.read, "from the sentence it was in").toEqual([["The first sentence.", "The second one.", "The third one."], ["The second one.", "The third one."]]);
+  expect(state.voices, "still the chosen one").toEqual(["chosen", "chosen"]);
+  // A second time in the same reply, and the other voice takes over.
+  const last = watch(speaker.say("The fourth one."));
+  await wait(400);
+  state.cut();
+  await wait(100);
+  expect(last.is).toBe("down");
+  speaker.stop();
+  const next = watch(speaker.say("Another reply."));
+  await wait(400);
+  state.cut();
+  await wait(2_000);
+  expect(next.is, "each reply has one more try").toBe(true);
+  speaker.done!();
+  expect(state).toMatchObject({ broken: [], open: 0 });
+  expect(reported, "each connection").toEqual(state.amounts);
+});
+
 test("where the page may play no sound it doesn't wait for ever", async () => {
-  const { speaker, t } = setUp();
+  const { state, speaker, t } = setUp();
   t.silenced = true;
   const said = watch(speaker.say("Unheard."));
   await wait(5000);
   expect(said.is).toBe("down");
+  expect(state.passes, "another connection wouldn't change that").toBe(1);
 });
 
 test("the browser's voice takes over from the sentence that failed, for this conversation", async () => {
@@ -155,4 +216,31 @@ test("the browser's voice takes over from the sentence that failed, for this con
   await speaker.say("Four.");
   expect(said).toEqual(["service: One.", "browser: Two.", "browser: Three.", "service: Four."]);
   expect(switched).toHaveBeenCalledTimes(1);
+});
+
+test("a used up limit is not asked again for an hour, and told once", async () => {
+  const said: string[] = [];
+  const speak = (name: string, trouble?: Trouble): Speaker => ({
+    unlock() {},
+    stop() {},
+    async say(text, sounds) {
+      if (trouble) said.push("refused");
+      if (trouble) throw new VoiceTrouble(trouble);
+      said.push(name + ": " + text);
+      sounds?.();
+      return true;
+    },
+  });
+  const switched = vi.fn();
+  const sounds = vi.fn();
+  const speaker = speakerWithFallback(speak("service", "budget"), speak("browser"), switched);
+  await speaker.say("One.", sounds);
+  expect(sounds, "of the voice that takes over").toHaveBeenCalledTimes(1);
+  speaker.unlock();
+  await speaker.say("Two.");
+  await wait(61 * 60_000);
+  speaker.unlock();
+  await speaker.say("Three.");
+  expect(said).toEqual(["refused", "browser: One.", "browser: Two.", "refused", "browser: Three."]);
+  expect(switched.mock.calls).toEqual([["budget"], ["budget"]]);
 });
