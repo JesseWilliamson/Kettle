@@ -1,6 +1,6 @@
 // Says a phrase of a language that is being learnt, in the voice chosen for it
 // (voices.ts). ElevenLabs makes it once and gets nothing but its words; the sound
-// is kept with the account, so hearing it again costs nothing (cloud/VOICE.md).
+// is kept for the account, so hearing it again costs nothing (cloud/VOICE.md).
 import { createHash } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { z } from "zod";
@@ -9,11 +9,11 @@ import { isLanguage } from "@/lib/speech/languages";
 import type { Storage } from "./clients";
 import { PHRASE_MODEL, Refused, speech } from "./elevenlabs";
 import { Invalid } from "./errors";
-import type { createUsage } from "./usage";
+import { LONGEST_PHRASE, type createUsage } from "./usage";
 import type { Voices } from "./voices";
 
 /** What somebody listens to in a lesson can be longer than what they say (writing.ts). */
-const Heard = Phrase.extend({ text: z.string().trim().min(1).max(600) });
+const Heard = Phrase.extend({ text: z.string().trim().min(1).max(LONGEST_PHRASE) });
 /** ElevenLabs reads brackets as directions, slashes as phonetic spelling and tags
     as pauses. */
 export const sayable = (text: string) =>
@@ -31,7 +31,7 @@ export function createSpeaking({ s3, bucket, voices, usage, say = speech }: {
 }) {
   const key = (account: string, voice: string, lang: string, words: string) => {
     if (!/^[a-f0-9]{64}$/.test(account)) throw Error("Invalid account");
-    return `v2/${account}/speech/${createHash("sha256").update(JSON.stringify([PHRASE_MODEL, voice, lang, words])).digest("hex")}.mp3`;
+    return `v2/speech/${account}/${createHash("sha256").update(JSON.stringify([PHRASE_MODEL, voice, lang, words])).digest("hex")}.mp3`;
   };
   async function kept(Key: string): Promise<Buffer | undefined> {
     try {
@@ -44,12 +44,13 @@ export function createSpeaking({ s3, bucket, voices, usage, say = speech }: {
   }
   async function make(account: string, Key: string, voice: string, lang: string, words: string): Promise<Buffer> {
     const id = await usage.startVoice(account, "phrase");
-    let sound: Buffer | undefined;
-    try {
-      sound = await say(voice, lang, words);
-    } finally {
-      await usage.settleVoice(account, [{ id, amount: sound ? words.length : 0 }]).catch(() => {});
-    }
+    const settle = (amount: number) => usage.settleVoice(account, [{ id, amount }]).catch(() => {});
+    const sound = await say(voice, lang, words).catch(async (e) => {
+      // One that came too late was made all the same, and is on the bill.
+      await settle(e?.name === "TimeoutError" ? words.length : 0);
+      throw e;
+    });
+    await settle(words.length);
     // Without a copy it is only paid for again.
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key, Body: sound, ContentType: "audio/mpeg" })).catch((e) => console.error("speech", e?.name));
     return sound;

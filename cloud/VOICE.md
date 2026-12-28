@@ -233,12 +233,12 @@ how much they know and what they want it for (TEACHER.md, "Teaching a language")
 - **Saying it** (`lib/server/speaking.ts`, `/v2/voice/say`): Eleven v4, which says a
   language best, where replies are read by the quicker v4 Turbo. The language is
   always given, since one or two words could be of several. The sound is kept in
-  `v2/<account>/speech/`, under a key made of the model, voice, language and words, so
-  the same phrase is paid for once. The server makes it and knows its length, so
+  `v2/speech/<account>/`, under a key made of the model, voice, language and words, so
+  the same phrase is paid for once in the 90 days that it stays there. The server makes it and knows its length, so
   nobody has to report what was used. What a question has them listen to is fetched
   with the chat's and the question's id instead: the page must not know the words yet.
 - **Without a voice for the language** the one that reads replies says it: one of another
-  language doesn't bring its accent along. The same when the chosen one was withdrawn.
+  language doesn't bring its accent along. The same when the chosen one was withdrawn or taken out.
 
 A phrase of 20 characters costs $0.0016. Half an hour with 30 new phrases is about
 600 characters, or $0.05, and hearing them again is free.
