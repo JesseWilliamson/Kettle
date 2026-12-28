@@ -77,6 +77,21 @@ test("where the person looks is a step of its own, and undoing a formula leaves 
   const on = Array.from({ length: 5 }, () => (pad.redo(), seen()));
   expect(on).toEqual([["y=2x", -10], ["y=2x", -8], ["y=2x", -5], ["y=2x", -2], ["y=3x", -2]]);
 });
+test("a click that shook the paper is no step, and nobody hears of it", () => {
+  const { pad, id, changed } = make("y=x");
+  pad.setLatex(id(0), "y=2x");
+  pad.undo();
+  const { view } = pad.store.getState().plot;
+  changed.mockClear();
+  pad.look({ view: { ...START, x: [-9.9, 10.1] } }, "hand 1", true);
+  expect(pad.store.getState().plot.view.x[0], "it goes with the first pixel").toBe(-9.9);
+  expect(changed).not.toHaveBeenCalled();
+  pad.unlook("hand 1");
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  expect(pad.store.getState().plot.view).toBe(view);
+  pad.look({ view: { ...START, x: [-9, 11] } }, "hand 2");
+  expect(changed).toHaveBeenCalled();
+});
 /** Lets a slider that plays go on by one frame. */
 const frame = async (latexes: () => string[], i = 0) => {
   const was = latexes()[i];

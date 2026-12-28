@@ -97,8 +97,9 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     set({ plot: made, ...steps() });
     on.changed();
   }
-  /** Moves the view. That is a step to undo, as in Desmos, if the person does it: `as` says what goes on with it. */
-  function look(next: Partial<Pick<Plot, "view" | "box">>, as?: string) {
+  /** Moves the view. That is a step to undo, as in Desmos, if the person does it: `as` says what goes on with it.
+      What may still be a click that shook isn't told: the teacher would hear of it, with a picture. */
+  function look(next: Partial<Pick<Plot, "view" | "box">>, as?: string, mayBeClick = false) {
     const { plot } = get();
     if (as && next.view && !alike(next.view, plot.view)) {
       moving = keep({ view: plot.view }, moving, as);
@@ -106,11 +107,11 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       if (merging?.key !== "play") merging = undefined;
     }
     set({ plot: { ...plot, ...next }, ...steps() });
-    on.changed();
+    if (!mayBeClick) on.changed();
   }
   /** Takes back what is still going on, as if it had never been. */
   function forget(key: string) {
-    const going = merging?.key === key ? merging : undefined;
+    const going = [merging, moving].find((g) => g?.key === key);
     const step = going && history.back.pop();
     if (!step) return;
     history.on = going.on;
@@ -282,6 +283,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       look(...next);
     },
     /** The view as it was before something that is still going on: a click that shook. */
+    unlook: forget,
     glide: (to: Plot["view"]) => glide(to),
     home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120, "home")),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
