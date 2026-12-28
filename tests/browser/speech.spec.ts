@@ -12,7 +12,7 @@ import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { question, sources } from "../support/lookups";
 import { ask, seen } from "../support/questions";
-import { listenIn, played, running, say, talk, tracks } from "../support/speech";
+import { iPhone, listenIn, played, running, say, sessions, talk, tracks } from "../support/speech";
 
 const released = (page: Page) => expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
 
@@ -145,9 +145,10 @@ test("the picture of the recording shows the chosen word, and choosing works in 
 
 test("the voice says the phrase and the word, and the own word follows it", async ({ open }) => {
   const script = speaking({ readings: [greeted, greetedWell] });
-  const { page, card: c, db } = await askToSay(open, { ...script, init: script.init + ";" + listenIn });
+  const { page, card: c, db } = await askToSay(open, { ...script, init: script.init + ";" + listenIn + iPhone });
   await c.listen.click();
   await expect.poll(() => played(page).then((p) => p.length)).toBe(1);
+  expect(await sessions(page), "heard with an iPhone's ringer off too").toEqual(["auto", "playback"]);
   expect(db.said).toEqual(["vi: " + greeting.text]);
   await c.record.click();
   await speak(page);

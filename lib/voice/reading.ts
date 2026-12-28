@@ -60,7 +60,7 @@ export function createReading(
   }
 
   // The voice gets ready while the first sentence waits for its words.
-  speaker.prepare?.();
+  speaker.prepare?.(sentences);
   readOn();
   return {
     stop() {

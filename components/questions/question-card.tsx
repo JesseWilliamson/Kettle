@@ -21,6 +21,7 @@ import { DrawButton, PlotButton } from "@/components/draw/panel";
 import { GoingOut, padRow } from "@/components/draw/picture";
 import { SayQuestion } from "@/components/speech/say-question";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
+import { composing } from "@/lib/composing";
 import { voice } from "@/lib/voice";
 import { stillIn } from "@/lib/voice/said";
 import { insert } from "@/lib/voice/words";
@@ -61,6 +62,8 @@ export type QuestionCardProps = {
   skipped?: boolean;
   /** They said in this chat that they can't listen now. */
   hushed?: boolean;
+  /** Puts a text into the message box. */
+  toMessage?(text: string): void;
   onSubmit(answer: Answer, along: AlongSaid): void;
 };
 /** Longest answer or thinking the server accepts, in characters. */
@@ -220,7 +223,7 @@ function Asked({
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (dictating && e.target === box.current && dictationKey(e)) return;
-    if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.key !== "Enter" || e.shiftKey || e.altKey || composing(e)) return;
     const target = e.target as HTMLElement;
     // Buttons, links and disclosure toggles keep their own Enter.
     if (target.closest("button, a, summary")) return;

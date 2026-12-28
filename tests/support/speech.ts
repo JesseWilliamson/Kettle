@@ -222,6 +222,19 @@ export const listenIn = `(() => {
 /** Those sounds: where in the page's time each starts, which part of it is played,
     and whether it was stopped before its end. */
 export const played = (page): Promise<{ rate: number; seconds: number; at: number; from: number; length: number; stopped?: true }[]> => page.evaluate(() => (window as any).__played);
+/** For a page's `init`: Safari's word for what the page's sound is for. While that is
+    "playback", an iPhone plays with its ringer off too, but opens no microphone. */
+export const iPhone = `(() => {
+  const all = (window.__sessions = ["auto"]);
+  Object.defineProperty(navigator, "audioSession", { value: { get type() { return all.at(-1); }, set type(type) { all.push(type); } } });
+  const open = navigator.mediaDevices.getUserMedia;
+  navigator.mediaDevices.getUserMedia = async (wanted) => {
+    if (all.at(-1) === "playback") throw new DOMException("AudioSession category is not compatible with audio capture.", "InvalidStateError");
+    return open.call(navigator.mediaDevices, wanted);
+  };
+})();`;
+/** What it was set to, one after the other. */
+export const sessions = (page): Promise<string[]> => page.evaluate(() => (window as any).__sessions);
 /** Who is heard, one after the other, when a reply is read: the usual voice, whose
     sound comes in pieces of 24 kHz, or a phrase's own. */
 export const whoReads = async (page) => (await played(page)).map(({ rate }) => (rate === 24_000 ? "usual" : "phrase")).filter((who, i, all) => who !== all[i - 1] || who === "phrase");

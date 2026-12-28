@@ -5,6 +5,7 @@
 import { useState, type ReactNode, type RefObject } from "react";
 import { ArrowDownUp, Check, Clock, CornerDownRight, EqualApproximately, Eye, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/spinner";
 import { NewBefore } from "@/components/speech/new-words";
 import { dirOf, ListenButton } from "@/components/speech/parts";
@@ -34,6 +35,8 @@ const label = "text-[12.5px] leading-[1.45] font-[550] text-muted-foreground";
 export function Written({
   question,
   answer,
+  left,
+  onMove,
   waiting,
   drawing,
   root,
@@ -41,6 +44,10 @@ export function Written({
   question: Write;
   /** Missing when they wrote in the chat instead. */
   answer?: Answer;
+  /** What they had written by then. */
+  left?: string;
+  /** Takes that into the message box. */
+  onMove?(): void;
   /** The reply is still coming, and what the app makes of it before that. */
   waiting?: boolean;
   drawing?: ReactNode;
@@ -78,7 +85,22 @@ export function Written({
         />
         {shown && (task === "translate" || task === "understand") && (
           <div lang={task === "translate" ? undefined : lang} dir="auto" className="mt-0.5 text-start text-[15px] leading-[1.5] wrap-anywhere text-muted-foreground">
-            {shown}
+            {task === "understand" ? <PhraseMark phrase={check?.phrase ?? { lang, text: shown }} /> : shown}
+          </div>
+        )}
+        {left && (
+          <div className="mt-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <span className={label}>Not sent</span>
+              {onMove && (
+                <Button type="button" variant="link" size="text" className="text-[12.5px] pointer-coarse:min-h-10" onClick={onMove}>
+                  Move to the message box
+                </Button>
+              )}
+            </div>
+            <div lang={theirs} dir="auto" className="text-start text-[15px] leading-[1.5] wrap-anywhere whitespace-pre-wrap">
+              {left}
+            </div>
           </div>
         )}
         {(check || checking) && (

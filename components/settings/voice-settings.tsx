@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
 import { voiceHost } from "@/lib/account";
 import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
+import { voice } from "@/lib/voice";
 import { stopSample } from "@/lib/voice/sample";
 import { HandwritingSetting } from "./handwriting-setting";
 import { MomentsSetting } from "./moments-setting";
@@ -75,6 +76,7 @@ function Voices() {
           onSettings={setSettings}
           onUse={async ({ id, name }) => {
             setSettings(await api.voiceSettings(id));
+            voice.chosen();
             toast(name + " reads your replies now.");
           }}
         />

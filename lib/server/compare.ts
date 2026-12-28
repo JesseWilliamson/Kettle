@@ -85,8 +85,14 @@ export function compare(lang: string, right: string[], wrote: string, { isGap = 
   return best;
 }
 
-/** "I do not" is as right as "I don’t", and thanks as thank you. */
+/** "I do not" is as right as "I don’t" or "I dont", and thanks as thank you. */
 const SHORT: [RegExp, string][] = [
+  // Many leave the apostrophe out.
+  [/\b(do|does|did|is|are|was|were|has|have|had|ca|wo|could|would|should)nt\b/g, "$1n't"],
+  [/\bi(m|ve|ll|d)\b/g, "i'$1"],
+  [/\b(you|we|they)(re|ve|ll|d)\b/g, "$1'$2"],
+  [/\b(he|she|it)(ll|d)\b/g, "$1'$2"],
+  [/\b(it|he|she|that|there|here|what|who|where|how|name|let)s\b/g, "$1's"],
   [/\bcan(?:'t|not)\b/g, "can not"],
   [/\bwon't\b/g, "will not"],
   [/n't\b/g, " not"],
@@ -95,20 +101,36 @@ const SHORT: [RegExp, string][] = [
   [/'ll\b/g, " will"],
   [/'ve\b/g, " have"],
   [/\blet's\b/g, "let us"],
-  [/\b(it|he|she|that|there|here|what|who|where|how|name)'s\b/g, "$1 is"],
   [/\bthanks\b/g, "thank you"],
   [/\bhi\b/g, "hello"],
 ];
-const inFull = (text: string) => SHORT.reduce((t, [short, full]) => t.replace(short, full), fold("en", text));
+/** He’s is he is or he has, but not in "my mother’s". I’d is I would or I had. */
+const ENDINGS = [" is", " has", "s"].flatMap((s) => [" would", " had"].map((d) => [s, d]));
+/** Every way to read a text, without its spaces, which are only spelling too. */
+function readings(text: string): string[] {
+  const full = SHORT.reduce((t, [short, full]) => t.replace(short, full), fold("en", text));
+  return ENDINGS.map(([s, d]) => tokens("en", full.replace(/'s\b/g, s).replace(/'d\b/g, d).replace(/'/g, "")).map((t) => t.norm).join(""));
+}
+const withoutMarks = (text: string) => text.replace(/\p{Script=Latin}+/gu, bare);
 /** Without what brackets say about it: "Are you well? (politely, to a parent)". */
 function withoutNotes(text: string): string {
   const rest = text.replace(/[(（][^()（）]*[)）]/g, " ");
   return /[\p{L}\p{N}]/u.test(rest) ? rest : text;
 }
-/** What they understood beside what a sentence means, in whatever language the chat is. */
+/** What they understood beside what a sentence means, in whatever language the chat is.
+    It is right, or the teacher's to judge: how they spell their own language is no
+    business of a lesson, and nobody here can tell "coffe" from "horse" for "house". */
 export function compareMeaning(meaning: string, wrote: string): Compared {
   const lang = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(meaning) ? "zh" : /\p{Script=Thai}/u.test(meaning) ? "th" : "en";
   const [means, theirs] = [withoutNotes(meaning), withoutNotes(wrote)];
-  if (!unspaced(lang) && compare(lang, [inFull(means)], inFull(theirs)).how === "right") return { how: "right", right: meaning, parts: tokens(lang, wrote).map(({ text }) => ({ text })) };
-  return { ...compare(lang, [means], theirs), right: meaning };
+  const { how, parts } = compare(lang, [means], theirs);
+  const isRight = () => {
+    const wrote = readings(theirs);
+    // "da nang" is what most keyboards write for Đà Nẵng.
+    const isPlain = wrote.every((text) => text === withoutMarks(text));
+    return readings(means).some((text) => wrote.includes(isPlain ? withoutMarks(text) : text));
+  };
+  if (how === "right" || (!unspaced(lang) && isRight())) return { how: "right", right: meaning, parts: tokens(lang, wrote).map(({ text }) => ({ text })) };
+  const plain = (text = "") => text.replace(/['’]/g, "").toLowerCase();
+  return { how: "other", right: meaning, parts: parts.map((p) => (plain(p.text) === plain(p.for) ? { text: p.text } : p)) };
 }

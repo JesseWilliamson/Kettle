@@ -39,7 +39,7 @@ export const sayTool = (message: object) => ({
       meaning: { type: "string", description: "What the phrase means, in the language the chat is in. A few words." },
       ...lessonFields,
     },
-    required: ["message", "instruction", "phrase", "language", "meaning", "last_answer", "new"],
+    required: ["message", "instruction", "phrase", "language", "meaning", "new"],
     additionalProperties: false,
   },
 });

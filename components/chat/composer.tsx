@@ -11,6 +11,7 @@ import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/comp
 import { MuteButton, TalkButton, TalkPill, useTalkStatus } from "@/components/voice/talk";
 import { onTheirWay } from "@/lib/attachments";
 import { chatAvailable } from "@/lib/account";
+import { composing } from "@/lib/composing";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
 import { plots } from "@/lib/plot/drafts";
 import type { Word } from "@/lib/schema/timeline";
@@ -236,7 +237,7 @@ export function Composer({
               else if (mention && e.key === "Escape") {
                 e.preventDefault();
                 setRefused(mention.start);
-              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch()) {
+              } else if (e.key === "Enter" && !e.shiftKey && !composing(e) && !onTouch()) {
                 e.preventDefault();
                 void send();
               } else if (e.key === "Escape" && status && speaking) {

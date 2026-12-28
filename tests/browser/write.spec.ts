@@ -31,7 +31,8 @@ test("a sentence to translate: the field has the focus, Enter checks it, and the
 
 test("a sentence to understand can be heard, and is answered in one's own language", async ({ open }) => {
   const { page, db, field, check, listen, summary, answers } = await askToWrite(open, "understand");
-  await expect(field).not.toHaveAttribute("lang");
+  // There the browser helps as it does everywhere: it puts in the apostrophes on a phone.
+  for (const name of ["lang", "autocorrect", "autocapitalize", "spellcheck"]) await expect(field).not.toHaveAttribute(name);
   await listen.click();
   await expect.poll(() => db.said).toEqual(["vi: Tôi không uống nước."]);
   await field.fill("I don't drink water");
@@ -40,12 +41,19 @@ test("a sentence to understand can be heard, and is answered in one's own langua
   await expect(summary).toContainText("I don’t drink water.");
   expect(answers()).toEqual([{ questionId: "q_Understand01", text: "I don't drink water" }]);
   await page.getByText("Right, and your reason holds").waitFor();
+  // The sentence is a phrase like any other now.
+  await summary.getByRole("button", { name: "Tôi không uống nước." }).click();
+  const about = page.getByRole("dialog");
+  await expect(about).toContainText("I don’t drink water.");
+  await about.getByRole("button", { name: "Practise" }).click();
+  await page.getByRole("region", { name: "Practise “Tôi không uống nước.”" }).waitFor();
 });
 
 test("a gap is filled inside its sentence, and the whole sentence is sent", async ({ open }) => {
   const { page, form, gap, summary, answers } = await askToWrite(open, "gap");
   await expect(gap()).toBeFocused();
   await expect(gap()).toHaveAttribute("lang", "vi");
+  await expect(gap(), "it is known what is around it").toHaveAccessibleDescription(/^Tôi .*cà phê\. I like coffee\.$/);
   await form.getByText("I like coffee.").waitFor();
   await page.keyboard.type(" thích ");
   await page.keyboard.press("Enter");
@@ -75,6 +83,8 @@ test("an empty answer isn’t sent, and somebody who is stuck can see it", async
   await expect(form.getByText("Write something first.")).toHaveCount(0);
   // Not while an input method is still putting a letter together.
   await field.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  // Safari says that the composition is over before it sends the key that ended it.
+  await field.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
   expect(answers()).toEqual([]);
   await show.click();
   await expect(summary.getByRole("status")).toHaveText("Here it is");
@@ -142,6 +152,24 @@ test("somebody who can’t listen now says so, and the next card stays quiet", a
   await form.getByText("Write what you hear").waitFor();
   await page.waitForTimeout(400);
   expect(db.said).toEqual(before);
+});
+
+test("whoever listens after all has the next cards say themselves again", async ({ open }) => {
+  const { page, ui, db, form, listen, later } = await askToWrite(open, "listen", { live: true });
+  await later.click();
+  await ui.stop.waitFor();
+  const reply = (id: string, question: object) => stream(page, { type: "text", text: "On we go." }, { type: "question", question }, { type: "done", messageId: "m_" + id, usd: 0.01 }, null);
+  await reply("hush00000001", { ...writes.translate, id: "q_Hushed000001" });
+  await form.getByText("I drink coffee with milk.").waitFor();
+  await page.waitForTimeout(300);
+  expect(db.said).toEqual(["question: q_Listening001"]);
+  await form.getByRole("button", { name: "Hear sữa" }).click();
+  await expect.poll(() => db.said).toEqual(["question: q_Listening001", "vi: sữa"]);
+  await form.getByRole("button", { name: "Show answer" }).click();
+  await ui.stop.waitFor();
+  await reply("hush00000002", writes.dictation);
+  await expect.poll(() => db.said).toContain("question: q_Dictation001");
+  await expect(listen).toBeVisible();
 });
 
 test("where nothing can speak the language, the card says so and lets them go on", async ({ open }) => {
@@ -278,6 +306,20 @@ test("somebody who knows a new word says so, and can take it back", async ({ ope
   await expect(news).not.toContainText("You know this");
 });
 
+test("a word of a language that they don’t learn is on no list", async ({ open }) => {
+  const { form } = await askToWrite(open, "copy", { more: { lang: "fr", shown: "merci", fresh: [{ word: "merci", meaning: "thank you" }] } });
+  const news = form.getByRole("region", { name: "New words" });
+  await expect(news.getByRole("button", { name: "Hear merci" })).toBeVisible();
+  await expect(news.getByRole("button")).toHaveCount(1);
+});
+
+test("new words that can’t be heard begin where their heading does", async ({ open }) => {
+  const { form } = await askToWrite(open, "translate", { fresh: true, service: undefined, phone: true });
+  const news = form.getByRole("region", { name: "New words" });
+  const x = async (text: string) => (await news.getByText(text, { exact: true }).boundingBox())!.x;
+  expect(await x("sữa")).toBe(await x("New"));
+});
+
 test("new words stay quiet for somebody who turned that off", async ({ open }) => {
   const db = learner();
   db.learning[0].quiet = true;
@@ -385,6 +427,16 @@ test("another script needs its own keyboard, which the card says until there is 
   await expect(hint).toHaveCount(0);
 });
 
+test("on a narrow card the hint about the numbers stands below the keys", async ({ open }) => {
+  const { page, form } = await askToWrite(open, "translate");
+  await page.setViewportSize({ width: 440, height: 760 });
+  const [keys, hint] = [form.getByRole("toolbar", { name: "Letters" }), form.getByText("Or type")];
+  await expect(hint).toBeVisible();
+  const [above, below] = [(await keys.boundingBox())!, (await hint.boundingBox())!];
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  await noOverflow(page);
+});
+
 test("on a phone the letters are one row that scrolls, and each is large enough", async ({ open }) => {
   const { page, form, field } = await askToWrite(open, "translate", { phone: true });
   const keys = form.getByRole("toolbar", { name: "Letters" });
@@ -461,6 +513,37 @@ test("a reply in the chat closes the card, and so does the teacher going on", as
   const { summary } = await askToWrite(open, "translate", { typed: "Can we do something else?" });
   await summary.getByText("Replied in chat").waitFor();
   await expect(summary).toContainText("I drink coffee with milk.");
+});
+
+test("what they had written is still there when they ask something in the chat first", async ({ open }) => {
+  const { page, ui, field, summary } = await askToWrite(open, "own");
+  await field.fill("Mẹ tôi uống cà phê.\nBố tôi");
+  await ui.message.fill("How do I say tea?");
+  // Only the end of what an input method was composing, here too.
+  await ui.message.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
+  await expect(ui.message).toHaveValue("How do I say tea?");
+  await ui.message.press("Enter");
+  await summary.getByText("Replied in chat").waitFor();
+  await expect(summary).toContainText("Mẹ tôi uống cà phê.\nBố tôi");
+  await expect(ui.replies).toHaveCount(2);
+  await expect(ui.stop).toHaveCount(0);
+  await page.reload();
+  await expect(summary).toContainText("Not sent");
+  await ui.message.fill("Like this?");
+  await summary.getByRole("button", { name: "Move to the message box" }).click();
+  await expect(ui.message).toHaveValue("Like this?\nMẹ tôi uống cà phê.\nBố tôi");
+  await expect(ui.message).toBeFocused();
+  await expect(summary).not.toContainText("Not sent");
+});
+
+test("so is a sentence with only some of its gaps filled", async ({ open }) => {
+  const { page, ui, gap, summary } = await askToWrite(open, "gap", { live: true, more: { question: "Fill the gaps", shown: "Tôi ＿ cà phê ＿." } });
+  await gap(1).fill("uống");
+  await ui.message.fill("What is milk?");
+  await ui.send.click();
+  await expect(summary).toContainText("Tôi uống cà phê ….");
+  await page.getByRole("button", { name: "Move to the message box" }).click();
+  await expect(ui.message).toHaveValue("Tôi uống cà phê ….");
 });
 
 test("on a phone the card fits, and leaves the keyboard closed until it is touched", async ({ open }) => {

@@ -5,6 +5,7 @@
 // into the same `Sound` as the usual voice. So the two follow one another without
 // a hole, one stop ends both, and a conversation doesn't hear itself: browsers take
 // out of the microphone only what the page itself plays.
+import type { Kept } from "./again";
 import type { Sound } from "./sound";
 import { type Speaker, VoiceTrouble } from "./types";
 
@@ -21,11 +22,13 @@ const LETTER_MS = 60;
 const HELD_MS = 2_000;
 const TICK_MS = 40;
 
-type Asked = { sound?: AudioBuffer; failed?: true; settled: Promise<void> };
+/** `play`: plays its sound, and gives when that ends. */
+type Asked = { play?: () => number; failed?: true; settled: Promise<void> };
 
 /** Reads what has a language with `spoken`, and the rest with the usual voice. Where
-    a phrase has no sound the usual voice reads that too. */
-export function speakerWithPhrases(usual: Speaker, sound: Sound, spoken: (phrase: { lang: string; text: string }) => Promise<AudioBuffer>): Speaker {
+    a phrase has no sound the usual voice reads that too. What is in `kept` is played
+    from there. */
+export function speakerWithPhrases(usual: Speaker, sound: Sound, spoken: (phrase: { lang: string; text: string }) => Promise<AudioBuffer>, kept?: Kept): Speaker {
   /** Those of this reply. One that failed isn't tried again until the next. */
   const asked = new Map<string, Asked>();
   /** What is about to be read, and the phrase after it if that comes at once. */
@@ -40,12 +43,13 @@ export function speakerWithPhrases(usual: Speaker, sound: Sound, spoken: (phrase
     const key = lang + " " + text;
     let mine = asked.get(key);
     if (!mine) {
-      const made: Asked = { settled: spoken({ lang, text }).then((sound) => void (made.sound = sound), () => void (made.failed = true)) };
+      const made: Asked = { settled: spoken({ lang, text }).then((buffer) => void (made.play = () => sound.whole(buffer)), () => void (made.failed = true)) };
       asked.set(key, (mine = made));
     }
     return mine;
   }
   function next(text: string, lang?: string) {
+    if (!lang && kept?.has(text)) return;
     // The usual voice would be heard before what isn't there yet.
     if (current && !current.heard) return void (current.next = [text, lang]);
     const mine = lang ? ask(text, lang) : undefined;
@@ -74,9 +78,9 @@ export function speakerWithPhrases(usual: Speaker, sound: Sound, spoken: (phrase
       function begin() {
         if (current !== me || me.heard) return;
         clearTimeout(waiting);
-        if (itself && phrase.sound) {
+        if (itself && phrase.play) {
           me.heard = true;
-          const end = sound.whole(phrase.sound);
+          const end = phrase.play();
           const since = Date.now();
           ticking = setInterval(() => {
             if (sound.now() >= end) over(() => resolve(true));
@@ -86,25 +90,28 @@ export function speakerWithPhrases(usual: Speaker, sound: Sound, spoken: (phrase
         } else over(() => resolve(usual.say(text, sounds)));
         if (me.next) next(...me.next);
       }
-      if (phrase.sound || phrase.failed) return begin();
+      if (phrase.play || phrase.failed) return begin();
       void phrase.settled.then(begin);
       waiting = setTimeout(begin, late);
     });
   }
   function reset() {
+    kept?.over();
     asked.clear();
     first = following = undefined;
     begun = false;
   }
   return {
     unlock: () => usual.unlock(),
-    prepare: () => usual.prepare?.(),
+    prepare: (pieces) => void (pieces?.every(({ said, lang }) => lang || kept?.has(said)) || usual.prepare?.()),
     drop: () => usual.drop?.(),
     say(text, sounds, lang) {
       following = undefined;
       const opening = !begun;
       begun = true;
       if (lang) return say(text, ask(text, lang), LATE_MS, true, sounds);
+      const pieces = kept?.get(text);
+      if (pieces) return say(text, { play: () => pieces.reduce((_, piece) => sound.play(piece, true), 0), settled: Promise.resolve() }, 0, true, sounds);
       // "The word" is said sooner than its phrase is made. The silence is better
       // before the first word of a reply than in the middle of its first sentence.
       const early = MAKING_MS - text.length * LETTER_MS;

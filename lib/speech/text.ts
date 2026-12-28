@@ -32,6 +32,8 @@ const ARTICLES: Record<string, RegExp> = {
   sv: /^(?:en|ett|att)\s+/iu,
 };
 export const withoutArticle = (lang: string, text: string) => text.replace(ARTICLES[lang] ?? /^$/, "") || text;
+/** A word of a list as it is said: "năm (year)" and "stehe … auf" have more in them. */
+export const spokenOf = (word: string) => word.replace(/\s*\([^)]*\)/g, "").replace(/\s*(?:…|\.\.\.)\s*/g, " ").trim();
 
 const TONES = /[\u0300\u0301\u0303\u0309\u0323]/g;
 /** A Vietnamese syllable with its tone apart, because the tone may stand on either
