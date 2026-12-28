@@ -174,7 +174,7 @@ async function withService(context: BrowserContext, origin: string, service: Ele
     },
   );
   await context.routeWebSocket(/elevenlabs/, (ws) => {
-    const end = service.connect(ws.url(), { send: (text) => ws.send(text), close: (code) => void ws.close({ code: code === 1006 ? 1011 : code }) });
+    const end = service.connect(ws.url(), { send: (text) => ws.send(text), close: (code) => void ws.close({ code: code === 1006 ? 1011 : code }) }, 1_000);
     ws.onMessage((data) => end.message(data));
     ws.onClose(() => end.closed());
   });

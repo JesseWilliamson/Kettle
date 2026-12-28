@@ -13,7 +13,8 @@ import type { WordList, WordsChange, WordView } from "@/lib/schema/words";
 import { languageName } from "@/lib/speech/languages";
 import { useSpeaks } from "@/lib/speech/player";
 import { finds } from "@/lib/speech/word-lines";
-import { changeWords, countOf, spokenOf } from "@/lib/speech/words";
+import { spokenOf } from "@/lib/speech/text";
+import { changeWords, countOf } from "@/lib/speech/words";
 import { AddWords } from "./add-words";
 
 /** Rows shown before "Show more". */

@@ -77,6 +77,7 @@ test.each([
   ["∴ water, H₂O, boils at 100 °C", "therefore water, H two O, boils at one hundred degrees Celsius"],
   ["Use sine and/or cosine", "Use sine and or cosine"],
   ["It is said /sin˧ tɕaːw˨˩/, with a falling voice.", "It is said, with a falling voice."],
+  ["“Can” is often only /kən/ in a sentence.", "“Can” is often only in a sentence."],
   ["The *t* of [tʰi] and of `[tʰ]` has a breath [as here](https://example.com).", "The t of and of has a breath as here."],
   ["Either [sic] and/or 5 km/h or 3 m/s", "Either [sic] and or five kilometres per hour or three metres per second"],
   ["Between [α, β] at 5 km/h, *that* is /ðæt/ and hunde/køer/katte are three", "Between [α, β] at five kilometres per hour, that is and hunde or køer or katte are three"],
@@ -171,6 +172,16 @@ test("a small table is read row by row when somebody asks for the reply, and men
   expect(said(table(12, 4))).toHaveLength(13);
   expect(said(table(13, 4))).toEqual([onScreen.table]);
   expect(said(table(3, 5))).toEqual([onScreen.table]);
+});
+
+test("a table's column of phonetic spelling isn't read, nor is its heading", () => {
+  const said = (hello: string, hi: string) =>
+    pieces(sayReply({ text: `| English | Vietnamese | IPA | When | Often |\n|---|---|---|---|---|\n| hello | [xin chào](say:vi "hello") | ${hello} | to anyone | ✓ |\n| hi | [chào](say:vi "hi") | ${hi} | to friends | |`, shown: [], failed: false }));
+  const rows = ["English, Vietnamese, When.", "hello,", "vi: xin chào", "to anyone.", "hi,", "vi: chào", "to friends."];
+  expect(said("/sin˧ tɕaːw˨˩/", "/tɕaːw˨˩/")).toEqual(rows);
+  expect(said("[sin˧ tɕaːw˨˩]", ""), "one that isn't known").toEqual(rows);
+  expect(said("sin˧ tɕaːw˨˩", "tɕaːw˨˩"), "without slashes").toEqual(rows);
+  expect(said("two words", "one word"), "ordinary words are").toContain("two words, to anyone.");
 });
 
 // Phrases of a language being learnt -------------------------------------------
