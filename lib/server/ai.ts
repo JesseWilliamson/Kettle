@@ -40,6 +40,7 @@ import {
   refuseRound,
   replay,
   withContext,
+  type Hidden,
 } from "./teacher";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
@@ -110,9 +111,19 @@ export type ChatFeature = {
   content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
   /** Looks at a question before it is shown: what Claude reads instead when it
       can't be asked. */
-  refuse?: (account: string, question: Question) => Promise<string | undefined>;
-  /** Runs when Claude asks a question: fields to store on the reply. */
-  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | undefined>;
+  refuse?: (account: string, question: Question, asking: Asking) => Promise<string | undefined>;
+  /** Runs when Claude asks a question, before it is shown: fields to store on the
+      reply. With `question`, that one is shown and stored instead. */
+  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>, asking: Asking) => Promise<Partial<StoredMessage> | undefined>;
+};
+/** What else there is to know about a question that Claude asks. */
+export type Asking = {
+  question: Question;
+  hidden: Hidden;
+  /** The chat up to the message that is being answered. */
+  messages: StoredMessage[];
+  /** How many questions of this reply features have refused already. */
+  sentBack: number;
 };
 type Turn = { account: string; chat: StoredChat; input: Record<string, unknown>; emit: (event: ChatEvent) => void };
 type Prepared = { chat: StoredChat | null; person?: Person };
@@ -195,7 +206,7 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
 function checkOpenAnswer(chat: StoredChat, answer: any, alone: boolean) {
   const open = pendingQuestion(chat.messages);
   if (!open || open.question.id !== answer?.questionId) throw new Invalid("That question is no longer open.");
-  return { open, answer: checkAnswer(open.question, answer, alone) };
+  return { open, answer: checkAnswer(open.question, answer, alone, open.hidden) };
 }
 
 const blocks = (content: string | Block[]): Block[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
@@ -436,6 +447,10 @@ export function createAi({
     }
     // Lets the browser forget the words: from here on they are in the chat.
     if (spoken) emit({ type: "heard" });
+    const check = stored.answer?.check;
+    if (check) emit({ type: "checked", answer: stored.answer! });
+    // What the app has told them needs no words of Claude's before the next question.
+    const told = !!check && check.how !== "other" && check.how !== "hand";
     const past = [...chat.messages, stored];
     if (given)
       for (const feature of features)
@@ -469,6 +484,7 @@ export function createAi({
     const steps: Step[] = [];
     // What Claude said along with a question that was then refused.
     let refused = "";
+    let sentBack = 0;
     let question: any = null;
     let error: string | null = null;
     try {
@@ -550,17 +566,21 @@ export function createAi({
         }
         // A valid question ends the turn: no tool runs and no tool_result is
         // sent now; the answer (or a typed reply) is the next request's tool_result.
-        let teacher: any = teacherRound(message, { owed: responding && !answer.trim() });
+        let teacher: any = teacherRound(message, { owed: responding && !told && !answer.trim() });
+        const asking = (): Asking => ({ question: teacher.question, hidden: teacher.hidden, messages: past, sentBack });
         for (const feature of teacher?.question ? features : []) {
-          const wrong = await feature.refuse?.(account, teacher.question);
-          if (wrong) teacher = refuseRound(message, wrong);
-          if (wrong) break;
+          const wrong = await feature.refuse?.(account, teacher.question, asking());
+          if (!wrong) continue;
+          teacher = refuseRound(message, wrong);
+          sentBack++;
+          break;
         }
         if (teacher?.question) {
           question = teacher;
           if (teacher.message !== refused && teacher.message.startsWith(said.trimEnd())) speak(teacher.message);
-          const asking = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
-          for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, asking.input as Record<string, unknown>));
+          const call = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
+          for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, call.input as Record<string, unknown>, asking()));
+          teacher.question = ctx.reply.question ?? teacher.question;
           emit({ type: "question", question: publicQuestion(teacher.question) });
           break;
         }

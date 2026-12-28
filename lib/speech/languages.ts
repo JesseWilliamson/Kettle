@@ -76,3 +76,21 @@ export const accentsOf = (code: string): Accent[] => own(code)?.accents ?? [];
 export const hasTones = (code: string): boolean => !!own(code)?.tones;
 /** The accent it is taught in until another one is chosen. */
 export const firstAccent = (code: string): string | undefined => accentsOf(code)[0]?.name;
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** The accent somebody means, by its name or as its voices are labelled: "Saigon", "southern". */
+export const accentCalled = (code: string, text: string): string | undefined =>
+  accentsOf(code).find(({ name, find }) => [name, ...find].some((called) => plain(text).includes(plain(called))))?.name;
+
+/** What people call a language, in English and in itself. */
+const names = new Map(
+  languages.map((lang) => {
+    let own = "";
+    try {
+      own = new Intl.DisplayNames(lang, { type: "language" }).of(lang) ?? "";
+    } catch {}
+    const words = [...new Set([languageName(lang).split(" ").at(-1)!, ...(lang === "zh" ? ["Mandarin"] : []), own])].filter((name) => name.length > 1);
+    return [lang, new RegExp(`(?<![\\p{L}\\p{M}])(?:${words.map((w) => w.replace(/[^\p{L}\p{M}\s]/gu, ".")).join("|")})(?![\\p{L}\\p{M}])`, "iu")];
+  }),
+);
+/** The languages that a text names. */
+export const languagesNamed = (text: string): string[] => languages.filter((lang) => names.get(lang)!.test(text));
