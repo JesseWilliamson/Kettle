@@ -12,6 +12,9 @@ export const marks = [
   ...["learnbetterLink", "account.json", "Go on without the account"],
 ];
 
+/** What esbuild has to know to drop that code from the worker, as next.config.ts has Next do for the rest. */
+export const deployed = { "process.env.NODE_ENV": '"production"', "process.env.LOCAL_SITE": '""', "process.env.DESKTOP_SITE": '""' };
+
 /** The files in a folder with any of it, without the packages they came with. */
 export function localCode(folder) {
   if (!existsSync(folder)) throw Error(`There is no ${folder} to look through.`);

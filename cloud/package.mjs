@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { refuseLocal } from "./local-only.mjs";
+import { deployed, refuseLocal } from "./local-only.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = join(root, ".next/standalone");
@@ -20,7 +20,7 @@ await build({
   target: "node22",
   minify: true,
   keepNames: true,
-  define: { "process.env.NODE_ENV": '"production"', "process.env.LOCAL_SITE": '""' },
+  define: deployed,
 });
 refuseLocal(app);
 copyFileSync(join(root, "cloud/run.sh"), join(app, "run.sh"));
