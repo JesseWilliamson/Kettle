@@ -214,14 +214,12 @@ recording is judged in the browser and stays there; the server gets the numbers
   The number for the whole phrase is added from five words on. The remark about
   tones goes away by itself when the judge fills `SpokenWord.tone`.
 - **No match.** Pronunciada sometimes takes a recording for another text and then
-  lowers every number. It did so with 8 of 29 recordings by two native speakers
-  (short Vietnamese phrases from Lingua Libre, December 2026), whatever the
-  loudness or the quiet around them, and the single sounds don't tell such a
-  mistake from a real one. Of one to six words cut out of two native Vietnamese
-  readings it missed 124 of 330, and none of 69 out of a French one: the language
-  seems to matter more than the length. So `isOther` (`lib/speech/scores.ts`) means no result:
-  the card and the summary show no numbers, nobody is told they were wrong, and
-  Claude reads that it is often the program's own mistake.
+  lowers every number, also for what natives say. Where the single sounds fit the
+  phrase after all, `lib/speech/doubt.ts` drops the doubt and gives the numbers of
+  the sounds ([SPEECH.md](SPEECH.md), "When the judge doubts"). What is left has no
+  result (`isOther` in `lib/speech/scores.ts`): the card and the summary show no
+  numbers, nobody is told they were wrong, and Claude reads that it can be the
+  program's own mistake.
 - **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
   back, so neither the graph nor the memory nor a pathway counts them as a mistake
   or a gap. They can still belong to a piece of a pathway (`piece`, `shown`), but
