@@ -10,6 +10,7 @@ import { StyleProvider } from "@/lib/figures/use-style";
 import { goTo, groupsFor, isPage, loadLab, needsLook, shelfOf, SHELVES, showing, useLab, usePlace, type Place } from "@/lib/lab";
 import type { LabDrawing } from "@/lib/schema/lab";
 import { Panel } from "./panel";
+import { Sounds } from "./sounds";
 import { Gallery, One } from "./stage";
 import { Teacher } from "./teacher";
 import { Tree } from "./tree";
@@ -29,7 +30,9 @@ export default function Lab() {
     <StyleProvider value={style}>
       <div className="grid h-dvh grid-cols-[256px_minmax(0,1fr)_clamp(336px,20vw,400px)] grid-rows-[minmax(0,1fr)] has-[>[data-tab=source]]:grid-cols-[256px_minmax(0,1fr)_max(400px,30vw)] max-[1100px]:grid-cols-[216px_minmax(0,1fr)] max-[1100px]:grid-rows-[minmax(0,1fr)_minmax(0,44%)] max-[1100px]:[&>nav]:row-span-2">
         <Tree place={place} drawings={drawings ?? []} />
-        {drawings && place ? (
+        {place?.at === "sounds" ? (
+          <Sounds />
+        ) : drawings && place ? (
           <Here place={place} drawings={drawings} />
         ) : (
           <main className="col-span-full col-start-2 grid place-content-center justify-items-center gap-3 text-muted-foreground" role="status">
@@ -54,7 +57,7 @@ function Here({ place, drawings }: { place: Place; drawings: LabDrawing[] }) {
   // Once all have been looked at the list stays, also when an option makes a drawing's last issue go.
   const looking = useLab((s) => (at === "issues" && drawings.some((d) => !s.drawn[d.id]) ? s.drawn : undefined));
   const shown = useMemo(() => {
-    if (isPage(at)) return [];
+    if (isPage(at) || at === "sounds") return [];
     if (one) return [one];
     if (at !== "issues") return drawings.filter((d) => shelfOf(d) === at);
     const all = useLab.getState().drawn;
@@ -64,6 +67,8 @@ function Here({ place, drawings }: { place: Place; drawings: LabDrawing[] }) {
   // A note that is saved changes the drawing, and the place it is about stays marked.
   useEffect(() => useLab.setState({ look: undefined }), [at, id]);
   const kinds = useMemo(() => [...new Set(shown.map((d) => d.kind))], [shown]);
+  // This page is only shown for drawings and the teacher.
+  if (at === "sounds") return null;
   if (isPage(at))
     return (
       <>
