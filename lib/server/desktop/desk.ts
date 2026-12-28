@@ -29,7 +29,7 @@ const Kept = z.discriminatedUnion("kind", [
   z.object({ id: Id, kind: z.literal("agent"), name: z.string(), agent: z.enum(["claude", "codex", "gemini", "opencode", "custom"]), command: z.string().optional(), models: z.array(Model), sees: z.boolean() }),
 ]);
 type Kept = z.infer<typeof Kept>;
-const Doc = z.object({ version: z.literal(1), connections: z.array(Kept), background: z.string().default("auto"), budgetUsd: z.number().min(0).max(10_000).default(20) });
+const Doc = z.object({ version: z.literal(1), connections: z.array(Kept), background: z.string().default("auto"), last: z.string().optional(), budgetUsd: z.number().min(0).max(10_000).default(20) });
 type Doc = z.infer<typeof Doc>;
 
 /** Where the companies are; tests put their own there. */
@@ -141,24 +141,28 @@ export function createDesk(places = PLACES) {
     return { ai: plainly(withOtherModels({} as Clients["ai"], () => router(c.id), () => true), "OpenRouter"), model };
   }
 
-  /** Who works in the background, for a job made for one of Claude's models. */
+  /** Whether using it costs nothing beyond what the person pays anyway. */
+  const covered = (id: string) => ["plan", "free"].includes(ownModel(id)?.price ?? "");
+  /**
+   * Who works in the background, for a job made for one of Claude's models.
+   * By itself never somebody who is billed by the request while anybody else is
+   * there: the model of the last chat, or another that costs nothing extra.
+   */
   function worker(asked: string): string {
     if (doc.background !== "auto" && isModel(doc.background) && offered().includes(doc.background)) return doc.background;
-    if (has("anthropic")) return asked;
+    if (doc.last && covered(doc.last)) return doc.last;
     const small = asked.startsWith("claude-haiku");
-    const models = own();
-    // Something that is billed by the request only when nothing else is there.
     const first = (list: OwnModel[]) => {
-      if (!list.length) return;
       const named = small ? [/haiku/i, /luna|flash|mini|lite/i] : [/sonnet/i, /terra|sol\b/i, /default/i];
       for (const name of named) {
         const version = (m: OwnModel) => Number(/\d+(\.\d+)?/.exec(m.name)?.[0] ?? 0);
         const [found] = list.filter((m) => name.test(m.name) || name.test(m.id)).sort((a, b) => version(b) - version(a));
         if (found) return found.id;
       }
-      return list[0].id;
+      return list[0]?.id;
     };
-    return first(models.filter((m) => m.price === "plan" || m.price === "free")) ?? (has("openrouter") ? (small ? "openai/gpt-6-luna" : "openai/gpt-6.1-terra") : first(models)) ?? asked;
+    const models = own();
+    return first(models.filter((m) => covered(m.id))) ?? (has("anthropic") ? asked : has("openrouter") ? (small ? "openai/gpt-6-luna" : "openai/gpt-6.1-terra") : (first(models) ?? asked));
   }
   const unpaid = (model?: string) => {
     // What isn't offered was asked for by the work in the background.
@@ -274,7 +278,14 @@ export function createDesk(places = PLACES) {
 
   return {
     /** Answers chats with the model that was chosen. */
-    chat: pass((model) => model),
+    chat: pass((model) => {
+      // Remembered for the work in the background, once it is one that is there.
+      if (model !== doc.last && offered().some((id) => id === model)) {
+        doc = { ...doc, last: model };
+        save();
+      }
+      return model;
+    }),
     /** Answers everything else. */
     work: pass(worker),
     unpaid,
@@ -292,7 +303,11 @@ export function createDesk(places = PLACES) {
         agents: await offers(at.folder),
         offered: offered(),
         own: own(),
-        background: { choice: doc.background === "auto" || !isModel(doc.background) ? "auto" : doc.background, now: doc.connections.length ? (has("anthropic") && doc.background === "auto" ? "Claude Haiku and Sonnet, with your Anthropic key" : (modelName(now) ?? "nothing yet") + (ownModel(now) ? ` (${ownModel(now)!.maker})` : "")) : "nothing yet" },
+        background: {
+          choice: doc.background === "auto" || !isModel(doc.background) ? "auto" : doc.background,
+          now: !doc.connections.length ? "nothing yet" : now === "claude-sonnet-5-6" && doc.background === "auto" ? "Claude Haiku and Sonnet" : (modelName(now) ?? "nothing yet") + (ownModel(now) ? ` (${ownModel(now)!.maker})` : ""),
+          costs: !!doc.connections.length && !covered(now),
+        },
         searches: !!has("anthropic"),
         budgetUsd: doc.budgetUsd,
         keychain: at.keychain,

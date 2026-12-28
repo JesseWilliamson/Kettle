@@ -177,7 +177,7 @@ function Connected({ c, own, edit }: { c: Connection; own: Desktop["own"]; edit:
 
 /** The work in the background, and the limit of the keys. */
 function Work({ desktop }: { desktop: Desktop }) {
-  const { background, offered, budgetUsd } = desktop;
+  const { background, offered, own, budgetUsd } = desktop;
   const [budget, setBudget] = useState(String(budgetUsd));
   const id = useId();
   const amount = budget.trim() === "" ? NaN : Number(budget);
@@ -188,7 +188,7 @@ function Work({ desktop }: { desktop: Desktop }) {
         <div className="flex flex-wrap items-center justify-between gap-3 px-[18px] py-4">
           <label htmlFor={id + "w"} className="min-w-[220px] flex-1">
             <span className="font-[550]">Who does it</span>
-            <span className={hint + " mt-0.5 block"}>Reading your notes, keeping the graph and checking facts. Now: {background.now}.</span>
+            <span className={hint + " mt-0.5 block"}>Reading your notes, keeping the graph and checking facts. Now: {background.now}, {background.costs ? "which costs money each time" : "at no extra cost"}. Chosen for you, it is the model you last chatted with, or another that costs nothing extra; a key only when there is nothing else.</span>
           </label>
           <select
             id={id + "w"}
@@ -199,7 +199,7 @@ function Work({ desktop }: { desktop: Desktop }) {
             <option value="auto">Choose for me</option>
             {offered.map((m) => (
               <option key={m} value={m}>
-                {modelName(m)}
+                {modelName(m)} · {["plan", "free"].includes(own.find((o) => o.id === m)?.price ?? "") ? "no extra cost" : "costs money"}
               </option>
             ))}
           </select>

@@ -36,8 +36,8 @@ export type Desktop = {
   /** What the model menu shows, in this order. */
   offered: ModelId[];
   own: OwnModel[];
-  /** Who does the work in the background: chosen, or found by itself. */
-  background: { choice: ModelId | "auto"; now: string };
+  /** Who does the work in the background: chosen, or found by itself. `costs`: each request is billed, or may be. */
+  background: { choice: ModelId | "auto"; now: string; costs: boolean };
   /** Whether what is connected can look things up on the web. */
   searches: boolean;
   /** The most that the keys may cost in a month (USD), by our own count. */

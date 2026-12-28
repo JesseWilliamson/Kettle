@@ -68,7 +68,7 @@ describe("a key", () => {
     await desk.connect({ kind: "anthropic", key: KEY });
     expect(sent).toMatchObject([{ path: "/v1/models?limit=1", key: "Bearer " + KEY }]);
     const state = await desk.state();
-    expect(state).toMatchObject({ connections: [{ kind: "anthropic", key: "kept" }], searches: true, background: { choice: "auto", now: expect.stringContaining("your Anthropic key") } });
+    expect(state).toMatchObject({ connections: [{ kind: "anthropic", key: "kept" }], searches: true, background: { choice: "auto", now: "Claude Haiku and Sonnet", costs: true } });
     expect(state.offered).toContain("claude-opus-5-6");
     expect(state.offered.every((m) => m.startsWith("claude-"))).toBe(true);
     expect(JSON.stringify(state) + files()).not.toContain(KEY);
@@ -168,6 +168,22 @@ describe("who works in the background", () => {
     expect(sent.at(-1)!.body).toMatchObject({ model: "openai/gpt-6.1-terra" });
     expect(sent.at(-1)!.body.fallbacks).toBeUndefined();
     expect(() => desk.set({ background: "claude-opus-5-6" })).toThrow("isn’t connected");
+  });
+  test("is by itself never the key while something without extra cost is there", async () => {
+    await desk.connect({ kind: "anthropic", key: KEY });
+    expect((await desk.state()).background).toMatchObject({ now: "Claude Haiku and Sonnet", costs: true });
+    await desk.connect({ kind: "agent", agent: "custom", name: "Mine", command });
+    const [small, large] = (await desk.state()).own;
+    expect((await desk.state()).background).toMatchObject({ now: "Small (Mine)", costs: false });
+    // The model of the last chat, unless that is billed.
+    await desk.chat.beta.messages.stream({ model: large.id, max_tokens: 9, messages: [{ role: "user", content: "Hi" }] } as any).finalMessage().catch(() => {});
+    expect((await desk.state()).background).toMatchObject({ now: "Large (Mine)", costs: false });
+    await say(desk.chat, "claude-opus-5-6");
+    expect((await desk.state()).background).toMatchObject({ now: "Small (Mine)", costs: false });
+    expect(desk.unpaid()).toBe(true);
+    desk.set({ background: "claude-opus-5-6" });
+    expect((await desk.state()).background).toMatchObject({ choice: "claude-opus-5-6", now: "Opus 5.6", costs: true });
+    expect(small.price).toBe("plan");
   });
   test("stops altogether when nothing is connected", async () => {
     await expect(say(desk.work, "claude-haiku-5-5")).rejects.toBeInstanceOf(LimitReached);
