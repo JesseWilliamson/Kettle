@@ -149,7 +149,8 @@ export function Conversation({ session, messageId }: { session: Session; message
                       skipped={!!next && !next.answer}
                       disabled={view.busy}
                       onSubmit={(answer, along) => {
-                        if (onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
+                        const { kind } = m.question!;
+                        if (kind !== "say" && kind !== "write" && onTheirWay(view.files)) return void toast("Your file is still on its way. Submit again in a moment.");
                         session.answer(answer, along);
                       }}
                     />
