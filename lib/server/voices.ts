@@ -83,13 +83,17 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
     }
     return settings(account);
   }
+  /** The voices in the account at ElevenLabs, or nothing when it doesn't say. */
+  async function present(chosen?: string) {
+    const ids = (within?: number) => list(within).then((voices) => voices.map((v) => v.id), () => undefined);
+    const there = await ids();
+    // Another of our servers may just have added it.
+    return chosen && there && !there.includes(chosen) ? ids(JUST_CHANGED_MS) : there;
+  }
   /** For reading a reply. Never fails: the default may work without a list. */
   async function reading(account: string) {
     const chosen = await document.read(account).then((doc) => doc.voice, () => undefined);
-    const ids = (within?: number) => list(within).then((voices) => voices.map((v) => v.id), () => undefined);
-    let there = await ids();
-    // Another of our servers may just have added it.
-    if (chosen && there && !there.includes(chosen)) there = await ids(JUST_CHANGED_MS);
+    const there = await present(chosen);
     // Stored ones were checked against the list when they were chosen.
     const voice = there ? pick(there, chosen) : (chosen ?? VOICE);
     return { voice, spare: voice === SPARE_VOICE ? VOICE : SPARE_VOICE };
@@ -140,10 +144,12 @@ export function createVoices({ s3, bucket, service = elevenlabs }: { s3: Storage
   }
   /** Who says a phrase of a language, the first that can: its own voice, or those
       that read replies. ElevenLabs' voices speak every language of its model, and
-      one of another language doesn't bring its accent along. */
+      one of another language doesn't bring its accent along. One that is gone isn't
+      asked: each time would use up a pass, though another has said the phrase already. */
   async function speaking(account: string, lang: string): Promise<string[]> {
-    const [{ voice, spare }, own] = await Promise.all([reading(account), learning(account).then((all) => all.find((l) => l.lang === lang)?.voice)]);
-    return [...new Set([...(own ? [own] : []), voice, spare])];
+    const own = (await learning(account)).find((l) => l.lang === lang)?.voice;
+    const [{ voice, spare }, there] = await Promise.all([reading(account), present(own)]);
+    return [...new Set([...(own && (!there || there.includes(own)) ? [own] : []), voice, spare])];
   }
   /** How the account learns a language: as chosen, or as it starts. */
   const accentFor = async (account: string, lang: string): Promise<string | undefined> => accentNamed(lang, (await learning(account)).find((l) => l.lang === lang)?.accent);

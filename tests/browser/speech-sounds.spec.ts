@@ -232,10 +232,97 @@ for (const width of [320, 1280])
     }
   });
 
+for (const scrolls of [false, true])
+  test("a card that grows " + (scrolls ? "leaves alone who has scrolled meanwhile" : "stays in sight"), async ({ open }) => {
+    const { page, tile, about } = await said(open, { ...speaking({ readings: [oneWordSaid] }), phone: true, width: 320, height: 700, phrase: oneWord });
+    await tile(/^ngang tone/).waitFor();
+    // Their own line is found after the card is there. Until the clock goes on it isn't.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await tile(/^ngang tone/).click();
+    const tone = about("the tone ngang");
+    const place = () => tone.evaluate((el) => ({ height: Math.round(el.getBoundingClientRect().height), below: Math.round(el.getBoundingClientRect().bottom - el.closest("[data-scroller]")!.getBoundingClientRect().bottom), at: Math.round(el.closest("[data-scroller]")!.scrollTop) }));
+    await expect.poll(async () => (await place()).below).toBeLessThanOrEqual(0);
+    if (scrolls) {
+      await tone.hover();
+      await page.mouse.wheel(0, -200);
+      await expect.poll(async () => (await place()).below).toBeGreaterThan(100);
+    }
+    const before = await place();
+    await page.clock.runFor(1000);
+    await expect.poll(async () => (await place()).height).toBeGreaterThan(before.height);
+    if (scrolls) {
+      await page.waitForTimeout(500);
+      expect((await place()).at).toBe(before.at);
+    } else await expect.poll(async () => (await place()).below).toBeLessThanOrEqual(0);
+  });
+
 test("reduced motion: the card is just there, and the dot stands at the end", async ({ open }) => {
   const { page, tile, about } = await said(open, { ...listening(), reducedMotion: "reduce" });
   await tile(/^huyền tone/).click();
   const dot = about("the tone huyền").locator("[data-dot]");
   await expect.poll(() => dot.evaluate((el: any) => (el.style.opacity === "1" ? Number(el.getAttribute("cx")) : 0))).toBeGreaterThan(180);
   expect(await running(page)).toBe(0);
+});
+
+test("before anybody speaks, the sounds of a phrase are a press away", async ({ open }) => {
+  const { page, card: c, db } = await askToSay(open, listening());
+  const asked: string[] = [];
+  page.on("request", (r) => void (r.url().endsWith("/v2/speech/sounds") && asked.push(r.postDataJSON().text)));
+  const more = c.root.getByRole("button", { name: "Sounds", exact: true });
+  await expect(more, "the card stays calm").toHaveAttribute("aria-expanded", "false");
+  await expect(c.root.getByRole("list")).toHaveCount(0);
+  await more.click();
+  const { tile, about } = sounds(c.root);
+  await expect(c.root.getByRole("list", { name: "Sounds in Xin" }).getByRole("button")).toHaveText(["/s/s", "/i/ee", "/n/n", "nganglevel"]);
+  await c.root.getByRole("radio", { name: "chào", exact: true }).check({ force: true });
+  await expect(tile(/^light ch/), "nothing is scored yet").toHaveAccessibleName("light ch");
+  await tile("light ch").click();
+  await expect(about("light ch")).toContainText("written ch, tr");
+  await expect.poll(() => count(page)).toBe(1);
+  await tile("huyền tone, sinking, not judged").click();
+  await expect(about("the tone huyền")).not.toContainText("pitch");
+  expect(asked, "once for all of it").toEqual(["Xin chào anh"]);
+
+  // The result has them with their scores.
+  await c.record.click();
+  await speak(page);
+  await c.send.waitFor();
+  await expect(more).toHaveCount(0);
+  await expect(c.root.getByRole("list", { name: "Sounds in chào" })).toHaveCount(1);
+  await expect(tile("light ch, 38 %, not clear yet")).toBeVisible();
+  expect(asked, "judging needed the same").toHaveLength(1);
+});
+
+test("a sound that only a word has is heard in that word, without fetching what judges", async ({ open }) => {
+  const phrase = { lang: "vi", text: "một", meaning: "one" };
+  const { page, card: c, db } = await askToSay(open, { ...listening(), phrase });
+  await page.evaluate(() => {
+    const { Worker } = window;
+    window.Worker = function (...now: [any, any]) {
+      (window as any).__workers = [...((window as any).__workers ?? []), now[1]?.name];
+      return new Worker(...now);
+    } as any;
+  });
+  await c.root.getByRole("button", { name: "Sounds", exact: true }).click();
+  const { tile, about } = sounds(c.root);
+  await expect(c.root.getByRole("radio"), "one word needs no choosing").toHaveCount(0);
+  await tile("t, kept shut").click();
+  await expect(about("t, kept shut").getByRole("button", { name: "Hear it in a word" })).toBeVisible();
+  await expect.poll(() => db.said).toEqual(["vi: một"]);
+  expect(await page.evaluate(() => (window as any).__workers ?? [])).not.toContain("Ear");
+});
+
+test("when the sounds can't be had it says so, and in a reply they are there too", async ({ open }) => {
+  const { page, phrase, about, practice: c } = await teach(open, { ...listening(), allowErrors: [/503/] });
+  let down = true;
+  await page.route("**/v2/speech/sounds", (route) => (down ? route.fulfill({ status: 503, json: { error: "The sounds of this phrase can’t be worked out right now." } }) : route.fallback()));
+  await phrase("xin chào anh").click();
+  await about.getByRole("button", { name: "Practise" }).click();
+  await c.root.getByRole("button", { name: "Sounds", exact: true }).click();
+  await expect(c.root.getByRole("alert")).toContainText("can’t be worked out right now");
+  down = false;
+  await c.root.getByRole("button", { name: "Try again" }).click();
+  await expect(sounds(c.root).tile("ee")).toBeVisible();
+  await expect(c.root.getByRole("alert")).toHaveCount(0);
 });

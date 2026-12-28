@@ -19,6 +19,7 @@ import { type Practice, type PracticeTrouble, usePractice } from "@/lib/speech/p
 import { percent, SHORT, tonesOpen, verdict } from "@/lib/speech/scores";
 import { dirOf, ListenButton, ScoreDetails, sizeOf, SoundIcon, Sounds, voiceTrouble, Words } from "./parts";
 import { RecordingLine } from "./recording";
+import { SoundsBefore } from "./sounds-before";
 
 export type SayCardProps = {
   phrase: Phrase;
@@ -77,6 +78,7 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
   const id = useId();
   const [silent, setSilent] = useState<string>();
   const [details, setDetails] = useState(false);
+  const [looking, setLooking] = useState(false);
   const speaks = useSpeaks(phrase.lang);
   const button = useRef<HTMLButtonElement>(null);
   const live = stage === "recording";
@@ -97,6 +99,8 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
   const size = sizeOf(phrase.text);
   const word = reading?.words[practice.word];
   const said = reading && verdict(phrase.lang, reading, practice.before);
+  /** Until there's a result, which shows them with their scores. */
+  const unsaid = able && !reading;
   return (
     <div
       className={cn(inner, "relative")}
@@ -187,22 +191,20 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
           </div>
         </div>
       )}
-      {/* Before a phrase is practised there can be nothing in it. */}
-      <div className={cn("mt-3 flex min-h-[38px] flex-wrap items-center gap-x-2 gap-y-2.5 pointer-coarse:min-h-11", onClose && !reading && !strange && ear.at !== "loading" && (stage === "before" || live) && "hidden")}>
-        <div className="mr-auto min-w-0 text-[12.5px] leading-[1.45] text-muted-foreground">
+      {/* Before a phrase is practised that can't be judged there can be nothing in it. */}
+      <div className={cn("mt-3 flex min-h-[38px] flex-wrap items-center gap-x-2 gap-y-2.5 pointer-coarse:min-h-11", onClose && !able && !strange && (stage === "before" || live) && "hidden")}>
+        <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+          {unsaid && (
+            <Opens open={looking} controls={id + "sounds"} disabled={live} onPress={() => setLooking(!looking)}>
+              Sounds
+            </Opens>
+          )}
           {stage === "judging" || ear.at === "loading" ? (
             <Getting ear={ear} judging={stage === "judging"} />
           ) : reading && after ? (
-            <button
-              type="button"
-              aria-expanded={details}
-              aria-controls={id + "details"}
-              className="-ml-1.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-[3px] font-[550] outline-offset-1 hover:bg-secondary hover:text-foreground pointer-coarse:min-h-11"
-              onClick={() => setDetails(!details)}
-            >
+            <Opens open={details} controls={id + "details"} onPress={() => setDetails(!details)}>
               Score details
-              <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-[rotate] duration-160", details && "rotate-180")} />
-            </button>
+            </Opens>
           ) : strange && stage === "before" ? (
             <ViewLink to={{ view: "settings", section: "languages" }} className="fa-say-choose -ml-1.5 inline-flex items-center rounded-sm px-1.5 py-[3px] font-[550] outline-offset-1 hover:bg-secondary hover:text-foreground pointer-coarse:min-h-11">
               Choose a voice for {languageName(phrase.lang)}
@@ -228,10 +230,32 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
         </div>
       </div>
       {details && reading && after && <ScoreDetails id={id + "details"} lang={phrase.lang} reading={reading} long={practice.long} />}
+      {/* While they speak nothing else may be heard. */}
+      {looking && unsaid && (
+        <div inert={live} className={cn("transition-opacity duration-160", live && "opacity-35")}>
+          <SoundsBefore id={id + "sounds"} phrase={phrase} />
+        </div>
+      )}
       <span className="sr-only" role="status">
         {live ? "Recording. It stops by itself, or press Enter to stop and Escape to cancel." : stage === "judging" ? "Judging." : after && said ? said + " Phrase " + percent(reading.prob) + "." : ""}
       </span>
     </div>
+  );
+}
+/** A quiet button that opens something below it. */
+function Opens({ open, controls, disabled, onPress, children }: { open: boolean; controls: string; disabled?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      className="-ml-1.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-[3px] font-[550] outline-offset-1 hover:not-disabled:bg-secondary hover:not-disabled:text-foreground disabled:opacity-50 pointer-coarse:min-h-11"
+      onClick={onPress}
+    >
+      {children}
+      <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-[rotate] duration-160 motion-reduce:transition-none", open && "rotate-180")} />
+    </button>
   );
 }
 const action = "h-[38px] px-[18px] font-semibold transition-[background-color,color,scale] active:not-disabled:scale-97 pointer-coarse:h-11";

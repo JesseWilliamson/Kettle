@@ -743,7 +743,7 @@ const routes = {
   "/v2/voice/learning": (db, { change = {} }) => [200, learn(db, change)],
   "/v2/voice/say": (db, { lang, text, questionId }) => (db.said.push(questionId ? "question: " + questionId : lang + ": " + text), [200, silence]),
   "/v2/words": (db, { lang, change }) => (change && changeWords(db, lang, change), [200, listOf(db, lang)]),
-  "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text) => ({ text })) } }],
+  "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text: string) => ({ text, syllables: [{ tone: null, phones: (sounds[text.toLowerCase()] ?? []).map((ipa) => ({ ipa, alts: [] })) }] })) } }],
   "/v2/speech/files": (_db, { lang }) => [200, { model: "/model", language: "/" + lang, judge: "pronunciada 1.6.0 · " + lang }],
   "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
   "/v2/usage": (db) => [200, usage(db)],
@@ -983,3 +983,5 @@ export async function mock(
     },
   );
 }
+/** What a few words are made of, as the server works it out. Words without any are not in a target. */
+const sounds: Record<string, string[]> = { xin: ["s", "i", "n"], chào: ["tɕ", "aː", "w"], anh: ["a", "ŋ"], nghiêng: ["ŋ", "iə", "ŋ"], một: ["m", "o", "t̚"] };

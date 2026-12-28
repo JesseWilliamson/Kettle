@@ -1,13 +1,13 @@
 // The sounds of a phrase, which the judge in the browser compares a recording
-// with. Python works them out (cloud/sounds), once for each phrase: they are kept
-// for everyone, under a key that only the phrase itself gives. The text is
-// somebody's own, so it is never logged. See cloud/SPEECH.md.
+// with. Python works them out (cloud/sounds), once for each phrase of an account.
+// They are kept under a key that only both together give: how fast they come would
+// else tell others what somebody practises. The text is never logged. See
+// cloud/SPEECH.md.
 import { createHash } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { JUDGED, PRONUNCIADA, type Target } from "@/lib/speech/judged";
 import type { Clients, Storage } from "./clients";
 import { Invalid, Unavailable } from "./errors";
-import { services } from "./services";
 
 /** Longer ones aren't said in one go. Phrase in lib/schema/speech.ts has the same. */
 const MOST_CHARACTERS = 200;
@@ -15,7 +15,7 @@ const MOST_CHARACTERS = 200;
 const MOST_WORDS = 60;
 const KEPT = 500;
 /** Part of the key: raise it when the same phrase gives other sounds than before. */
-const RULES = "1";
+const RULES = "2";
 
 /** Which sounds come first. The rules for Vietnamese know two: Hanoi's, unless a
     southern accent is asked for. Saigon's are accepted then as well, and the
@@ -65,13 +65,13 @@ export function createSounds({ s3, bucket, read, own = () => false }: {
 
   /** Throws Invalid when the text can't be read aloud, and Unavailable when that
       can't be found out now. Both have words for the person. */
-  return function sounds(lang: string, accent: string | undefined, text: string): Promise<Target> {
+  return function sounds(account: string, lang: string, accent: string | undefined, text: string): Promise<Target> {
     if (!JUDGED.includes(lang)) return Promise.reject(new Invalid("How that language is said can’t be judged."));
     const said = text.toWellFormed().normalize("NFC").replace(/[\p{Cc}\s]+/gu, " ").trim();
     if (!said) return Promise.reject(new Invalid("There’s nothing in that to say aloud."));
     if (said.length > MOST_CHARACTERS) return Promise.reject(new Invalid(`That’s too long to say in one go. Keep it under ${MOST_CHARACTERS} characters.`));
     const request = { text: said, lang, accent: orderOf(lang, accent) };
-    const key = createHash("sha256").update(JSON.stringify([RULES, PRONUNCIADA, lang, request.accent, said])).digest("hex");
+    const key = createHash("sha256").update(JSON.stringify([RULES, account, PRONUNCIADA, lang, request.accent, said])).digest("hex");
     const known = kept.get(key);
     kept.delete(key);
     const target = known ?? work(request, key);
@@ -81,6 +81,3 @@ export function createSounds({ s3, bucket, read, own = () => false }: {
     return target;
   };
 }
-
-/** The sounds of a text in one of the languages that can be judged. */
-export const sounds = (lang: string, accent: string | undefined, text: string) => services().sounds(lang, accent, text);

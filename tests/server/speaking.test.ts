@@ -203,6 +203,27 @@ test("a voice that was withdrawn is stood in for, and what fails costs nothing",
   expect((await usage()).characters).toBe(8);
 });
 
+test("a voice that somebody else took out is asked no more, and what another said in its place is kept", async () => {
+  await learn({ lang: "vi", voice: HIEN });
+  expect((await ask("remove", { voice: HIEN }, someoneElse)).status).toBe(200);
+  for (let i = 0; i < 3; i++) expect((await ask("say", { lang: "vi", text: "tạm biệt" })).body).toBe("mp3 tạm biệt");
+  expect(to("text-to-speech").map((c) => c.path.split(/[/?]/)[1])).toEqual([VOICE]);
+  await services().usage.recordModel(account, { cost: 1000 }, "x");
+  expect((await ask("say", { lang: "vi", text: "tạm biệt" })).status, "without the budget too").toBe(200);
+});
+
+test("a long phrase is charged in full, and so is one that came too late", async () => {
+  const text = "Xin chào. ".repeat(60).trim();
+  expect((await ask("say", { lang: "vi", text })).status).toBe(200);
+  expect((await usage()).characters).toBe(text.length);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  answers["text-to-speech/"] = () => {
+    throw new DOMException("", "TimeoutError");
+  };
+  expect((await ask("say", { lang: "vi", text: "tạm biệt" })).status).toBe(503);
+  expect((await usage()).characters).toBe(text.length + 8);
+});
+
 test("with the budget used up nothing new is said, but what was said still is", async () => {
   await ask("say", { lang: "vi", text: "xin chào" });
   await services().usage.recordModel(account, { cost: 1000 }, "x");
