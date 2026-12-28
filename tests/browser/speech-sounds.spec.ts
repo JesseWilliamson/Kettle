@@ -3,7 +3,8 @@
 // and the ear is scripted (tests/support/ear.ts); recordings and hums are real.
 import type { Page } from "@playwright/test";
 import { expect, noOverflow, test } from "../support/app";
-import { arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, greeted, japanese, japaneseSaid, learner, listenIn, oneWord, oneWordSaid, played, speak, speaking, teach } from "../support/ear";
+import { arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, greeted, japanese, japaneseSaid, learner, oneWord, oneWordSaid, speak, speaking, teach } from "../support/ear";
+import { listenIn, played } from "../support/speech";
 import inventory from "../../lib/speech/sounds/inventory.json" with { type: "json" };
 import { aboutSound, aboutTones } from "../../lib/speech/sounds";
 import { tone } from "../../lib/speech/tones";
@@ -212,6 +213,7 @@ for (const width of [320, 1280])
     for (const [phrase, reading] of [[bonjour, bonjourSaid], [arabic, arabicSaid], [japanese, japaneseSaid], [oneWord, oneWordSaid]] as const) {
       const { page, card: c, tile } = await said(open, { ...speaking({ readings: [reading] }), ...(width < 700 && { phone: true }), width, height: 700, phrase });
       const tiles = c.root.getByRole("list", { name: /^Sounds in/ }).getByRole("button");
+      await tiles.first().waitFor();
       for (const at of await tiles.all()) {
         await at.click();
         await c.root.getByRole("group", { name: /^About/ }).waitFor();
