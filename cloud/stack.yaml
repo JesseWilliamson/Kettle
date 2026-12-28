@@ -310,6 +310,8 @@ Resources:
       Architectures: [arm64]
       Handler: run.sh
       Layers: [!Ref WebAdapterLayer]
+      # A ceiling on what a flood of requests can cost. A page load needs about 40.
+      ReservedConcurrentExecutions: 100
       Timeout: 20
       MemorySize: 1024
       Environment:
@@ -353,6 +355,8 @@ Resources:
       Architectures: [arm64]
       Handler: run.sh
       Layers: [!Ref WebAdapterLayer]
+      # Its address is open to all, without the throttle of the API: replies at once, at most.
+      ReservedConcurrentExecutions: 10
       Timeout: 300
       MemorySize: 1024
       Environment:
@@ -393,6 +397,7 @@ Resources:
       Runtime: nodejs22.x
       Architectures: [arm64]
       Handler: worker.worker
+      ReservedConcurrentExecutions: 10
       Timeout: 900
       MemorySize: 1024
       Environment:
