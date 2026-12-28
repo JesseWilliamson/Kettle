@@ -47,7 +47,7 @@ export function hold(folder: string, built: boolean) {
       break;
     } catch (e: any) {
       const other = holder(folder);
-      if (e.code !== "EEXIST" || other || tries) throw other ? Error(`Another server (process ${other.pid}) has the data in ${folder}. Stop it first, or set FILLAMENT_DEV_DATA to another folder.`) : e;
+      if (e.code !== "EEXIST" || other || tries) throw other ? Error(`Another server (process ${other.pid}) has the data in ${folder}. Stop it first, or set LEARNBETTER_DEV_DATA to another folder.`) : e;
       rmSync(file, { force: true });
     }
   }

@@ -51,7 +51,7 @@ const PAD = Buffer.from("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9F
 export function makePdf({ pages, outline = [], password }: PdfOptions): Buffer {
   const objects: (Buffer | string)[] = [];
   const add = (body: Buffer | string = "") => objects.push(body);
-  const id = createHash("md5").update("fillament test").digest();
+  const id = createHash("md5").update("learnbetter test").digest();
   // The oldest protection there is, which every reader knows.
   const padded = Buffer.concat([Buffer.from(password ?? "", "latin1"), PAD]).subarray(0, 32);
   const owner = rc4(md5(padded).subarray(0, 5), padded);

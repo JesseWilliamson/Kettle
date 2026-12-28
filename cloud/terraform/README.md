@@ -1,4 +1,4 @@
-# Fillament on Terraform
+# Learnbetter on Terraform
 
 This directory is the entry point for the Sydney web app. Use this workflow instead of deploying the CloudFormation template by hand. Terraform owns a private release bucket, the Lambda ZIP object, one stack, the regional HTTPS certificate and the API Gateway domain mappings. CloudFormation owns API Gateway, Lambda, logs, IAM and encrypted snapshots. The Neon project, email settings, Factory and bot computers remain separate.
 
@@ -39,14 +39,11 @@ Only add a member after approval. Provision the account through Neon administrat
 
 Run `terraform test` and review the deployment plan. When a stack update leaves the API ID unknown during planning, Terraform can propose replacing both domain mappings. For an in-place update with an unchanged API, review and apply a saved plan targeting `aws_cloudformation_stack.notes`, then run a full plan and verify no drift remains. Test rejected sign-in attempts, the registration hook, and an approved session on both origins. A rollback must preserve the access checks.
 
-## Namecheap and Neon
+## The name and Neon
 
-The certificate and both API Gateway mappings are regional in Sydney. The DNS zone remains on Namecheap BasicDNS.
+learnbetter.dev is registered at Namecheap, whose nameservers for it are those of its Route 53 zone. `domain.tf` puts everything else there: the certificate and its renewal, and the addresses of the bare name and www. www leads to the bare name.
 
-- Keep both ACM validation CNAMEs. The names and values are in `terraform output -json certificate_dns`. Namecheap appends the zone name to the Host field, so enter just the underscore label for the root record and the underscore label plus `.www` for the other.
-- For a first deployment, request the certificate first with a reviewed plan targeting `aws_acm_certificate.site`, add its validation records, then run the full plan. The mappings wait for ACM to issue the certificate.
-- Read `terraform output -json dns_targets`. Point the Namecheap ALIAS for `@` at the root target and the CNAME for `www` at the www target. Use hostnames without URL schemes. Leave mail records alone.
-- Trust the exact `https://fillament.xyz` and `terraform output -raw site` origins in Neon Auth. The API remains usable for people who need to sync or export work from its browser storage. The www host redirects to the root domain.
+- Trust the exact `https://learnbetter.dev` and `terraform output -raw site` origins in Neon Auth. The API remains usable for people who need to sync or export work from its browser storage. The www host redirects to the root domain.
 - Verify `terraform output -raw public_site`, both HTTPS addresses, `/health`, login and account isolation. Verify encrypted sync using a test account. The automated tests use synthetic identities and storage.
 
 ## Interactive pages

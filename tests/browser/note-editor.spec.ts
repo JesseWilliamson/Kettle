@@ -371,7 +371,7 @@ test("title, tags and icon are properties of the note", async ({ open }) => {
   await text("---\nsource: me\nicon: 🚀\n---\nWords");
 });
 
-test("what Fillament has is shown in a note", async ({ open }) => {
+test("what Learnbetter has is shown in a note", async ({ open }) => {
   const db = seed();
   const other = sourceId("Maths/Primes.md");
   const { page, ui, type, press, now } = await note(open, "", { db });

@@ -26,7 +26,7 @@ export async function builtPage(): Promise<Site> {
   const html = readFileSync(join(import.meta.dirname, "../../dist/index.html"), "utf8")
     .replace(
       "<head>",
-      `<head><meta name="slate-site" content="accounts"><meta name="fillament-ai" content="1"><meta name="slate-account" content="${account}">`,
+      `<head><meta name="slate-site" content="accounts"><meta name="learnbetter-ai" content="1"><meta name="slate-account" content="${account}">`,
     )
     .replace(/connect-src blob:[^;]*;/, "connect-src 'self' blob:;")
     .replace("worker-src blob:", "worker-src 'self' blob:");

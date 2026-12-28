@@ -15,7 +15,7 @@ export function frontMetadata(path: string, title: string, description: string):
     description,
     metadataBase: origin ? new URL(origin) : null,
     alternates: { canonical: path },
-    openGraph: { type: "website", siteName: "Fillament", url: path, title, description, images: [{ url: "/images/home.png", width: 1200, height: 630, alt: "Fillament. An AI teacher that asks before it explains." }] },
+    openGraph: { type: "website", siteName: "Learnbetter", url: path, title, description, images: [{ url: "/images/home.png", width: 1200, height: 630, alt: "Learnbetter. An AI teacher that asks before it explains." }] },
     twitter: { card: "summary_large_image" },
   };
 }
@@ -40,7 +40,7 @@ export const FrontTheme = ({ nonce, account }: { nonce?: string; account?: strin
 // `data-look` is for what is drawn on the page (components/home/look.ts).
 const script = (account?: string) => `(function () {
   var root = document.documentElement, light = matchMedia("(prefers-color-scheme: light)"), look;
-  try { look = ${account ? `JSON.parse(localStorage.getItem(${JSON.stringify(scopeOf(account) + "fillament:appearance")})) || { theme: "dark" }` : "null"}; } catch (e) {}
+  try { look = ${account ? `JSON.parse(localStorage.getItem(${JSON.stringify(scopeOf(account) + "learnbetter:appearance")})) || { theme: "dark" }` : "null"}; } catch (e) {}
   look = look || { theme: "system" };
   function show() { root.dataset.theme = look.theme === "system" ? (light.matches ? "light" : "dark") : look.theme === "light" ? "light" : "dark"; }
   root.dataset.look = JSON.stringify(look);
@@ -52,7 +52,7 @@ const script = (account?: string) => `(function () {
 export const FrontHeader = ({ home, children }: { /** This is the home page. */ home?: boolean; children: ReactNode }) => {
   const name = (
     <>
-      <Logo /> Fillament
+      <Logo /> Learnbetter
     </>
   );
   const look = "flex items-center gap-2.5 text-base font-semibold";

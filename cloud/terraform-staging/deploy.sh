@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Fillament and deploys it to the kettle-notes-staging stack only.
+# Builds Learnbetter and deploys it to the kettle-notes-staging stack only.
 # --plan stops after the checked plan.
 set -euo pipefail
 case "${1:-}" in "" | --plan) ;; *) echo "Usage: deploy.sh [--plan]" >&2; exit 2 ;; esac
@@ -59,7 +59,7 @@ expect "health" "$(code --retry 5 --retry-all-errors "$site/health")" 200
 expect "no password" "$(open "$site/auth/login")" 401
 expect "wrong password" "$(open -u staging:wrong "$site/")" 401
 expect "sign-in page" "$(code --compressed "$site/auth/login")" 200
-grep -q "Welcome to Fillament" "$tmp/body"
+grep -q "Welcome to Learnbetter" "$tmp/body"
 expect "signed-out session" "$(code "$site/v1/session")" 401
 expect "signed-out graph" "$(code -H "origin: $site" --json '{}' "$site/v2/graph")" 401
 expect "signed-out chat" "$(open -H "origin: $site" --json '{}' "$(tf output -raw chat_url)chat")" 401

@@ -240,7 +240,7 @@ test("closing the tab in the middle is remembered, and the file goes on from the
   await page.getByText("Formulas and pictures, 2 of 2").waitFor();
   page.on("dialog", (d) => void d.accept());
   await page.reload();
-  await page.getByText("Fillament was closed while it was reading a PDF. Choose the file again to go on.").waitFor();
+  await page.getByText("Learnbetter was closed while it was reading a PDF. Choose the file again to go on.").waitFor();
   expect(db.imports).toEqual([]);
   hold = false;
   const before = asked;

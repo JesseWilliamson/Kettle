@@ -29,12 +29,12 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
   }
   return (
     <>
-      <meta name="fillament-account" content={who.account} />
-      <meta name="fillament-name" content={displayName(who)} />
-      <meta name="fillament-chat" content={chatEnabled() ? "1" : ""} />
-      <meta name="fillament-voice" content={voiceHost()} />
-      <meta name="fillament-models" content={otherModels() ? "1" : ""} />
-      <meta name="fillament-interactive" content={interactiveUrl()} />
+      <meta name="learnbetter-account" content={who.account} />
+      <meta name="learnbetter-name" content={displayName(who)} />
+      <meta name="learnbetter-chat" content={chatEnabled() ? "1" : ""} />
+      <meta name="learnbetter-voice" content={voiceHost()} />
+      <meta name="learnbetter-models" content={otherModels() ? "1" : ""} />
+      <meta name="learnbetter-interactive" content={interactiveUrl()} />
       <script
         nonce={request.get("x-nonce") ?? undefined}
         suppressHydrationWarning
@@ -47,9 +47,9 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
 
 /** Names the tab until the app does (components/shell/app.tsx), and sets the
     theme before the first paint; lib/appearance.ts does the rest. */
-const atOnce = (scope: string) => `document.title = "Fillament";
+const atOnce = (scope: string) => `document.title = "Learnbetter";
 try {
-  var theme = (JSON.parse(localStorage.getItem(${JSON.stringify(scope + "fillament:appearance")})) || {}).theme;
+  var theme = (JSON.parse(localStorage.getItem(${JSON.stringify(scope + "learnbetter:appearance")})) || {}).theme;
   if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   if (theme === "light") document.documentElement.dataset.theme = "light";
 } catch (e) {}`;

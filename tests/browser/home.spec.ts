@@ -19,39 +19,39 @@ test("is what someone who isn't signed in gets, and the sign-in page everywhere 
   for (const at of ["/", "/home"]) {
     const { page } = await visit(at);
     await expect(title(page)).toHaveText(claim);
-    await expect(page).toHaveTitle("Fillament · " + claim);
+    await expect(page).toHaveTitle("Learnbetter · " + claim);
     // The page is the same at both, and says which address is its own.
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", /^http:\/\/127\.0\.0\.1:\d+\/?$/);
     await expect(page.getByRole("banner").getByText("Invite-only for now")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Fillament is invite-only for now" })).toBeAttached();
+    await expect(page.getByRole("heading", { name: "Learnbetter is invite-only for now" })).toBeAttached();
     for (const link of await page.getByRole("link", { name: "Sign in" }).all()) await expect(link).toHaveAttribute("href", "/auth/login");
-    await expect(page.getByRole("link", { name: "Open Fillament" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open Learnbetter" })).toHaveCount(0);
   }
   const signIn = async (at: string, signedIn?: "over") => {
     const { page } = await visit(at, { signedIn });
-    await expect(title(page), at).toHaveText("Welcome to Fillament");
-    await expect(page, at).toHaveTitle("Sign in · Fillament");
+    await expect(title(page), at).toHaveText("Welcome to Learnbetter");
+    await expect(page, at).toHaveTitle("Sign in · Learnbetter");
     expect(page.url(), at).toBe(site.origin + "/auth/login");
   };
   for (const at of ["/graph", "/library", "/settings/usage", "/c/c_000000000000"]) await signIn(at);
-  // Someone who was signed in knows what Fillament is.
+  // Someone who was signed in knows what Learnbetter is.
   for (const at of ["/", "/graph"]) await signIn(at, "over");
 });
 
 test("signed in, / is the app and /home is still there", async ({ visit, open }) => {
   const { ui, page: app } = await open();
   await expect(ui.message).toBeVisible();
-  await expect(app).toHaveTitle("New chat · Fillament");
+  await expect(app).toHaveTitle("New chat · Learnbetter");
   const { page } = await visit("/home", { signedIn: true });
   await expect(title(page)).toHaveText(claim);
   await expect(page.getByText(/invite-only/i)).toHaveCount(0);
-  for (const link of await page.getByRole("link", { name: "Open Fillament" }).all()) await expect(link).toHaveAttribute("href", "/");
+  for (const link of await page.getByRole("link", { name: "Open Learnbetter" }).all()) await expect(link).toHaveAttribute("href", "/");
 });
 
 test("a shared link shows its title, its words and a picture that exists", async ({ visit, site }) => {
   const { page } = await visit("/");
   const says = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`).getAttribute("content");
-  expect(await says("og:title")).toBe("Fillament · " + claim);
+  expect(await says("og:title")).toBe("Learnbetter · " + claim);
   expect(await says("og:description")).toBe(await says("description"));
   expect(await says("twitter:card")).toBe("summary_large_image");
   const picture = await page.request.get((await says("og:image"))!);

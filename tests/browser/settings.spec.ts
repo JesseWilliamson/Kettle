@@ -53,7 +53,7 @@ test("an agent's token is shown once and can be revoked", async ({ open }) => {
   await page.getByLabel("Access").selectOption("write");
   await create.click();
   await page.getByText("Copy the token for Codex now. It is not shown again.").waitFor();
-  await page.getByText(/claude mcp add --transport http fillament .*Bearer fa_secret/).waitFor();
+  await page.getByText(/claude mcp add --transport http learnbetter .*Bearer fa_secret/).waitFor();
   await page.getByRole("button", { name: "Copy Token" }).click();
   await expect(page.getByRole("button", { name: "Copy Token" })).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("fa_secret");

@@ -21,7 +21,7 @@ test("what is copied here comes back whole", () => {
   const slice = doc.slice(0, doc.content.size);
   const text = textOf(slice);
   expect(text).toBe(note);
-  expect(writeBlocks(blocksFrom({ html: "<p data-fillament-note></p>", text }))).toBe(note);
+  expect(writeBlocks(blocksFrom({ html: "<p data-learnbetter-note></p>", text }))).toBe(note);
 });
 test("pasting goes where the cursor is", () => {
   const paste = (note: string, text: string) => {

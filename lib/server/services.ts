@@ -396,8 +396,8 @@ function build(clients: Clients) {
 export type Services = ReturnType<typeof build>;
 
 // Kept on globalThis so every route shares it, also across hot reloads.
-const held = globalThis as { fillamentServices?: Services };
-export const services = () => (held.fillamentServices ??= build(productionClients()));
+const held = globalThis as { learnbetterServices?: Services };
+export const services = () => (held.learnbetterServices ??= build(productionClients()));
 /** Tests and local dev bring their own clients. */
 export const useClients = (clients: Partial<Clients>) =>
-  (held.fillamentServices = build({ ...productionClients(), ...clients }));
+  (held.learnbetterServices = build({ ...productionClients(), ...clients }));

@@ -1,6 +1,6 @@
-# Design brief: AI-made interactive diagrams in Fillament
+# Design brief: AI-made interactive diagrams in Learnbetter
 
-**Repository:** https://github.com/JesseWilliamson/kettle (the product is called Fillament)
+**Repository:** https://github.com/JesseWilliamson/kettle (the product is called Learnbetter)
 **Written against:** commit `22cc0f0`, 26 December 2026. If the code has moved on, trust the code and tell the owner what differs.
 **Read first:** `CLAUDE.md`, `cloud/TEACHER.md`, `cloud/GRAPH.md`, `cloud/ai.mjs`
 
@@ -12,7 +12,7 @@ A user says "teach me X" and Claude can include an interactive page made for tha
 
 ### What good looks like
 - **Novel:** topics are never limited to a list of diagram types.
-- **Consistent:** every page looks and behaves like part of Fillament.
+- **Consistent:** every page looks and behaves like part of Learnbetter.
 - **Checked:** broken or blank pages never reach the learner.
 - **Correct:** the page is tested against facts stated before it was written.
 - **Safe:** generated code can't read the account, use the network or hang the app.
@@ -127,7 +127,7 @@ kit.state(extra?)                            // controls plus values the page co
 kit.ready()                                  // call after the first draw
 ```
 
-- Expose Fillament's look as CSS variables, taken from `ui/app/app.css`: `--bg`, `--raised`, `--line`, `--text`, `--muted`, `--accent`, `--danger`, `--ok`, `--font` and `--r`. Support light and dark.
+- Expose Learnbetter's look as CSS variables, taken from `ui/app/app.css`: `--bg`, `--raised`, `--line`, `--text`, `--muted`, `--accent`, `--danger`, `--ok`, `--font` and `--r`. Support light and dark.
 - Controls work by keyboard and touch, have labels, and respect reduced motion.
 - Later, add `dsviz` (the owner's MIT-licensed diagram library). **npm has 2.1.0, which lacks the `dsviz/plot`-style imports in the 3.1.0 source**, so it must be published first.
 
@@ -137,7 +137,7 @@ Treat all generated code as hostile. Everything in this section marked *tested* 
 
 ### Required layers
 1. **Frame:** `<iframe sandbox="allow-scripts">`. Never add `allow-same-origin`. *Tested: the page couldn't read the parent or storage.*
-2. **Separate site:** serve one static loader page from a different registrable domain. A subdomain of `fillament.xyz` doesn't count, because browsers treat it as the same site.
+2. **Separate site:** serve one static loader page from a different registrable domain. A subdomain of `learnbetter.dev` doesn't count, because browsers treat it as the same site.
 3. **Policy on the loader's response:**
    `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-ancestors <app origin>`
    *Tested (without `font-src`): fetches and image requests were blocked.*

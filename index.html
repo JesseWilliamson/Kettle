@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
     <meta name="theme-color" content="#1c1c1c" />
     <link rel="icon" type="image/svg+xml" href="/hosted/slate.svg?inline" />
-    <title>Fillament</title>
+    <title>Learnbetter</title>
     <style>
       html { background: #1c1c1c; }
       html[data-theme="light"] { background: #ffffff; }
@@ -15,7 +15,7 @@
       try {
         var account = document.querySelector('meta[name="slate-account"]');
         var scope = account && /^[a-f0-9]{64}$/.test(account.content) ? "slate-user-" + account.content + ":" : "";
-        var saved = JSON.parse(localStorage.getItem(scope + "fillament:appearance") || "null");
+        var saved = JSON.parse(localStorage.getItem(scope + "learnbetter:appearance") || "null");
         var legacy = saved ? null : JSON.parse(localStorage.getItem(scope + "slate:preferences") || "null");
         var theme = saved ? saved.theme : legacy && legacy.light ? "light" : "dark";
         if (theme === "system") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";

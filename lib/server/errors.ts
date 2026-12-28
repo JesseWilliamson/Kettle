@@ -4,7 +4,7 @@
 // Local development has this module twice: instrumentation.ts, which starts the
 // services there, and the routes each load their own. So instanceof goes by a
 // mark that both know, and not by which of the two made the error.
-const mark = Symbol.for("fillament.error");
+const mark = Symbol.for("learnbetter.error");
 class Shown extends Error {
   static readonly [mark]: string;
   static [Symbol.hasInstance](e: any) {

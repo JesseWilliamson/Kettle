@@ -155,7 +155,7 @@ async function withOtherModels(context: BrowserContext, origin: string) {
     async (route) => {
       if (route.request().resourceType() !== "document") return route.fallback();
       const response = await route.fetch();
-      const body = (await response.text()).replace(/(fillament-models\\?",? ?\\?"?content\\?"?[=:]\\?")/g, (found) => found + "1");
+      const body = (await response.text()).replace(/(learnbetter-models\\?",? ?\\?"?content\\?"?[=:]\\?")/g, (found) => found + "1");
       await route.fulfill({ response, body });
     },
   );
@@ -169,7 +169,7 @@ async function withService(context: BrowserContext, origin: string, service: Ele
       const response = await route.fetch();
       const headers = response.headers();
       headers["content-security-policy"] = headers["content-security-policy"].replace("connect-src 'self'", "connect-src 'self' " + HOST);
-      const body = (await response.text()).replace(/(fillament-voice\\?",? ?\\?"?content\\?"?[=:]\\?")/g, "$1" + HOST);
+      const body = (await response.text()).replace(/(learnbetter-voice\\?",? ?\\?"?content\\?"?[=:]\\?")/g, "$1" + HOST);
       await route.fulfill({ response, headers, body });
     },
   );
@@ -180,7 +180,7 @@ async function withService(context: BrowserContext, origin: string, service: Ele
   });
 }
 function setTheme({ theme, account }: { theme: string; account: string }) {
-  const key = "slate-user-" + account + ":fillament:appearance";
+  const key = "slate-user-" + account + ":learnbetter:appearance";
   if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme }));
 }
 /** Where the app is, whether it keeps its place in the path or the hash. */

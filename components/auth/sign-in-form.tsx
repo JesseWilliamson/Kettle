@@ -103,7 +103,7 @@ export function SignInForm({ failed, others }: { failed?: boolean; /** For the t
       <main className="flex flex-1 flex-col items-center px-4 pt-[clamp(20px,14dvh,150px)] pb-10">
         <h1 className="flex items-center justify-center gap-3.5 font-serif text-[40px] leading-[1.1] font-normal tracking-[-0.02em] max-sm:gap-2.5 max-sm:text-[clamp(26px,8.2vw,31px)]">
           <Logo className="size-[34px] max-sm:size-7" />
-          {step === "email" ? "Welcome to Fillament" : "Check your email"}
+          {step === "email" ? "Welcome to Learnbetter" : "Check your email"}
         </h1>
         <p className="mt-4 max-w-[40ch] text-center text-[15px] leading-[1.55] text-balance wrap-anywhere text-muted-foreground">
           {step === "email"

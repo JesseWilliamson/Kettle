@@ -4,7 +4,7 @@ import "@fontsource-variable/newsreader/index.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Fillament",
+  title: "Learnbetter",
   description: "Learn by answering questions, over a graph of what you know.",
 };
 export const viewport: Viewport = {

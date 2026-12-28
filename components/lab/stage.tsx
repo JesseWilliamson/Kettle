@@ -57,7 +57,7 @@ export function One({ drawing }: { drawing: LabDrawing }) {
       </a>
     </>
   ) : (
-    "An example that comes with Fillament"
+    "An example that comes with Learnbetter"
   );
   const layouts: Layout[] = room === "both" ? ["wide", "narrow"] : [room];
   return (

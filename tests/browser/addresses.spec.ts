@@ -41,7 +41,7 @@ test("the drawing lab isn't in a build", async ({ request, site }) => {
 });
 
 test("the tab says which view it shows, however often it is loaded", async ({ open }) => {
-  for (const [at, title] of [["/graph", "Graph · Fillament"], ["/", "New chat · Fillament"]]) {
+  for (const [at, title] of [["/graph", "Graph · Learnbetter"], ["/", "New chat · Learnbetter"]]) {
     const { page } = await open({ at });
     // The first load is the slowest, and what comes too late to undo the app's title shows on the next ones.
     for (let i = 0; i < 4; i++) {

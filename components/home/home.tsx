@@ -1,4 +1,4 @@
-// The home page: what Fillament is, shown with its own parts. Its words can be
+// The home page: what Learnbetter is, shown with its own parts. Its words can be
 // read before any script has run; what works on it loads as one gets there.
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
@@ -62,20 +62,20 @@ const cases: [title: string, what: string, when?: Case][] = [
 const others: [title: string, what: string][] = [
   ["Draw your answer", "There is a pad beside the answer box. The teacher looks at what you drew, line by line."],
   ["Say it", "Dictate an answer, or have the whole lesson out loud. You can interrupt."],
-  ["Bring your notes", "Write them in Fillament, or import Markdown and text files. What they say goes into your graph, marked as not tested yet. Their claims are checked, and what looks wrong is pointed out with the reason. Your words are never changed for you."],
+  ["Bring your notes", "Write them in Learnbetter, or import Markdown and text files. What they say goes into your graph, marked as not tested yet. Their claims are checked, and what looks wrong is pointed out with the reason. Your words are never changed for you."],
 ];
 const models = () =>
   otherModels() ? "Claude, Kimi or GPT, and how hard it thinks before it answers. You can change both in the middle of a chat." : "Which Claude model answers, and how hard it thinks first. You can change both in the middle of a chat.";
 
 export const homeMetadata = () =>
-  frontMetadata("/", "Fillament · An AI teacher that asks before it explains", "Tell Fillament what you want to learn. It asks you a question, reads your answer and how sure you were, and teaches from there.");
+  frontMetadata("/", "Learnbetter · An AI teacher that asks before it explains", "Tell Learnbetter what you want to learn. It asks you a question, reads your answer and how sure you were, and teaches from there.");
 
 /** `account` is set for someone who is signed in. */
 export async function Home({ nonce, account }: { nonce?: string; account?: string }) {
   const { coins, sheet, rolling } = await figures();
   const enter = (variant: "default" | "outline") => (
     <Button variant={variant} asChild>
-      {account ? <a href="/">Open Fillament</a> : <a href="/auth/login">Sign in</a>}
+      {account ? <a href="/">Open Learnbetter</a> : <a href="/auth/login">Sign in</a>}
     </Button>
   );
   return (
@@ -96,7 +96,7 @@ export async function Home({ nonce, account }: { nonce?: string; account?: strin
           <div>
             <h1 className="font-serif text-[58px] leading-[1.04] font-normal tracking-[-0.03em] text-balance max-sm:text-[clamp(34px,10.4vw,42px)]">An AI teacher that asks before it explains</h1>
             <p className="mt-6 max-w-[44ch] text-[17px] leading-[1.55] text-pretty text-muted-foreground max-sm:mt-5 max-sm:text-[16px]">
-              Tell Fillament what you want to learn. It asks you a question about it, reads your answer and how sure you were, and teaches from there. An explanation sticks better once you have
+              Tell Learnbetter what you want to learn. It asks you a question about it, reads your answer and how sure you were, and teaches from there. An explanation sticks better once you have
               committed to an answer. Try it:
             </p>
             <Sketch drawing={coins} most={0.95} left className="mt-7 h-[330px] max-desk:mt-5 max-desk:mb-6 max-desk:h-[210px]" />
@@ -134,7 +134,7 @@ export async function Home({ nonce, account }: { nonce?: string; account?: strin
         <section className={cn(section, split)}>
           <Words title="The most useful answer is a wrong one you were sure of">
             <p>Right or wrong says little by itself. Together with how sure you were and how you got there, it says what should come next.</p>
-            <p>When you only want a fact, Fillament just answers. If you would rather not be asked, say so.</p>
+            <p>When you only want a fact, Learnbetter just answers. If you would rather not be asked, say so.</p>
           </Words>
           <dl className="grid">
             {cases.map(([title, what, when]) => (
@@ -169,7 +169,7 @@ export async function Home({ nonce, account }: { nonce?: string; account?: strin
           <div>
             <Words title="Only what you show counts as known">
               <p>
-                Having something explained doesn’t count, and neither does reading it. After each answer, Fillament works out which ideas you have shown you understand. They go into your graph, joined by
+                Having something explained doesn’t count, and neither does reading it. After each answer, Learnbetter works out which ideas you have shown you understand. They go into your graph, joined by
                 the reasoning that leads from one to the next. What turned out to be missing goes in as well.
               </p>
               <p>The graph can show what is fading: the less likely you are to still know an idea, the fainter its dot. The teacher checks what has faded before it builds on it.</p>
@@ -217,7 +217,7 @@ export async function Home({ nonce, account }: { nonce?: string; account?: strin
         </section>
 
         <section className={cn(section, "pb-28")}>
-          <Words title={account ? "You are signed in" : <>Fillament is <span className="whitespace-nowrap">invite-only</span> for now</>}>
+          <Words title={account ? "You are signed in" : <>Learnbetter is <span className="whitespace-nowrap">invite-only</span> for now</>}>
             {!account && <p>If you have been added, sign in with the email address you were added with.</p>}
             <p>{enter("default")}</p>
           </Words>
@@ -225,7 +225,7 @@ export async function Home({ nonce, account }: { nonce?: string; account?: strin
       </main>
       <footer className={frontWidth}>
         <div className="flex items-center justify-between gap-4 border-t pt-6 pb-8 text-[13px] text-faint">
-          <p>Fillament</p>
+          <p>Learnbetter</p>
           <Privacy others={otherModels()} />
         </div>
       </footer>

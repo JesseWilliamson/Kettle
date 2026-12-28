@@ -11,7 +11,7 @@ Object.assign(process.env, {
   AWS_REGION: "ap-southeast-2",
   NEON_AUTH_URL: "https://auth.example.invalid/neondb/auth",
   APP_ORIGIN: "https://test.invalid",
-  SITE_DOMAIN: "fillament.xyz",
+  SITE_DOMAIN: "learnbetter.dev",
   AWS_ACCESS_KEY_ID: "test",
   AWS_SECRET_ACCESS_KEY: "test",
   AWS_EC2_METADATA_DISABLED: "true",
@@ -72,15 +72,15 @@ global.fetch = async (url, init) => {
     );
   return Response.json({ success: true });
 };
-test("Fillament and the original API use separate, fixed origins", async () => {
+test("Learnbetter and the original API use separate, fixed origins", async () => {
   const request = (domainName, origin, post = true) => handler({
     rawPath: post ? "/auth/social" : "/auth/login",
     requestContext: { domainName, http: { method: post ? "POST" : "GET" } },
     headers: { origin, "x-forwarded-host": "bad.invalid" },
     body: post ? JSON.stringify({ provider: "google", email: "a@b.test" }) : undefined,
   });
-  const site = "https://fillament.xyz";
-  assert.match(html(await request("fillament.xyz", undefined, false)), /Welcome to Fillament/);
+  const site = "https://learnbetter.dev";
+  assert.match(html(await request("learnbetter.dev", undefined, false)), /Welcome to Learnbetter/);
   for (const value of [site, origin]) {
     const domain = new URL(value).hostname;
     assert.equal((await request(domain, value)).statusCode, 200);
@@ -89,8 +89,8 @@ test("Fillament and the original API use separate, fixed origins", async () => {
     assert.equal((await request(domain, undefined)).statusCode, 403);
   }
   assert.equal((await request("bad.invalid", origin)).statusCode, 403);
-  assert.equal((await request("www.fillament.xyz", undefined, false)).headers.location, site + "/auth/login");
-  assert.equal((await request("www.fillament.xyz", site)).statusCode, 405);
+  assert.equal((await request("www.learnbetter.dev", undefined, false)).headers.location, site + "/auth/login");
+  assert.equal((await request("www.learnbetter.dev", site)).statusCode, 405);
 });
 test("Unlisted emails and anonymous requests never contact Neon", async () => {
   const before = calls.length;
@@ -399,7 +399,7 @@ test.skipIf(next)("Mobile login opens the account's chat app", async () => {
     // The chat-first app: a composer for Claude, and the sidebar in a drawer.
     await p.getByRole("textbox", { name: "Message" }).waitFor();
     await p.getByRole("button", { name: "Open menu" }).click();
-    await p.getByRole("navigation", { name: "Fillament" }).waitFor();
+    await p.getByRole("navigation", { name: "Learnbetter" }).waitFor();
     // Claude is the only AI provider: no other provider or key field is offered.
     assert.doesNotMatch(
       await p.locator("body").innerText(),

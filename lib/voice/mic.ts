@@ -34,7 +34,7 @@ export function canShareMic() {
 }
 
 const PIECE_S = 0.05;
-const worklet = `registerProcessor("fillament-mic", class extends AudioWorkletProcessor {
+const worklet = `registerProcessor("learnbetter-mic", class extends AudioWorkletProcessor {
   constructor() { super(); this.piece = new Float32Array(Math.round(sampleRate * ${PIECE_S})); this.at = 0; }
   process([input]) {
     const samples = input[0];
@@ -59,7 +59,7 @@ async function tap(audio: AudioContext, source: AudioNode, take: (samples: Float
     } finally {
       URL.revokeObjectURL(url);
     }
-    const node = new AudioWorkletNode(audio, "fillament-mic", { numberOfOutputs: 1 });
+    const node = new AudioWorkletNode(audio, "learnbetter-mic", { numberOfOutputs: 1 });
     node.port.onmessage = (e) => take(e.data);
     source.connect(node).connect(silence);
   } catch {

@@ -13,7 +13,7 @@ export const accents = [
   ["Rose", "#f27aa0"],
   ["Apricot", "#f2a65a"],
 ] as const;
-const key = "fillament:appearance";
+const key = "learnbetter:appearance";
 const hex = (s: unknown): s is string => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
 
 function load(): Appearance {

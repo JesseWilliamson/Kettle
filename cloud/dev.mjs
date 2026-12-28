@@ -1,6 +1,6 @@
 // Local dev server for the account site: the real server code over in-memory
 // S3 and S3 Vectors, saved to .dev-data/ between runs. No AWS, no sign-in. A
-// second server needs its own PORT and FILLAMENT_DEV_DATA folder.
+// second server needs its own PORT and LEARNBETTER_DEV_DATA folder.
 //
 //   npm run dev:account        then open http://localhost:8787
 //
@@ -21,14 +21,14 @@ import { fakeS3, fakeVectors, fakeSign, storageRequest } from "./fakes.mjs";
 
 // Parent: rebuild the web app on save and run the server under node --watch,
 // which restarts it when server code changes.
-if (!process.env.FILLAMENT_DEV_CHILD) {
+if (!process.env.LEARNBETTER_DEV_CHILD) {
   const root = new URL("..", import.meta.url);
   const kids = [
     spawn("npx", ["vite", "build", "--watch", "--logLevel", "warn"], { cwd: root, stdio: "inherit" }),
     spawn(process.execPath, ["--import", "./resolve-ts.mjs", "--watch", "dev.mjs"], {
       cwd: new URL(".", import.meta.url),
       stdio: "inherit",
-      env: { ...process.env, FILLAMENT_DEV_CHILD: "1" },
+      env: { ...process.env, LEARNBETTER_DEV_CHILD: "1" },
     }),
   ];
   const stop = () => {
@@ -57,9 +57,9 @@ Object.assign(process.env, {
   CHAT_URL: origin + "/chat",
 });
 
-// Data survives restarts in state.bin, in .dev-data/ or FILLAMENT_DEV_DATA.
-const dataDir = process.env.FILLAMENT_DEV_DATA
-  ? pathToFileURL(resolve(process.env.FILLAMENT_DEV_DATA) + "/")
+// Data survives restarts in state.bin, in .dev-data/ or LEARNBETTER_DEV_DATA.
+const dataDir = process.env.LEARNBETTER_DEV_DATA
+  ? pathToFileURL(resolve(process.env.LEARNBETTER_DEV_DATA) + "/")
   : new URL("./.dev-data/", import.meta.url);
 const stateFile = new URL("state.bin", dataDir);
 const bucket = fakeS3();
@@ -181,7 +181,7 @@ const page = () =>
     .replace("worker-src blob:", "worker-src 'self' blob:")
     .replace(
       "<head>",
-      '<head><meta name="slate-site" content="accounts"><meta name="fillament-ai" content="1">' +
+      '<head><meta name="slate-site" content="accounts"><meta name="learnbetter-ai" content="1">' +
         '<meta name="slate-account" content="' + account + '"><meta name="kettle-s3" content="' + origin + '">',
     );
 
@@ -258,4 +258,4 @@ const server = createServer(async (req, res) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 
-console.log("Fillament dev: " + origin);
+console.log("Learnbetter dev: " + origin);

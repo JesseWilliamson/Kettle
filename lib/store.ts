@@ -62,7 +62,7 @@ export const useApp = create<State>()(() => ({
 export const getApp = useApp.getState;
 export const setApp = useApp.setState;
 
-window.addEventListener("fillament:signed-out", () => {
+window.addEventListener("learnbetter:signed-out", () => {
   setApp({ signedOut: true });
   voice.stop();
 });
@@ -105,12 +105,12 @@ export async function renameChat(id: string, title: string) {
   const old = getApp().chats?.find((c) => c.id === id);
   if (!clean || !old || clean === old.title) return;
   upsertChat({ id, title: clean, updatedAt: old.updatedAt });
-  window.dispatchEvent(new CustomEvent("fillament:chat-title", { detail: { id, title: clean } }));
+  window.dispatchEvent(new CustomEvent("learnbetter:chat-title", { detail: { id, title: clean } }));
   try {
     await api.renameChat(id, clean);
   } catch (e) {
     upsertChat({ id, title: old.title, updatedAt: old.updatedAt });
-    window.dispatchEvent(new CustomEvent("fillament:chat-title", { detail: { id, title: old.title } }));
+    window.dispatchEvent(new CustomEvent("learnbetter:chat-title", { detail: { id, title: old.title } }));
     toast("Couldn’t rename the chat. " + failure(e), { tone: "error" });
   }
 }
@@ -126,7 +126,7 @@ export function deleteChat(id: string, onDeleted?: () => void) {
     api.deleteChat(id).then(
       () => {
         setApp((s) => ({ chats: s.chats?.filter((c) => c.id !== id), hidden: s.hidden.filter((h) => h !== id) }));
-        window.dispatchEvent(new CustomEvent("fillament:chat-deleted", { detail: id }));
+        window.dispatchEvent(new CustomEvent("learnbetter:chat-deleted", { detail: id }));
       },
       (e) => {
         setApp((s) => ({ hidden: s.hidden.filter((h) => h !== id) }));

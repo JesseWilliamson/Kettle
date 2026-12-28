@@ -218,7 +218,7 @@ function Picture({ node, change, setting }: Props) {
   );
 }
 
-// From Fillament -----------------------------------------------------------------------
+// From Learnbetter -----------------------------------------------------------------------
 /** Notes that are shown inside others, asked for once and again when they change. */
 const inside = new Map<string, { at: string; note: Promise<Note> }>();
 function NoteInside({ target, depth }: { target: string; depth: number }) {

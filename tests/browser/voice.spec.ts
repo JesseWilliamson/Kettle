@@ -182,7 +182,7 @@ test("a second tab takes the microphone over, and what was said here is written 
   const other = await page.context().newPage();
   await other.goto(page.url());
   await voice(other).mic.click();
-  await page.getByText("Voice is on in another Fillament tab now").waitFor();
+  await page.getByText("Voice is on in another Learnbetter tab now").waitFor();
   await expect(ui.message).toHaveValue("in the first tab");
   await released(page);
   await expect.poll(() => running(other)).toBe(1);
@@ -192,7 +192,7 @@ test("signing out throws it away", async ({ open }) => {
   const { page } = await open({ speech: "ok" });
   await voice(page).mic.click();
   await voice(page).finish.waitFor();
-  await page.evaluate(() => window.dispatchEvent(new Event("fillament:signed-out")));
+  await page.evaluate(() => window.dispatchEvent(new Event("learnbetter:signed-out")));
   await released(page);
 });
 

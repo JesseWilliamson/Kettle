@@ -1,2 +1,2 @@
 export const dynamic = "force-dynamic";
-export const GET = () => Response.json({ service: "Fillament" });
+export const GET = () => Response.json({ service: "Learnbetter" });

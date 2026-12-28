@@ -3,7 +3,7 @@
 const meta = (name: string) =>
   typeof document === "undefined"
     ? ""
-    : document.querySelector<HTMLMetaElement>(`meta[name="fillament-${name}"]`)?.content || "";
+    : document.querySelector<HTMLMetaElement>(`meta[name="learnbetter-${name}"]`)?.content || "";
 
 export const accountId = meta("account");
 /** What to call the person. */
@@ -16,6 +16,17 @@ export const voiceHost = meta("voice");
 export const otherModels = meta("models") === "1";
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
+
+// Until 28 December 2026 the app was called Fillament, and so were the keys of what
+// it keeps in the browser: settings, and words that weren't saved yet.
+if (typeof localStorage !== "undefined")
+  try {
+    for (const key of Object.keys(localStorage).filter((k) => /(^|:)fillament:/.test(k))) {
+      const now = key.replace("fillament:", "learnbetter:");
+      if (localStorage.getItem(now) === null) localStorage.setItem(now, localStorage.getItem(key)!);
+      localStorage.removeItem(key);
+    }
+  } catch {} // no storage, or none left
 
 /** Where this account's settings are kept in the browser. */
 export const scopeOf = (account: string) => "slate-user-" + account + ":";

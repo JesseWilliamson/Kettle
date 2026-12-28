@@ -539,8 +539,8 @@ export function forgetSession(chatId: string) {
 }
 export const useSession = (session: Session) => useSyncExternalStore(session.subscribe, () => session.view);
 
-window.addEventListener("fillament:chat-title", (e) => {
+window.addEventListener("learnbetter:chat-title", (e) => {
   const { id, title } = (e as CustomEvent<{ id: string; title: string }>).detail;
   sessions.get(id)?.setTitle(title);
 });
-window.addEventListener("fillament:chat-deleted", (e) => forgetSession((e as CustomEvent<string>).detail));
+window.addEventListener("learnbetter:chat-deleted", (e) => forgetSession((e as CustomEvent<string>).detail));

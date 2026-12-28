@@ -107,11 +107,11 @@ export function AgentAccess() {
           <Snippet label="Token" text={created.token} />
           <Snippet
             label="Claude Code"
-            text={`claude mcp add --transport http fillament ${url} --header "Authorization: ${headers.Authorization}"`}
+            text={`claude mcp add --transport http learnbetter ${url} --header "Authorization: ${headers.Authorization}"`}
           />
           <Snippet
             label="VS Code, Copilot and other MCP clients"
-            text={JSON.stringify({ servers: { fillament: { type: "http", url, headers } } }, null, 2)}
+            text={JSON.stringify({ servers: { learnbetter: { type: "http", url, headers } } }, null, 2)}
           />
           <PanelButton onClick={() => setCreated(undefined)}>Done</PanelButton>
         </div>

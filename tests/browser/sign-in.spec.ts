@@ -157,7 +157,7 @@ test("with the keyboard alone", async ({ visit }) => {
     await page.keyboard.press("Tab");
     stops.push(await page.evaluate(() => document.activeElement!.id || document.activeElement!.textContent!.trim()));
   }
-  expect(stops).toEqual(["Fillament", "What is Fillament?", "email", "Email me a code", "Continue with Google", "Continue with GitHub", "Privacy and storage"]);
+  expect(stops).toEqual(["Learnbetter", "What is Learnbetter?", "email", "Email me a code", "Continue with Google", "Continue with GitHub", "Privacy and storage"]);
   await field(page).focus();
   await page.keyboard.type(email);
   await page.keyboard.press("Enter");
@@ -184,7 +184,7 @@ test("says what is kept and who gets it", async ({ visit }) => {
   const { page, asked } = await visit("/auth/login", { width: 390, height: 640 });
   await press(page, "Privacy and storage");
   const dialog = page.getByRole("dialog", { name: "Privacy and storage" });
-  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["What Fillament keeps", "Who answers", "Your graph and your notes", "Voice", "Signing in", "In this browser"]);
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["What Learnbetter keeps", "Who answers", "Your graph and your notes", "Voice", "Signing in", "In this browser"]);
   // Only Claude is connected here, so the others aren't mentioned.
   await expect(dialog).toContainText("Your messages go to Anthropic");
   await expect(dialog).not.toContainText(/OpenRouter|Kimi|GPT/);
@@ -211,10 +211,10 @@ test("fits a small phone, and follows the system's theme", async ({ visit }) => 
 
 test("its title, and what a shared link shows", async ({ visit }) => {
   const { page } = await visit("/auth/login");
-  await expect(page).toHaveTitle("Sign in · Fillament");
+  await expect(page).toHaveTitle("Sign in · Learnbetter");
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", /\/auth\/login$/);
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "Sign in · Fillament");
-  await page.getByRole("link", { name: "What is Fillament?" }).click();
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "Sign in · Learnbetter");
+  await page.getByRole("link", { name: "What is Learnbetter?" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("An AI teacher that asks before it explains");
   await expect(page).toHaveURL(/\/home$/);
 });

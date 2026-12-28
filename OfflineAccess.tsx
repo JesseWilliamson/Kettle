@@ -66,7 +66,7 @@ export function OfflineAccess() {
   return (
     <>
       <p>
-        On a trusted device, you can open Fillament without a connection. Anyone
+        On a trusted device, you can open Learnbetter without a connection. Anyone
         using this browser profile can then open your local notes offline until
         you sign out or turn this off.
       </p>

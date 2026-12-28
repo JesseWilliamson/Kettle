@@ -59,7 +59,7 @@ note says so quietly. Where there is neither, the buttons aren't there.
 - **What it gets**: sound while someone dictates or talks, the words that are read
   aloud, and up to 30 technical terms of
   the chat (below). No name, address, notes
-  or ids. Fillament never keeps the sound.
+  or ids. Learnbetter never keeps the sound.
 - **Hearing** (`elevenlabs-speech.ts`): connected only from the first sound of a
   voice to the end of the turn. It is paid by the time of the sound sent.
   In a conversation it asks for the times of the words (`include_timestamps`), for the

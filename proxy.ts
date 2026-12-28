@@ -38,7 +38,7 @@ const filePolicy = policyOf("'self'");
 const chunkPolicy = policyOf("'self'") + "; connect-src 'self'";
 const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
 /** Shown until sign-in has been configured. */
-const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fillament</title><h1>Fillament</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;
+const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learnbetter</title><h1>Learnbetter</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;
 
 function pagePolicy(nonce: string) {
   const dev = process.env.NODE_ENV === "development";
@@ -89,13 +89,13 @@ export function proxy(request: NextRequest) {
   // Neon's server calls this one, without a browser's origin.
   if (path === "/auth/registration" && method === "POST") return NextResponse.next();
   // Agents authenticate with bearer tokens, never cookies. Browsers may reach
-  // this route only from Fillament itself.
+  // this route only from Learnbetter itself.
   if (path === "/mcp") return from && from !== origin ? refuse(403) : NextResponse.next();
   if (!passwordOk(headers.get("authorization")))
     return refuse(
       401,
       { error: "password_required" },
-      { "www-authenticate": 'Basic realm="Fillament staging", charset="UTF-8"' },
+      { "www-authenticate": 'Basic realm="Learnbetter staging", charset="UTF-8"' },
     );
   if (from && from !== origin) return refuse(403);
   if (method !== "GET" && method !== "HEAD" && from !== origin) return refuse(403);

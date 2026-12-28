@@ -34,16 +34,16 @@ run "custom_domain" {
   command = plan
   assert {
     condition = (
-      aws_cloudformation_stack.notes.parameters["SiteDomain"] == "fillament.xyz" &&
-      aws_acm_certificate.site.validation_method == "DNS" &&
-      contains(aws_acm_certificate.site.subject_alternative_names, "www.fillament.xyz") &&
-      length(aws_apigatewayv2_api_mapping.site) == 2 &&
-      alltrue([for host, d in aws_apigatewayv2_domain_name.site :
+      aws_cloudformation_stack.notes.parameters["SiteDomain"] == "learnbetter.dev" &&
+      aws_acm_certificate.name.validation_method == "DNS" &&
+      contains(aws_acm_certificate.name.subject_alternative_names, "www.learnbetter.dev") &&
+      length(aws_apigatewayv2_api_mapping.name) == 2 && length(aws_route53_record.site) == 2 &&
+      alltrue([for host, d in aws_apigatewayv2_domain_name.name :
         d.domain_name == host && d.domain_name_configuration[0].endpoint_type == "REGIONAL" &&
-        aws_apigatewayv2_api_mapping.site[host].stage == "$default"
+        aws_apigatewayv2_api_mapping.name[host].stage == "$default"
       ])
     )
-    error_message = "Use regional HTTPS mappings to the existing default stage for both Fillament hosts."
+    error_message = "Use regional HTTPS mappings to the existing default stage for both hosts."
   }
 }
 
@@ -92,7 +92,7 @@ run "interactive_pages_domain" {
       aws_acm_certificate.interactive["pages.example.net"].validation_method == "DNS" &&
       aws_apigatewayv2_domain_name.interactive["pages.example.net"].domain_name_configuration[0].endpoint_type == "REGIONAL" &&
       aws_apigatewayv2_api_mapping.interactive["pages.example.net"].stage == "$default" &&
-      length(aws_apigatewayv2_api_mapping.site) == 2
+      length(aws_apigatewayv2_api_mapping.name) == 2
     )
     error_message = "Interactive pages need their own certificate and mapping beside the site's."
   }
@@ -100,7 +100,7 @@ run "interactive_pages_domain" {
 run "reject_same_site" {
   command = plan
   variables {
-    interactive_domain = "pages.fillament.xyz"
+    interactive_domain = "pages.learnbetter.dev"
   }
   expect_failures = [var.interactive_domain]
 }
@@ -114,7 +114,7 @@ run "voice_off" {
 run "voice_on" {
   command = plan
   variables {
-    elevenlabs_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:fillament/elevenlabs-AbCdEf"
+    elevenlabs_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:learnbetter/elevenlabs-AbCdEf"
   }
   assert {
     condition     = aws_cloudformation_stack.notes.parameters["ElevenLabsSecretArn"] == var.elevenlabs_secret_arn
@@ -131,7 +131,7 @@ run "reject_voice_key" {
 run "other_models_on" {
   command = plan
   variables {
-    openrouter_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:fillament/openrouter-AbCdEf"
+    openrouter_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:learnbetter/openrouter-AbCdEf"
   }
   assert {
     condition     = aws_cloudformation_stack.notes.parameters["OpenRouterSecretArn"] == var.openrouter_secret_arn

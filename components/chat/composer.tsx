@@ -93,8 +93,8 @@ export function Composer({
   }, [autoFocus, session]);
   useEffect(() => {
     const focus = () => box.current?.focus();
-    window.addEventListener("fillament:focus-composer", focus);
-    return () => window.removeEventListener("fillament:focus-composer", focus);
+    window.addEventListener("learnbetter:focus-composer", focus);
+    return () => window.removeEventListener("learnbetter:focus-composer", focus);
   }, []);
   const form = useRef<HTMLFormElement>(null);
   const dictation = {

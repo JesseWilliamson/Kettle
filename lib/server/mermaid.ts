@@ -55,7 +55,7 @@ const setIn = (source: string) => {
  */
 const maths: MermaidPlugin = {
   kind: "extension",
-  id: "fillament-maths",
+  id: "learnbetter-maths",
   inline: [
     {
       pattern: new RegExp(MATHS.source),
@@ -69,7 +69,7 @@ const maths: MermaidPlugin = {
     },
   ],
 };
-const MATHS_HERE = "fillament-maths";
+const MATHS_HERE = "learnbetter-maths";
 
 type Size = { text: number; width: number };
 const sizes = (look: Style["boxes"]) => ({

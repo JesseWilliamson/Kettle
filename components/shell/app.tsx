@@ -46,7 +46,7 @@ const NoteView = dynamic(load.note, { loading: Coming });
 const SettingsView = dynamic(load.settings, { loading: Coming });
 const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
-const sidebarKey = "fillament:sidebar";
+const sidebarKey = "learnbetter:sidebar";
 
 followOldLink();
 applyAppearance();
@@ -168,7 +168,7 @@ function usePageTitle(route: Route) {
           : "New note"
         : titles[route.view];
   useEffect(() => {
-    document.title = name + " · Fillament";
+    document.title = name + " · Learnbetter";
   }, [name]);
 }
 

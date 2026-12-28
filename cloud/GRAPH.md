@@ -1,9 +1,9 @@
 # Knowledge graph: propositions and reasoning chains
 
-Fillament replaces Markdown notes with a knowledge graph. It is fed by notes
+Learnbetter replaces Markdown notes with a knowledge graph. It is fed by notes
 and by chats, under different rules:
 
-- **Notes**, written in Fillament or imported: what the note says. Their
+- **Notes**, written in Learnbetter or imported: what the note says. Their
   propositions are marked "Not tested yet" until the user answers a question on them.
 - **Chats**, as understood: only what the user has **demonstrated**, by answering
   one of Claude's questions (`TEACHER.md`) in a way that shows they understand it.

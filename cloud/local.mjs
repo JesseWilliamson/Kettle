@@ -3,7 +3,7 @@
 // without a sign-in. It is built when something changed since the last time,
 // and one that is running goes on until the new build is ready.
 //
-// PORT, INTERACTIVE_PORT, FILLAMENT_DEV_DATA, LOCAL_CLAUDE and FAKE_AI work as
+// PORT, INTERACTIVE_PORT, LEARNBETTER_DEV_DATA, LOCAL_CLAUDE and FAKE_AI work as
 // for the dev server; lib/server/dev.ts says how.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ import { holder } from "../lib/server/own-computer.ts";
 process.chdir(join(import.meta.dirname, ".."));
 const next = "node_modules/next/dist/bin/next";
 const folder = ".next-local";
-const data = resolve(process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+const data = resolve(process.env.LEARNBETTER_DEV_DATA || "cloud/.dev-data");
 
 // Not part of the site: tests, documents, and the other programs in this folder.
 const other = /^(tests|docs|bench|pilot|ios|factory|kettlebot|computer|sync|ui|memory-bridge|accounts|hosted|fixtures|\.claude|\.github)(\/|$)|^cloud\/|\.md$|\.test\.tsx?$/;
@@ -36,9 +36,9 @@ const stop = (why) => {
   console.error(why);
   process.exit(1);
 };
-const busy = (h) => `The dev server (process ${h.pid}) has the data in ${data}. Stop it first, or set FILLAMENT_DEV_DATA to another folder.`;
+const busy = (h) => `The dev server (process ${h.pid}) has the data in ${data}. Stop it first, or set LEARNBETTER_DEV_DATA to another folder.`;
 // With an id of its own, an open tab reloads instead of asking a newer build for the old one's files.
-const settings = ({ name, stamp }) => ({ ...process.env, NODE_ENV: "production", FILLAMENT_LOCAL: name, DEPLOYMENT_ID: stamp.slice(0, 12) });
+const settings = ({ name, stamp }) => ({ ...process.env, NODE_ENV: "production", LEARNBETTER_LOCAL: name, DEPLOYMENT_ID: stamp.slice(0, 12) });
 
 let running = holder(data);
 if (running && !running.built) stop(busy(running));

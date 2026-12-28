@@ -96,8 +96,8 @@ export function changesIn(style: Style): Changes {
 }
 
 // A dev server that is running has older copies of this file too. They follow the newest, and the lab.
-const held = globalThis as { fillamentStyle?: Style };
-export const holdStyle = (next: Style) => void (held.fillamentStyle = next);
+const held = globalThis as { learnbetterStyle?: Style };
+export const holdStyle = (next: Style) => void (held.learnbetterStyle = next);
 holdStyle(styleWith(kept));
 /** The style drawings have in the app. */
-export const style = () => held.fillamentStyle!;
+export const style = () => held.learnbetterStyle!;

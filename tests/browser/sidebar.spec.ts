@@ -54,7 +54,7 @@ test("a list folds from the keyboard, and stays folded", async ({ open }) => {
   await ui.section("Recents").getByRole("link", { name: "Prime numbers" }).waitFor();
   await page.reload();
   await expect(fold).toHaveAttribute("aria-expanded", "false");
-  const key = await page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith("fillament:sidebar-folded")));
+  const key = await page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith("learnbetter:sidebar-folded")));
   expect(key, "kept for this account").toMatch(/^slate-user-[0-9a-f]{64}:/);
   // Its "View all" still works, and so does unfolding.
   await chats.getByRole("link", { name: "View all chats" }).click();

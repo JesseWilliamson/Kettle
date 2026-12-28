@@ -1,8 +1,8 @@
 {
-  "name": "fillament",
-  "productName": "Fillament",
+  "name": "learnbetter",
+  "productName": "Learnbetter",
   "version": "1.6.12-preview.1",
-  "description": "Fillament: chat with Claude over a knowledge graph",
+  "description": "Learnbetter: chat with Claude over a knowledge graph",
   "main": "electron.cjs",
   "scripts": {
     "test": "npm run build && npm run test:server && playwright test",

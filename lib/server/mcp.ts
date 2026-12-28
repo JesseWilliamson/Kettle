@@ -11,7 +11,7 @@ const reply = (status: number, value?: unknown, extra = {}) =>
   });
 
 export async function agentResponse(request: Request) {
-  const challenge = { "www-authenticate": 'Bearer realm="fillament"' };
+  const challenge = { "www-authenticate": 'Bearer realm="learnbetter"' };
   const token = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token) return reply(401, { error: "missing_token" }, challenge);
   const body = await request.text();

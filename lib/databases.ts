@@ -36,7 +36,7 @@ const lineOf = (id: string) => {
 };
 /** Each tab keeps its own. Another tab's may be sent, too: what arrives twice counts once. */
 const tab = letters(6);
-const keysOf = "fillament:db-changes";
+const keysOf = "learnbetter:db-changes";
 const keyOf = (id: string) => `${keysOf}:${id}:${tab}`;
 const keys = (): string[] => {
   try {

@@ -11,10 +11,10 @@ import { hold, holder, onlyHere } from "../../lib/server/own-computer";
 
 const root = join(import.meta.dirname, "../..");
 let folder: string;
-beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "fillament-local-"))));
+beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "learnbetter-local-"))));
 afterEach(() => {
   vi.unstubAllEnvs();
-  delete (globalThis as { fillamentDev?: unknown }).fillamentDev;
+  delete (globalThis as { learnbetterDev?: unknown }).learnbetterDev;
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -38,7 +38,7 @@ describe("what is deployed", () => {
     expect(() => refuseLocal(join(folder, "none"))).toThrow();
   });
   test("isn't packed when the local build was asked for", () => {
-    vi.stubEnv("FILLAMENT_LOCAL", "a");
+    vi.stubEnv("LEARNBETTER_LOCAL", "a");
     expect(() => refuseLocal(folder)).toThrow("never packed");
   });
   test("comes from a build that signs nobody in, in other folders than the local one", async () => {
@@ -49,7 +49,7 @@ describe("what is deployed", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("NEXT_DIST_DIR", "");
     expect(await config()).toMatchObject({ env: { LOCAL_SITE: "" }, output: "standalone", distDir: ".next" });
-    vi.stubEnv("FILLAMENT_LOCAL", "a");
+    vi.stubEnv("LEARNBETTER_LOCAL", "a");
     const local = await config();
     expect(local).toMatchObject({ env: { LOCAL_SITE: "1" }, distDir: ".next-local/a" });
     expect(local.output).toBeUndefined();
@@ -75,7 +75,7 @@ describe("a server that signs everybody in", () => {
     vi.stubEnv("NEON_AUTH_URL", "");
     vi.stubEnv("LOCAL_SITE", "1");
     expect(await authenticate(new Headers())).toEqual({ refused: 503 });
-    (globalThis as { fillamentDev?: unknown }).fillamentDev = {};
+    (globalThis as { learnbetterDev?: unknown }).learnbetterDev = {};
     expect(await authenticate(new Headers())).toMatchObject({ email: "dev@localhost" });
     vi.stubEnv("LOCAL_SITE", "");
     expect(await authenticate(new Headers())).toEqual({ refused: 503 });

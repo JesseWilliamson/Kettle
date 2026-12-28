@@ -1,4 +1,4 @@
-name: Fillament iOS simulator
+name: Learnbetter iOS simulator
 on: workflow_dispatch
 permissions:
   contents: read
@@ -15,9 +15,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run ios:sync
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-      - run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/App.app Fillament-Simulator.zip
+      - run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/App.app Learnbetter-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Fillament-Simulator
-          path: Fillament-Simulator.zip
+          name: Learnbetter-Simulator
+          path: Learnbetter-Simulator.zip
           retention-days: 5

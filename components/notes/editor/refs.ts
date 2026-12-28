@@ -1,4 +1,4 @@
-// Links to what is in Fillament: a note, a date, a proposition, a chat. What
+// Links to what is in Learnbetter: a note, a date, a proposition, a chat. What
 // they are called now is looked up; the text keeps what was written.
 import { noteAt } from "@/lib/schema/notes";
 import { useNotes } from "@/lib/notes";

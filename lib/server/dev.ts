@@ -1,7 +1,7 @@
 // The site on one's own computer (`npm run local`, or `npm run dev:account` while
 // working on it): the real server code over in-memory S3
 // and S3 Vectors, saved to cloud/.dev-data/ between runs. No AWS, no sign-in.
-// A second server needs its own PORT and FILLAMENT_DEV_DATA folder. No other build
+// A second server needs its own PORT and LEARNBETTER_DEV_DATA folder. No other build
 // has this file; see LOCAL_SITE in next.config.ts and own-computer.ts.
 //
 // With LOCAL_CLAUDE=1 (`npm run dev:claude`) the `claude` command answers, on the
@@ -32,7 +32,7 @@ import { worker } from "./worker";
 
 type Bucket = ReturnType<typeof fakeS3>;
 // Survives hot reloads: the data is only read from disk once.
-const held = globalThis as { fillamentDev?: { bucket: Bucket } };
+const held = globalThis as { learnbetterDev?: { bucket: Bucket } };
 
 function claude() {
   const local = process.env.LOCAL_CLAUDE === "1";
@@ -204,10 +204,10 @@ const verifyPage: Clients["verify"] = async (html, checks, signal) => {
 };
 
 /** Where local dev keeps everything. */
-export const dataFolder = () => resolve(/*turbopackIgnore: true*/ process.env.FILLAMENT_DEV_DATA || "cloud/.dev-data");
+export const dataFolder = () => resolve(/*turbopackIgnore: true*/ process.env.LEARNBETTER_DEV_DATA || "cloud/.dev-data");
 
 export async function startDev() {
-  if (held.fillamentDev) return;
+  if (held.learnbetterDev) return;
   const folder = dataFolder();
   let release: () => void;
   try {
@@ -242,7 +242,7 @@ export async function startDev() {
     for (const [key, value] of saved.objects) bucket.objects.set(key, value);
     for (const [key, value] of saved.indexes) vectors.indexes.set(key, value);
   }
-  held.fillamentDev = { bucket };
+  held.learnbetterDev = { bucket };
   // Every write goes through send(), so that is where a save is due.
   let dirty = false;
   const watched = <T extends { send: (command: any) => Promise<any> }>(client: T): T => ({
@@ -290,7 +290,7 @@ export async function devStorage(request: Request) {
   const url = new URL(request.url);
   url.pathname = url.pathname.slice("/s3".length);
   const r = storageRequest(
-    held.fillamentDev!.bucket,
+    held.learnbetterDev!.bucket,
     request.method,
     url,
     Object.fromEntries(request.headers),

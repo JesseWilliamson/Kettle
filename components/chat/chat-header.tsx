@@ -28,8 +28,8 @@ export function ChatTitle({ id, title }: { id: string; title: string }) {
       setDraft(title);
       setEditing(true);
     };
-    window.addEventListener("fillament:rename-chat", start);
-    return () => window.removeEventListener("fillament:rename-chat", start);
+    window.addEventListener("learnbetter:rename-chat", start);
+    return () => window.removeEventListener("learnbetter:rename-chat", start);
   }, [id, title]);
   useEffect(() => {
     if (editing) input.current?.select();
@@ -95,7 +95,7 @@ export function ChatMenu({ id, session }: { id: string; session: Session }) {
             <Waypoints /> Update graph from my answers
           </DropdownMenuItem>
           <DropdownMenuItem
-            onSelect={() => window.dispatchEvent(new CustomEvent("fillament:rename-chat", { detail: id }))}
+            onSelect={() => window.dispatchEvent(new CustomEvent("learnbetter:rename-chat", { detail: id }))}
           >
             <Pencil /> Rename
           </DropdownMenuItem>

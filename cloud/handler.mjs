@@ -512,7 +512,7 @@ export async function agentRequest(method, h, body) {
   });
   if (method !== "POST")
     return reply(405, undefined, { allow: "POST" });
-  const challenge = { "www-authenticate": 'Bearer realm="fillament"' };
+  const challenge = { "www-authenticate": 'Bearer realm="learnbetter"' };
   const token = /^Bearer (\S+)$/i.exec(h.authorization || "")?.[1];
   if (!token) return reply(401, { error: "missing_token" }, challenge);
   if (body.length > 1048576) return reply(413, { error: "too_large" });
@@ -682,7 +682,7 @@ export async function handler(event) {
       method = event.requestContext.http.method,
       h = event.headers;
     if (method === "GET" && path === "/health")
-      return json(200, { service: "Fillament" });
+      return json(200, { service: "Learnbetter" });
     // Bind callbacks and CSRF checks to the API Gateway domain for this request.
     // The original API stays usable for accounts with local, unsynced changes.
     const domain = event.requestContext.domainName;
@@ -702,14 +702,14 @@ export async function handler(event) {
       ? Buffer.from(event.body || "", "base64").toString("utf8")
       : event.body || "";
     // Agents authenticate with bearer tokens, never cookies. Browsers may
-    // reach this route only from Fillament itself.
+    // reach this route only from Learnbetter itself.
     if (path === "/mcp") {
       if (h.origin && h.origin !== origin) return json(403);
       return await agentRequest(method, h, body);
     }
     if (!passwordOk(h.authorization)) {
       const denied = json(401, { error: "password_required" });
-      return { ...denied, headers: { ...denied.headers, "www-authenticate": 'Basic realm="Fillament staging", charset="UTF-8"' } };
+      return { ...denied, headers: { ...denied.headers, "www-authenticate": 'Basic realm="Learnbetter staging", charset="UTF-8"' } };
     }
     if (h.origin && h.origin !== origin) return json(403);
     if (method === "POST" && h.origin !== origin) return json(403);
@@ -718,7 +718,7 @@ export async function handler(event) {
         return {
           statusCode: 503,
           headers: { ...headers, "content-type": "text/html; charset=utf-8" },
-          body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fillament</title><style>body{background:#191919;color:#eee;font:16px/1.55 system-ui;margin:20vh auto;padding:24px;max-width:450px}p{color:#bbb}a{color:#55b4ff}</style><h1>Fillament</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p><a href="https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site">Open the existing app</a>`
+          body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learnbetter</title><style>body{background:#191919;color:#eee;font:16px/1.55 system-ui;margin:20vh auto;padding:24px;max-width:450px}p{color:#bbb}a{color:#55b4ff}</style><h1>Learnbetter</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p><a href="https://slate-notebook-jw.jesse-williamson-mai.chatgpt.site">Open the existing app</a>`
         };
       return json(503, { error: "auth_unavailable" });
     }
@@ -760,7 +760,7 @@ export async function handler(event) {
           .filter((cookie) => !callback || challenge(cookie)).join("; "),
         getHeader: (name) => h[name.toLowerCase()] || null,
         getOrigin: () => origin,
-        getFramework: () => "fillament-lambda",
+        getFramework: () => "learnbetter-lambda",
         setCookie: (name, value, options) =>
           cookies.push(
             serializeSetCookie({
@@ -809,7 +809,7 @@ export async function handler(event) {
           page
             .replace(
               "<head>",
-              '<head><meta name="slate-site" content="accounts"><meta name="fillament-ai" content="' +
+              '<head><meta name="slate-site" content="accounts"><meta name="learnbetter-ai" content="' +
                 (process.env.CHAT_URL ? "1" : "") +
                 '"><meta name="slate-account" content="' +
                 account +

@@ -16,7 +16,7 @@ export function SessionLock() {
         </AlertDialogDescription>
         <Button asChild className="mr-2 text-sm">
           <a href="/auth/login" target="_blank" rel="noopener noreferrer">
-            Sign in to Fillament
+            Sign in to Learnbetter
           </a>
         </Button>
         <Button variant="outline" className="bg-secondary text-sm" onClick={() => void check()}>

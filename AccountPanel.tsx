@@ -53,7 +53,7 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
         Signed in as <strong>{email}</strong>
       </label>
       <p>
-        Your chats, sources and graph are stored in your Fillament account, so
+        Your chats, sources and graph are stored in your Learnbetter account, so
         they’re the same on every device you sign in on. Use a separate browser
         profile on a shared computer.
       </p>
@@ -82,7 +82,7 @@ export function watchSession() {
     login.href = "/auth/login";
     login.target = "_blank";
     login.rel = "noopener noreferrer";
-    login.textContent = "Sign in to Fillament";
+    login.textContent = "Sign in to Learnbetter";
     const retry = document.createElement("button");
     retry.textContent = "Check session";
     retry.onclick = () => void check();

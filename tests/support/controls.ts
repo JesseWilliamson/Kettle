@@ -6,7 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 export const graphLink = /^Graph( [\d,]+ propositions?)?$/;
 
 export function controls(page: Page) {
-  const nav = page.getByRole("navigation", { name: "Fillament" });
+  const nav = page.getByRole("navigation", { name: "Learnbetter" });
   return {
     nav,
     message: page.getByRole("textbox", { name: "Message", exact: true }),

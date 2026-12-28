@@ -35,7 +35,7 @@ function pdfjs() {
 /** The site on one's own computer signs everybody in (lib/server/dev.ts). That is
     `next dev`, and the finished build of `npm run local`, which has folders of
     its own and no standalone server, so there is nothing of it to deploy. */
-const local = process.env.FILLAMENT_LOCAL;
+const local = process.env.LEARNBETTER_LOCAL;
 const signsEverybodyIn = process.env.NODE_ENV === "development" || !!local;
 
 export default {

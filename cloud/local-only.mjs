@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Words that stay as they are in a build, each from another part of that code. */
-export const marks = ["fillament-dev", "dev@localhost", "kettle-dev", "fillamentDev", "Claude isn't connected in local dev", "The local site signs everybody in"];
+export const marks = ["fillament-dev", "dev@localhost", "kettle-dev", "learnbetterDev", "Claude isn't connected in local dev", "The local site signs everybody in"];
 
 /** The files in a folder with any of it, without the packages they came with. */
 export function localCode(folder) {
@@ -21,7 +21,7 @@ export function localCode(folder) {
 }
 
 export function refuseLocal(folder) {
-  if (process.env.FILLAMENT_LOCAL) throw Error("FILLAMENT_LOCAL is set: that is for the site on your own computer (npm run local), which is never packed.");
+  if (process.env.LEARNBETTER_LOCAL) throw Error("LEARNBETTER_LOCAL is set: that is for the site on your own computer (npm run local), which is never packed.");
   const found = localCode(folder);
   if (found.length) throw Error("The build has the code of the local site, which signs everybody in:\n" + found.join("\n"));
 }

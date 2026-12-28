@@ -113,13 +113,13 @@ let finishing = false;
 /** How many have what the conversation gave up for them (`lend`). */
 let lendings = 0;
 
-const channel = new BroadcastChannel("fillament-voice-" + accountId);
+const channel = new BroadcastChannel("learnbetter-voice-" + accountId);
 function begin() {
   channel.postMessage("on");
   void keepAwake(true);
   set({ trouble: undefined, note: false });
 }
-const seen = "fillament:voice-note";
+const seen = "learnbetter:voice-note";
 /** Once it listens for the first time, a note says where the sound goes. */
 function tellOnce(phase: string) {
   if (phase !== "listening" || preferences.getItem(seen)) return;

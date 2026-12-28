@@ -11,13 +11,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 /** `others`: chats here can be answered by models that aren't Claude. */
 const parts = (others: boolean) => [
   [
-    "What Fillament keeps",
-    "Your chats, notes, imported files, drawings, files you attach, graph and usage are stored with Amazon in Sydney. They are encrypted there, but Fillament itself can read them. It has to, to search your notes and answer you. A file you attach to a message is uploaded as soon as you attach it: its text, or its pictures made smaller, without where and with what they were taken. It is deleted with its chat. A chat or note that you delete is gone from storage about 30 days later. What a chat added to your graph stays in it until you delete it there. Fillament remembers the ideas you deleted from your graph, so that it doesn’t list them as still to learn again.",
+    "What Learnbetter keeps",
+    "Your chats, notes, imported files, drawings, files you attach, graph and usage are stored with Amazon in Sydney. They are encrypted there, but Learnbetter itself can read them. It has to, to search your notes and answer you. A file you attach to a message is uploaded as soon as you attach it: its text, or its pictures made smaller, without where and with what they were taken. It is deleted with its chat. A chat or note that you delete is gone from storage about 30 days later. What a chat added to your graph stays in it until you delete it there. Learnbetter remembers the ideas you deleted from your graph, so that it doesn’t list them as still to learn again.",
   ],
   [
     "Who answers",
     (others
-      ? "Where your messages go depends on the model. With Claude it is Anthropic. With Kimi or GPT it is OpenRouter, which passes them on to a company that runs the model. Fillament asks for one that doesn’t collect them."
+      ? "Where your messages go depends on the model. With Claude it is Anthropic. With Kimi or GPT it is OpenRouter, which passes them on to a company that runs the model. Learnbetter asks for one that doesn’t collect them."
       : "Your messages go to Anthropic, the maker of Claude, which answers them.") +
       " The chat so far goes along each time, with what is on the whiteboard and the calculator beside it, unless you leave that out. Parts of your notes and graph can too." +
       (others ? " Claude always makes the interactive pages, and puts formulas into words when a reply is read aloud." : ""),
@@ -29,7 +29,7 @@ const parts = (others: boolean) => [
   ],
   [
     "Voice",
-    "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Fillament never keeps the sound. While you talk, a small Claude model reads what you write by hand on the whiteboard, unless you turn that off in Settings. When you did what there goes with your message and is kept in the chat.",
+    "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Learnbetter never keeps the sound. While you talk, a small Claude model reads what you write by hand on the whiteboard, unless you turn that off in Settings. When you did what there goes with your message and is kept in the chat.",
   ],
   ["Signing in", "Neon Auth signs you in and has your email address. A cookie keeps you signed in."],
   ["In this browser", "Your display settings, unsaved changes to notes, and what is on each chat’s whiteboard and calculator stay in this browser, even after you sign out."],

@@ -60,7 +60,7 @@ function Voices() {
   return (
     <>
       <p id="voice-about" className="mb-3.5 text-[13px] text-pretty text-muted-foreground">
-        This voice reads the replies when you talk with Fillament, on all your devices.
+        This voice reads the replies when you talk with Learnbetter, on all your devices.
       </p>
       <RadioGroup.Root asChild aria-label="Voice" aria-describedby="voice-about" value={settings.voice} onValueChange={(voice) => void choose(voice)}>
         <Card className="divide-y overflow-hidden">

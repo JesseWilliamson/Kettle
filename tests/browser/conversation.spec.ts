@@ -190,10 +190,10 @@ test("a blocked microphone, another tab and signing out end it", async ({ open }
   const other = await page.context().newPage();
   await other.goto(page.url());
   await voice(other).talk.click();
-  await page.getByText("Voice is on in another Fillament tab now").waitFor();
+  await page.getByText("Voice is on in another Learnbetter tab now").waitFor();
   await released(page);
   await voice(other).says("Listening…").waitFor();
-  await other.evaluate(() => window.dispatchEvent(new Event("fillament:signed-out")));
+  await other.evaluate(() => window.dispatchEvent(new Event("learnbetter:signed-out")));
   await released(other);
 });
 

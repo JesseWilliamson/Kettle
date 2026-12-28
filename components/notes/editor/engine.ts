@@ -50,7 +50,7 @@ const says = (node: Node, parent: Node, only: boolean) =>
             ? touch() ? "Write something" : "Write, or press / for more"
             : "";
 
-const foldsKey = (id: string) => "fillament:note-folds:" + id;
+const foldsKey = (id: string) => "learnbetter:note-folds:" + id;
 function readFolds(id: string): Kept {
   try {
     return JSON.parse(preferences.getItem(foldsKey(id)) || "{}");

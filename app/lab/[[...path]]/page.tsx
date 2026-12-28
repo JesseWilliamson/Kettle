@@ -15,7 +15,7 @@ export default async function Page() {
     if ("account" in who)
       return (
         <>
-          <meta name="fillament-account" content={who.account} />
+          <meta name="learnbetter-account" content={who.account} />
           <ClientLab />
         </>
       );

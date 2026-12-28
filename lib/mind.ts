@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { otherModels, preferences } from "./account";
 import { CLAUDE_MIND, DEFAULT_MIND, effortFor, isClaude, isEffort, isModel, MODELS, type Mind } from "./schema/models";
 
-const key = "fillament:mind";
+const key = "learnbetter:mind";
 /** The models that can answer here. */
 export const offered = MODELS.filter((m) => otherModels || isClaude(m.id));
 export const usual = otherModels ? DEFAULT_MIND : CLAUDE_MIND;

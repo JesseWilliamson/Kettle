@@ -52,7 +52,7 @@ const fallback = (status: number) =>
         : status === 429
           ? "You’ve reached a usage limit. Check Settings → Usage & limits."
           : status >= 500
-            ? "Fillament had a problem. Try again in a moment."
+            ? "Learnbetter had a problem. Try again in a moment."
             : "That didn’t work. Try again.";
 
 export async function call<T>(path: string, body: object = {}, timeout = 20000, signal?: AbortSignal): Promise<T> {
@@ -70,14 +70,14 @@ export async function call<T>(path: string, body: object = {}, timeout = 20000, 
     if (signal?.aborted) throw e;
     throw new ApiError(
       e instanceof DOMException && e.name === "TimeoutError"
-        ? "Fillament took too long to respond. Try again."
-        : "Couldn’t reach Fillament. Check your connection.",
+        ? "Learnbetter took too long to respond. Try again."
+        : "Couldn’t reach Learnbetter. Check your connection.",
       0,
     );
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 401) window.dispatchEvent(new Event("fillament:signed-out"));
+    if (r.status === 401) window.dispatchEvent(new Event("learnbetter:signed-out"));
     throw new ApiError(typeof data?.error === "string" && data.error ? data.error : fallback(r.status), r.status, data);
   }
   return data as T;

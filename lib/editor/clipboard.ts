@@ -11,7 +11,7 @@ import { blocksOf } from "./selection";
 import { childrenOf, loose, parse, writeBlocks, type Source } from "./text";
 
 const { nodes, marks } = schema;
-const OWN = "data-fillament-note";
+const OWN = "data-learnbetter-note";
 
 // Copying --------------------------------------------------------------------------
 const list = (fragment: Fragment) => {

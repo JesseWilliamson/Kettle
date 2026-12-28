@@ -30,7 +30,7 @@ async function start() {
       NEXT_DIST_DIR: ".next-test",
       FAKE_AI: "1",
       PORT: new URL(origin).port,
-      FILLAMENT_DEV_DATA: data,
+      LEARNBETTER_DEV_DATA: data,
       INTERACTIVE_PORT: String(pagesPort),
     },
   });
@@ -42,7 +42,7 @@ const stop = async () => {
   await gone;
 };
 test.beforeAll(async () => {
-  data = mkdtempSync(join(tmpdir(), "fillament-dev-"));
+  data = mkdtempSync(join(tmpdir(), "learnbetter-dev-"));
   origin = "http://localhost:" + (await freePort());
   pagesPort = await freePort();
   await start();

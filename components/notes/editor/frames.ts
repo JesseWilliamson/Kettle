@@ -34,7 +34,7 @@ export const embedPage = ({ src, picture, name }: Framed) => new URL("/embed.htm
 
 // What was put in on this device, or allowed here, opens by itself. Anything
 // else, such as a picture in an imported file, waits until somebody asks.
-const KEY = "fillament:note-frames";
+const KEY = "learnbetter:note-frames";
 let allowed: string[] | undefined;
 const read = () => {
   try {

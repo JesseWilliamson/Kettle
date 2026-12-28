@@ -73,7 +73,7 @@ export function neon(headers: Headers, { only }: { only?: (cookie: string) => bo
       getCookies: () => cookiesOf(headers).filter((c) => !only || only(c)).join("; "),
       getHeader: (name: string) => headers.get(name),
       getOrigin: () => originFor(headers.get("host")) || "",
-      getFramework: () => "fillament",
+      getFramework: () => "learnbetter",
       setCookie: (name: string, value: string, options: object) =>
         void cookies.push(
           serializeSetCookie({
@@ -97,7 +97,7 @@ export type Account = { account: string; email: string; name?: string; cookies: 
     (next.config.ts), so what is deployed doesn't have this; and it counts only
     once dev.ts has seen that nobody else can reach the server. */
 const devAccount = (): Account | undefined =>
-  process.env.LOCAL_SITE === "1" && (globalThis as { fillamentDev?: unknown }).fillamentDev
+  process.env.LOCAL_SITE === "1" && (globalThis as { learnbetterDev?: unknown }).learnbetterDev
     ? { account: sha256("fillament-dev"), email: "dev@localhost", cookies: [] }
     : undefined;
 

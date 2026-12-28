@@ -25,7 +25,7 @@ test("a new note is stored with its first words, saved as it grows, and there af
   await page.keyboard.type("A set has **members**, like $x \\in A$.");
   await stored(db, "A set has **members**, like $x \\in A$.");
   await expect(page.getByRole("main").getByText(/saved/i)).toHaveCount(0);
-  await expect(page).toHaveTitle("Sets · Fillament");
+  await expect(page).toHaveTitle("Sets · Learnbetter");
   await expect(ui.nav.getByRole("link", { name: "Sets" })).toHaveCount(2);
   await page.reload();
   await expect(ui.noteTitle).toHaveValue("Sets");

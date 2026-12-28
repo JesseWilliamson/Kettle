@@ -41,7 +41,7 @@ function stored(value?: unknown) {
     getItem: (k: string) => items.get(k) ?? null,
     setItem: (k: string, v: string) => void items.set(k, v),
   });
-  if (value !== undefined) items.set("slate-user-:fillament:graph", JSON.stringify(value));
+  if (value !== undefined) items.set("slate-user-:learnbetter:graph", JSON.stringify(value));
 }
 
 test("saved settings load, also those from when dots had the colours of their sources", () => {

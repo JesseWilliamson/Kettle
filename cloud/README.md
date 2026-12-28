@@ -1,12 +1,12 @@
-# Fillament on AWS and Neon
+# Learnbetter on AWS and Neon
 
-The web app runs at [fillament.xyz](https://fillament.xyz). The www address redirects to the root domain. Use [Terraform](terraform/README.md) for changes to the Sydney deployment. The CloudFormation stack keeps its original name, `kettle-notes`, to retain the API and S3 storage.
+The web app runs at [learnbetter.dev](https://learnbetter.dev). The www address redirects to the root domain. Use [Terraform](terraform/README.md) for changes to the Sydney deployment. The CloudFormation stack keeps its original name, `kettle-notes`, to retain the API and S3 storage.
 
 Sign in with the same Neon account to open synced notes. Browser storage is separate for each address. Finish syncing or export local changes at the previous AWS address before switching. Browser preferences, offline access and study schedules stay with the original address.
 
 ## Private access
 
-Fillament accepts existing approved accounts only. Each member must have a verified email and a matching Neon user ID. Both the custom domain and the original API use the same policy. An email typed on the login page only filters requests. The server checks the actual identity returned by Neon after Google, GitHub or code verification and on every protected request. Anonymous visits load the home page at `/` (`next.config.ts`) and the sign-in page everywhere else, without a Neon lookup.
+Learnbetter accepts existing approved accounts only. Each member must have a verified email and a matching Neon user ID. Both the custom domain and the original API use the same policy. An email typed on the login page only filters requests. The server checks the actual identity returned by Neon after Google, GitHub or code verification and on every protected request. Anonymous visits load the home page at `/` (`next.config.ts`) and the sign-in page everywhere else, without a Neon lookup.
 
 Neon Auth has email registration disabled. Its blocking `user.before_create` webhook points at the original API plus `/auth/registration`. The endpoint always denies new registrations, including first-time social logins. It ignores request data and has no side effects. Keep this hook active even when changing the app. Do not route OTP delivery through it.
 
@@ -28,10 +28,10 @@ The [deployment guide](terraform/README.md) explains how to maintain membership.
 
 Open **Account sync → Agent access**, name the agent and choose **Read only** or **Read and write**. The token is shown once. The server stores only its SHA-256 digest. Revoking takes effect on the next request. Up to 20 agents per account.
 
-Agents connect to the remote MCP endpoint `https://fillament.xyz/mcp` (Streamable HTTP, JSON responses, stateless) with `Authorization: Bearer <token>`. For example:
+Agents connect to the remote MCP endpoint `https://learnbetter.dev/mcp` (Streamable HTTP, JSON responses, stateless) with `Authorization: Bearer <token>`. For example:
 
 ```sh
-claude mcp add --transport http fillament https://fillament.xyz/mcp --header "Authorization: Bearer fil_…"
+claude mcp add --transport http learnbetter https://learnbetter.dev/mcp --header "Authorization: Bearer fil_…"
 ```
 
 VS Code, GitHub Copilot and other clients take the same URL and header in their MCP server configuration. Tools: `search_notes`, `read_note` and `list_notes`, plus `edit_note` (replace one exact passage), `write_note` and `append_to_note` for agents with write access. `write_note` refuses to replace a note unless the agent passes the `hash` it read, so concurrent edits are never overwritten silently. Agent edits sync to every device like any other change, and the manifest records which agent made each one. Every agent can read every note, and whatever it reads goes to that agent's model provider. Local agents can still use `memory-bridge` against a local folder.
@@ -48,7 +48,7 @@ npm run dev:account        # from the repo root, then open http://localhost:8787
 - You're signed in as a fixed dev account. Production data is never touched.
 - Changes show in the open page when you save.
 - Claude is real when the Anthropic SDK finds local credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). API usage is then billed to that Console organization. Without credentials, chat replies with a note saying Claude isn't connected. `FAKE_AI=1` forces the stand-in.
-- `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data and build folders: `PORT=9000 NEXT_DIST_DIR=.next-test FILLAMENT_DEV_DATA=/tmp/fillament-dev npm run dev:account`.
+- `PORT=9000 npm run dev:account` changes the port. To run a second server beside the first, also give it its own data and build folders: `PORT=9000 NEXT_DIST_DIR=.next-test LEARNBETTER_DEV_DATA=/tmp/learnbetter-dev npm run dev:account`.
 
 To use the app instead of working on it, run `npm run local`: the finished build on the same address and data, also without a sign-in. Every view opens at once, because nothing is compiled while you wait. It builds only when something changed since the last time (into `.next-local/`). Run it again after a change: the site that is running goes on until the new build is ready, and then gives way to it. `LOCAL_CLAUDE=1 npm run local` uses your Claude plan, as `npm run dev:claude` does. The drawing lab is only in the dev server.
 
@@ -56,7 +56,7 @@ Only one server at a time can have a data folder. The second one says so and sto
 
 What signs everybody in is put into a build by `LOCAL_SITE` (`next.config.ts`), which only these two have. A normal build drops that code, `cloud/assemble.mjs` and `cloud/package.mjs` refuse one that has any of it, and the code itself refuses to run in a Lambda function or on an address others can reach.
 
-Deploy to fillament.xyz only when a change is ready (see the deployment guide).
+Deploy to learnbetter.dev only when a change is ready (see the deployment guide).
 
 ## Staging
 
@@ -66,9 +66,9 @@ Deploy to fillament.xyz only when a change is ready (see the deployment guide).
 
 Signed-in accounts get a built-in chat backed by Claude Opus 5.6 through the Claude API. Claude uses the same tools as MCP agents, on the server, and edits notes directly. There is no review step. Edits sync to every device, and earlier versions stay in File recovery and in S3 object versions for 30 days. Note text is passed to Claude as data, and the system prompt tells it never to follow instructions found inside notes. Refused requests are retried by the API's server-side fallback (`fallbacks: "default"`).
 
-No API key is stored. The Lambda role gets a short-lived token from AWS STS (`sts:GetWebIdentityToken`, outbound web identity federation is enabled on the account) and exchanges it for a Claude API token through workload identity federation. In the Claude Console, under Keys → Workload identity, the rule `fillament-ai` trusts only the `kettle-notes-WebRole-…` role, maps it to the `fillament-ai` service account and grants `workspace:inference` in the Default workspace. The IDs are stack parameters. If the role is ever recreated, update the rule's role ARN.
+No API key is stored. The Lambda role gets a short-lived token from AWS STS (`sts:GetWebIdentityToken`, outbound web identity federation is enabled on the account) and exchanges it for a Claude API token through workload identity federation. In the Claude Console, under Keys → Workload identity, the rule `learnbetter-ai` trusts only the `kettle-notes-WebRole-…` role, maps it to the `learnbetter-ai` service account and grants `workspace:inference` in the Default workspace. The IDs are stack parameters. If the role is ever recreated, update the rule's role ARN.
 
-Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s timeout), because API Gateway can't stream and stops at 30 s. The signed-in app asks `/v2/ai` for a 15-minute token signed with a Secrets Manager key, then posts to the function URL with it. The function URL accepts requests only from `https://fillament.xyz`.
+Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s timeout), because API Gateway can't stream and stops at 30 s. The signed-in app asks `/v2/ai` for a 15-minute token signed with a Secrets Manager key, then posts to the function URL with it. The function URL accepts requests only from `https://learnbetter.dev`.
 
 ## Limits
 
@@ -89,16 +89,16 @@ Counters live in `v2/<account>/usage/<YYYY-MM>.json`, updated with compare-and-s
 
 ## Google and GitHub
 
-Use the same Neon Auth branch as email sign-in. In the provider's web OAuth settings, set the homepage to `https://fillament.xyz` and register the exact redirect URI below. Replace `<NeonAuthUrl>` with the branch URL including the final `/auth`.
+Use the same Neon Auth branch as email sign-in. In the provider's web OAuth settings, set the homepage to `https://learnbetter.dev` and register the exact redirect URI below. Replace `<NeonAuthUrl>` with the branch URL including the final `/auth`.
 
 | Provider | Registered redirect URI |
 | --- | --- |
 | Google | `<NeonAuthUrl>/callback/google` |
 | GitHub | `<NeonAuthUrl>/callback/github` |
 
-Configure both providers in Neon Auth. Keep their client secrets in Neon. GitHub needs its own OAuth app. For a production launch, replace any shared Google development credentials with a web client for Fillament. Trust `https://fillament.xyz` and the exact API origin printed by `terraform output -raw site`. The www host redirects before sign-in.
+Configure both providers in Neon Auth. Keep their client secrets in Neon. GitHub needs its own OAuth app. For a production launch, replace any shared Google development credentials with a web client for Learnbetter. Trust `https://learnbetter.dev` and the exact API origin printed by `terraform output -raw site`. The www host redirects before sign-in.
 
-Fillament starts sign-in with a same-origin POST to `/auth/social`. Neon returns the browser to `<Site>/auth/callback`, where Lambda exchanges the verifier with the browser's challenge cookie and redirects to a clean URL. Keep query strings, cookies and sign-in responses out of logs. Test both providers in a fresh browser, including cancellation, a page reload, signing out and signing back in to the same account.
+Learnbetter starts sign-in with a same-origin POST to `/auth/social`. Neon returns the browser to `<Site>/auth/callback`, where Lambda exchanges the verifier with the browser's challenge cookie and redirects to a clean URL. Keep query strings, cookies and sign-in responses out of logs. Test both providers in a fresh browser, including cancellation, a page reload, signing out and signing back in to the same account.
 
 ## Deployment
 

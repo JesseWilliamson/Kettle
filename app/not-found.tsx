@@ -8,7 +8,7 @@ export default function NotFound() {
         title="There’s nothing here"
         actions={
           <Button asChild>
-            <a href="/">Open Fillament</a>
+            <a href="/">Open Learnbetter</a>
           </Button>
         }
       >

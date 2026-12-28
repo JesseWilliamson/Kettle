@@ -102,8 +102,8 @@ function listed(doc: Doc, updatedAt: string, facts = false) {
 
 // Drafts ---------------------------------------------------------------------
 type Draft = Words & { database?: string; rev: number; at: number; sent: string[] };
-const draftKeys = "fillament:note-drafts";
-const draftKey = (id: string) => "fillament:note-draft:" + id;
+const draftKeys = "learnbetter:note-drafts";
+const draftKey = (id: string) => "learnbetter:note-draft:" + id;
 /** Ids with a draft, so they can be found again after the page closed. */
 function draftIds(): string[] {
   try {

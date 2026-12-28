@@ -1,6 +1,6 @@
-# Fillament
+# Learnbetter
 
-Fillament is a chat-first knowledge assistant. You learn with Claude and import files. Claude asks you questions and interprets your answer, confidence and thinking, spoken, typed or drawn. What you show you understand, what you turn out to be missing or ask to keep, and what your files say, becomes a graph of propositions and the reasoning chains that connect them.
+Learnbetter is a chat-first knowledge assistant. You learn with Claude and import files. Claude asks you questions and interprets your answer, confidence and thinking, spoken, typed or drawn. What you show you understand, what you turn out to be missing or ask to keep, and what your files say, becomes a graph of propositions and the reasoning chains that connect them.
 
 - **How it works:** [the graph, chats and API](cloud/GRAPH.md) and [the teacher harness](cloud/TEACHER.md)
 - **Web app:** `ui/app/`, built with React and Vite into one file, `dist/index.html`
@@ -33,5 +33,5 @@ npm test                                   # web app
 The Markdown editor was removed on 26 December 2026; it is in Git history before that date. These parts were built around it and have not been moved to the new app:
 
 - the Electron desktop shell (`electron.cjs`) and [iOS project](START-HERE.md), which load the web app but have no local account to sign in to
-- [Fillamentbot](kettlebot/README.md), [Factory](factory/README.md), [Pilot](pilot/README.md), [bot computers](computer/README.md), [desktop agents](ai/README.md), the [memory bridge](memory-bridge/README.md) and [retrieval benchmarks](bench/README.md)
+- [Learnbetterbot](kettlebot/README.md), [Factory](factory/README.md), [Pilot](pilot/README.md), [bot computers](computer/README.md), [desktop agents](ai/README.md), the [memory bridge](memory-bridge/README.md) and [retrieval benchmarks](bench/README.md)
 - the server's notes storage routes, kept until existing notes have been exported

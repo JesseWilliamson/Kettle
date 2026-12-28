@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Fillament serverless web app, per-note storage, hybrid search and MCP
+Description: Learnbetter serverless web app, per-note storage, hybrid search and MCP
 Parameters:
   ArtifactBucket:
     Type: String
@@ -13,8 +13,8 @@ Parameters:
     AllowedPattern: '^$|[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64}:[a-f0-9]{64})*'
   SiteDomain:
     Type: String
-    Default: fillament.xyz
-    AllowedValues: [fillament.xyz, '']
+    Default: learnbetter.dev
+    AllowedValues: [learnbetter.dev, '']
     Description: Custom domain. Empty (staging) serves only the API Gateway address.
   InteractiveUrl:
     Type: String
@@ -107,7 +107,7 @@ Resources:
   Api:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: !If [Staging, !Ref AWS::StackName, Fillament]
+      Name: !If [Staging, !Ref AWS::StackName, Learnbetter]
       ProtocolType: HTTP
   Stage:
     Type: AWS::ApiGatewayV2::Stage
@@ -131,7 +131,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      Description: Fillament notes at rest
+      Description: Learnbetter notes at rest
       EnableKeyRotation: true
       KeyPolicy:
         Version: '2012-10-17'

@@ -38,7 +38,7 @@ test("the search unfolds from its button and folds again", async ({ open }) => {
   await ui.graph.waitFor();
   await expect(page.getByRole("banner").or(page.getByRole("main").locator("header")), "there is no bar").toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Graph" })).toHaveCount(1);
-  await expect(page).toHaveTitle("Graph · Fillament");
+  await expect(page).toHaveTitle("Graph · Learnbetter");
   expect((await ui.graph.boundingBox())!.y, "the graph reaches the top").toBe(0);
   const field = ui.graphSearch;
   await expect(field).toHaveCount(0);

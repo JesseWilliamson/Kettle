@@ -10,9 +10,9 @@ import { draw, keep, note, written } from "./lab";
 const was = process.cwd();
 let folder: string;
 beforeAll(() => {
-  folder = mkdtempSync(join(tmpdir(), "fillament-lab-"));
+  folder = mkdtempSync(join(tmpdir(), "learnbetter-lab-"));
   // Not there yet, as before the first chat.
-  process.env.FILLAMENT_DEV_DATA = join(folder, "data");
+  process.env.LEARNBETTER_DEV_DATA = join(folder, "data");
   // The kept style is a file of the project one is in.
   process.chdir(folder);
 });

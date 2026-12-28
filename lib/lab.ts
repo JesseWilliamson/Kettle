@@ -56,11 +56,11 @@ type Lab = {
 };
 const start = () => create<Lab>(() => ({ kept: styleWith({}), style: styleWith({}), edits: {}, drawn: {}, first: [], room: "wide", outlines: true }));
 // It outlives a change to the code, and keeping a style is one: that writes style.json.
-const held = globalThis as { fillamentLab?: ReturnType<typeof start> };
-export const useLab = (held.fillamentLab ??= start());
+const held = globalThis as { learnbetterLab?: ReturnType<typeof start> };
+export const useLab = (held.learnbetterLab ??= start());
 const { getState: now, setState: set } = useLab;
 
-const STYLE = "fillament:lab-style";
+const STYLE = "learnbetter:lab-style";
 const saved = () => {
   try {
     return JSON.parse(preferences.getItem(STYLE) || "null") as Changes | null;

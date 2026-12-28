@@ -181,7 +181,7 @@ export const Page = memo(function Page({ id, version, title, session }: { id: st
         </header>
         {held ? (
           <div className="ia-note">
-            <p>This page was open when Fillament stopped responding. It may happen again.</p>
+            <p>This page was open when Learnbetter stopped responding. It may happen again.</p>
             <Button variant="outline" size="sm"
            
               onClick={() => {

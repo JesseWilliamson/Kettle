@@ -46,7 +46,7 @@ export const defaults = {
 };
 export type GraphSettings = typeof defaults;
 
-export const settingsKey = "fillament:graph";
+export const settingsKey = "learnbetter:graph";
 export function loadSettings(): GraphSettings {
   try {
     const saved = JSON.parse(preferences.getItem(settingsKey) || "{}");

@@ -58,7 +58,7 @@ function mailbox(question: string, { name = "", email = "" }: Person) {
     `texts`: what the teacher has read of theirs. */
 export function refusal(question: string, { person, texts }: { person: Person; texts: string[] }): string | undefined {
   if (/\S@[\p{L}\p{N}-]+(\.\p{L}|\b)/u.test(question) || mailbox(question, person) || names(question, person.name))
-    return "The question says who the user is, and it leaves Fillament. Ask about the subject, without any name or address of theirs.";
+    return "The question says who the user is, and it leaves Learnbetter. Ask about the subject, without any name or address of theirs.";
   if (/\b[a-z][a-z\d+.-]*:\/\/|\bwww\./i.test(question)) return "Ask in words, without a web address. A page can't be opened by its address.";
-  if (copies(question, texts)) return "The question repeats the user's own text word for word, and it leaves Fillament. Ask about the subject in fewer words of your own.";
+  if (copies(question, texts)) return "The question repeats the user's own text word for word, and it leaves Learnbetter. Ask about the subject in fewer words of your own.";
 }

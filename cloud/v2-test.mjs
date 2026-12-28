@@ -16,7 +16,7 @@ Object.assign(process.env, {
   AWS_REGION: "ap-southeast-2",
   NEON_AUTH_URL: "https://auth.example.invalid/neondb/auth",
   APP_ORIGIN: "https://test.invalid",
-  SITE_DOMAIN: "fillament.xyz",
+  SITE_DOMAIN: "learnbetter.dev",
   AWS_ACCESS_KEY_ID: "test",
   AWS_SECRET_ACCESS_KEY: "test",
   AWS_EC2_METADATA_DISABLED: "true",
@@ -248,7 +248,7 @@ test("MCP agents search and read the graph and, with write access, import source
   };
   const init = await rpc(reader, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
   assert.equal(init.result.protocolVersion, "2025-06-18");
-  assert.equal(init.result.serverInfo.name, "fillament");
+  assert.equal(init.result.serverInfo.name, "learnbetter");
   assert.match(init.result.instructions, /knowledge graph/);
   const notification = await agentRequest("POST", { authorization: "Bearer " + reader }, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
   assert.equal(notification.statusCode, 202);
@@ -319,7 +319,7 @@ test("The MCP route takes bearer tokens without cookies and rejects foreign brow
   assert.equal(ok.headers["x-slate-sync"], undefined);
   assert.equal((await request({ authorization: "Bearer " + token, origin: "https://evil.example" })).statusCode, 403);
   assert.equal((await request({ authorization: "Bearer " + token, origin: "https://test.invalid" })).statusCode, 200);
-  assert.equal((await request({})).headers["www-authenticate"], 'Bearer realm="fillament"');
+  assert.equal((await request({})).headers["www-authenticate"], 'Bearer realm="learnbetter"');
 });
 
 const usage = { input_tokens: 2000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
@@ -335,7 +335,7 @@ function capture() {
   };
   return { out, open };
 }
-const chatEvent = (token, input, origin = "https://fillament.xyz") => ({
+const chatEvent = (token, input, origin = "https://learnbetter.dev") => ({
   requestContext: { http: { method: "POST" } },
   headers: { authorization: "Bearer " + token, origin },
   body: JSON.stringify(input),

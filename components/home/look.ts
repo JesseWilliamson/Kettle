@@ -6,5 +6,5 @@ import { setAppearance } from "@/lib/appearance";
 setAppearance(JSON.parse(document.documentElement.dataset.look ?? '{"theme":"system"}'));
 // It saves what it is given, for an account; a visitor has chosen nothing.
 try {
-  preferences.removeItem("fillament:appearance");
+  preferences.removeItem("learnbetter:appearance");
 } catch {}

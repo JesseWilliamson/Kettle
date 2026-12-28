@@ -42,7 +42,7 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  /* Fillament's own. */
+  /* Learnbetter's own. */
   --raised: #262626;
   --faint: #8c8c8c;
   --brand-ink: color-mix(in oklab, var(--brand) 88%, white);

@@ -68,7 +68,7 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
           await page.clock.runFor(400);
           // The address agents connect to has this run's port in it.
           for (const address of await page.locator("code").filter({ hasText: "/mcp" }).all())
-            await address.evaluate((el) => void (el.textContent = "https://fillament.xyz/mcp"));
+            await address.evaluate((el) => void (el.textContent = "https://learnbetter.dev/mcp"));
           await expect(page).toHaveScreenshot(`${picture}-${look}.png`);
         },
       });

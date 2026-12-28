@@ -29,7 +29,7 @@ export type UI = {
   picker: { at: Anchor; label: string; choices: Choice[]; chosen?: string } | null;
   /** A disputed claim that was pressed, by its id. */
   claim: { id: string; at: Anchor } | null;
-  /** Something from Fillament or elsewhere is being looked for. */
+  /** Something from Learnbetter or elsewhere is being looked for. */
   insert: "chat" | "graph" | "note" | "database" | "link" | null;
   /** The whiteboard is open: with a drawing of the note, or empty. */
   drawing: { id?: string; pos: number } | null;

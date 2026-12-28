@@ -5,8 +5,8 @@
 // pages that didn't let it close, and those wait for a click.
 import { preferences } from "@/lib/account";
 
-const NOTES = "fillament:interactive-running";
-const TAB = "fillament:interactive-tab";
+const NOTES = "learnbetter:interactive-running";
+const TAB = "learnbetter:interactive-tab";
 const BEAT = 2000;
 const STALE = 10_000;
 type Notes = Record<string, { at: number; keys: string[] }>;

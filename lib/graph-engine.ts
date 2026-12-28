@@ -33,7 +33,7 @@ type Edge = { source: Particle; target: Particle; flat?: boolean };
 export type Room = { top: number; right: number; bottom: number };
 /** Where a node is drawn: its middle and radius, half its name's width and where that ends. */
 export type Spot = { key: string; x: number; y: number; r: number; side: number; bottom: number; room: Room };
-const scaleKey = "fillament:graph:scale";
+const scaleKey = "learnbetter:graph:scale";
 /** From this many nodes, the physics runs in a worker. */
 const WORKER_FROM = 1000;
 export const narrowQuery = "(max-width:760px), (max-width:960px) and (max-height:520px)";

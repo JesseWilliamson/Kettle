@@ -71,7 +71,7 @@ export function useImporter() {
   }
   useEffect(() => {
     void leftUnfinished().then((left) => {
-      if (left) toast("Fillament was closed while it was reading a PDF. Choose the file again to go on.", { ms: 10000 });
+      if (left) toast("Learnbetter was closed while it was reading a PDF. Choose the file again to go on.", { ms: 10000 });
     });
   }, []);
   return {
@@ -134,7 +134,7 @@ const itemStates = {
   uploading: "Uploading…",
   added: "Added",
   updated: "Updated",
-  edited: "Edited in Fillament",
+  edited: "Edited in Learnbetter",
   cancelled: "Not imported",
 };
 function ItemIcon({ state }: { state: Item["state"] }) {

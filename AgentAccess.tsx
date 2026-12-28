@@ -60,10 +60,10 @@ export function AgentAccess() {
       if (created?.name === agent.name) setCreated(null);
     });
   const claude = created &&
-    `claude mcp add --transport http fillament ${url} --header "Authorization: Bearer ${created.token}"`;
+    `claude mcp add --transport http learnbetter ${url} --header "Authorization: Bearer ${created.token}"`;
   const json = created &&
     JSON.stringify(
-      { servers: { fillament: { type: "http", url, headers: { Authorization: "Bearer " + created.token } } } },
+      { servers: { learnbetter: { type: "http", url, headers: { Authorization: "Bearer " + created.token } } } },
       null,
       2,
     );

@@ -1,6 +1,6 @@
 "use client"
 
-// shadcn's sidebar, cut down to what Fillament uses: a column beside the page,
+// shadcn's sidebar, cut down to what Learnbetter uses: a column beside the page,
 // or a drawer below the `desk` breakpoint. Hidden means gone, not slid away.
 import * as React from "react"
 import { cn } from "cn"

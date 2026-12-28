@@ -100,7 +100,7 @@ test("the account takes over the groups this browser kept", async ({ open }) => 
   const { page, rest } = await openGraph(open, db, { settings: { groups: old } });
   await rest();
   await expect.poll(() => db.groupChanges).toEqual([{ take: old }]);
-  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).groups, "slate-user-" + account + ":fillament:graph")).toEqual([]);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).groups, "slate-user-" + account + ":learnbetter:graph")).toEqual([]);
   await page.reload();
   await rest();
   expect(db.groupChanges, "only once").toHaveLength(1);

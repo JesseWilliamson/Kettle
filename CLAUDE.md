@@ -1,11 +1,11 @@
-# Fillament agent rules
+# Learnbetter agent rules
 
 - Commit after every change the user asks for, as soon as it works and its tests pass: one commit per request, with a message that says what changed and why. Don't leave finished work uncommitted. Committing doesn't mean pushing: push only when asked.
-- Try changes on the local dev server (`npm run dev:account`, http://localhost:8787) before deploying. Deploy to fillament.xyz only when the user asks.
+- Try changes on the local dev server (`npm run dev:account`, http://localhost:8787) before deploying. Deploy to learnbetter.dev only when the user asks.
 
 # Map
 
-Fillament is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS Lambda. Read the docs of the installed versions, not your memory: Next's are in `node_modules/next/dist/docs/`.
+Learnbetter is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AWS Lambda. Read the docs of the installed versions, not your memory: Next's are in `node_modules/next/dist/docs/`.
 
 | Where | What |
 | --- | --- |
@@ -46,6 +46,6 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 - `npm run test:visual -- -u` updates the pictures. Only for an intended change to the design.
 - Views not ported yet are listed in `playwright.config.ts`; take one off the lists to port it. `npm run test:old` runs the suite on the old app.
 
-Trials with a real Claude run locally on the user's own plan, never on billed API calls: `PORT=… NEXT_DIST_DIR=… FILLAMENT_DEV_DATA=… npm run dev:claude` (`lib/server/local-claude.ts` says how it differs from the API).
+Trials with a real Claude run locally on the user's own plan, never on billed API calls: `PORT=… NEXT_DIST_DIR=… LEARNBETTER_DEV_DATA=… npm run dev:claude` (`lib/server/local-claude.ts` says how it differs from the API).
 
 Ports and temporary files are picked per run, so worktrees can test at the same time.

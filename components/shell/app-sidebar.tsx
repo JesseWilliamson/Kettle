@@ -55,7 +55,7 @@ export function AppSidebar() {
   const { mode, close, closeDrawer } = useSidebar();
   const drawer = mode === "drawer";
   return (
-    <Sidebar aria-label="Fillament" title="Menu">
+    <Sidebar aria-label="Learnbetter" title="Menu">
       <SidebarHeader>
         <ViewLink
           to={{ view: "chat" }}
@@ -63,7 +63,7 @@ export function AppSidebar() {
           className="inline-flex items-center gap-[9px] rounded-sm py-1 pr-1.5 pl-0.5 text-[15px] font-[650] tracking-[-0.01em]"
         >
           <Logo />
-          <span>Fillament</span>
+          <span>Learnbetter</span>
         </ViewLink>
         <Button
           variant="ghost"
@@ -189,7 +189,7 @@ function Lists() {
   );
 }
 
-const foldedKey = "fillament:sidebar-folded";
+const foldedKey = "learnbetter:sidebar-folded";
 const folded = (): string[] => {
   try {
     const list = JSON.parse(preferences.getItem(foldedKey) || "[]");

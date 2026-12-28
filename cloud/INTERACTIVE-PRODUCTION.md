@@ -7,7 +7,7 @@ the chat changes.
 ## The pages' own address
 
 `https://pages.48207316.xyz`, on a domain used for nothing else and never given a
-cookie. A subdomain of fillament.xyz isn't enough: browsers count it as the same
+cookie. A subdomain of learnbetter.dev isn't enough: browsers count it as the same
 site and may run it in the app's process. Terraform refuses one.
 
 `interactive_domain` in the ignored `terraform.tfvars` turns it on. It makes a
@@ -32,7 +32,7 @@ In this order, from `cloud/terraform`, reviewing each plan before applying it:
    Keep it for good: AWS renews the certificate through it.
 4. Release the app: `npm run package`, then plan and apply
    `-target=aws_cloudformation_stack.notes`. The stack changes in place. Doing
-   this first keeps Terraform from replacing the mappings of fillament.xyz.
+   this first keeps Terraform from replacing the mappings of learnbetter.dev.
 5. A full plan now adds the validation, the domain name and its mapping. Apply it;
    it waits until AWS has seen the CNAME.
 6. `terraform output -json interactive_dns_target` gives the second record:
@@ -43,7 +43,7 @@ In this order, from `cloud/terraform`, reviewing each plan before applying it:
 
 7. Check that `https://pages.48207316.xyz/interactive.html` answers 200, that
    `/` and `/health` there answer 404, and that
-   `https://fillament.xyz/interactive.html` answers 404.
+   `https://learnbetter.dev/interactive.html` answers 404.
 
 Leave Namecheap's parking records for `@` and `www` out: nothing is served there.
 A stored page is sealed, so the loader and old pages must stay compatible.

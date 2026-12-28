@@ -101,7 +101,7 @@ export function Tree({ place, drawings }: { place?: Place; drawings: LabDrawing[
   return (
     <nav className="flex min-h-0 flex-col border-r bg-sidebar" aria-label="Drawings">
       <header className="flex items-center gap-2.5 px-4 pt-3.5 pb-3">
-        <a href="/" title="Back to Fillament" aria-label="Back to Fillament" className="rounded-md">
+        <a href="/" title="Back to Learnbetter" aria-label="Back to Learnbetter" className="rounded-md">
           <Logo />
         </a>
         <strong className="text-[14.5px] font-[600]">Drawing lab</strong>

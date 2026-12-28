@@ -76,7 +76,7 @@ function Shown({ db, noteId, still, stuck }: { db: Database; noteId: string; sti
   const phone = useMedia("(max-width: 639px)");
   const hidden = useDatabases((s) => s.hidden);
   // Which view one looks at stays on the device: looking changes no note.
-  const key = `fillament:db-view:${noteId}:${db.id}`;
+  const key = `learnbetter:db-view:${noteId}:${db.id}`;
   const [chosen, setChosen] = useState(() => preferences.getItem(key));
   const view = db.views.find((v) => v.id === chosen) ?? db.views[0];
   const show = (id: string) => {

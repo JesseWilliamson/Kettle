@@ -76,7 +76,7 @@ export function sawChat(chat: string) {
 }
 
 // All of them ---------------------------------------------------------------
-const awayKey = "fillament:put-away";
+const awayKey = "learnbetter:put-away";
 const away = (): string[] => {
   try {
     const list = JSON.parse(preferences.getItem(awayKey) || "[]");

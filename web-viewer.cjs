@@ -48,7 +48,7 @@ function openViewer(parent, input) {
   page.setWindowOpenHandler(() => ({ action: "deny" }));
   page.on("page-title-updated", (e) => e.preventDefault());
   page.on("did-navigate", (_e, href) => {
-    if (!viewer.isDestroyed()) viewer.setTitle(href + " • Fillament");
+    if (!viewer.isDestroyed()) viewer.setTitle(href + " • Learnbetter");
   });
   const copy = () => {
     try {

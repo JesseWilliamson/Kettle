@@ -278,7 +278,7 @@ async function choose(list: Item[], signal: AbortSignal) {
     if (signal.aborted) return;
     update(item.key, { state: "reading", progress: "Opening" });
     try {
-      if (!look) throw Error("Couldn’t reach Fillament. Check your connection.");
+      if (!look) throw Error("Couldn’t reach Learnbetter. Check your connection.");
       const plan = await look(new Uint8Array(await item.file!.arrayBuffer()), item.path, getApp().graph?.sources ?? [], signal, list.length > 1 ? 0 : ASK_FROM);
       if (!plan) update(item.key, { state: signal.aborted ? "waiting" : "cancelled", progress: undefined });
       else if (!plan.todo.length || seen.has(plan.hash)) update(item.key, { state: "same", progress: undefined, file: undefined });
@@ -307,7 +307,7 @@ async function choose(list: Item[], signal: AbortSignal) {
   }
 }
 
-const unfinished = "fillament:reading-pdf";
+const unfinished = "learnbetter:reading-pdf";
 /** While a PDF is read: closing the tab asks first, and what was left in the middle is remembered. */
 class Reading {
   #release?: () => void;

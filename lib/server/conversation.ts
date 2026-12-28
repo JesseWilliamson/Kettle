@@ -15,7 +15,7 @@ const noted = (input: Record<string, unknown>) => {
 
 export const CONVERSATION_PROMPT = `Voice conversations
 
-The user can talk with you instead of typing. A <voice_conversation> note with a message, which comes from Fillament and not from them, says that this is so for that message. Without the note, write as usual, whatever came before.
+The user can talk with you instead of typing. A <voice_conversation> note with a message, which comes from Learnbetter and not from them, says that this is so for that message. Without the note, write as usual, whatever came before.
 
 When it is there:
 - Write what a good teacher would say across a table: usually one to three short sentences, one idea at a time, then let them talk. Go longer only when they ask for an explanation that needs it, and never use more than a few short paragraphs.
