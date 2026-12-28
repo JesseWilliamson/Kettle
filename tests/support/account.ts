@@ -5,6 +5,7 @@ import { retag, scan } from "../../lib/editor/scan";
 import { apply } from "../../lib/database/change";
 import { isImported, noteName } from "../../lib/schema/notes";
 import { firstAccent } from "../../lib/speech/languages";
+import { changeWords, checkOf, listOf, metWords } from "./writing";
 import { nothing, opening, review, reviewRoutes } from "./review";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
@@ -206,6 +207,8 @@ export function seed({ empty = false } = {}) {
     voiceSamples: [] as string[],
     /** `Learning[]` in lib/schema/speech.ts. */
     learning: [],
+    /** The words met of each language (`WordView[]` in lib/schema/words.ts). */
+    words: { vi: metWords() } as Record<string, any[]>,
     /** The phrases that were said, as `lang: text`. */
     said: [],
     /** How a sentence with maths is said, by how it is written. */
@@ -288,7 +291,7 @@ function learn(db, { set, drop }: any) {
     addVoice(db, set.voice);
     const before = db.learning.find((l) => l.lang === set.lang);
     const accent = set.accent ?? before?.accent ?? firstAccent(set.lang);
-    const next = { ...before, lang: set.lang, accent, voice: set.voice ?? (before?.accent === accent ? before?.voice : undefined) };
+    const next = { ...before, ...set, accent, voice: set.voice ?? (before?.accent === accent ? before?.voice : undefined) };
     db.learning = before ? db.learning.map((l) => (l === before ? next : l)) : [...db.learning, next];
   }
   return { learning: db.learning };
@@ -734,7 +737,8 @@ const routes = {
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": (db, { voice }) => (db.voiceSamples.push(voice), [200, silence]),
   "/v2/voice/learning": (db, { change = {} }) => [200, learn(db, change)],
-  "/v2/voice/say": (db, { lang, text }) => (db.said.push(lang + ": " + text), [200, silence]),
+  "/v2/voice/say": (db, { lang, text, questionId }) => (db.said.push(questionId ? "question: " + questionId : lang + ": " + text), [200, silence]),
+  "/v2/words": (db, { lang, change }) => (change && changeWords(db, lang, change), [200, listOf(db, lang)]),
   "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text) => ({ text })) } }],
   "/v2/speech/files": (_db, { lang }) => [200, { model: "/model", language: "/" + lang, judge: "pronunciada 1.6.0 · " + lang }],
   "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
@@ -895,6 +899,9 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
       { type: "error", message: "The monthly AI budget is used up." },
       { type: "done", messageId: null, usd: 0 },
     ]);
+  // What the server makes of something written comes before the reply.
+  const check = checkOf(chat.messages.at(-1).question, answer);
+  if (check) answer = { ...answer, check };
   chat.messages.push({
     id: "m_u" + ++db.seq,
     role: "user",
@@ -918,6 +925,7 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
   });
   return send(200, [
     first,
+    ...(check ? [{ type: "checked", answer }] : []),
     error ? { type: "error", message: error } : { type: "text", text },
     { type: "done", messageId, usd: 0.01 },
   ]);
