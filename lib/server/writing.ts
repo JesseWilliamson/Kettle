@@ -61,6 +61,7 @@ const LAST_ANSWER = {
     knows: list('Only for somebody who knew some of the language before: words that aren\'t on their list and that this answer shows they know, each with its meaning: "ngày = day". Never one that you have taught them.'),
     wrote: text("Handwriting only: what they wrote, copied letter by letter as it stands, with its mistakes"),
   },
+  required: [],
   additionalProperties: false,
 };
 const NEW = list("What the sentence has that isn't on their list yet. The card introduces it, with its meaning and sound. As a rule one word. An empty list when they have met it all.", {

@@ -592,7 +592,7 @@ const MESSAGE_FIELD = {
 const LESSON_MESSAGE_FIELD = {
   type: "string",
   description:
-    'Your reply to the user, in Markdown without HTML, shown to them above the card, with every word and phrase of the language marked like [hablo](say:es "I speak"): first what there is to say to their last answer or message, then what they need for the task. Everything you want to say this turn goes here; text outside this call may not reach them. Never the sentence you ask for. Empty only if there is nothing to say first.',
+    'Your reply to the user, in Markdown without HTML, shown to them above the card, with every word and phrase of the language marked like [hablo](say:es "I speak"): first what there is to say to their last answer or message, then what they need for the task. Everything you want to say this turn goes here; text outside this call may not reach them. Never the answer to the new task. Empty only if there is nothing to say first.',
 };
 const QUESTION_FIELD = {
   type: "string",

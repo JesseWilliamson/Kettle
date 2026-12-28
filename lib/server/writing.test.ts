@@ -259,7 +259,7 @@ test("the tool names every task, and its message comes first", () => {
   for (const task of WriteTask.options) expect(properties.task.description).toContain(task + ":");
   // The app judges most answers, so a call without last_answer is the usual one.
   expect(required).toEqual(["message", "language", "new", "task", "sentence", "meaning"]);
-  expect(properties.last_answer.required).toBeUndefined();
+  expect(properties.last_answer.required).toEqual([]);
   // What isn't marked can't be clicked and heard, so that is asked for where a reply is written.
   const [message, spoken] = ["ask_to_write", "ask_to_say"].map((name) => (teacherTools.find((t: any) => t.name === name) as any).input_schema.properties.message.description);
   expect(message).toContain('marked like [hablo](say:es "I speak")');
