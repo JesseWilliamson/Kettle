@@ -60,11 +60,24 @@ export function showRef(dom: HTMLAnchorElement, target: string, words: string) {
   text.textContent = found.kind === "date" ? "@" + found.label : found.label;
   dom.append(text);
 }
+let followed = -Infinity;
 export function follow(target: string) {
   const { to } = findRef(target);
-  if (to) navigate(to);
-  return !!to;
+  if (!to) return false;
+  followed = performance.now();
+  navigate(to);
+  return true;
 }
+// ProseMirror follows a link when the button is let go. The click comes after
+// that, when the editor may be gone, and would have the browser load the page
+// anew: that breaks off the note being saved.
+window.addEventListener(
+  "click",
+  (e) => {
+    if (performance.now() - followed < 1000 && !e.ctrlKey && !e.metaKey && (e.target as Element).closest?.("a[data-target]")) e.preventDefault();
+  },
+  true,
+);
 /** The links on the page; they are looked up again when names change. */
 export const refs = new Set<() => void>();
 const again = () => refs.forEach((show) => show());

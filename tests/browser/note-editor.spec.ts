@@ -337,8 +337,19 @@ test("links to notes, tags and dates", async ({ open }) => {
   await page.getByRole("option", { name: /sea/ }).waitFor();
   await press("Enter");
   await expect.poll(now).toMatch(/^See \[\[[^\]]+\]\] on .*\d{4}-\d\d-\d\d.* about #sea ?$/);
-  await ui.noteText.getByRole("link", { name: "Tides" }).click();
+  // The editor is gone between letting go of the button and the click only
+  // sometimes; here the click comes to a link that nobody listens to any more.
+  const link = ui.noteText.getByRole("link", { name: "Tides" });
+  await page.evaluate(() => ((window as any).stays = true));
+  await link.evaluate((a) => a.addEventListener("mouseup", () => setTimeout(() => {
+    const left = document.body.appendChild(a.cloneNode(true)) as HTMLElement;
+    left.click();
+    left.remove();
+  })));
+  await link.click();
   await at(page, "/note/note_Other0000001");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).stays), "the page isn't loaded anew").toBe(true);
   await expect(ui.noteTitle).toHaveValue("Tides");
   await page.getByRole("button", { name: "Details" }).click();
   await page.getByRole("region", { name: "Linked from" }).getByRole("link", { name: "Note" }).waitFor();
