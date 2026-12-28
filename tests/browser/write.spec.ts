@@ -297,6 +297,105 @@ test("a phrase to say brings in its new words the same way", async ({ open }) =>
   await expect(summary.getByRole("button", { name: "chào", exact: true })).toBeVisible();
 });
 
+test("letters and tones go in with the mouse, where they belong, and typing goes on", async ({ open }) => {
+  const { page, form, field, check, answers } = await askToWrite(open, "translate");
+  const keys = form.getByRole("toolbar", { name: "Letters" });
+  const key = (name: string) => keys.getByRole("button", { name, exact: true });
+  await page.keyboard.type("T");
+  await key("ô").click();
+  await page.keyboard.type("i u");
+  await key("ô").click();
+  await page.keyboard.type("ng");
+  await key("Tone: ngã, broken, rising").click();
+  await expect(field).toHaveValue("Tôi uỗng");
+  // Another tone takes its place, also after the space.
+  await page.keyboard.type(" ");
+  await key("Tone: sắc, rising").click();
+  await page.keyboard.type("cà phê ");
+  await key("đ").click({ modifiers: ["Shift"] });
+  await expect(field).toHaveValue("Tôi uống cà phê Đ");
+  await expect(field).toBeFocused();
+  // As if it had been typed: Undo takes it back.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(field).toHaveValue("Tôi uống cà phê ");
+  await check.click();
+  await expect.poll(() => answers()[0]?.text).toBe("Tôi uống cà phê");
+});
+
+test("without a mouse: numbers after the letters, or the keys one after the other", async ({ open }) => {
+  const { page, form, field, answers, summary } = await askToWrite(open, "translate");
+  const hint = form.getByText("Or type e6 for ê");
+  await expect(hint).toBeVisible();
+  await page.keyboard.type("Toi6 uong61 ca2 phe6 ");
+  await expect(field).toHaveValue("Tôi uống cà phê ");
+  await page.keyboard.type("s");
+  await page.keyboard.press("Tab");
+  const key = (name: string) => form.getByRole("button", { name, exact: true });
+  await expect(key("ă")).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  await expect(key("ư")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("a");
+  // The row is one stop, and remembers where it was.
+  await page.keyboard.press("Tab");
+  await expect(key("ư")).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("Tôi uống cà phê sữa");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(summary.getByRole("status")).toHaveText("Right");
+  expect(answers()[0].text).toBe("Tôi uống cà phê sữa");
+  // Whoever has used the numbers a few times needs no word about them.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.endsWith("letters:numbers"))?.[1])).toBe("5");
+});
+
+test("the keys write in the gap that was written in last", async ({ open }) => {
+  const { page, form, gap } = await askToWrite(open, "gap", { more: { question: "Fill the gaps", shown: "Tôi ＿ cà phê ＿." } });
+  await gap(2).click();
+  await page.keyboard.type("sua");
+  await form.getByRole("button", { name: "Tone: ngã, broken, rising" }).click();
+  await expect(gap(2)).toHaveValue("sũa");
+  await page.keyboard.type("7");
+  await expect(gap(2)).toHaveValue("sữa");
+  await expect(gap(1)).toHaveValue("");
+});
+
+test("another script needs its own keyboard, which the card says until there is one", async ({ open }) => {
+  const { page, form, field } = await askToWrite(open, "translate", { more: { lang: "ja", question: "Write this in Japanese" } });
+  const hint = form.getByText("To type Japanese, add its keyboard in your device’s settings. Or write it by hand.");
+  await hint.waitFor();
+  await expect(form.getByRole("toolbar", { name: "Letters" })).toHaveCount(0);
+  await field.fill("コ");
+  await expect(hint).toHaveCount(0);
+  await field.fill("");
+  await page.reload();
+  await field.waitFor();
+  await expect(hint).toHaveCount(0);
+});
+
+test("on a phone the letters are one row that scrolls, and each is large enough", async ({ open }) => {
+  const { page, form, field } = await askToWrite(open, "translate", { phone: true });
+  const keys = form.getByRole("toolbar", { name: "Letters" });
+  await field.tap();
+  await page.keyboard.type("sua");
+  const last = keys.getByRole("button").last();
+  await last.scrollIntoViewIfNeeded();
+  for (const at of [keys.getByRole("button").first(), last]) {
+    const { width, height } = (await at.boundingBox())!;
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(38);
+  }
+  await last.tap();
+  await expect(field).toHaveValue("sụa");
+  await expect(field).toBeFocused();
+  await noOverflow(page);
+});
+
 test("what isn’t clearly right or wrong is shown beside a right answer, without a verdict", async ({ open }) => {
   const { field, check, summary } = await askToWrite(open, "translate");
   await field.fill("Tôi muốn sữa và cà phê");

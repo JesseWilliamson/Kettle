@@ -19,6 +19,7 @@ import { languageName } from "@/lib/speech/languages";
 import { playQuestion, questionKey, stopPlaying, usePlaying, useSpeaks } from "@/lib/speech/player";
 import { forgetUnsent, keepUnsent, unsentOf } from "@/lib/speech/unsent";
 import { ByHand, usedSheet } from "./by-hand";
+import { KeyboardHint, Letters, typedNumber } from "./letters";
 import { inner, layOutAnew, QuestionText, shell } from "./parts";
 import { Written } from "./written";
 
@@ -75,6 +76,8 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
   const [silent, setSilent] = useState<string>();
   const root = useRef<HTMLElement>(null);
   const fields = useRef<(HTMLInputElement | HTMLTextAreaElement | null)[]>([]);
+  /** Which of them was written in last. */
+  const at = useRef(0);
   const board = useRef<HTMLButtonElement>(null);
   const lastSent = useRef(0);
   const refocus = useRef(false);
@@ -86,6 +89,8 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
   /** Without a voice there is nothing to listen to. The page has its words only where the browser has to say them. */
   const mute = hears && !!question.say && !speaks;
   const several = task === "own";
+  /** Asked what something means, they answer in their own language. */
+  const own = task === "understand" || task === "listen";
 
   const write = (at: number, text: string) => {
     const next = texts.map((t, i) => (i === at ? text : t));
@@ -177,6 +182,7 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
     if (!open || tool !== "draw") openPad("draw");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (!own && (e.target as HTMLElement).matches("input, textarea") && typedNumber(lang, e)) return e.preventDefault();
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
     if ((e.target as HTMLElement).closest("button, a, [role=button]")) return;
     // Sentences of their own have several lines.
@@ -194,8 +200,6 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
   const headingId = id + "heading";
   const shownId = id + "shown";
   const quiet = disabled && "opacity-50";
-  /** Asked what something means, they answer in their own language. */
-  const own = task === "understand" || task === "listen";
   const field = { lang: own ? undefined : lang, dir: "auto", autoCorrect: "off", autoCapitalize: "off", autoComplete: "off", spellCheck: false, enterKeyHint: several ? undefined : ("done" as const) };
   const later = (
     <Button type="button" variant={mute ? "default" : "ghost"} className={mute ? "h-[38px] px-[18px] font-semibold pointer-coarse:h-11" : cn(quietButton, "-mr-2.5")} onClick={() => pass("later")}>
@@ -241,6 +245,7 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
                     {i < pieces.length - 1 && (
                       <input
                         ref={(el) => void (fields.current[i] = el)}
+                        onFocus={() => (at.current = i)}
                         {...field}
                         className="mx-0.5 field-sizing-content min-w-[3.2em] max-w-full rounded-lg border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] px-2 py-0.5 text-center outline-none transition-[border-color,box-shadow] duration-120 focus-visible:border-brand focus-visible:shadow-[0_0_0_1px_var(--brand)] pointer-coarse:py-1"
                         aria-label={pieces.length > 2 ? `Gap ${i + 1} of ${pieces.length - 1}` : "The missing word"}
@@ -272,6 +277,7 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
                 {question.meaning}
               </div>
             )}
+            {pieces.length > 0 && <Letters lang={lang} field={() => fields.current[at.current]} disabled={disabled} className="mt-2.5" />}
             {silent && (
               <p className="mt-2 text-[13px] leading-normal text-muted-foreground" role="status">
                 {silent}
@@ -300,9 +306,11 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
                     value={texts[0]}
                     onChange={(e) => write(0, several ? e.target.value : e.target.value.replace(/\n/g, " "))}
                   />
+                  {!own && <Letters lang={lang} field={() => fields.current[0]} disabled={disabled} className="mt-1.5 -mb-1" />}
                 </div>
               )
             )}
+            {!own && !byHand && <KeyboardHint lang={lang} text={texts.join("")} byHand={question.by !== "keyboard"} className="mt-2" />}
             <div className="mt-3.5 flex items-center gap-1.5">
               <div className="mr-auto min-w-0">
                 <p className="text-xs leading-[1.4] font-[550] text-warn" role="status">
