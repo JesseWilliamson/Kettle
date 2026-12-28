@@ -7,7 +7,7 @@
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, share, SHORT, speedOf, wheelZoom } from "./coast";
 import { preferences } from "./account";
 import { topicLayer, FONT } from "./graph-topics";
-import { defaults, matcher, type GraphItem, type Look, type Network, faded, hueOf } from "./graph-data";
+import { defaults, matcher, type GraphItem, type Look, type Network, blended, faded, hueOf } from "./graph-data";
 import { noCrowds, pageLayout, startPlaces, workerLayout, type Crowds, type Layout } from "./graph-layout";
 
 type Particle = GraphItem & {
@@ -23,7 +23,7 @@ type Particle = GraphItem & {
   growth: number;
   isolated: boolean;
   color?: string;
-  /** Its topic's colour: that of the smallest, if it is in several. Links to it have it too. */
+  /** Its topic's colour, or a mix if it is in several. A link goes from one end's to the other's. */
   hue?: string;
   /** An outline: never tested, so it has no place on the scale from dark to light. */
   hollow?: boolean;
@@ -258,6 +258,15 @@ export function graphEngine(
   const textSize = (n: Particle) => 14 + (n.r * opt.size) / 4;
   /** How much of the names shows at a zoom. */
   const nameAlpha = (z: number) => clamp(Math.log2(z) + 1 - opt.fade, 0, 1);
+  /** How large its name is, measured once. */
+  function nameOf(n: Particle) {
+    const size = textSize(n);
+    if (n.name?.label !== n.label || n.name.size !== size) {
+      const { width, height } = labels.wrap(n.label, size);
+      n.name = { label: n.label, size, half: width / 2, tall: height };
+    }
+    return n.name;
+  }
   /** The box around all dots and their names at a zoom, from the graph's origin on the screen. */
   function around(z: number) {
     const all = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
@@ -269,13 +278,9 @@ export function graphEngine(
       let side = r,
         low = r;
       if (shown) {
-        const size = textSize(n);
-        if (n.name?.label !== n.label || n.name.size !== size) {
-          const { width, height } = labels.wrap(n.label, size);
-          n.name = { label: n.label, size, half: width / 2, tall: height };
-        }
-        side = Math.max(r, n.name.half * scale * shown);
-        low += (5 + n.name.tall) * scale * shown;
+        const name = nameOf(n);
+        side = Math.max(r, name.half * scale * shown);
+        low += (5 + name.tall) * scale * shown;
       }
       all.left = Math.min(all.left, n.x * z - side);
       all.right = Math.max(all.right, n.x * z + side);
@@ -565,14 +570,15 @@ export function graphEngine(
         if (fitAuto) fit();
       }
     }
-    const hues = new Map<string, string>();
-    for (const { color, members } of [...(data.topics ?? [])].sort((a, b) => b.members.length - a.members.length)) for (const key of members) hues.set(key, hueOf(color, o.theme ?? "dark"));
+    const hues = new Map<string, string[]>();
+    for (const { color, members } of data.topics ?? []) for (const key of members) hues.set(key, [...(hues.get(key) ?? []), color]);
     const matchers = o.groups.filter((g) => g.query.trim()).map((g) => ({ color: g.color, test: matcher(g.query) }));
     for (const item of data.items) {
       // Names, statements and sources can change without moving anything.
       const n = Object.assign(byKey.get(item.key)!, item);
       const grey = o.greys && n.known !== undefined ? o.greys[Math.round(n.known * 100)] : undefined;
-      n.hue = hues.get(n.key);
+      const theirs = hues.get(n.key);
+      n.hue = theirs && hueOf(blended(theirs), o.theme ?? "dark");
       const own = n.hue && (o.greys ? n.known !== undefined && faded(n.hue, n.known, o.theme ?? "dark") : n.hue);
       n.color = matchers.find((g) => g.test(n))?.color ?? (own || grey);
       n.hollow = !!o.greys && !n.color;
@@ -726,7 +732,11 @@ export function graphEngine(
     const fading = topics.any() && topics.paint(ctx, {
       z,
       at: place,
-      dots: nodes.filter(visible).map(place),
+      dots: nodes.filter(visible).map((n) => {
+        const name = nameAlpha(z) > 0.2 ? nameOf(n) : undefined;
+        return { ...place(n), ...(name && { half: name.half * scale, tall: name.tall * scale }) };
+      }),
+      view: { w, h },
       shows: visible,
       lit: spotlight,
       smoothing,
@@ -739,7 +749,7 @@ export function graphEngine(
     // Batch common line styles. Clip at circle boundaries rather than
     // allowing edge tint to bleed through dimmed nodes.
     ctx.lineWidth = opt.thickness;
-    const batches = new Map<string, { path: Path2D; tips: Path2D; color?: string; alpha: number; hot: number }>();
+    const batches = new Map<string, { path: Path2D; tips: Path2D; color?: string; along?: [from: string | undefined, ax: number, ay: number, bx: number, by: number]; alpha: number; hot: number }>();
     for (const e of edges) {
       const a = e.source,
         b = e.target;
@@ -763,15 +773,16 @@ export function graphEngine(
         dy = (by - ay) / length;
       const x = bx - dx * end,
         y = by - dy * end;
-      // A link has the colour of what follows from it, as on the home page.
-      const color = e.flat ? undefined : b.hue;
-      const key = Math.round(state.bright * 100) + " " + Math.round(state.hot * 100) + (color ?? "");
+      // Links of one colour are drawn at once; one between two colours by itself.
+      const [from, color] = e.flat ? [] : [a.hue, b.hue];
+      const key = Math.round(state.bright * 100) + " " + Math.round(state.hot * 100) + (color ?? "") + (from === color ? "" : " " + batches.size);
       let batch = batches.get(key);
       if (!batch) {
         batch = {
           path: new Path2D(),
           tips: new Path2D(),
           color,
+          ...(from === color ? {} : { along: [from, ax + dx * start, ay + dy * start, x, y] as [string | undefined, number, number, number, number] }),
           alpha: state.bright,
           hot: state.hot,
         };
@@ -792,8 +803,20 @@ export function graphEngine(
       }
     }
     for (const b of [...batches.values()].sort((a, b) => a.hot - b.hot)) {
-      ctx.globalAlpha = b.alpha * (b.color ? LINE + (1 - LINE) * b.hot : 1);
-      ctx.strokeStyle = blend(b.color ?? ordinary, accent, b.hot);
+      const clear = LINE + (1 - LINE) * b.hot;
+      if (b.along) {
+        const [from, ...ends] = b.along;
+        const fade = ctx.createLinearGradient(...ends);
+        // The clearness is in the colours: plain links are drawn at full strength.
+        const stop = (hue?: string) => blend(hue ? hue + Math.round(clear * 255).toString(16).padStart(2, "0") : ordinary, accent, b.hot);
+        fade.addColorStop(0, stop(from));
+        fade.addColorStop(1, stop(b.color));
+        ctx.globalAlpha = b.alpha;
+        ctx.strokeStyle = fade;
+      } else {
+        ctx.globalAlpha = b.alpha * (b.color ? clear : 1);
+        ctx.strokeStyle = blend(b.color ?? ordinary, accent, b.hot);
+      }
       ctx.stroke(b.path);
       if (arrowOpacity) {
         ctx.fillStyle = blend(b.color ?? text, accent, b.hot);

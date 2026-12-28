@@ -3,6 +3,7 @@ import { expect, test } from "../support/app";
 import { account } from "../support/account";
 import { distance, graph, id, locate } from "../support/graph";
 import { openGraph } from "../support/graph-view";
+import { blended } from "../../lib/graph-data";
 import { grouped, members, names, topic } from "../support/groups";
 
 const settings = async (page) => {
@@ -121,7 +122,7 @@ test("the account takes over the groups this browser kept", async ({ open }) => 
   await expect(page.getByRole("textbox", { name: "Group 2", exact: true })).toHaveValue("source:two");
 });
 
-test("a dot in two groups has the smaller one's colour, and pointing at a dot dims the other names", async ({ open }) => {
+test("a dot in two groups has a mix of their colours, and pointing at a dot dims the other names", async ({ open }) => {
   const db = grouped(["Trigonometry", "Mandarin"]);
   const both = members("Mandarin").slice(0, 2);
   db.groups[0].members.push(...both);
@@ -130,11 +131,48 @@ test("a dot in two groups has the smaller one's colour, and pointing at a dot di
   const frame = await rest();
   expect(frame.names.map((n) => n.text).sort()).toEqual(["Mandarin", "Trigonometry", "Zen"]);
   const nameOf = (key) => db.nodes.find((n) => n.id === key).name;
-  for (const [i, keys] of [members("Trigonometry"), members("Mandarin"), [id("Zen")]].entries()) for (const key of keys) expect(locate(frame, nameOf(key)).color, nameOf(key)).toBe(db.groups[i].color);
+  const [red, blue, violet] = db.groups.map((g) => g.color);
+  const mixed = blended([red, blue]);
+  expect([red, blue]).not.toContain(mixed);
+  for (const [color, keys] of [[red, members("Trigonometry")], [mixed, both], [blue, members("Mandarin").slice(2)], [violet, [id("Zen")]]] as const)
+    for (const key of keys) expect(locate(frame, nameOf(key)).color, nameOf(key)).toBe(color);
   const clear = (f, name) => f.names.find((n) => n.text === name).alpha;
   await moveTo(locate(frame, "Zen"));
   await run(1500);
   const lit = await trace();
   expect(clear(lit, "Zen")).toBeCloseTo(clear(frame, "Zen"), 2);
   expect(clear(lit, "Trigonometry")).toBeLessThan(clear(frame, "Trigonometry") * 0.5);
+});
+
+test("every name shows at every zoom, clear of the others, and moves without a jump", async ({ open }) => {
+  const db = grouped();
+  const { page, rest, run, trace, box } = await openGraph(open, db, { settings: named });
+  await rest();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  let last = (await trace()).names;
+  for (let i = 0; i < 24; i++) {
+    await page.mouse.wheel(0, i < 14 ? 120 : -120);
+    await run(48);
+    const { names: now } = await trace();
+    expect(now.map((n) => n.text).sort(), "step " + i).toEqual(["Buddhism", "Calculus", "Mandarin", "Shaders", "Trigonometry", "Vietnamese"]);
+    for (const n of now) {
+      const before = last.find((l) => l.text === n.text);
+      expect(Math.hypot(n.x - before.x, n.y - before.y), n.text + " glides").toBeLessThan(260);
+    }
+    last = now;
+  }
+  const { names: all } = await rest();
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.abs(a.x - b.x) > (a.width + b.width) / 2 || Math.abs(a.y - b.y) > 14, a.text + " and " + b.text).toBe(true);
+});
+
+test("pressing the graph draws no border around it, coming with Tab does", async ({ open }) => {
+  const { page, box } = await openGraph(open, grouped());
+  const border = () => page.locator("canvas[tabindex]").evaluate((el) => getComputedStyle(el).boxShadow + " " + getComputedStyle(el).outlineStyle);
+  await page.mouse.click(box.x + 20, box.y + box.height - 160);
+  expect(await border()).toBe("none none");
+  const here = () => page.locator("canvas[tabindex]").evaluate((el) => el === document.activeElement);
+  await page.getByRole("link", { name: "Graph", exact: false }).first().focus();
+  for (let i = 0; i < 40 && !(await here()); i++) await page.keyboard.press("Tab");
+  expect(await here()).toBe(true);
+  await expect.poll(border).toContain("inset");
 });

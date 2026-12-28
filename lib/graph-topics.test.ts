@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { outline } from "./graph-topics";
+import { heart, outline } from "./graph-topics";
 
 const sides = 48;
 const reach = (around: ReturnType<typeof outline>) => around.map((a) => a.reach);
@@ -26,4 +26,10 @@ test("it follows a dot that moves without a jump", () => {
     next.forEach((r, k) => expect(Math.abs(r - last[k])).toBeLessThanOrEqual(3.001));
     last = next;
   }
+});
+
+test("the heart of a topic is where most of its dots are", () => {
+  const dots = [...ring(9, 60), { x: 900, y: -500, r: 5 }].map((p) => ({ ...p, weight: 1 }));
+  const at = heart(dots);
+  expect(Math.hypot(at.x, at.y)).toBeLessThan(40);
 });

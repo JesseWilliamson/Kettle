@@ -397,7 +397,11 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
         <ContextMenuTrigger asChild>
           <canvas
             ref={canvas}
-            className="absolute inset-0 block size-full cursor-grab touch-none outline-none [-webkit-touch-callout:none] focus-visible:shadow-[inset_0_0_0_1px_var(--graph-accent)]"
+            className="absolute inset-0 block size-full cursor-grab touch-none outline-none [-webkit-touch-callout:none] data-tabbed:shadow-[inset_0_0_0_1px_var(--graph-accent)]"
+            // Only for someone who came here with Tab: pressing the graph gives it the focus too.
+            onKeyUp={(e) => e.key === "Tab" && (e.currentTarget.dataset.tabbed = "")}
+            onPointerDown={(e) => delete e.currentTarget.dataset.tabbed}
+            onBlur={(e) => delete e.currentTarget.dataset.tabbed}
             tabIndex={0}
             role="img"
             aria-label={

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { defaults, greys, loadSettings, saveSettings } from "./graph-data";
+import { blended, defaults, greys, loadSettings, saveSettings } from "./graph-data";
 
 const luminance = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -68,5 +68,16 @@ test("lightness shows recall unless something else was chosen", () => {
   for (const recall of ["off", "colour", "lightness"] as const) {
     saveSettings({ ...defaults, recall });
     expect(loadSettings().recall, "a choice from now on is kept").toBe(recall);
+  }
+});
+
+test("mixed colours lie between those they are of", () => {
+  expect(blended(["#ecae68"])).toBe("#ecae68");
+  expect(blended(["#ecae68", "#62bbad"])).toBe(blended(["#62bbad", "#ecae68"]));
+  const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  for (const i of [1, 3, 5]) {
+    const [a, b, mix] = ["#ecae68", "#e07b77", blended(["#ecae68", "#e07b77"])].map((c) => part(c, i));
+    expect(mix).toBeGreaterThanOrEqual(Math.min(a, b) - 8);
+    expect(mix).toBeLessThanOrEqual(Math.max(a, b) + 8);
   }
 });
