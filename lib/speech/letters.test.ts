@@ -29,10 +29,10 @@ function type(keys: string, lang = "vi") {
 
 describe("a tone goes on the vowel where it belongs", () => {
   test.each([
-    // An open syllable of oa, oe and uy has it on the second, the others on the first.
-    ["hoa", "huyền", "hoà"],
-    ["khoe", "hỏi", "khoẻ"],
-    ["thuy", "sắc", "thuý"],
+    // An open syllable has it on the first of two.
+    ["hoa", "huyền", "hòa"],
+    ["khoe", "hỏi", "khỏe"],
+    ["thuy", "sắc", "thúy"],
     ["mai", "sắc", "mái"],
     ["chao", "huyền", "chào"],
     ["cua", "hỏi", "của"],
@@ -99,8 +99,50 @@ describe("a tone goes on the vowel where it belongs", () => {
   test("the same one again takes it off", () => {
     expect(pressed("sữa", "ngã")).toBe("sưa");
     expect(pressed("sửa", "ngã")).toBe("sữa");
-    // The older way of writing it comes out as the newer one.
-    expect(pressed("hòa", "sắc")).toBe("hoá");
+  });
+
+  test("of the two ways to write hòa, theirs stays", () => {
+    expect(["hòa", "hoà", "khỏe", "khoẻ", "thủy", "thuỷ"].map((word) => pressed(word, "sắc"))).toEqual(["hóa", "hoá", "khóe", "khoé", "thúy", "thuý"]);
+    expect(type("hoà") + type("hòa")).toBe("hoàhòa");
+  });
+});
+
+// One word for each part of it.
+describe("the rule for the place of a tone", () => {
+  test.each([
+    // On the vowel that has a mark of its own, and in ươ on the ơ.
+    ["nuoc", "1", "nước", "nu7o7c", "nu7o71c"],
+    ["sua", "4", "sữa", "su7a", "su74a"],
+    // Otherwise on the second of two if a consonant follows, else on the first.
+    ["toan", "1", "toán", "toan", "to1an"],
+    ["mia", "1", "mía", "mia", "mi1a"],
+    ["mua", "1", "múa", "mua", "mu1a"],
+    ["chao", "1", "cháo", "chao", "cha1o"],
+    // Of three on the middle one.
+    ["ngoai", "2", "ngoài", "ngoai", "ngo2ai"],
+    // hòa could be hoà as well.
+    ["hoa", "2", "hòa", "hoa", "ho2a"],
+    // The u of qu and the i of gi don't count, unless there is no other.
+    ["qua", "1", "quá", "qua", "qu1a"],
+    ["gia", "2", "già", "gia", "gi2a"],
+    ["gi", "2", "gì", "gi", "gi2"],
+  ])("%s with %s: %s", (_bare, tone, result, letters, early) => {
+    const right = result.normalize("NFC");
+    const name = { 1: "sắc", 2: "huyền", 4: "ngã" }[tone]!;
+    // By the key once it is written, by the number at its end, and by the number before the rest of it is there.
+    expect(pressed(type(letters), name)).toBe(right);
+    expect(type(letters + tone)).toBe(right);
+    expect(type(early)).toBe(right);
+  });
+
+  test("a letter that comes after the tone moves it where it belongs then", () => {
+    expect(["hoa2n", "toa1n", "tuy1t", "xoa1y", "khuy3u", "ngoe2o", "Hoa2ng"].map((keys) => type(keys))).toEqual(["hoàn", "toán", "tuýt", "xoáy", "khuỷu", "ngoèo", "Hoàng"]);
+    expect(pressed("tú|n", "ô")).toBe("tuố|n");
+    // In the middle of a word as at its end.
+    const before = "hòa";
+    expect(shown(before, typed("vi", before + " bình", 3, "n")!)).toBe("hoàn");
+    expect(["to1", "to1 a", "hoa2 n"].map((keys) => type(keys))).toEqual(["tó", "tó a", "hòa n"]);
+    expect(typed("es", "hóa", 3, "n")).toBeUndefined();
   });
 });
 

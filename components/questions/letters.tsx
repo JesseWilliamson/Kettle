@@ -28,14 +28,14 @@ export function put(field: Field, { from, to, text, at }: Change) {
 const USED = "letters:numbers";
 const ENOUGH = 5;
 const used = () => Number(preferences.getItem(USED)) || 0;
-/** A number after a letter puts its mark on it. True when it did, and isn't to be typed. */
-export function typedNumber(lang: string, e: KeyboardEvent<HTMLElement>): boolean {
+/** A number after a letter puts its mark on it, and a letter after a tone can move that. True when it did, and isn't to be typed. */
+export function typedMark(lang: string, e: KeyboardEvent<HTMLElement>): boolean {
   const field = e.target as Field;
-  if (!/^[1-9]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing || field.selectionStart !== field.selectionEnd) return false;
+  if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing || field.selectionStart !== field.selectionEnd) return false;
   const change = typed(lang, field.value, field.selectionStart ?? 0, e.key);
   if (!change || field.value.length + change.text.length - (change.to - change.from) > field.maxLength) return false;
   put(field, change);
-  if (used() < ENOUGH) preferences.setItem(USED, String(used() + 1));
+  if (/\d/.test(e.key) && used() < ENOUGH) preferences.setItem(USED, String(used() + 1));
   return true;
 }
 

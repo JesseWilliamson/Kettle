@@ -95,15 +95,16 @@ const SYLLABLE = new RegExp(`(gi(?=[${V}])|qu|[^${V}]*)([${V}]+)([^${V}]*)$`, "i
 const without = (text: string, marks: RegExp) => text.normalize("NFD").replace(marks, "").normalize("NFC");
 const put = (letters: string[], at: number, mark: string) => (letters[at] = (letters[at] + mark).normalize("NFC"));
 
-/** Which of its vowels carries the tone. */
-function carrier(vowels: string, closed: boolean): number {
+/** Which of its vowels carries the tone. `had`: the one that has it already. */
+function carrier(vowels: string, closed: boolean, had: number): number {
   const low = vowels.toLowerCase();
   // One with a mark of its own always does, and of ươ the second.
   const marked = Math.max(...[..."ăâêôơư"].map((v) => low.lastIndexOf(v)));
   if (marked >= 0) return marked;
   if (closed) return low.length - 1;
   if (low.length > 2) return 1;
-  return /^(?:oa|oe|uy)$/.test(low) ? 1 : 0;
+  // hòa and hoà are both right. Theirs stays, and the older way is the usual one.
+  return had === 1 && /^(?:oa|oe|uy)$/.test(low) ? 1 : 0;
 }
 
 type Word = { from: number; to: number; text: string };
@@ -130,6 +131,7 @@ function syllableAt(text: string, at: number, back = false) {
   const [all, onset, vowels, close] = found;
   const before = whole.slice(0, found.index);
   const tone = whole.slice(found.index).normalize("NFD").match(TONES)?.at(-1);
+  const had = [...whole.slice(found.index + onset.length)].findIndex((letter) => without(letter, TONES) !== letter);
   return {
     onset,
     vowels: [...vowels],
@@ -137,7 +139,7 @@ function syllableAt(text: string, at: number, back = false) {
     /** The word with this in the place of the syllable, and `more` typed at the cursor. */
     with(onset: string, vowels: string[], tone = "", more = ""): Change {
       const letters = [...vowels];
-      if (tone) put(letters, carrier(vowels.join(""), !!close), tone);
+      if (tone) put(letters, carrier(vowels.join(""), !!close, had), tone);
       const now = before + onset + letters.join("") + close;
       // The cursor stays between the same letters.
       const cursor = at >= word.to ? now.length : text.slice(word.from, at).normalize("NFC").length;
@@ -148,6 +150,14 @@ function syllableAt(text: string, at: number, back = false) {
   };
 }
 
+/** A letter that goes in at the cursor may move the tone that is there: hòa, but hoàn. */
+function followed(text: string, at: number, letter: string): Change | undefined {
+  const next = text.slice(0, at) + letter + text.slice(at);
+  const it = syllableAt(next, at + letter.length);
+  if (!it?.tone) return;
+  const { from, to, ...moved } = it.with(it.onset, it.vowels, it.tone);
+  return moved.text === next.slice(from, to).normalize("NFC") ? undefined : { ...moved, from, to: to - letter.length };
+}
 /** Puts a tone on the syllable at the cursor, or takes it off when it is there. */
 function toned(text: string, at: number, tone: string, digit?: string): Change | undefined {
   const it = syllableAt(text, at, !digit);
@@ -195,10 +205,12 @@ function marked(text: string, at: number, digit: string): Change | undefined {
 /** What a key does, with `from` to `to` selected. */
 export function press(key: Key, text: string, from: number, to = from): Change | undefined {
   if ("tone" in key) return toned(text, to, key.tone);
-  return { from, to, text: key.put, at: from + key.put.length };
+  const moved = from === to && VIETNAMESE.includes(key) && followed(text, from, key.put);
+  return moved || { from, to, text: key.put, at: from + key.put.length };
 }
-/** What a number does right after a letter, if anything. */
+/** What a number does right after a letter, and a letter after a tone, if anything but going in. */
 export function typed(lang: string, text: string, at: number, digit: string): Change | undefined {
+  if (lang === "vi" && /^\p{L}$/u.test(digit)) return followed(text, at, digit);
   if (!/^[1-9]$/.test(digit)) return;
   if (lang === "vi") {
     const tone = VIETNAMESE.find((key) => key.digit === digit && "tone" in key) as { tone: string } | undefined;

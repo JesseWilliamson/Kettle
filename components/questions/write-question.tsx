@@ -19,7 +19,7 @@ import { languageName } from "@/lib/speech/languages";
 import { playQuestion, questionKey, stopPlaying, usePlaying, useSpeaks } from "@/lib/speech/player";
 import { forgetUnsent, keepUnsent, unsentOf } from "@/lib/speech/unsent";
 import { ByHand, usedSheet } from "./by-hand";
-import { KeyboardHint, Letters, typedNumber } from "./letters";
+import { KeyboardHint, Letters, typedMark } from "./letters";
 import { inner, layOutAnew, QuestionText, shell } from "./parts";
 import { Written } from "./written";
 
@@ -182,7 +182,7 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
     if (!open || tool !== "draw") openPad("draw");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
-    if (!own && (e.target as HTMLElement).matches("input, textarea") && typedNumber(lang, e)) return e.preventDefault();
+    if (!own && (e.target as HTMLElement).matches("input, textarea") && typedMark(lang, e)) return e.preventDefault();
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
     if ((e.target as HTMLElement).closest("button, a, [role=button]")) return;
     // Sentences of their own have several lines.
