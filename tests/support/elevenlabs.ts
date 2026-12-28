@@ -5,9 +5,10 @@
 // in Playwright's routeWebSocket (app.ts).
 import { RATE } from "../../lib/voice/pcm";
 
+/** How long a message is on its way. */
 const CROSSES_MS = 100;
 export const HOST = "wss://api.elevenlabs.io";
-const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs", "include_timestamps"]);
+const hearing = new Set(["token", "model_id", "audio_format", "commit_strategy", "no_verbatim", "language_code", "secondary_languages", "end_of_turn_threshold", "end_of_turn_silence_ms", "vad_silence_threshold_secs", "include_timestamps"]);
 const speaking = new Set(["model_id", "output_format", "single_use_token"]);
 const between = (value: string, least: number, most: number) => value !== undefined && +value >= least && +value <= most;
 
@@ -48,12 +49,18 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     terms: [] as string[][],
     /** What it does with those: "reject" keeps the connection, "end" doesn't. */
     dislikes: undefined as "reject" | "end" | undefined,
+    /** The further languages each connection that hears was told to expect. */
+    others: [] as string[][],
+    /** What it does with an address that has some: closes it, says why first, or only once it has begun. */
+    single: undefined as "closes" | "says" | "later" | undefined,
     /** What each pass was really used for, by its id: seconds of sound or characters. */
     amounts: {} as Record<string, number>,
     /** The voice of each connection that speaks. */
     voices: [] as string[],
     /** Refuses the next connections that speak, with this error each. */
     mute: [] as string[],
+    /** Cuts the last connection, as when the network changes. */
+    cut: () => {},
     pass(use: string = "hear") {
       const id = "id-" + ++state.passes;
       const token = "pass-" + state.passes;
@@ -64,7 +71,7 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
   };
   const wrong = (what: string) => state.broken.push(what);
 
-  function connect(address: string, wire: Wire) {
+  function connect(address: string, wire: Wire, crosses = CROSSES_MS) {
     const url = new URL(address);
     const query = Object.fromEntries(url.searchParams);
     if (url.protocol + "//" + url.host !== HOST) wrong("address " + address);
@@ -87,13 +94,14 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
         wire.close(code);
       },
     };
+    state.cut = () => line.close(1006);
     const id = token?.replace("pass-", "id-");
     const spend = (amount: number) => void (state.amounts[id] += amount);
-    const take = speaks ? voice(query, line, spend) : ear(query, line, spend);
+    const take = speaks ? voice(query, line, spend) : ear(query, url.searchParams.getAll("secondary_languages"), line, spend);
     return {
       message(data: string | ArrayBufferView) {
         // One that was on its way when the service hung up is nobody's mistake.
-        if (ended) return void (Date.now() - endedAt < CROSSES_MS || wrong("a message after the end"));
+        if (ended) return void (Date.now() - endedAt < crosses || wrong("a message after the end"));
         if (typeof data !== "string") return wrong("not text");
         take(JSON.parse(data));
       },
@@ -102,11 +110,14 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     };
   }
 
-  function ear(query: Record<string, string>, { send, close }: Line, spend: (amount: number) => void) {
+  function ear(query: Record<string, string>, others: string[], { send, close }: Line, spend: (amount: number) => void) {
     const turns = query.commit_strategy === "turn_prediction";
     if (query.model_id !== "scribe_v3_live" || query.audio_format !== "pcm_16000") wrong("settings");
     if (turns ? !(between(query.end_of_turn_threshold, 0.7, 0.95) && between(query.vad_silence_threshold_secs, 0.192, 3) && between(query.end_of_turn_silence_ms, 100, 2500) && +query.end_of_turn_silence_ms < +query.vad_silence_threshold_secs * 1000) : query.commit_strategy !== "manual" || query.end_of_turn_threshold) wrong("commit strategy");
     if (query.language_code && !/^[a-z]{2,3}$/.test(query.language_code)) wrong("language " + query.language_code);
+    // They are further ones: without a first one, or with it among them, they mean nothing.
+    if (others.length && (!query.language_code || new Set([query.language_code, ...others]).size <= others.length || others.some((code) => !/^[a-z]{2,3}$/.test(code)))) wrong("further languages " + others);
+    state.others.push(others);
     const index = state.connections.push(query) - 1;
     state.seconds.push(0);
     state.commits.push(0);
@@ -139,8 +150,12 @@ export function elevenService({ sentences = [], opens = 60, pace = 20, final = t
     setTimeout(() => {
       const refusal = state.refuse.shift();
       if (refusal) return fail(refusal);
+      const single = others.length ? state.single : undefined;
+      if (single === "closes") return close(1006);
+      if (single === "says") return fail("invalid_request");
       begun = true;
       send({ message_type: "session_started", session_id: "s" + index, config: {} });
+      if (single) setTimeout(() => fail("input_error"), 20);
     }, opens);
     return (message: any) => {
       if (!begun) return wrong("a message before the session started");

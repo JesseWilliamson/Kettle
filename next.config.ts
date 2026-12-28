@@ -49,7 +49,7 @@ export default {
   deploymentId: process.env.DEPLOYMENT_ID,
   // Put into the code while building: without it, all that asks for it is dropped.
   env: { PDFJS: pdfjs(), LOCAL_SITE: signsEverybodyIn ? "1" : "" },
-  headers: async () => [{ source: "/pdfjs/:path*", headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] }],
+  headers: async () => ["/pdfjs/:path*", "/sounds/:path*"].map((source) => ({ source, headers: [{ key: "cache-control", value: "public, max-age=31536000, immutable" }] })),
   poweredByHeader: false,
   // CLAUDE.md points agents at the bundled docs.
   agentRules: false,

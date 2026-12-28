@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { seed } from "../support/account";
 import { expect, go, type Opened, type OpenOptions, test } from "../support/app";
 import { elevenService } from "../support/elevenlabs";
+import { iPhone, sessions } from "../support/speech";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
@@ -126,14 +127,16 @@ async function voicePicker(open: (o?: OpenOptions) => Promise<Opened>, o: OpenOp
 }
 
 test("a voice of the library is heard, chosen, and kept by the server", async ({ open }) => {
-  const { page, db, chosen, library, play, stop, use } = await voicePicker(open);
+  const { page, db, chosen, library, play, stop, use } = await voicePicker(open, { init: iPhone });
   await expect(chosen).toContainText("Adam Tyler");
   await play("Mark").click();
   await stop("Mark").waitFor();
   await play("Hope").click();
   await stop("Hope").waitFor();
   await expect(stop("Mark"), "one at a time").toHaveCount(0);
+  expect((await sessions(page)).at(-1), "with the ringer off too").toBe("playback");
   await play("Hope").waitFor();
+  expect((await sessions(page)).at(-1)).toBe("auto");
   await expect(chosen, "listening chooses nothing").toContainText("Adam Tyler");
   await use("Hope").click();
   await expect(chosen).toContainText("Hope");
@@ -226,5 +229,143 @@ test("settings say what the speech service gets", async ({ open }) => {
 test("without the speech service, settings say whose voice reads", async ({ open }) => {
   const { page, db } = await open({ at: "/settings/voice" });
   await page.getByText("your browser’s own voice reads the replies").waitFor();
+  await page.getByRole("main").getByRole("link", { name: "Languages" }).last().click();
+  await page.getByText("Your browser’s own voice says them").waitFor();
+  await add(page, "Vietnamese");
+  await expect(language(page, "Vietnamese").getByRole("radio", { name: "Hanoi" })).toBeChecked();
+  await expect(page.getByRole("button", { name: /voice for Vietnamese/ }), "there is none to choose").toHaveCount(0);
+  await expect(page.getByText("ElevenLabs")).toHaveCount(0);
   expect(db.log).not.toContain("/v2/voice/settings");
+  expect(db.log).not.toContain("/v2/voice/library");
+});
+
+// Settings → Languages.
+const language = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+async function add(page: Page, name: string) {
+  await page.getByRole("button", { name: "Add a language" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+/** Somebody who learns Vietnamese with a voice for it. */
+function learner() {
+  const db = seed();
+  db.learning = [{ lang: "vi", accent: "Hanoi", voice: "v_hien" }];
+  db.voices.voices.push({ id: "v_hien", name: "Hien", about: "Warm and deep broadcaster", sample: true, removable: true });
+  return db;
+}
+
+test("a language gets an accent and a native voice, which only a click adds", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/languages", service: elevenService(), allowErrors: [/400/] });
+  const vietnamese = language(page, "Vietnamese");
+  const library = vietnamese.getByRole("list", { name: "Voices of the library" });
+  await add(page, "Vietnamese");
+  await expect(vietnamese, "one goes on there").toBeFocused();
+  await expect(vietnamese.getByRole("radio", { name: "Hanoi" })).toBeChecked();
+  await vietnamese.getByText("The voice of your replies says its phrases until you choose a native one.").waitFor();
+  // The library opens at the language and its accent.
+  await expect(library.getByRole("listitem")).toHaveText([/^Hien.*Northern accent/, /^Nhu.*Northern accent/]);
+  await expect(vietnamese.getByLabel("Accent", { exact: true })).toHaveValue("northern");
+  expect(db.voiceSearches).toMatchObject([{ language: "vi", accent: "northern", search: "" }]);
+  await library.getByRole("button", { name: "Play a sample of Hien" }).click();
+  await library.getByRole("button", { name: "Stop the sample of Hien" }).waitFor();
+  await library.getByRole("button", { name: "Play a sample of Hien" }).waitFor();
+  expect(db.learning, "listening chooses nothing").toEqual([{ lang: "vi", accent: "Hanoi" }]);
+  expect(db.voices.voices).toHaveLength(3);
+
+  const full = "The plan at ElevenLabs has no room for another voice. Remove one under “Yours”, then choose this one again.";
+  db.fail["/v2/voice/learning"] = { status: 400, error: full };
+  await library.getByRole("button", { name: "Use Hien" }).click();
+  await library.getByRole("alert").getByText(full).waitFor();
+  delete db.fail["/v2/voice/learning"];
+  await vietnamese.getByRole("tab", { name: "Yours" }).click();
+  await vietnamese.getByRole("button", { name: "Remove Alex Wright" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(vietnamese.getByRole("list", { name: "Your voices" }).getByRole("listitem")).toHaveText([/^Adam Tyler.*Reads your replies/, /^Talia/]);
+  await vietnamese.getByRole("tab", { name: "All voices" }).click();
+  await library.getByRole("button", { name: "Use Hien" }).click();
+  await page.getByRole("status").getByText("Hien says your Vietnamese phrases now.").waitFor();
+  const change = vietnamese.getByRole("button", { name: "Change the voice for Vietnamese" });
+  await expect(change, "the list closes").toBeFocused();
+  await expect(library).toHaveCount(0);
+  expect(db.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: "v_hien" }]);
+  expect(db.voices.voice, "the voice of the replies stays").toBe("v_adam");
+  await page.reload();
+  await vietnamese.getByRole("button", { name: "Play a sample of Hien" }).waitFor();
+
+  // Everything else of the library is still there.
+  await change.click();
+  await expect(library.getByRole("button", { name: "Use Hien" })).toHaveAttribute("aria-pressed", "true");
+  await vietnamese.getByRole("button", { name: "Clear filters" }).click();
+  await expect(library.getByRole("listitem")).toHaveText([/^Hien/, /^Nhu/, /^Minh/]);
+  await vietnamese.getByLabel("Language", { exact: true }).selectOption("French");
+  await expect(library.getByRole("listitem")).toHaveCount(4);
+});
+
+test("another accent needs another voice, and undo brings the one before back", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/languages", service: elevenService(), db: learner() });
+  const vietnamese = language(page, "Vietnamese");
+  const undo = page.getByRole("button", { name: "Undo" });
+  await vietnamese.getByRole("radio", { name: "Saigon" }).click();
+  await page.getByRole("status").getByText("Hien has another accent. Choose a Saigon voice.").waitFor();
+  await expect(vietnamese.getByRole("list", { name: "Voices of the library" }).getByRole("listitem")).toHaveText([/^Minh.*Southern accent/]);
+  expect(db.learning).toEqual([{ lang: "vi", accent: "Saigon" }]);
+  await undo.click();
+  await vietnamese.getByRole("button", { name: "Change the voice for Vietnamese" }).waitFor();
+  expect(db.learning).toEqual([{ lang: "vi", accent: "Hanoi", voice: "v_hien" }]);
+  await expect(vietnamese.getByRole("radio", { name: "Hanoi" })).toBeChecked();
+  // The judge doesn't know every accent.
+  await expect(vietnamese).toContainText("you’re judged by its sounds.");
+  await vietnamese.getByRole("radio", { name: "Huế" }).click();
+  await expect(vietnamese).toContainText("you’re judged by Saigon sounds. Some that are right can score low.");
+});
+
+test("a language is removed and brought back, and others are added with the keyboard", async ({ open }) => {
+  const { page, db } = await open({ at: "/settings/languages", service: elevenService(), db: learner() });
+  await language(page, "Vietnamese").getByRole("button", { name: "Remove Vietnamese" }).click();
+  await expect(language(page, "Vietnamese")).toHaveCount(0);
+  const adding = page.getByRole("button", { name: "Add a language" });
+  await expect(adding).toBeFocused();
+  expect(db.learning).toEqual([]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await language(page, "Vietnamese").getByText("Hien").waitFor();
+  await adding.press("Enter");
+  await page.getByRole("menuitem", { name: "Arabic" }).waitFor();
+  await expect(page.getByRole("menuitem", { name: "Vietnamese" }), "it's there already").toHaveCount(0);
+  await page.keyboard.type("fr");
+  await expect(page.getByRole("menuitem", { name: "French" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const french = language(page, "French");
+  await expect(french).toBeFocused();
+  await expect(page.getByRole("radiogroup", { name: /^Accent of/ }), "only Vietnamese has more than one").toHaveCount(1);
+  await expect(french.getByRole("radiogroup", { name: /^Accent of/ })).toHaveCount(0);
+  await expect(french.getByRole("list", { name: "Voices of the library" }).getByRole("listitem")).toHaveCount(4);
+  expect(db.learning.map((l: any) => l.lang)).toEqual(["vi", "fr"]);
+});
+
+test("a voice says what it's needed for, and can't be removed until then", async ({ open }) => {
+  const { page, db, yours } = await voicePicker(open, { db: learner() });
+  await page.getByRole("tab", { name: "Yours" }).click();
+  const hien = yours.getByRole("listitem").filter({ hasText: "Hien" });
+  await expect(hien).toContainText("Says your Vietnamese phrases");
+  await expect(yours.getByRole("button", { name: /^Remove/ })).toHaveCount(1);
+  await page.getByRole("main").getByRole("link", { name: "Languages" }).last().click();
+  await language(page, "Vietnamese").getByRole("button", { name: "Remove Vietnamese" }).click();
+  await expect(language(page, "Vietnamese")).toHaveCount(0);
+  await go(page, "/settings/voice");
+  await page.getByRole("tab", { name: "Yours" }).click();
+  await hien.getByRole("button", { name: "Remove Hien" }).waitFor();
+  expect(db.learning).toEqual([]);
+});
+
+test("the languages are there when ElevenLabs can't be reached, and when a voice is gone", async ({ open }) => {
+  const db = learner();
+  db.fail["/v2/voice/settings"] = { status: 503, error: "ElevenLabs can’t be reached right now. Try again in a moment." };
+  const { page } = await open({ at: "/settings/languages", service: elevenService(), allowErrors: [/503/], db });
+  const vietnamese = language(page, "Vietnamese");
+  await page.getByRole("alert").getByText("ElevenLabs can’t be reached right now").waitFor();
+  await expect(vietnamese.getByRole("radio", { name: "Hanoi" })).toBeChecked();
+  delete db.fail["/v2/voice/settings"];
+  db.voices.voices = db.voices.voices.filter((v: any) => v.id !== "v_hien");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await vietnamese.getByText("Its voice isn’t available any more.").waitFor();
+  await vietnamese.getByRole("button", { name: "Choose a voice for Vietnamese" }).waitFor();
 });

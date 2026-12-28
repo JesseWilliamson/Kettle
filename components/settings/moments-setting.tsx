@@ -4,7 +4,7 @@ import { toast } from "@/components/toaster";
 import { api, failure } from "@/lib/api";
 import { LEVELS, type Fidelity } from "@/lib/schema/moments";
 import { setFidelity } from "@/lib/timeline/shoot";
-import { Segments } from "./segments";
+import { Segments } from "./panel";
 
 const levels: [Fidelity, string][] = [
   ["off", "Off"],
@@ -51,7 +51,7 @@ export function MomentsSetting() {
             When you talk or dictate, the teacher also sees what was on the whiteboard and the calculator while you worked, even if you have erased it since. More pictures use more of your AI budget.
           </p>
         </div>
-        <Segments wide aria-labelledby="moments-label" aria-describedby="about-moments" choices={levels} value={level ?? ""} disabled={!level} onChange={change} />
+        <Segments wide aria-labelledby="moments-label" aria-describedby="about-moments" options={levels} value={level ?? ""} disabled={!level} onValueChange={change} />
       </div>
       <p className="mt-3 min-h-5 border-t pt-3 text-[13px] text-pretty" aria-live="polite">
         {level && means[level]}

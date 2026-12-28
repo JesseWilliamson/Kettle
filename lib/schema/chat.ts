@@ -12,6 +12,8 @@ import { InteractiveEvent, InteractiveRef, type UsedInteractive } from "./intera
 import { LookupEvent, Source } from "./lookup";
 import type { Mind } from "./models";
 import { Pathway, type PathwaySummary } from "./pathway";
+import { LearningNews, Phrase, Reading, SpeechLanguage } from "./speech";
+import { Checked, Fresh, WordView, WriteTask } from "./words";
 
 const id = (prefix: string) => z.string().regex(new RegExp("^" + prefix + "_[0-9A-Za-z]{12}$"));
 export const ChatId = id("c");
@@ -83,9 +85,33 @@ export const Question = z.discriminatedUnion("kind", [
     confidence: z.boolean(),
     sketch: Sketch,
   }),
+  /** Something to say aloud in a language being learnt. `question` is what to do. */
+  z.object({ id: z.string(), kind: z.literal("say"), question: z.string(), phrase: Phrase, fresh: z.array(Fresh).optional() }),
+  /** Something to write in a language being learnt. The right answer stays on the server. */
+  z.object({
+    id: z.string(),
+    kind: z.literal("write"),
+    task: WriteTask,
+    lang: SpeechLanguage,
+    /** The card's heading, such as "Write this in Vietnamese". For `own`, what to write about. */
+    question: z.string(),
+    /** What they read. translate: the meaning. understand and copy: the sentence.
+        gap: the sentence with a GAP for each missing word. listen, dictation and
+        own have none. */
+    shown: z.string().optional(),
+    /** gap: what the sentence means. */
+    meaning: z.string().optional(),
+    by: z.enum(["keyboard", "hand", "either"]),
+    /** Words the card introduces. */
+    fresh: z.array(Fresh).optional(),
+    /** listen and dictation, only where the browser's own voice has to say it. It
+        is never shown. Everywhere else its sound is asked for by the question's id. */
+    say: z.string().optional(),
+  }),
 ]);
 export type Question = z.infer<typeof Question>;
 
+export const MOST_TRIES = 99;
 export const Answer = z.object({
   questionId: z.string(),
   /** Choice questions: the option's index, or "I don't know". */
@@ -98,6 +124,15 @@ export const Answer = z.object({
   thinking: z.string().optional(),
   /** Some of it was dictated. */
   dictated: z.boolean().optional(),
+  /** Something to say: how it was said. Without it the answer is "not now". */
+  reading: Reading.optional(),
+  /** How many times they said it before sending it, this one included. */
+  tries: z.number().int().min(1).max(MOST_TRIES).optional(),
+  /** Something to write: they asked to see the answer, or can't listen now. For a
+      gap, `text` is the whole sentence with their words in it. */
+  pass: z.enum(["show", "later"]).optional(),
+  /** What the app made of it. Only the server sets it. */
+  check: Checked.optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 
@@ -154,6 +189,8 @@ export const ChatMessage = z.object({
   added: z.array(Added).optional(),
   /** Replies: the web pages it rests on, in the order they are numbered. */
   sources: z.array(Source).optional(),
+  /** Replies: what the teacher saved about a language they learn, one for each. */
+  learning: z.array(LearningNews).optional(),
   /** Replies: why the reply ended early. */
   error: z.string().optional(),
 });
@@ -174,7 +211,7 @@ export type ChatSummary = Omit<Chat, "messages" | "pathway"> & { messages: numbe
 
 /**
  * One line of a streamed reply (NDJSON), in this order: chat (its id, new or
- * existing), heard if the message had speech with it, text and tool events, a question if the reply ends with one, an
+ * existing), heard if the message had speech with it, checked if it answered something to write, text and tool events, a question if the reply ends with one, an
  * error if it failed, and done.
  */
 export const ChatEvent = z.discriminatedUnion("type", [
@@ -193,6 +230,12 @@ export const ChatEvent = z.discriminatedUnion("type", [
   BoardEvent,
   z.object({ type: z.literal("added"), added: Added }),
   LookupEvent,
+  /** What the app made of the answer that was just sent, before the teacher says anything. */
+  z.object({ type: z.literal("checked"), answer: Answer }),
+  /** A language was saved, changed, stopped or declined. The newest of a language counts. */
+  z.object({ type: z.literal("learning"), learning: LearningNews }),
+  /** Words that are new or stand differently now. */
+  z.object({ type: z.literal("words"), lang: SpeechLanguage, words: z.array(WordView) }),
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({ type: z.literal("done"), messageId: z.string().nullish(), usd: z.number().optional(), model: z.string().optional() }),
 ]);

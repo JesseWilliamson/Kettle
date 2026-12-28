@@ -18,18 +18,20 @@ import { SentDrawing } from "@/components/draw/picture";
 import { TaughtBoard } from "@/components/draw/taught";
 import { continueDrawing, continuePlot } from "@/lib/draw/reopen";
 import { partsOf } from "@/lib/schema/chat";
+import { ReadAloud } from "@/components/voice/read-aloud";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { SentFiles } from "./attachments";
 import { AddedToGraph } from "./added";
+import { LanguageNews } from "./language-news";
 import { Markdown } from "./markdown";
 import { Sources } from "./sources";
 import { LookingUp, shimmer, Steps } from "./steps";
 
 const frame =
   "group/message scroll-m-20 rounded-xl data-highlight:animate-flash data-highlight:outline-6 data-highlight:outline-transparent";
-/** Shown on hover, and always under the latest reply and on touch screens. */
+/** Shown on hover, and always under the latest reply, under one that is read aloud, and on touch screens. */
 const actions =
-  "flex flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100";
+  "flex flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-data-reading:opacity-100 [@media(hover:none)]:opacity-100";
 const footer = "-mt-0.5 flex min-h-[30px] flex-wrap items-center gap-x-2";
 /** When it was sent. The whole date is there when one points at it. */
 const Sent = ({ at }: { at: string }) => (
@@ -108,6 +110,7 @@ export function Message({
   highlight,
   latest,
   answering,
+  taught,
   children,
 }: {
   message: LocalMessage;
@@ -117,6 +120,8 @@ export function Message({
   latest?: boolean;
   /** The message answers a question or was only spoken: no text to edit. */
   answering?: boolean;
+  /** The languages its chat teaches, "vi" or "vi es". */
+  taught?: string;
   /** Extra content under an assistant reply's text: a question card, a map. */
   children?: ReactNode;
 }) {
@@ -175,7 +180,7 @@ export function Message({
       {message.board && <TaughtBoard board={message.board} chatId={session.view.chatId} />}
       {message.calculator && <Taught calculator={message.calculator} chatId={session.view.chatId} />}
       {(!!message.text || !!pages.length || !!message.diagrams?.length || !!message.sketches?.length) && (
-        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} />} />
+        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} taught={taught} question={message.question} />} />
       )}
       {streaming && !!message.looking && <LookingUp question={message.looking} />}
       {!streaming && !!message.sources?.length && <Sources sources={message.sources} />}
@@ -191,6 +196,7 @@ export function Message({
       )}
       {children}
       {/* Last, because it can come while a question above it is being answered. */}
+      {!streaming && !!message.learning && <LanguageNews news={message.learning} />}
       {!streaming && <AddedToGraph message={message} session={session} />}
       {!streaming && (
         <div className={footer}>
@@ -219,6 +225,7 @@ export function Message({
                 {copied ? <Check /> : <Copy />}
               </Button>
             )}
+            <ReadAloud message={message} taught={taught} className={smallIcon} />
             {message.usd !== undefined && message.usd > 0 && (
               <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
                 {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>

@@ -6,7 +6,7 @@ import { LAWS } from "./chance";
 import { calls, names, parts, put } from "./derive";
 import { hexes } from "./colours";
 import { fit, type Fit } from "./fit";
-import { latexOf, written } from "./numbers";
+import { latexOf, written, type Line } from "./numbers";
 import { functionOf, isAct, isBlank, Mistake, plain, read, readAct, shownName, type Act, type Node, type Rel } from "./read";
 import type { Maths, Picture, Plot, Range, Row, Table } from "./state";
 
@@ -42,8 +42,9 @@ export type Solid =
   | { as: "points"; at: number[][] }
   | { as: "lines"; at: number[][]; closed?: boolean; arrow?: boolean };
 
-/** How a point is dragged: each of its numbers is written in its row, is a slider, is written there but stays, or can't be moved. */
-export type Moves = { name?: string; by: ("number" | { slider: string } | { stays: number | string } | "no")[] };
+/** How a point is dragged: each of its numbers is written in its row, goes with a slider (is it, unless `line` says how it follows from it), is written there but stays, or can't be moved. */
+export type Moves = { name?: string; by: ("number" | { slider: string; line?: Line } | { stays: number | string } | "no")[] };
+export const sliderLine = (by: Moves["by"][number] | undefined): Line => (typeof by === "object" && "line" in by && by.line) || [1, 0];
 export const canMove = (by: Moves["by"][number] | undefined) => by === "number" || (typeof by === "object" && "slider" in by);
 /** What a row turned out to be, for its place in the list. */
 export type Reading = {
@@ -702,7 +703,11 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
       drawFlat(entry, { as: "points", at: at.filter((p) => p.every(Number.isFinite)) });
       const { drag } = entry.row;
       const free = (axis: number) => !drag || drag === "xy"[axis];
-      const moves = node.t === "point" ? node.items.map((item, axis) => (isLiteral(item) ? (free(axis) ? "number" : { stays: literal(item) }) : isName(item) && slides(item.name) ? (free(axis) ? { slider: item.name } : { stays: item.name }) : "no")) : [];
+      // Beside a slider a number stays as it was typed: (a, 2) runs along y = 2, unless it is told to go up and down.
+      const items = node.t === "point" ? node.items : [];
+      const along = items.map((item) => (isName(item) && slides(item.name) ? { slider: item.name } : inLine(item, items)));
+      const slid = !drag && along.some(Boolean);
+      const moves = items.map((item, axis) => (isLiteral(item) ? (free(axis) && !slid ? "number" : { stays: literal(item) }) : along[axis] && free(axis) ? along[axis] : isName(item) && along[axis] ? { stays: item.name } : "no"));
       // A number is rewritten with the rest of its row, which must be as plain.
       const by = moves.some((m) => m === "no") ? moves.map((m) => (m === "number" ? "no" : m)) : moves;
       if (by.some((m) => canMove(m as Moves["by"][number])) && !space) entry.reading.moves = { ...(own ? { name: own } : {}), by: by as Moves["by"] };
@@ -725,6 +730,20 @@ export function readSheet({ rows, space, settings }: Pick<Plot, "rows" | "space"
       const body = compiler.make(node.body, free);
       if (body.k === "num" && Number.isFinite(from) && Number.isFinite(to)) entry.flat.push({ as: "area", f: body.run, at: PLACE.t, from: Math.min(from, to), to: Math.max(from, to) });
     }
+  }
+  /** The slider that a coordinate such as a + 1 or −2a goes with. Not if another has it too: they couldn't both be where the pointer is. */
+  function inLine(item: Node, items: readonly Node[]): { slider: string; line: Line } | undefined {
+    const [n, ...more] = [...names(item)].filter((name) => !isConstant(name));
+    if (!n || more.length || !slides(n) || items.some((other) => other !== item && names(other).has(n))) return;
+    const own = locals([]);
+    own.set(n, running(PLACE.t));
+    const made = compiler.make(item, own);
+    if (made.k !== "num") return;
+    const at = (v: number) => ((scope[PLACE.t] = v), made.run(scope));
+    const plus = at(0);
+    const times = at(1) - plus;
+    const straight = [-7, 0.3, 40].every((v) => Math.abs(at(v) - (times * v + plus)) <= 1e-9 * (Math.abs(times * v) + Math.abs(plus)));
+    return times && straight ? { slider: n, line: [times, plus] } : undefined;
   }
   function slides(n: string) {
     const own = made.get(n);

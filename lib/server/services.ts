@@ -22,9 +22,11 @@ import { withOldFiles } from "./move-files";
 import { createTags } from "./note-tags";
 import { asImported, createNotes, isNoteId, publicSummary } from "./notes";
 import { withOtherModels } from "./openrouter";
+import { sayFeature } from "./say-feature";
 import { createSearch } from "./search";
 import { spokenFeature } from "./spoken";
 import { createSketches } from "./sketches";
+import { createSounds } from "./sounds";
 import { conversationFeature } from "./conversation";
 import { createStore } from "./store";
 import { timelineFeature } from "./timeline";
@@ -53,11 +55,14 @@ import { createPathways } from "./pathway-feature";
 import { createReview } from "./review";
 import { interactiveUrl } from "./site";
 import { createLookups } from "./lookups";
+import { lessonFeature } from "./lesson-feature";
 import { sourcesOf } from "./sources";
 import { keyTerms } from "./key-terms";
+import { createSpeaking } from "./speaking";
 import { createSpokenMaths } from "./spoken-maths";
 import { cost, createUsage, limitsFromEnv, ratesFor } from "./usage";
 import { createVoices } from "./voices";
+import { createWords } from "./words";
 
 const PageNumber = z.number().int().positive().max(999_999);
 const PdfFile = z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/), pages: PageNumber, lost: z.array(PageNumber).max(5000).optional() }).optional();
@@ -318,16 +323,18 @@ function build(clients: Clients) {
   });
   const review = createReview({ s3, bucket, graph, memory, checks, chats, notes });
   const voices = createVoices({ s3, bucket });
+  const words = createWords({ s3, bucket });
   const spokenMaths = createSpokenMaths({ client, usage });
   const lookups = createLookups({ client, usage, graph, checks });
   // Remembered, so that what is in a file isn't sent out when something is looked up.
   const files = attachmentFeature(attachments);
   files.tools = files.tools!.map(lookups.watched);
   const readPage = createPageReader({ client, usage });
+  const sounds = createSounds({ s3, bucket, read: clients.sounds, own: () => !!process.env.SPEECH_PYTHON });
   // What the chat can do beyond that: see ChatFeature in ai.ts. The teacher shows
   // things with sketches, the whiteboard and the calculator. The diagrams and pages
   // it used to make can still be seen and used in the chats that have them.
-  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, momentsFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createSketches({ chats }).feature];
+  const features: ChatFeature[] = [spokenFeature, conversationFeature, pathways.feature, review.feature, drawingFeature(drawings), files, whiteboardFeature(), calculatorFeature(), timelineFeature, momentsFeature, knowledge.feature, addingFeature({ graph, memory }), lookups.feature, createSketches({ chats }).feature, sayFeature({ voices, sounds }), lessonFeature({ voices, words })];
   return {
     store,
     search,
@@ -353,6 +360,9 @@ function build(clients: Clients) {
     reader,
     checker,
     voices,
+    words,
+    /** A phrase in its language's voice. */
+    spoken: createSpeaking({ s3, bucket, voices, usage }),
     /** For hearing someone in a chat. None is better than late. */
     keyTerms: async (account: string, chatId: unknown, email: string): Promise<string[]> => {
       const make = async () => {
@@ -366,6 +376,7 @@ function build(clients: Clients) {
     handwriting: createHandwriting({ client, usage, s3, bucket }),
     moments: createMoments({ s3, bucket }),
     readPage,
+    sounds,
     overview,
     deleteNote,
     readJob,

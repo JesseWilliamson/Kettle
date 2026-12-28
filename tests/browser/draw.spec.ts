@@ -104,13 +104,13 @@ test("what was sent stays, and goes again once something on it has changed", asy
   expect(db.turns[0]).toMatchObject({ files: [{ name: "notes.md" }], drawing: {} });
   await expect(ui.composer.getByRole("list", { name: "Attached files" })).toHaveCount(0);
   await expect(ui.sent.getByText("One")).toBeVisible();
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await ui.message.fill("Two");
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(2);
   expect(db.turns[1].drawing).toBeUndefined();
   expect(db.turns[1].files).toBeUndefined();
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await pad.tool("Undo").click();
   await expect(pad.going).toBeVisible();
   await ui.message.fill("Three");
@@ -133,7 +133,7 @@ test("what is drawn can be left out, and stays on the pad", async ({ open }) => 
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(1);
   expect(db.turns[0].drawing).toBeUndefined();
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await pad.going.getByRole("button", { name: "Include drawing" }).click();
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(2);
@@ -266,7 +266,7 @@ async function sent({ page, ui, db }: Pick<Opened, "page" | "ui" | "db">, text =
   await ui.message.fill(text);
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(before + 1);
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   return marks(db.turns.at(-1).drawing);
 }
 /** The colours in the picture that was sent. */

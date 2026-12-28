@@ -61,6 +61,29 @@ test("A feature adds a prompt, a tool, context, message content and fields to a 
   expect(JSON.stringify(publicChat(chat))).not.toMatch(/It has one divisor|They drew this/);
 });
 
+test("A feature sees the whole question before it is shown, may send it back, and may show it with other fields", async () => {
+  const s3 = fakeS3() as any;
+  const { client, sent } = claude([ask, ask, ask]);
+  const chats = createChats({ s3, bucket: "test" });
+  const seen: any[] = [];
+  const features: ChatFeature[] = [
+    {
+      refuse: async (_account, question, asking) => (seen.push(structuredClone({ ...asking, same: asking.question === question })), asking.sentBack < 2 ? `Not yet, ${asking.sentBack + 1}.` : undefined),
+      asked: async (_ctx, _input, { question, messages, sentBack }) => ({ question: { ...question, question: `${messages.length} message, sent back ${sentBack} times` } }),
+    },
+  ];
+  const ai = createAi({ client, chats, graph: { read: async () => ({ nodes: {} }) } as any, features, usage: createUsage({ s3, bucket: "test" }) });
+  const events: any[] = [];
+  await ai.run(account, { text: "Quiz me" }, (e) => events.push(e));
+  expect(seen.map((s) => [s.sentBack, s.same, s.messages.map((m: any) => m.text), s.hidden.explanation])).toEqual([0, 1, 2].map((n) => [n, true, ["Quiz me"], "It has one divisor."]));
+  expect(sent[2].messages.at(-1).content[0]).toMatchObject({ is_error: true, content: expect.stringMatching(/^Not yet, 2\./) });
+  const shown = events.find((e) => e.type === "question").question;
+  expect(shown.question).toBe("1 message, sent back 2 times");
+  const stored = (await chats.get(account, events[0].id))!.messages.at(-1)!;
+  expect(stored.question).toEqual(shown);
+  expect(stored.hidden, "the answer is kept").toMatchObject({ explanation: "It has one divisor." });
+});
+
 const said = (text: string, usage: object = {}) => ({ stop_reason: "end_turn", usage, content: [{ type: "text", text }] });
 const HOUR = { type: "ephemeral", ttl: "1h" };
 

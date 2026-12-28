@@ -4,6 +4,8 @@ import { aliasesOf, propertyOf, splitFront } from "../../lib/editor/front";
 import { retag, scan } from "../../lib/editor/scan";
 import { apply } from "../../lib/database/change";
 import { isImported, noteName } from "../../lib/schema/notes";
+import { firstAccent } from "../../lib/speech/languages";
+import { changeWords, checkOf, listOf, metWords } from "./writing";
 import { nothing, opening, review, reviewRoutes } from "./review";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
@@ -205,6 +207,12 @@ export function seed({ empty = false } = {}) {
     voiceLibrary: voiceLibrary(),
     voiceSearches: [] as any[],
     voiceSamples: [] as string[],
+    /** `Learning[]` in lib/schema/speech.ts. */
+    learning: [],
+    /** The words met of each language (`WordView[]` in lib/schema/words.ts). */
+    words: { vi: metWords() } as Record<string, any[]>,
+    /** The phrases that were said, as `lang: text`. */
+    said: [],
     /** How a sentence with maths is said, by how it is written. */
     spokenMaths: {},
     usd: 1.23,
@@ -238,20 +246,26 @@ export function seed({ empty = false } = {}) {
   };
 }
 
-/** Voices as ElevenLabs shares them: 100 in English, a few in French. */
+/** Voices as ElevenLabs shares them: 100 in English, a few in French and Vietnamese. */
 function voiceLibrary() {
   const names = ["Allison", "Mark", "Hope", "Jon", "Samara", "Christopher", "Nichalia", "Sully", "River", "Poppy"];
   const sounds = ["Inviting and velvety", "Natural conversations", "Bright and friendly", "Calm, kind teacher", "Deep, resonant and comforting"];
   const accents = ["american", "british", "american", "australian"];
-  return Array.from({ length: 104 }, (_, i) => {
+  const english = Array.from({ length: 104 }, (_, i) => {
     const language = i < 100 ? "en" : "fr";
     const accent = i < 100 ? accents[i % 4] : "parisian";
     const name = names[i % 10] + (i < 10 ? "" : " " + (Math.floor(i / 10) + 1));
     const about = `${sounds[i % 5]} · ${language === "fr" ? "French, " : ""}${accent[0].toUpperCase() + accent.slice(1)} accent`;
     return { id: "v_library" + i, name, about, sample: true, language, accent, gender: i % 10 === 8 ? "neutral" : i % 2 ? "male" : "female", age: ["young", "middle_aged", "old"][i % 3], use: ["conversational", "narrative_story", "informative_educational"][i % 3] };
   });
+  const vietnamese = [
+    { id: "v_hien", name: "Hien", about: "Warm and deep broadcaster · Vietnamese, Northern accent", accent: "northern", gender: "female", age: "middle_aged" },
+    { id: "v_nhu", name: "Nhu", about: "Clear and bright · Vietnamese, Northern accent", accent: "northern", gender: "female", age: "young" },
+    { id: "v_minh", name: "Minh", about: "Calm storyteller · Vietnamese, Southern accent", accent: "southern", gender: "male", age: "young" },
+  ];
+  return [...english, ...vietnamese.map((v) => ({ ...v, sample: true, language: "vi", use: "narrative_story" }))];
 }
-const accentNames = { en: ["american", "australian", "british"], fr: ["parisian", "quebec"] };
+const accentNames = { en: ["american", "australian", "british"], fr: ["parisian", "quebec"], vi: ["central", "northern", "southern"] };
 function searchVoices(db, query) {
   const { search, sort, page, ...filters } = query;
   db.voiceSearches.push(query);
@@ -260,18 +274,38 @@ function searchVoices(db, query) {
   const accents = (accentNames[filters.language] ?? []).map((accent) => ({ accent, name: accent[0].toUpperCase() + accent.slice(1) }));
   return { voices: found.slice(page * 40, page * 40 + 40).map(({ id, name, about, sample }) => ({ id, name, about, sample })), total: found.length, more: found.length > page * 40 + 40, accents };
 }
-function chooseVoice(db, id) {
+/** One of the library is added to the account at ElevenLabs. */
+function addVoice(db, id) {
   const shared = db.voiceLibrary.find((v) => v.id === id);
   if (shared && !db.voices.voices.some((v) => v.id === id)) db.voices.voices.push({ id, name: shared.name, about: shared.about, sample: true, removable: true });
-  return Object.assign(db.voices, id && { voice: id });
+}
+/** `VoiceSettings`, after choosing the one that reads when it is given. */
+function voiceSettings(db, id?) {
+  addVoice(db, id);
+  if (id) db.voices.voice = id;
+  const saying = (id) => db.learning.filter((l) => l.voice === id).map((l) => l.lang);
+  return { ...db.voices, voices: db.voices.voices.map((v) => (saying(v.id).length ? { ...v, removable: false, languages: saying(v.id) } : v)) };
+}
+/** As `learn` in lib/server/voices.ts. */
+function learn(db, { set, drop }: any) {
+  if (drop) db.learning = db.learning.filter((l) => l.lang !== drop);
+  if (set) {
+    addVoice(db, set.voice);
+    const before = db.learning.find((l) => l.lang === set.lang);
+    const accent = set.accent ?? before?.accent ?? firstAccent(set.lang);
+    const next = { ...before, ...set, accent, voice: set.voice ?? (before?.accent === accent ? before?.voice : undefined) };
+    db.learning = before ? db.learning.map((l) => (l === before ? next : l)) : [...db.learning, next];
+  }
+  return { learning: db.learning };
 }
 
-/** Half a second of it. */
-const silence = (() => {
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(8000);
-  return Buffer.concat([Buffer.from("52494646641f000057415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size, Buffer.alloc(8000)]);
-})();
+/** A sound file with nothing to hear in it. */
+export function silent(seconds: number) {
+  const bytes = seconds * 32_000;
+  const size = (n: number) => Buffer.from(Uint32Array.of(n).buffer);
+  return Buffer.concat([Buffer.from("RIFF"), size(36 + bytes), Buffer.from("57415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size(bytes), Buffer.alloc(bytes)]);
+}
+const silence = silent(0.25);
 export const settleVoice = (db, used = []) => used.forEach(({ id, amount }) => (db.voiceUsed[id] ??= amount));
 const usage = (db) => ({
   month: iso().slice(0, 7),
@@ -701,11 +735,16 @@ const routes = {
   "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
   "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
   "/v2/moments": (db, { level }) => ((db.moments = level ?? db.moments), [200, { level: db.moments }]),
-  "/v2/voice/settings": (db, { voice }) => [200, chooseVoice(db, voice)],
-  "/v2/voice/remove": (db, { voice }) => ((db.voices.voices = db.voices.voices.filter((v) => v.id !== voice)), [200, db.voices]),
+  "/v2/voice/settings": (db, { voice }) => [200, voiceSettings(db, voice)],
+  "/v2/voice/remove": (db, { voice }) => ((db.voices.voices = db.voices.voices.filter((v) => v.id !== voice)), [200, voiceSettings(db)]),
   "/v2/voice/library": (db, query) => [200, searchVoices(db, query)],
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": (db, { voice }) => (db.voiceSamples.push(voice), [200, silence]),
+  "/v2/voice/learning": (db, { change = {} }) => [200, learn(db, change)],
+  "/v2/voice/say": (db, { lang, text, questionId }) => (db.said.push(questionId ? "question: " + questionId : lang + ": " + text), [200, silence]),
+  "/v2/words": (db, { lang, change }) => (change && changeWords(db, lang, change), [200, listOf(db, lang)]),
+  "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text) => ({ text })) } }],
+  "/v2/speech/files": (_db, { lang }) => [200, { model: "/model", language: "/" + lang, judge: "pronunciada 1.6.0 · " + lang }],
   "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
   "/v2/usage": (db) => [200, usage(db)],
   "/v2/ai": (_db, _input, { origin }) => [
@@ -864,6 +903,9 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
       { type: "error", message: "The monthly AI budget is used up." },
       { type: "done", messageId: null, usd: 0 },
     ]);
+  // What the server makes of something written comes before the reply.
+  const check = checkOf(chat.messages.at(-1).question, answer);
+  if (check) answer = { ...answer, check };
   chat.messages.push({
     id: "m_u" + ++db.seq,
     role: "user",
@@ -887,6 +929,7 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
   });
   return send(200, [
     first,
+    ...(check ? [{ type: "checked", answer }] : []),
     error ? { type: "error", message: error } : { type: "text", text },
     { type: "done", messageId, usd: 0.01 },
   ]);

@@ -19,7 +19,9 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DrawButton, PlotButton } from "@/components/draw/panel";
 import { GoingOut, padRow } from "@/components/draw/picture";
+import { SayQuestion } from "@/components/speech/say-question";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
+import { composing } from "@/lib/composing";
 import { voice } from "@/lib/voice";
 import { stillIn } from "@/lib/voice/said";
 import { insert } from "@/lib/voice/words";
@@ -28,8 +30,9 @@ import type { Word } from "@/lib/schema/timeline";
 import { goesAlong, usePad } from "@/lib/draw/pads";
 import { plots } from "@/lib/plot/drafts";
 import { getReady, takeSaid, type AlongSaid } from "@/lib/timeline/along";
-import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
+import { chosen, chosenUnknown, inner, layOutAnew, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
+import { WriteQuestion } from "./write-question";
 import "./question-card.css";
 
 export type QuestionCardProps = {
@@ -38,6 +41,8 @@ export type QuestionCardProps = {
   padKey: string;
   /** The chat it is in, once that has an id. */
   chatId?: string | null;
+  /** The languages the chat teaches now, for dictation. */
+  taught?: () => string[];
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
   /** The drawing sent with the answer. */
@@ -55,6 +60,10 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
+  /** They said in this chat that they can't listen now. */
+  hushed?: boolean;
+  /** Puts a text into the message box. */
+  toMessage?(text: string): void;
   onSubmit(answer: Answer, along: AlongSaid): void;
 };
 /** Longest answer or thinking the server accepts, in characters. */
@@ -63,10 +72,17 @@ const MAX_ANSWER_TEXT = 10_000;
 // As in the composer: on touch screens Return adds a line and the button sends.
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export function QuestionCard({
+export function QuestionCard({ question, ...rest }: QuestionCardProps) {
+  // Nothing drawn goes with something said.
+  if (question.kind === "say") return <SayQuestion {...rest} question={question} onSubmit={(answer) => rest.onSubmit(answer, {})} />;
+  if (question.kind === "write") return <WriteQuestion {...rest} question={question} />;
+  return <Asked question={question} {...rest} />;
+}
+function Asked({
   question,
   padKey,
   chatId,
+  taught,
   answered,
   drawing,
   plot,
@@ -76,7 +92,7 @@ export function QuestionCard({
   disabled = false,
   skipped = false,
   onSubmit,
-}: QuestionCardProps) {
+}: QuestionCardProps & { question: Extract<Question, { kind: "choice" | "open" }> }) {
   const id = useId();
   const [choice, setChoice] = useState<number | "unknown" | null>(null);
   // Unset until they set it, so the middle is only sent when it was meant.
@@ -92,14 +108,8 @@ export function QuestionCard({
   const lastSent = useRef(0);
   const refocus = useRef(false);
 
-  // Chromium (seen in 138) can leave the box in a state where it has the cursor but
-  // takes no typing, until it is laid out anew. So that is done whenever it opens.
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || disabled) return;
-    el.style.setProperty("field-sizing", "fixed");
-    void el.offsetHeight;
-    el.style.removeProperty("field-sizing");
+    if (!disabled) layOutAnew(box.current);
   }, [disabled]);
 
   // A second Enter before the chat has taken the answer is ignored; once the
@@ -142,6 +152,7 @@ export function QuestionCard({
     root: () => root.current,
     enabled: () => !disabled && !answered && !skipped,
     chat: () => chatId ?? undefined,
+    taught,
     put: (words: string, said?: Word[]) => {
       const el = box.current;
       if (!el) return;
@@ -212,7 +223,7 @@ export function QuestionCard({
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (dictating && e.target === box.current && dictationKey(e)) return;
-    if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.key !== "Enter" || e.shiftKey || e.altKey || composing(e)) return;
     const target = e.target as HTMLElement;
     // Buttons, links and disclosure toggles keep their own Enter.
     if (target.closest("button, a, summary")) return;

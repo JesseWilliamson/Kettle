@@ -2,6 +2,7 @@
 // may load no media from anywhere (proxy.ts).
 import { create } from "zustand";
 import { api } from "@/lib/api";
+import { voice as pageVoice } from "@/lib/voice";
 
 /** The voice that is heard, and how long its sample is (s) once it sounds. */
 export const useSample = create<{ voice?: string; seconds?: number }>(() => ({}));
@@ -38,7 +39,9 @@ export async function playSample(voice: string, next?: string): Promise<void> {
     stopNow = undefined;
     node?.stop();
     useSample.setState({ voice: undefined, seconds: undefined });
+    giveBack();
   };
+  const giveBack = pageVoice.lend("player", stop);
   stopNow = stop;
   useSample.setState({ voice, seconds: undefined });
   try {

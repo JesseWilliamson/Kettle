@@ -1,0 +1,506 @@
+{
+  "p": {
+    "file": "1/0070.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless bilabial plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "b": {
+    "file": "1/0062.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced bilabial plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "t": {
+    "file": "1/0074.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless alveolar plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "d": {
+    "file": "1/0064.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced alveolar plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʈ": {
+    "file": "1/0288.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless retroflex stop.oga",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɖ": {
+    "file": "1/0256.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced retroflex stop.oga",
+    "licence": "CC BY-SA 3.0"
+  },
+  "c": {
+    "file": "1/0063.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless palatal plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɟ": {
+    "file": "1/025f.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced palatal plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "k": {
+    "file": "1/006b.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless velar plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "g": {
+    "file": "1/0067.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced velar plosive 02.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "q": {
+    "file": "1/0071.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless uvular plosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʔ": {
+    "file": "1/0294.mp3",
+    "by": "Peter Isotalo",
+    "title": "Glottal stop.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "m": {
+    "file": "1/006d.mp3",
+    "by": "Peter Isotalo",
+    "title": "Bilabial nasal.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "n": {
+    "file": "1/006e.mp3",
+    "by": "Peter Isotalo",
+    "title": "Alveolar nasal.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɳ": {
+    "file": "1/0273.mp3",
+    "by": "Peter Isotalo",
+    "title": "Retroflex nasal.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɲ": {
+    "file": "1/0272.mp3",
+    "by": "Peter Isotalo",
+    "title": "Palatal nasal.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ŋ": {
+    "file": "1/014b.mp3",
+    "by": "Peter Isotalo",
+    "title": "Velar nasal.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "r": {
+    "file": "1/0072.mp3",
+    "by": "Peter Isotalo",
+    "title": "Alveolar trill.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʀ": {
+    "file": "1/0280.mp3",
+    "by": "Peter Isotalo",
+    "title": "Uvular trill.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɾ": {
+    "file": "1/027e.mp3",
+    "by": "Peter Isotalo",
+    "title": "Alveolar tap.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɽ": {
+    "file": "1/027d.mp3",
+    "by": "Peter Isotalo",
+    "title": "Retroflex flap.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "β": {
+    "file": "1/03b2.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced bilabial fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "f": {
+    "file": "1/0066.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless labiodental fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "v": {
+    "file": "1/0076.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced labiodental fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "θ": {
+    "file": "1/03b8.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless dental fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ð": {
+    "file": "1/00f0.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced dental fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "s": {
+    "file": "1/0073.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless alveolar sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "z": {
+    "file": "1/007a.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced alveolar sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʃ": {
+    "file": "1/0283.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless palato-alveolar sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʒ": {
+    "file": "1/0292.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced palato-alveolar sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʂ": {
+    "file": "1/0282.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless retroflex sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʐ": {
+    "file": "1/0290.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced retroflex sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɕ": {
+    "file": "1/0255.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless alveolo-palatal sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʑ": {
+    "file": "1/0291.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced alveolo-palatal sibilant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ç": {
+    "file": "1/00e7.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless palatal fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "x": {
+    "file": "1/0078.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless velar fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɣ": {
+    "file": "1/0263.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced velar fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "χ": {
+    "file": "1/03c7.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless uvular fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʁ": {
+    "file": "1/0281.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced uvular fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ħ": {
+    "file": "1/0127.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless pharyngeal fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʕ": {
+    "file": "1/0295.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced pharyngeal fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "h": {
+    "file": "1/0068.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless glottal fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɦ": {
+    "file": "1/0266.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced glottal fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɧ": {
+    "file": "1/0267.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless dorso-palatal velar fricative.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʋ": {
+    "file": "1/028b.mp3",
+    "by": "Peter Isotalo",
+    "title": "Labiodental approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɹ": {
+    "file": "1/0279.mp3",
+    "by": "Peter Isotalo",
+    "title": "Alveolar approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɻ": {
+    "file": "1/027b.mp3",
+    "by": "Peter Isotalo",
+    "title": "Retroflex approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "j": {
+    "file": "1/006a.mp3",
+    "by": "Peter Isotalo",
+    "title": "Palatal approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "w": {
+    "file": "1/0077.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced labio-velar approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "l": {
+    "file": "1/006c.mp3",
+    "by": "Peter Isotalo",
+    "title": "Alveolar lateral approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɭ": {
+    "file": "1/026d.mp3",
+    "by": "Peter Isotalo",
+    "title": "Retroflex lateral approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʎ": {
+    "file": "1/028e.mp3",
+    "by": "Peter Isotalo",
+    "title": "Palatal lateral approximant.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɓ": {
+    "file": "1/0253.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced bilabial implosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɗ": {
+    "file": "1/0257.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced alveolar implosive.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ts": {
+    "file": "1/0074-0073.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless alveolar sibilant affricate.oga",
+    "licence": "CC BY-SA 3.0"
+  },
+  "dz": {
+    "file": "1/0064-007a.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiced alveolar sibilant affricate.oga",
+    "licence": "CC BY-SA 3.0"
+  },
+  "tʃ": {
+    "file": "1/0074-0283.mp3",
+    "by": "Peter Isotalo",
+    "title": "Voiceless palato-alveolar affricate.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "dʒ": {
+    "file": "1/0064-0292.mp3",
+    "by": "Octane",
+    "title": "Voiced palato-alveolar affricate.ogg",
+    "licence": "Public domain"
+  },
+  "tɕ": {
+    "file": "1/0074-0255.mp3",
+    "by": "Halibutt",
+    "title": "Voiceless alveolo-palatal affricate.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "dʑ": {
+    "file": "1/0064-0291.mp3",
+    "by": "Halibutt",
+    "title": "Voiced alveolo-palatal affricate.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʈʂ": {
+    "file": "1/0288-0282.mp3",
+    "by": "Halibutt",
+    "title": "Voiceless retroflex affricate.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɖʐ": {
+    "file": "1/0256-0290.mp3",
+    "by": "Halibutt",
+    "title": "Voiced retroflex affricate.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "i": {
+    "file": "1/0069.mp3",
+    "by": "Denelson83",
+    "title": "Close front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɪ": {
+    "file": "1/026a.mp3",
+    "by": "Denelson83",
+    "title": "Near-close near-front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "e": {
+    "file": "1/0065.mp3",
+    "by": "Denelson83",
+    "title": "Close-mid front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɛ": {
+    "file": "1/025b.mp3",
+    "by": "Denelson83",
+    "title": "Open-mid front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "æ": {
+    "file": "1/00e6.mp3",
+    "by": "Denelson83",
+    "title": "Near-open front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "a": {
+    "file": "1/0061.mp3",
+    "by": "Denelson83",
+    "title": "Open front unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "y": {
+    "file": "1/0079.mp3",
+    "by": "Denelson83",
+    "title": "Close front rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʏ": {
+    "file": "1/028f.mp3",
+    "by": "Denelson83",
+    "title": "Near-close near-front rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɨ": {
+    "file": "1/0268.mp3",
+    "by": "Denelson83",
+    "title": "Close central unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʉ": {
+    "file": "1/0289.mp3",
+    "by": "Denelson83",
+    "title": "Close central rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɵ": {
+    "file": "1/0275.mp3",
+    "by": "Denelson83",
+    "title": "Close-mid central rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ə": {
+    "file": "1/0259.mp3",
+    "by": "Denelson83",
+    "title": "Mid-central vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɜ": {
+    "file": "1/025c.mp3",
+    "by": "Denelson83",
+    "title": "Open-mid central unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɐ": {
+    "file": "1/0250.mp3",
+    "by": "Denelson83",
+    "title": "Near-open central unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɯ": {
+    "file": "1/026f.mp3",
+    "by": "Denelson83",
+    "title": "Close back unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "u": {
+    "file": "1/0075.mp3",
+    "by": "Denelson83",
+    "title": "Close back rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʊ": {
+    "file": "1/028a.mp3",
+    "by": "Denelson83",
+    "title": "Near-close near-back rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɤ": {
+    "file": "1/0264.mp3",
+    "by": "Denelson83",
+    "title": "Close-mid back unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "o": {
+    "file": "1/006f.mp3",
+    "by": "Denelson83",
+    "title": "Close-mid back rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ʌ": {
+    "file": "1/028c.mp3",
+    "by": "Denelson83",
+    "title": "Open-mid back unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɔ": {
+    "file": "1/0254.mp3",
+    "by": "Denelson83",
+    "title": "Open-mid back rounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  },
+  "ɑ": {
+    "file": "1/0251.mp3",
+    "by": "Denelson83",
+    "title": "Open back unrounded vowel.ogg",
+    "licence": "CC BY-SA 3.0"
+  }
+}

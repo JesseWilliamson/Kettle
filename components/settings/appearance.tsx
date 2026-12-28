@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { Card } from "@/components/page";
 import { accents, setAppearance, useAppearance, type Theme } from "@/lib/appearance";
-import { Segments } from "./segments";
+import { Segments } from "./panel";
 
 const themes: [Theme, string][] = [
   ["dark", "Dark"],
@@ -20,7 +20,7 @@ export function Appearance() {
         <span id="theme-label" className="text-sm font-[550]">
           Theme
         </span>
-        <Segments aria-labelledby="theme-label" choices={themes} value={theme} onChange={(theme) => setAppearance({ theme })} />
+        <Segments aria-labelledby="theme-label" options={themes} value={theme} onValueChange={(theme) => setAppearance({ theme })} />
       </div>
       <div className={row}>
         <span id="accent-label" className="text-sm font-[550]">

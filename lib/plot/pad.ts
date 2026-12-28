@@ -5,7 +5,7 @@ import { createStore } from "zustand";
 import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
 import { latexOf, snapped } from "./numbers";
 import { nameLatex } from "./read";
-import type { Reading } from "./sheet";
+import { sliderLine, type Reading } from "./sheet";
 import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Picture, type Plot, type Row, type Slider, type Table } from "./state";
 import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
@@ -209,7 +209,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
   // Moving the view by itself -----------------------------------------------------------
   let gliding = 0;
-  function glide(to: Plot["view"]): void {
+  function glide(to: Plot["view"], ms = 220): void {
     made.halt?.();
     cancelAnimationFrame(gliding);
     if (still.matches) return look({ view: to });
@@ -217,7 +217,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     let began: number | undefined;
     const go = (now: number) => {
       began ??= now;
-      const t = Math.min(1, (now - began) / 220);
+      const t = Math.min(1, (now - began) / ms);
       look({ view: between(from, to, 1 - (1 - t) ** 3) });
       if (t < 1) gliding = requestAnimationFrame(go);
     };
@@ -233,11 +233,13 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       look(next);
     },
     glide,
-    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings))),
+    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120)),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
     halt: undefined as (() => void) | undefined,
+    /** Brings a row into sight in the list, if that is open. The list says how. */
+    reveal: undefined as ((id: string) => void) | undefined,
     /** Stops a view that is on its way somewhere. */
     stay: () => cancelAnimationFrame(gliding),
     undo: () => travel("back", "on"),
@@ -439,7 +441,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           }
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
-          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(to[by])}` };
+          const [times, plus] = sliderLine(moves.by[by]);
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed((to[by] - plus) / times, row.slider))}` };
         }),
       }), "drag " + id);
     },
@@ -456,6 +459,8 @@ const seenAs = (before: Plot, now: Plot): Plot => (now.settings === before.setti
 const without = ({ in: _, ...row }: Row) => row as Row;
 export type Pad = ReturnType<typeof createPad>;
 
+/** Where a slider can be that is taken along on the plot: between the ends that somebody gave it, and on its steps if it has some. */
+const allowed = (v: number, slider?: Slider) => (!slider ? v : slider.step ? stepped(v, slider) : Math.min(slider.max, Math.max(slider.min, v)));
 /** A value on the slider's steps, or on steps that read well for its length. */
 export function stepped(v: number, { min, max, step }: Pick<Slider, "min" | "max" | "step">) {
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));

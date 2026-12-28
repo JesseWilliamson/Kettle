@@ -41,6 +41,9 @@ type Answer = { message_type?: string; text?: string; words?: { text?: string; s
 const ENDS_SEGMENT = "committed_transcript";
 const WITH_TIMES = "committed_transcript_with_timestamps";
 
+/** A language as it writes it: "en" for "en-AU". */
+const codeOf = (tag: string) => tag.toLowerCase().split("-")[0].replace(/^n[bn]$/, "no");
+
 /** 16-bit samples as Base64. */
 function base64(samples: Int16Array) {
   let text = "";
@@ -55,6 +58,7 @@ export function elevenTranscriber({
   chat = () => undefined,
   used,
   language = "",
+  others = () => [],
   Socket = WebSocket,
 }: {
   /** Such as "wss://api.elevenlabs.io" (lib/server/site.ts). */
@@ -67,9 +71,13 @@ export function elevenTranscriber({
   used: (id: string, seconds: number) => void;
   /** The browser's, such as "en-AU". */
   language?: string;
+  /** Languages that may well be said in between, such as one the chat teaches. */
+  others?: () => string[];
   Socket?: typeof WebSocket;
 }): Transcriber {
-  const code = language.toLowerCase().split("-")[0].replace(/^n[bn]$/, "no");
+  const code = codeOf(language);
+  /** It doesn't take those, so for as long as the page is open it isn't told of any. */
+  let refusesOthers = false;
   const passes = createPasses(
     async () => {
       const from = chat();
@@ -77,10 +85,8 @@ export function elevenTranscriber({
     },
     ({ id }) => used(id, 0),
   );
-  const address = (token: string, turns: boolean) =>
-    host +
-    "/v1/speech-to-text/realtime?" +
-    new URLSearchParams({
+  function address(token: string, turns: boolean, others: string[]) {
+    const query = new URLSearchParams({
       token,
       model_id: MODEL,
       audio_format: "pcm_16000",
@@ -89,6 +95,11 @@ export function elevenTranscriber({
       ...(turns ? { ...TURN, include_timestamps: "true" } : { commit_strategy: "manual", no_verbatim: "true" }),
       ...(LANGUAGES.has(code) && { language_code: code }),
     });
+    // Named, they are told apart more surely than with `multilang_mode`, which
+    // takes any language for possible and mishears short phrases more often.
+    for (const other of others) query.append("secondary_languages", other);
+    return host + "/v1/speech-to-text/realtime?" + query;
+  }
 
   return {
     ownMic: false,
@@ -128,6 +139,9 @@ export function elevenTranscriber({
       /** Words to listen for. Without them once it has complained about anything sent. */
       let terms: string[] = [];
       let plain = false;
+      /** The other languages this connection was told of. One with them failed, and may have because of them. */
+      let expected: string[] = [];
+      let doubted = false;
       let open = false;
       let over = false;
       let ending: { resolve: () => void; reject: (e: unknown) => void } | undefined;
@@ -217,7 +231,8 @@ export function elevenTranscriber({
             id = pass.id;
             terms = (!plain && pass.from === chat() && pass.terms) || [];
             from = gone;
-            const ws = (socket = new Socket(address(pass.token, !!turn)));
+            expected = doubted || refusesOthers || !LANGUAGES.has(code) ? [] : [...new Set(others().map(codeOf))].filter((c) => c !== code && LANGUAGES.has(c));
+            const ws = (socket = new Socket(address(pass.token, !!turn, expected)));
             timer = setTimeout(broke, OPENS_MS);
             ws.onmessage = ({ data }) => {
               let answer: Answer;
@@ -228,7 +243,11 @@ export function elevenTranscriber({
               }
               heard(answer);
             };
-            ws.onclose = broke;
+            ws.onclose = () => {
+              // An address that is refused never opens.
+              doubted ||= !open && !!expected.length;
+              broke();
+            };
           },
           (e) => attempt === mine && lost(troubleOf(e), troubleOf(e) === "service" && ++failures <= 1 ? 0 : undefined),
         );
@@ -253,6 +272,8 @@ export function elevenTranscriber({
         if (type === "session_started") {
           clearTimeout(timer);
           open = true;
+          // Without them it works: it was no bad connection.
+          if (doubted) refusesOthers = true;
           // Before any sound, so they count from the first word. Not in the
           // address, which ends up in logs; and a list it refuses ends nothing.
           if (terms.length) socket!.send(JSON.stringify({ message_type: "update_keyterms", keyterms: terms }));
@@ -290,8 +311,11 @@ export function elevenTranscriber({
         if (type === "commit_throttled" && ending) return ending.resolve();
         if (BUSY.has(type)) return lost("down", ++failures <= 3 ? 1_000 * 2 ** failures : undefined);
         if (ENDED.has(type)) return lost("service", 0);
+        const refused = /^(input_error|invalid_request)$/.test(type);
+        // Before it has begun that can only be the address, and later the terms are asked about first.
+        if (expected.length && (open ? refused && !terms.length : refused || BROKEN.has(type))) return (doubted = true), lost("service", 0);
         if (BROKEN.has(type)) return lost("down", ++failures <= 1 ? 0 : undefined);
-        if (terms.length && /^(input_error|invalid_request)$/.test(type)) return (plain = true), lost("service", 0);
+        if (terms.length && refused) return (plain = true), lost("service", 0);
         if (/^(auth_error|quota_exceeded|unaccepted_terms|input_error|invalid_request|chunk_size_exceeded|commit_throttled)$/.test(type)) lost("down");
       }
       connect();

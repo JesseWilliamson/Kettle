@@ -14,30 +14,48 @@ import { usePadState, usePlot } from "./parts";
 
 export type GraphHandle = { soon(): void; stage?: Stage };
 
-/** What is read off, beside its place and inside the canvas. */
+const LABEL = "pointer-events-none absolute top-0 left-0 rounded-[7px] border border-input bg-popover/95 px-2 py-0.5 text-[12.5px] leading-[1.5] whitespace-nowrap tabular-nums shadow-soft";
+
+/** What is read off, each beside its place, inside the canvas and clear of the others. Only the last of them is said by a screen reader; the others are there to be read. */
 function useReadout() {
   const label = useRef<HTMLDivElement>(null);
-  const write = (covered: Sides) => (at?: Readout) => {
-    const el = label.current;
-    if (!el) return;
-    el.hidden = !at;
-    if (!at) return;
-    if (el.textContent !== at.text) el.textContent = at.text;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const { clientWidth: most } = el.parentElement!;
-    const x = at.X + 12 + w > most - 8 ? at.X - 12 - w : at.X + 12;
-    const y = at.Y - h - 10 < covered.top + 4 ? at.Y + 14 : at.Y - h - 10;
-    el.style.translate = `${Math.round(Math.max(8, x))}px ${Math.round(y)}px`;
+  const more = useRef<HTMLDivElement>(null);
+  const write = (covered: Sides) => (last?: Readout, others: readonly Readout[] = []) => {
+    if (!label.current || !more.current) return;
+    const { clientWidth, clientHeight } = label.current.parentElement!;
+    const within: Sides = { top: covered.top + 4, right: clientWidth - 8, bottom: clientHeight - covered.bottom - 4, left: 8 };
+    // They move with every frame, so React has no part in them.
+    for (let i = more.current.childElementCount; i < others.length; i++) more.current.append(Object.assign(document.createElement("div"), { role: "note", className: LABEL + " z-1" }));
+    const taken: Box[] = [];
+    // Those that were there first keep their side.
+    [...more.current.children].forEach((el, i) => set(el as HTMLElement, others[i], within, taken));
+    set(label.current, last, within, taken);
   };
   const element = (
-    <div
-      ref={label}
-      hidden
-      role="status"
-      className="pointer-events-none absolute top-0 left-0 z-1 rounded-[7px] border border-input bg-popover/95 px-2 py-0.5 text-[12.5px] leading-[1.5] whitespace-nowrap tabular-nums shadow-soft"
-    />
+    <>
+      <div ref={label} hidden role="status" className={LABEL + " z-2"} />
+      <div ref={more} />
+    </>
   );
   return { write, element };
+}
+type Box = { x: number; y: number; w: number; h: number };
+/** Beside its place and off the line, between these edges; on another side if one is there already. */
+function set(el: HTMLElement, at: Readout | undefined, within: Sides, taken: Box[]) {
+  el.hidden = !at;
+  if (!at) return;
+  if (el.textContent !== at.text) el.textContent = at.text;
+  const { offsetWidth: w, offsetHeight: h } = el;
+  const before = at.X + 12 + w > within.right;
+  const below = at.Y - h - 10 < within.top || (!!at.rises?.[before ? 0 : 1] && at.Y + 14 + h < within.bottom);
+  const side = (before: boolean, below: boolean): Box => ({ x: before ? at.X - 12 - w : at.X + 12, y: below ? at.Y + 14 : at.Y - h - 10, w, h });
+  const sides = [side(before, below), side(before, !below), side(!before, below), side(!before, !below)];
+  const inside = ({ x, y }: Box) => x >= within.left && x + w <= within.right && y >= within.top && y + h <= within.bottom;
+  const box = sides.find((b) => inside(b) && !taken.some((t) => b.x < t.x + t.w && t.x < b.x + w && b.y < t.y + t.h && t.y < b.y + h)) ?? sides[0];
+  // Out of sight together with its place, where a screen reader still finds it.
+  if (at.X >= 0) box.x = Math.max(within.left, box.x);
+  taken.push(box);
+  el.style.translate = `${Math.round(box.x)}px ${Math.round(box.y)}px`;
 }
 
 /** `middle` is that of the part nothing covers, from the top. */
@@ -55,7 +73,7 @@ function Flat({ covered, middle, ref }: { covered: Sides; middle: number; ref: R
   sides.current = covered;
   const { write, element } = useReadout();
   useLayoutEffect(() => {
-    const made = openStage(canvas.current!, pad, { read: (at) => write(sides.current)(at) });
+    const made = openStage(canvas.current!, pad, { read: (last, others) => write(sides.current)(last, others) });
     stage.current = made;
     made.cover(sides.current);
     made.measure();

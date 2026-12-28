@@ -55,7 +55,7 @@ const WAYS: Choice<Drag>[] = [
 ];
 /** A point goes where its formula lets it, unless told otherwise; those of a table stay, unless told otherwise. */
 const DRAGS = {
-  maths: [{ value: undefined, name: "Any way", icon: <Move /> }, ...WAYS, { value: "none", name: "Not at all", icon: <Lock /> }] as Choice<Drag>[],
+  maths: [{ value: undefined, name: "As its formula allows", icon: <Move /> }, ...WAYS, { value: "none", name: "Not at all", icon: <Lock /> }] as Choice<Drag>[],
   table: [{ value: undefined, name: "Not at all", icon: <Lock /> }, { value: "xy", name: "Any way", icon: <Move /> }, ...WAYS] as Choice<Drag>[],
 };
 

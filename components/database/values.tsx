@@ -200,7 +200,7 @@ function Pick<T extends { id: string }>({ all, words, render, onPick, onMake, on
     setText("");
     setAt(0);
   };
-  useEffect(() => document.getElementById(id + now)?.scrollIntoView({ block: "nearest" }), [now]);
+  useEffect(() => void document.getElementById(id + now)?.scrollIntoView({ block: "nearest" }), [now]);
   return (
     <>
       <div className="flex flex-wrap items-center gap-1 border-b px-2.5 py-2">

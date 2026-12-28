@@ -129,12 +129,12 @@ function chatTurn(chat: any, body: any, script: any) {
 test("teacher tools are strict, complete and frozen", () => {
   assert.deepEqual(
     teacherTools.map((t: any) => t.name),
-    ["ask_multiple_choice", "ask_open"],
+    ["ask_multiple_choice", "ask_open", "ask_to_say", "ask_to_write"],
   );
   const unsupported = ["minLength", "maxLength", "minimum", "maximum", "pattern", "minItems", "maxItems", "default"];
   for (const tool of teacherTools) {
-    // Older models limit what strict tools may leave out; see sayTool().
-    assert.equal(tool.strict, true);
+    // Older models limit what strict tools may leave out; see sayTool() and writeTool().
+    assert.equal(tool.strict, tool.name === "ask_to_say" || tool.name === "ask_to_write" ? undefined : true);
     assert.equal(tool.eager_input_streaming, true);
     assert.ok(tool.description.length > 200, tool.name + " needs a full description");
     const schema = tool.input_schema;
@@ -156,7 +156,7 @@ test("teacher tools are strict, complete and frozen", () => {
   assert.throws(() => {
     teacherTools[0].description = "changed";
   }, TypeError);
-  assert.ok(isTeacherTool("ask_multiple_choice") && isTeacherTool("ask_open"));
+  assert.ok(isTeacherTool("ask_multiple_choice") && isTeacherTool("ask_open") && isTeacherTool("ask_to_say") && isTeacherTool("ask_to_write"));
   assert.ok(!isTeacherTool("search_graph") && !isTeacherTool(undefined));
 });
 
