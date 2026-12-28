@@ -3,7 +3,7 @@
 // has changed.
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
-import { partOfPi, roundestOn, written } from "./numbers";
+import { partOfPi, readOff, roundestOn } from "./numbers";
 import { canMove } from "./sheet";
 import { holds, layersOf, paintPlot, type Layer } from "./paint";
 import { onPicture } from "./pictures";
@@ -58,9 +58,12 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   /** On a number that reads well. */
   const snap = (u: number, axis: "x" | "y", pixel: number) => roundestOn(logs()[axis], u, pixel);
   /** The numbers at a place, which is in powers on an axis of powers. */
-  function said({ x, y, spot }: Mark) {
-    const number = (v: number) => (spot && partOfPi(v)) || written(v, 5);
-    return `(${number(numberAt(logs().x, x))}, ${number(numberAt(logs().y, y))})`;
+  function said({ x, y, spot }: Mark, s: Shown) {
+    const number = (log: boolean, u: number, pixel: number) => {
+      const v = numberAt(log, u);
+      return (spot && partOfPi(v)) || readOff(v, log ? v * Math.LN10 * pixel : pixel);
+    };
+    return `(${number(logs().x, x, s.px)}, ${number(logs().y, y, s.py)})`;
   }
   /** Rows with a point that can be dragged, and columns of tables, as "row column". */
   const loose = () => new Set(Object.entries(store.getState().readings).flatMap(([id, r]) => (r.moves ? [id] : Object.keys(r.lines ?? {}).map((column) => `${id} ${column}`))));
@@ -96,7 +99,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const s = now();
     context.setTransform(scale, 0, 0, scale, 0, 0);
     paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), marks, loose: loose(), edged: true });
-    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m) })).filter(({ X, Y }) => X >= 0 && X <= s.w && Y >= 0 && Y <= s.h);
+    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m, s) })).filter(({ X, Y }) => X >= 0 && X <= s.w && Y >= 0 && Y <= s.h);
     const last = marks.findLast((m) => latest && alike(m, latest));
     on.read(read(last ? [last] : [])[0], read(marks.filter((m) => m !== last)));
   }

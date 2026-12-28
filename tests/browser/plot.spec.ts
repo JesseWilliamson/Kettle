@@ -161,6 +161,27 @@ test("a trace stays near the pointer where a curve is steep, and in sight", asyn
   await page.mouse.up();
 });
 
+test("from near, two places that differ read differently", async ({ open }) => {
+  const { page, plot } = await start(open);
+  // It goes from corner to corner once x runs over a hundredth.
+  await plot.type("y=2000(x-1234.505)");
+  await plot.menu("Axes in detail…");
+  const axes = page.getByRole("dialog", { name: "Axes" });
+  await axes.getByRole("textbox", { name: "x to" }).fill("1234.51");
+  await axes.getByRole("textbox", { name: "x from" }).fill("1234.5");
+  await axes.getByRole("button", { name: "Done" }).click();
+  await plot.shows(DARK.accent);
+  const read: string[] = [];
+  for (const along of [2, 2.2]) {
+    await plot.move(along, along);
+    await page.mouse.down();
+    await expect(plot.readout).toHaveText(/^\(1234\.506\d*, 2(\.\d+)?\)$/);
+    read.push((await plot.readout.textContent())!);
+    await page.mouse.up();
+  }
+  expect(read[1]).not.toBe(read[0]);
+});
+
 test("points in a table, pasted ones too, and the line that fits them best", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.add("Table");

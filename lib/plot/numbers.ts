@@ -11,11 +11,23 @@ export function written(v: number, digits = 6): string {
   if (Math.abs(v) === Infinity) return v > 0 ? "∞" : "−∞";
   if (!v) return "0";
   const size = Math.floor(Math.log10(Math.abs(v)));
-  if (size >= Math.max(digits, 9) || size < -5) {
-    const [times, power] = v.toExponential(Math.min(digits, 6) - 1).split("e");
-    return `${minus(String(Number(times)))} × 10${raised(Number(power))}`;
-  }
+  if (size >= Math.max(digits, 9) || size < -5) return inPowers(v, Math.min(digits, 6));
   return minus(String(Number(v.toPrecision(digits))));
+}
+function inPowers(v: number, digits: number) {
+  const [times, power] = v.toExponential(digits - 1).split("e");
+  return `${minus(String(Number(times)))} × 10${raised(Number(power))}`;
+}
+/** A number read off where a pixel is this wide: three digits more than a pixel tells, however far from 0 it is. So two places beside each other never read the same. */
+export function readOff(v: number, pixel: number): string {
+  if (!Number.isFinite(v) || !(pixel > 0 && pixel < Infinity)) return written(v);
+  const decimals = 3 - Math.floor(Math.log10(pixel));
+  const near = Number(v.toFixed(Math.min(100, Math.max(0, decimals))));
+  const size = Math.floor(Math.log10(Math.abs(near)));
+  // A tenth of a pixel where the plot is as near as it goes. More digits than this are the computer's, not the number's.
+  const most = 14;
+  if (near && (size < -5 || size >= most || (size >= 9 && decimals <= 0))) return inPowers(near, Math.min(most, Math.max(1, size + 1 + decimals)));
+  return written(near, most);
 }
 export const minus = (text: string) => text.replace("-", "−");
 
@@ -63,7 +75,7 @@ export function partOfPi(v: number, unders: readonly number[] = PARTED, off = 1e
   const times = v / Math.PI;
   for (const under of unders) {
     const n = Math.round(times * under);
-    if (Math.abs(times * under - n) > off * Math.max(1, Math.abs(n))) continue;
+    if (!(Math.abs(times * under - n) <= off * Math.max(1, Math.abs(n)))) continue;
     return n ? `${n < 0 ? "−" : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${under > 1 ? "/" + under : ""}` : "0";
   }
 }
