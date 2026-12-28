@@ -24,6 +24,7 @@ import { jpegSize } from "./jpeg";
 import { isChatId, titleFrom, type createChats, type NewMessage, type StoredChat, type StoredMessage } from "./chats";
 import { Conflict, Invalid, LimitReached } from "./errors";
 import type { Person } from "./chat-token";
+import { inReview } from "./public";
 import { cost, type createUsage } from "./usage";
 import {
   EMPTY,
@@ -393,6 +394,10 @@ export function createAi({
     if (chatId) {
       chat = prepared?.chat?.id === chatId ? prepared.chat : await chats.get(account, chatId);
       if (!chat) throw new Invalid("This chat no longer exists. Start a new chat.");
+      if (chat.review) {
+        const all = emit;
+        emit = (event) => void (inReview(event) && all(event));
+      }
       emit({ type: "chat", id: chat.id, title: chat.title });
     }
     const spoken = spokenIn(input);

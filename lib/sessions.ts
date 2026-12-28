@@ -10,7 +10,7 @@ import { askChat } from "./chat-stream";
 import { currentMind } from "./mind";
 import { withEvent, type Entry } from "./interactive/split";
 import { returnUsed, takeUsed } from "./interactive/used";
-import { MAPPED_OUT, type Mark, type Pathway, type Piece } from "./schema/pathway";
+import { type Mark, type Pathway, type Piece } from "./schema/pathway";
 import { getRoute, navigate } from "./route";
 import { checkJobs, loadGraph, loadReview, loadUsage, lookup, setBusy, upsertChat } from "./store";
 import { toast } from "@/components/toaster";
@@ -183,11 +183,10 @@ export class Session {
   }
   /** Has the teacher open a review, in which the person has written nothing yet. */
   open() {
-    const { chatId, pathway, busy, messages } = this.view;
+    const { chatId, busy } = this.view;
     if (!chatId || busy || !chatAvailable) return;
     const id = localId("m_");
-    const map = pathway && !messages.some((m) => m.map) ? { map: MAPPED_OUT + pathway.topic } : {};
-    this.begin({ id, key: id, role: "user", text: "", at: new Date().toISOString(), opens: true, ...map }, { chatId, text: "", opens: true });
+    this.begin({ id, key: id, role: "user", text: "", at: new Date().toISOString(), opens: true }, { chatId, text: "", opens: true });
   }
   /** Goes to a piece of the pathway. */
   goTo(piece: Piece) {

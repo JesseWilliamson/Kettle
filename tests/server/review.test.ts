@@ -138,13 +138,18 @@ describe("today's ring", () => {
 });
 
 describe("a review chat", () => {
+  /** Its plan, which only the server and the teacher have. */
+  const planOf = async (id: string) => (await services().chats.get(account, id))!;
   test("has a plan made of what is due, which gives nothing away, and is in the list", async () => {
     const ids = await known({ Euclid: [[40, 3]], Sieve: [[30, 3]], Lemma: [[20, 1]] }, [[["Lemma"], "Euclid"]]);
     const chat = await start();
-    expect(chat).toMatchObject({ title: "Lemma, Euclid and Sieve", messages: [], pathway: { topic: "Lemma, Euclid and Sieve", current: "lemma-euclid-and-sieve", pieces: [{ title: "Lemma, Euclid and Sieve", goal: "Recall, explain and use Lemma, Euclid and Sieve." }] } });
+    expect(chat).toMatchObject({ title: "Lemma, Euclid and Sieve", messages: [] });
+    expect(chat, "it looks like any chat").not.toHaveProperty("pathway");
+    expect(await planOf(chat.id)).toMatchObject({ pathway: { topic: "Lemma, Euclid and Sieve", current: "lemma-euclid-and-sieve", pieces: [{ title: "Lemma, Euclid and Sieve", goal: "Recall, explain and use Lemma, Euclid and Sieve." }] } });
     expect(JSON.stringify(chat)).not.toMatch(/secret|review/);
     expect(JSON.stringify((await post("chats/get", { id: chat.id })).body)).not.toMatch(/secret|"about"/);
-    expect((await post("chats")).body.chats[0]).toMatchObject({ id: chat.id, pathway: { shown: 0, total: 1 } });
+    expect((await post("chats")).body.chats[0]).toMatchObject({ id: chat.id });
+    expect((await post("chats")).body.chats[0]).not.toHaveProperty("pathway");
 
     // The teacher opens it, and knows what it is about.
     script = [ask({ tests: [ids.Lemma], piece: "lemma-euclid-and-sieve" }), "Not quite: this holds."];
@@ -156,8 +161,9 @@ describe("a review chat", () => {
     const system = calls[0].system[0].text;
     const question = events.find((e) => e.type === "question")!.question;
     const stored = (await post("chats/get", { id: chat.id })).body;
-    expect(stored.messages[0]).toMatchObject({ role: "user", text: "", opens: true, map: "Mapped out Lemma, Euclid and Sieve" });
-    expect(JSON.stringify(stored)).not.toMatch(/secret/);
+    expect(stored.messages[0]).toMatchObject({ role: "user", text: "", opens: true });
+    expect(events.map((e) => e.type)).not.toContain("pathway");
+    expect(JSON.stringify(stored)).not.toMatch(/secret|pathway|"piece"|"map"/);
 
     // A wrong choice counts at once. The briefing isn't said twice.
     await turn({ chatId: chat.id, answer: { questionId: question.id, choice: 1 } });
@@ -174,7 +180,7 @@ describe("a review chat", () => {
     expect((await start({ node: ids.Sieve })).title, "one alone").toBe("Sieve");
     expect((await start()).id).toBe(chat.id);
     await answered(ids.Euclid);
-    for (const { id } of chat.pathway!.pieces) await services().pathways.mark(account, chat.id, id, "known");
+    for (const { id } of (await planOf(chat.id)).pathway!.pieces) await services().pathways.mark(account, chat.id, id, "known");
     const second = await start();
     expect(second).toMatchObject({ title: "Sieve", messages: [] });
     // Tomorrow is another day.
@@ -191,8 +197,10 @@ describe("a review chat", () => {
     await known({ Fresh: [[1, 3]] });
     const chat = await start();
     script = [{ name: "update_pathway", input: { change: [{ id: "fresh", title: "Fresh ideas" }] } }, "Done."];
-    await turn({ chatId: chat.id, text: "Call it something else" });
-    expect((await post("chats/get", { id: chat.id })).body.pathway.pieces[0].title).toBe("Fresh ideas");
+    const events = await turn({ chatId: chat.id, text: "Call it something else" });
+    expect((await planOf(chat.id)).pathway!.pieces[0].title).toBe("Fresh ideas");
+    expect(events.map((e) => e.type), "nobody hears of the plan").toEqual(expect.not.arrayContaining(["pathway", "tool"]));
+    expect(JSON.stringify((await post("chats/get", { id: chat.id })).body)).not.toMatch(/pathway/);
     expect(error(await turn({ text: "", opens: true }))).toMatch(/Write a message first/);
     expect((await post("review/start", { node: "n_000000000000" })).status).toBe(400);
   });

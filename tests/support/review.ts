@@ -33,16 +33,8 @@ export const review = (now: number, more: Partial<Review> = {}): Review => ({
 /** An account that never answered anything. */
 export const nothing = (now: number): Review => review(now, { goal: 0, done: 0, closed: [], row: 0, answers: [] });
 
-const piece = (id: string, title: string, needs: string[] = [], state = "new") => ({ id, title, goal: `Recall, explain and use ${title}.`, needs, state });
 export const reviewId = "c_ReviewToday1";
-const plan = () => ({
-  topic: "Finite list assumption, Twin primes and Sieve",
-  shown: 0,
-  total: 3,
-  current: "finite-list",
-  next: "finite-list",
-  pieces: [piece("finite-list", "Finite list assumption and Product plus one", [], "working"), piece("new-prime", "Unlisted prime", ["finite-list"]), piece("twin-primes", "Twin primes and Sieve")],
-});
+const topic = "Finite list assumption, Twin primes and Sieve";
 const question = { id: "q_Review000001", kind: "open", question: "Euclid multiplies the primes of a finite list and adds one. What does the result leave when it is divided by a prime on the list, and why?", confidence: false };
 
 export const reviewRoutes = {
@@ -53,15 +45,14 @@ export const reviewRoutes = {
     let chat = !start.node && db.chats.find((c) => c.id === reviewId);
     if (!chat) {
       const node = db.nodes.find((n) => n.id === start.node);
-      const pathway = node ? { ...plan(), topic: node.name } : plan();
-      db.chats.push((chat = { id: node ? "c_ReviewAbout1" : reviewId, title: pathway.topic, createdAt: iso(), updatedAt: iso(), messages: [], pathway }));
+      db.chats.push((chat = { id: node ? "c_ReviewAbout1" : reviewId, title: node ? node.name : topic, createdAt: iso(), updatedAt: iso(), messages: [] }));
     }
     return [200, { chat }];
   },
 };
 /** The teacher opens the lesson: what is stored, and the events. */
 export function opening(chat: any, at: string) {
-  chat.messages.push({ id: "m_ReviewOpen1", role: "user", text: "", at, opens: true, map: "Mapped out " + chat.pathway.topic });
-  chat.messages.push({ id: "m_ReviewAsk01", role: "assistant", text: "Let’s start with the number Euclid builds.", at, usd: 0.02, question, piece: "finite-list" });
+  chat.messages.push({ id: "m_ReviewOpen1", role: "user", text: "", at, opens: true });
+  chat.messages.push({ id: "m_ReviewAsk01", role: "assistant", text: "Let’s start with the number Euclid builds.", at, usd: 0.02, question });
   return [{ type: "text", text: "Let’s start with the number Euclid builds." }, { type: "question", question }, { type: "done", messageId: "m_ReviewAsk01", usd: 0.02 }];
 }

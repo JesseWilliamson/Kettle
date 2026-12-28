@@ -9,7 +9,6 @@ import type { Chat } from "@/lib/schema/chat";
 import type { Chain, Proposition } from "@/lib/schema/graph";
 import type { Dispute, Recall } from "@/lib/schema/knowledge";
 import { noteOrigin } from "@/lib/schema/notes";
-import { MAPPED_OUT } from "@/lib/schema/pathway";
 import type { Review, Today } from "@/lib/schema/review";
 import type { ChatFeature } from "./ai";
 import type { Checks } from "./checks";
@@ -140,7 +139,7 @@ const ABOUT = "This chat is a review.";
 const FIRST = `${ABOUT} The app made its pathway from propositions in their graph that they are likely least sure of, listed below under the pieces they belong to. You open the lesson, so write no greeting and don't describe the plan.
 - Begin now with one question about the current piece, after a few words at most. Everything you need for it is here, so don't look anything up first.
 - Ask before you explain, one idea at a time. Let them bring the idea back from memory, say why it holds, or use it in a case they haven't seen, whichever shows most, and ask harder once it holds. Prefer their own words to a choice of options.
-- They can see the pathway's titles and goals. Never ask what one of them already answers, and give away nothing of a statement in the question or the words before it.
+- They don't see the pathway: to them this is a chat like any other. Never mention it, its pieces, a map or a plan. Give away nothing of a statement in the question or the words before it.
 - With every question set piece, and put the ids it tests from the list below in tests. A piece is shown once its propositions have been asked and hold; go through them all, one by one or together.
 - After an answer say what was right, what was missing and why, briefly. What they missed comes back a few questions later, asked in another way. If they have lost something the rest builds on, teach that first, and change the plan if it no longer fits.
 - When every piece is done, say in a sentence or two what holds now and what to come back to. If they want to go on, take what else has faded (list_fading).
@@ -300,7 +299,7 @@ export function createReview({
       const told = chat.messages.some((m) => m.context?.includes(FIRST));
       return {
         context: told ? LATER : await briefing(account, chat.review, chat.pathway),
-        ...(input.opens ? { message: { opens: true as const, ...(chat.messages.some((m) => m.map) ? {} : { map: MAPPED_OUT + chat.pathway.topic }) } } : {}),
+        ...(input.opens ? { message: { opens: true as const } } : {}),
       };
     },
     content: async (_account, _chat, messages) => new Map(messages.flatMap((m) => (m.opens ? [[m.id, [{ type: "text" as const, text: OPENING }]]] : []))),

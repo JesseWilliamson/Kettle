@@ -33,10 +33,10 @@ test.describe("the ring", () => {
     await at(page, "/c/" + reviewId);
     const question = page.getByRole("form", { name: "Question" });
     await expect(question).toContainText("Euclid multiplies the primes");
-    // The plan stands first, and nothing pretends that the person wrote something.
-    await expect(page.getByRole("log").getByRole("group", { name: /^Map of Finite list/ })).toBeVisible();
+    // It looks like any chat: no map, no bar, and nothing pretends that the person wrote something.
     await expect(ui.sent).toHaveCount(0);
-    await expect(page.getByText("0 of 3 shown")).toBeVisible();
+    await expect(page.getByRole("group", { name: /^Map of/ })).toHaveCount(0);
+    await expect(page.getByText(/\d of \d shown/)).toHaveCount(0);
     await expect(ui.section("Chats").getByRole("link", { name: /Finite list assumption/ })).toBeVisible();
     expect(db.reviews).toEqual([{}]);
     expect(db.turns.map(({ text, opens }: any) => ({ text, opens }))).toEqual([{ text: "", opens: true }]);

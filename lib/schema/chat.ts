@@ -137,7 +137,7 @@ export const ChatMessage = z.object({
   piece: z.string().optional(),
   /** User messages: nothing they wrote. They started a review, which the teacher opens. */
   opens: z.literal(true).optional(),
-  /** Replies, and what opens a review: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
+  /** Replies: how the pathway's map changed, e.g. "Mapped out Trigonometry". */
   map: z.string().optional(),
   /** Replies: the interactive pages in it, placed by [[i_…]] in the text. */
   interactives: z.array(InteractiveRef).optional(),

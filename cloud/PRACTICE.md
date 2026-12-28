@@ -216,7 +216,8 @@ the reply (`cloud/GRAPH.md`), so the ring fills some seconds later.
 
 **The chat.** `/v2/review/start` goes on with today's review until its plan is done,
 then makes a new one from what is left, or from the weakest when nothing is. It is
-an ordinary chat with a pathway (`cloud/PATHWAYS.md`). A step is named after its
+an ordinary chat with a pathway (`cloud/PATHWAYS.md`) that only the teacher sees: to
+the person it looks like any other chat (`lib/server/public.ts`). A step is named after its
 propositions, unless a name says what the proposition states: then after the note
 or chat it came from. What the plan was made of is in the chat's `review`, which
 never leaves the server. The browser then sends a turn with `opens` and no text,

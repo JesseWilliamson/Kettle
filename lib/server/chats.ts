@@ -55,7 +55,7 @@ const summaryOf = (chat: ChatDoc): IndexEntry => ({
   createdAt: chat.createdAt,
   updatedAt: chat.updatedAt,
   messages: chat.messages.length,
-  ...(chat.pathway ? { pathway: pathwaySummary(chat.pathway) } : {}),
+  ...(chat.pathway && !chat.review ? { pathway: pathwaySummary(chat.pathway) } : {}),
   rev: chat.rev,
 });
 // rev orders concurrent index updates; it is internal, like the tombstones.
