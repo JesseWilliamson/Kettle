@@ -19,7 +19,7 @@ export const interactiveUrl = meta("interactive");
 
 // Until 28 December 2026 the app was called Fillament, and so were the keys of what
 // it keeps in the browser: settings, and words that weren't saved yet.
-if (typeof localStorage !== "undefined")
+if (typeof document !== "undefined")
   try {
     for (const key of Object.keys(localStorage).filter((k) => /(^|:)fillament:/.test(k))) {
       const now = key.replace("fillament:", "learnbetter:");
