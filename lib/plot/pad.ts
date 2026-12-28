@@ -238,6 +238,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
     halt: undefined as (() => void) | undefined,
+    /** Brings a row into sight in the list, if that is open. The list says how. */
+    reveal: undefined as ((id: string) => void) | undefined,
     /** Stops a view that is on its way somewhere. */
     stay: () => cancelAnimationFrame(gliding),
     undo: () => travel("back", "on"),
