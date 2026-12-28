@@ -3,6 +3,7 @@
 import type { SentenceScore, WordScore } from "pronunciada";
 import type { Reading, SpokenWord } from "@/lib/schema/speech";
 import { settle } from "./doubt";
+import type { Target } from "./judged";
 import { heard } from "./scores";
 
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -45,6 +46,19 @@ export function readingOf(judged: SentenceScore, { seconds, judge, lang }: { sec
     ...(warnings.length && { warnings: warnings.slice(0, 8) }),
     judge: judge.slice(0, 80),
   };
+}
+
+type Syllable = { tone?: unknown; phones?: { ipa?: unknown }[] };
+/** The words of a phrase that nobody has said yet, with the sounds they should have.
+    Words without any, such as a dash, are left out. */
+export function unsaid({ words }: Target): SpokenWord[] {
+  const nothing = { prob: 0, start: 0, end: 0 };
+  return words.flatMap((word) => {
+    const syllables = Array.isArray(word.syllables) ? (word.syllables as Syllable[]) : [];
+    const sounds = syllables.flatMap((s) => s.phones ?? []).flatMap(({ ipa }) => (typeof ipa === "string" && ipa ? [{ ipa: ipa.slice(0, 16), ...nothing }] : []));
+    const expected = syllables.flatMap((s) => (s.tone ? [String(s.tone)] : [])).join(" ").slice(0, 20);
+    return sounds.length ? [{ text: word.text, ...nothing, sounds, ...(expected && { tone: { prob: 0, expected } }) }] : [];
+  });
 }
 
 /** No word goes on longer than this after its last sound was recognized. */

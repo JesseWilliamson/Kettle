@@ -95,7 +95,7 @@ test("“not now” and a typed message are neither a mistake nor a gap", async 
 test("a phrase without sounds goes back to the teacher, who isn't shown to have tried", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const heard: unknown[] = [];
-  const sounds = async (...phrase: unknown[]) => {
+  const sounds = async (_account: string, ...phrase: unknown[]) => {
     heard.push(phrase);
     if (phrase[2] === "xin chào") throw new Invalid("“xin chào” has no sounds.");
     if (phrase[2] === "cảm ơn") throw Error("no program");

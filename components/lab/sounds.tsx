@@ -55,7 +55,7 @@ export function Sounds() {
     const press = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, textarea")) return;
       const act = { f: () => judge("fine"), b: () => judge("bad"), ArrowDown: () => go(at + 1), ArrowUp: () => go(at - 1), " ": () => hear(entry) }[e.key];
-      if (!act || (e.key === " " && (e.target as HTMLElement).closest("button, a"))) return;
+      if (!act || (e.key === " " && (e.target as HTMLElement).closest("button"))) return;
       e.preventDefault();
       act();
     };

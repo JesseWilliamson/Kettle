@@ -48,7 +48,7 @@ const UNAVAILABLE =
 export function sayFeature({ voices, sounds }: {
   voices: Pick<Voices, "accentFor">;
   /** The sounds a phrase is judged by (sounds.ts). Throws Invalid when it has none. */
-  sounds: (lang: string, accent: string | undefined, text: string) => Promise<unknown>;
+  sounds: (account: string, lang: string, accent: string | undefined, text: string) => Promise<unknown>;
 }): ChatFeature {
   return {
     prompt: LANGUAGE_PROMPT,
@@ -67,7 +67,7 @@ export function sayFeature({ voices, sounds }: {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Unavailable("No sounds in time")), JUDGE_MS)));
-        await Promise.race([voices.accentFor(account, lang).then((accent) => sounds(lang, accent, text)), late]);
+        await Promise.race([voices.accentFor(account, lang).then((accent) => sounds(account, lang, accent, text)), late]);
       } catch (e: any) {
         if (e instanceof Invalid) return `The phrase can't be judged: ${e.message} Choose another one.${NOT_SHOWN}`;
         if (e instanceof Unavailable) return;

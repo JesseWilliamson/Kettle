@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeS3, fakeSign, fakeVectors } from "../../lib/server/fakes";
-import { useClients } from "../../lib/server/services";
-import { sounds, type SoundsAnswer } from "../../lib/server/sounds";
+import { services, useClients } from "../../lib/server/services";
+import type { SoundsAnswer } from "../../lib/server/sounds";
 import { SOUNDS_A_DAY } from "../../lib/server/usage";
 import { notesRequest } from "./lambda";
 
@@ -39,13 +39,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a phrase is worked out once, for everyone, however it is typed", async () => {
+test("a phrase is worked out once, however it is typed, and again for somebody else", async () => {
   const first = await ask({ lang: "vi", accent: "Hanoi", text: "Xin chào" });
   expect(first).toEqual({ status: 200, body: { target: { words: [{ text: "Xin" }, { text: "chào" }], warnings: [] } } });
-  expect(await ask({ lang: "vi", accent: "hà nội", text: "  Xin\n chào ".normalize("NFD") }, "ef".repeat(32))).toEqual(first);
+  expect(await ask({ lang: "vi", accent: "hà nội", text: "  Xin\n chào ".normalize("NFD") })).toEqual(first);
   start();
   expect(await ask({ lang: "vi", text: "Xin chào" })).toEqual(first);
   expect(python.mock.calls).toEqual([[{ lang: "vi", text: "Xin chào", accent: "north" }]]);
+  // Or how fast it came would tell them that somebody practises it.
+  expect(await ask({ lang: "vi", text: "Xin chào" }, "ef".repeat(32))).toEqual(first);
+  expect(python).toHaveBeenCalledTimes(2);
 });
 
 test("Hanoi's sounds come first in Vietnamese, unless a southern accent or Huế's is asked for", async () => {
@@ -106,8 +109,9 @@ test("a person has so many phrases in a day", async () => {
 });
 
 test("on the server, the teacher's phrases go the same way", async () => {
-  expect(await sounds("vi", "Hanoi", "xin chào")).toMatchObject({ words: [{ text: "xin" }, { text: "chào" }] });
-  await expect(sounds("vi", "Hanoi", "")).rejects.toThrow("nothing in that");
+  const { sounds } = services();
+  expect(await sounds(account, "vi", "Hanoi", "xin chào")).toMatchObject({ words: [{ text: "xin" }, { text: "chào" }] });
+  await expect(sounds(account, "vi", "Hanoi", "")).rejects.toThrow("nothing in that");
 });
 
 test("the judge's files come from Pronunciada, or from a folder of one's own", async () => {

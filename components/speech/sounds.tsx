@@ -7,7 +7,7 @@ import { cn } from "cn";
 import type { Phrase, SpokenWord } from "@/lib/schema/speech";
 import { useLearning } from "@/lib/speech/learning";
 import { firstAccent } from "@/lib/speech/languages";
-import { playWord, usePlaying, useSpeaks, wordKey } from "@/lib/speech/player";
+import { phraseKey, playPhrase, playWord, usePlaying, useSpeaks, wordKey } from "@/lib/speech/player";
 import type { Take } from "@/lib/speech/recorder";
 import { CLEAR, percent, weakSounds } from "@/lib/speech/scores";
 import { type About, aboutSound, aboutTones, endings } from "@/lib/speech/sounds";
@@ -50,10 +50,14 @@ export function Sounds({ phrase, words, index, take, before }: SoundsProps) {
   useEffect(() => setOpen(undefined), [index, word.text]);
   const about = open === undefined ? undefined : (abouts[open] ?? aboutTone);
 
+  // To cut a word out of the phrase, the voice is judged. Before the first recording
+  // that would fetch 60 MB, so the word is said by itself.
+  const alone = { lang, text: word.text };
+  const inWord = before ? phraseKey(alone) : wordKey(phrase, index);
   const hear = (what: About) => {
     setTrouble(undefined);
     // What has no sound of its own is heard in the word.
-    const playing = what.plays ? playSound(keyOf(what, lang)!, what.plays, lang) : speaks ? playWord(phrase, index, word.text, false) : Promise.resolve();
+    const playing = what.plays ? playSound(keyOf(what, lang)!, what.plays, lang) : !speaks ? Promise.resolve() : before ? playPhrase(alone) : playWord(phrase, index, word.text, false);
     playing.catch((e) => setTrouble(voiceTrouble(e)));
   };
   const press = (i: number, what: About) => {
@@ -69,7 +73,7 @@ export function Sounds({ phrase, words, index, take, before }: SoundsProps) {
   };
   const judged = !before && word.tone;
   /** What plays when its tile is pressed. */
-  const playing = (what?: About) => what && (keyOf(what, lang) ?? wordKey(phrase, index));
+  const playing = (what?: About) => what && (keyOf(what, lang) ?? inWord);
   return (
     <div
       onKeyDown={(e) => {
@@ -119,6 +123,7 @@ export function Sounds({ phrase, words, index, take, before }: SoundsProps) {
           lang={lang}
           accent={accent}
           practised={{ phrase, words, index, take }}
+          inWord={inWord}
           speaks={!!speaks}
           trouble={trouble}
           onTrouble={setTrouble}

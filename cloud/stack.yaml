@@ -213,6 +213,11 @@ Resources:
             Status: Enabled
             Prefix: v2/sounds/
             ExpirationInDays: 90
+          # The same phrases in a voice (lib/server/speaking.ts). They are made again.
+          - Id: speech
+            Status: Enabled
+            Prefix: v2/speech/
+            ExpirationInDays: 90
   SecureVaults:
     Type: AWS::S3::BucketPolicy
     Properties:

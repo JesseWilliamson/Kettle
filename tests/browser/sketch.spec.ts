@@ -106,7 +106,7 @@ for (const [width, height] of [[1280, 800], [1500, 700], [800, 1100], [390, 780]
     for (const i of refs.keys()) {
       await page.getByRole("button", { name: "Enlarge the sketch" }).nth(i).click();
       const dialog = page.getByRole("dialog");
-      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await dialog.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
       const [card, picture] = [(await dialog.boundingBox())!, (await dialog.locator("canvas").boundingBox())!];
       expect(picture.x).toBeGreaterThanOrEqual(card.x);
       expect(picture.y).toBeGreaterThanOrEqual(card.y);

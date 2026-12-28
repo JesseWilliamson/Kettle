@@ -72,15 +72,17 @@ export const LOOKUPS = 30;
 export const SOUNDS_A_DAY = 1_000;
 /** Times that handwriting is read in an hour. Writing without a break comes to about 200 in a lesson of half an hour. */
 export const READINGS_AN_HOUR = 300;
+/** The longest text that is said as one phrase. */
+export const LONGEST_PHRASE = 600;
 /** The most one connection is charged for: a pass to hear ends after 600 s, and
     the longest reply is read in far fewer characters. */
-const MOST = { hear: 600, speak: 20_000, phrase: 200 };
+const MOST = { hear: 600, speak: 20_000, phrase: LONGEST_PHRASE };
 /** When nobody has said it by then, the connection is over and the page is gone:
     15 minutes to open it, and the longest reply. */
 const SETTLES_MS = 45 * 60_000;
 /** What such a pass is charged for. A few a month are crashes and dead batteries,
     and cost what a turn does. More are a page that keeps silent. */
-const LOST = { some: 10, usual: { hear: 30, speak: 500, phrase: 20 }, more: { hear: 600, speak: 2_000, phrase: 200 } };
+const LOST = { some: 10, usual: { hear: 30, speak: 500, phrase: 20 }, more: { hear: 600, speak: 2_000, phrase: LONGEST_PHRASE } };
 
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);

@@ -58,20 +58,21 @@ export const voiceTrouble = (e: unknown) => (e instanceof ApiError ? e.message :
 
 const numbers = "text-[12.5px] leading-[1.45] tabular-nums whitespace-nowrap";
 
-/** The words with their scores. One of them is chosen, unless none has to be. */
-export function Words({ reading, lang, chosen, onChoose, size, faded }: { reading: Reading; lang: string; chosen?: number; onChoose: (word: number) => void; size: string; faded?: boolean }) {
+/** The words with their scores. One of them is chosen, unless none has to be.
+    `before`: nobody has said them yet, so there are no scores. */
+export function Words({ reading, lang, chosen, onChoose, size, faded, before }: { reading: Pick<Reading, "words">; lang: string; chosen?: number; onChoose: (word: number) => void; size: string; faded?: boolean; before?: boolean }) {
   const name = useId();
   const dir = dirOf(lang);
   return (
     <div role="radiogroup" aria-label="Words" dir={dir} className="-mx-2.5 flex w-fit flex-wrap gap-y-0.5">
       {reading.words.map((word, i) => (
-        <Word key={i} word={word} lang={lang} name={name} size={size} faded={faded} checked={chosen === i} onChoose={() => onChoose(i)} />
+        <Word key={i} word={word} lang={lang} name={name} size={size} faded={faded} before={before} checked={chosen === i} onChoose={() => onChoose(i)} />
       ))}
     </div>
   );
 }
-function Word({ word, lang, name, size, faded, checked, onChoose }: { word: SpokenWord; lang: string; name: string; size: string; faded?: boolean; checked: boolean; onChoose: () => void }) {
-  const weak = isWeak(word);
+function Word({ word, lang, name, size, faded, before, checked, onChoose }: { word: SpokenWord; lang: string; name: string; size: string; faded?: boolean; before?: boolean; checked: boolean; onChoose: () => void }) {
+  const weak = !before && isWeak(word);
   const score = word.omitted ? "not heard" : percent(word.prob);
   return (
     <label
@@ -85,15 +86,17 @@ function Word({ word, lang, name, size, faded, checked, onChoose }: { word: Spok
         name={name}
         checked={checked}
         onChange={onChoose}
-        aria-label={word.text + ", " + score + (weak && !word.omitted ? ", not clear yet" : "")}
+        aria-label={before ? word.text : word.text + ", " + score + (weak && !word.omitted ? ", not clear yet" : "")}
         className="pointer-events-none absolute top-1/2 left-1/2 size-px opacity-0"
       />
       <span lang={lang} aria-hidden="true" className={cn(size, word.omitted && "text-muted-foreground")}>
         {word.text}
       </span>
-      <span dir="ltr" aria-hidden="true" className={cn(numbers, "transition-opacity duration-160", weak ? "font-semibold text-warn" : "text-muted-foreground", faded && "opacity-35")}>
-        {score}
-      </span>
+      {!before && (
+        <span dir="ltr" aria-hidden="true" className={cn(numbers, "transition-opacity duration-160", weak ? "font-semibold text-warn" : "text-muted-foreground", faded && "opacity-35")}>
+          {score}
+        </span>
+      )}
     </label>
   );
 }
