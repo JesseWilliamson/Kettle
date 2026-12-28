@@ -236,36 +236,22 @@ async function openSound({ page, card: c }: any, name: RegExp) {
   await expect(c.root.locator(".text-brand-ink").and(tile.locator("span"))).toHaveCount(0);
   await page.mouse.move(0, 0);
 }
+/** Says the phrase of a card, and holds the picture of the recording still. */
+async function said({ page, card: c }: any) {
+  await c.record.click();
+  await speakStill(page, c);
+  await page.clock.runFor(1_000);
+  await still(page);
+}
 state("saying a phrase", async ({ open, options, shot }) => {
   const asked = (script?: any, more = {}) => askToSay(open as any, { ...options, ...speaking(script), ...more });
-  const said = async ({ page, card: c }: any) => {
-    await c.record.click();
-    await speakStill(page, c);
-    await page.clock.runFor(1_000);
-    await still(page);
-  };
   const short = await asked({ readings: [early(greeted)] });
   await shot(short.page, "say-ask");
   await said(short);
   await shot(short.page, "say-result");
-  await openSound(short, /^long a/);
-  await shot(short.page, "say-sound");
-  await short.page.keyboard.press("Escape");
   await short.card.details.click();
   await still(short.page);
   await shot(short.page, "say-details");
-  // The words lie where the voice is, so that it has a pitch.
-  // The card grows while it glides into sight, and where that ends is never quite the same: here it jumps.
-  const later = <T extends { start: number; end: number }>(part: T): T => ({ ...part, start: part.start + 0.7, end: part.end + 0.7 });
-  const sung = early(greeted);
-  const toned = await asked({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] }, { reducedMotion: "reduce" });
-  await said(toned);
-  await openSound(toned, /^huyền tone/);
-  // Their own line is found in what was recorded, which is never quite the same.
-  const own = toned.page.locator("[data-own]");
-  await expect(own.first()).toBeAttached();
-  await own.evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
-  await shot(toned.page, "say-tone");
   const long = await asked({ readings: [early(longSaid)] }, { phrase: longPhrase });
   await said(long);
   await shot(long.page, "say-long");
@@ -279,6 +265,22 @@ state("saying a phrase", async ({ open, options, shot }) => {
   await answered.card.root.page().getByRole("radio").nth(1).check({ force: true });
   await shot(answered.page, "say-answered");
   await shot((await asked(undefined, { answer: {} })).page, "say-not-now");
+});
+state("the sounds of a word", async ({ open, options, shot }) => {
+  // The words lie where the voice is, so that it has a pitch.
+  // The card grows while it glides into sight, and where that ends is never quite the same: here it jumps.
+  const later = <T extends { start: number; end: number }>(part: T): T => ({ ...part, start: part.start + 0.7, end: part.end + 0.7 });
+  const sung = early(greeted);
+  const { page, card: c } = await askToSay(open as any, { ...options, ...speaking({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] }), reducedMotion: "reduce" });
+  await said({ page, card: c });
+  await openSound({ page, card: c }, /^long a/);
+  await shot(page, "say-sound");
+  await openSound({ page, card: c }, /^huyền tone/);
+  // Their own line is found in what was recorded, which is never quite the same.
+  const own = page.locator("[data-own]");
+  await expect(own.first()).toBeAttached();
+  await own.evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
+  await shot(page, "say-tone");
 });
 state("phrases in a reply", async ({ open, options, shot }) => {
   const { page, phrase, about, practice: c } = await teach(open as any, { ...options, ...speaking({ readings: [early(greeted)] }) });
