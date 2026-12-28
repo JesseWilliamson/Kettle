@@ -109,9 +109,7 @@ export function Conversation({ session, messageId }: { session: Session; message
           setBelow(gap > 240);
         }}
       >
-        {!count ? (
-          <Start />
-        ) : (
+        {!!count && (
           <div
             ref={list}
             className="mx-auto flex w-[min(760px,calc(100%-40px))] flex-col gap-5 pt-2 pb-(--over,36px) max-sm:w-[calc(100%-28px)] max-sm:gap-6"
@@ -189,6 +187,8 @@ export function Conversation({ session, messageId }: { session: Session; message
         />
         <LimitNotice className="text-center" />
       </div>
+      {/* As much room under the composer as over it, so that it stands in the middle. */}
+      {!count && <Start />}
     </>
   );
 }

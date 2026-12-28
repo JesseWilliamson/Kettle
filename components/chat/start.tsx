@@ -8,7 +8,7 @@ import { chatAvailable } from "@/lib/account";
 import { loadGraph, useApp } from "@/lib/store";
 import "./start.css";
 
-/** What a new chat has above its composer: the year, and under it today's review. Where there isn't room for both, the review. */
+/** What a new chat has under its composer: the year, and under it today's review. Where there isn't room for both, the review. */
 export function Start() {
   const graph = useApp((s) => s.graph);
   const review = useApp((s) => s.review);

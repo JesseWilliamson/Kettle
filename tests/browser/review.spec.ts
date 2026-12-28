@@ -244,12 +244,19 @@ test.describe("the year on the start page", () => {
     await ui.send.click();
     await ui.replies.getByText("Euclid proved").waitFor();
     await expect(year(page)).toHaveCount(0);
-    expect(await ui.message.boundingBox()).toEqual(before);
+    expect((await ui.message.boundingBox())!.y, "in a chat the box is at the bottom").toBeGreaterThan(before!.y + 100);
+    await expect(ui.message, "and has the focus still").toBeFocused();
   });
 
-  test("stands over the review, wider than the message box, and gives way to it in a short window", async ({ open }) => {
+  test("stands under the message box, which is in the middle, and over the review, and gives way in a short window", async ({ open }) => {
     const { page, ui } = await open(having({}, { width: 1440, height: 900 }));
     const [box, grid, line] = [(await ui.composer.boundingBox())!, (await year(page).boundingBox())!, (await today(page).boundingBox())!];
+    const middle = box.y + box.height / 2;
+    expect(middle, "the box is in the middle").toBeGreaterThan(900 * 0.42);
+    expect(middle).toBeLessThan(900 * 0.6);
+    expect(grid.y, "the year is right under it").toBeGreaterThan(box.y + box.height);
+    expect(grid.y).toBeLessThan(box.y + box.height + 70);
+    expect(line.y + line.height, "and nothing is at the bottom").toBeLessThan(900 - 80);
     expect(grid.width, "the width").toBeGreaterThan(box.width);
     expect(Math.abs(grid.x + grid.width / 2 - (box.x + box.width / 2)), "in the middle").toBeLessThan(12);
     expect(line.y, "the review is under it").toBeGreaterThan(grid.y + grid.height);

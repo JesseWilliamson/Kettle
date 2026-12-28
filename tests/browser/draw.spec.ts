@@ -819,13 +819,14 @@ test("a new chat begins without the pad, and stays so until it is opened", async
   await pad.ready();
   await go(page, "/");
   await expect(pad.surface).toHaveCount(0);
-  const before = await ui.message.boundingBox();
+  const before = (await ui.message.boundingBox())!;
   await ui.message.fill("Teach me about slopes");
   await ui.send.click();
   await at(page, /^\/c\//);
   await ui.replies.first().waitFor();
   await expect(pad.surface).toHaveCount(0);
-  expect(await ui.message.boundingBox(), "the message box stays where it is").toEqual(before);
+  const after = (await ui.message.boundingBox())!;
+  expect([after.x, after.width], "the message box goes straight down").toEqual([before.x, before.width]);
   // Other chats have it as it was left.
   await go(page, primes.at);
   await pad.ready();

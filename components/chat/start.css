@@ -1,19 +1,19 @@
-/* What a new chat has above its composer: the year, and under it one line about
-   today's review. In a window too low for both there is no year. */
+/* What a new chat has under its composer, which stands in the middle: the year,
+   and one line about today's review. In a low window there is no year. */
 .start {
-  container-type: size;
-  display: flex;
-  height: 100%;
-  padding-bottom: var(--over, 36px);
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-height: min-content;
+  padding: clamp(16px, 3.4dvh, 44px) 0 20px;
 }
 .start-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(22px, 4cqh, 40px);
-  /* Room for 52 weeks at their largest (year.css). Taller than its room, it begins at the top and scrolls. */
+  gap: clamp(18px, 2.6dvh, 32px);
+  /* Room for 52 weeks at their largest (year.css). */
   width: min(980px, 100% - 32px);
-  margin: auto;
+  margin: 0 auto;
 }
 .start-year {
   width: 100%;
@@ -34,7 +34,7 @@
     width: calc(100% - 28px);
   }
 }
-@container (height < 230px) {
+@media (height < 460px) {
   .start-year {
     display: none;
   }
