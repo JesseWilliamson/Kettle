@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { Card } from "@/components/page";
 import { accents, setAppearance, useAppearance, type Theme } from "@/lib/appearance";
+import { Segments } from "./panel";
 
 const themes: [Theme, string][] = [
   ["dark", "Dark"],
@@ -19,22 +20,7 @@ export function Appearance() {
         <span id="theme-label" className="text-sm font-[550]">
           Theme
         </span>
-        <RadioGroup.Root
-          className="inline-flex gap-0.5 rounded-[10px] border bg-background p-[3px]"
-          aria-labelledby="theme-label"
-          value={theme}
-          onValueChange={(value) => setAppearance({ theme: value as Theme })}
-        >
-          {themes.map(([value, label]) => (
-            <RadioGroup.Item
-              key={value}
-              value={value}
-              className="rounded-[7px] px-[13px] py-1.5 text-[13px] font-[550] whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=checked]:bg-raised data-[state=checked]:text-foreground data-[state=checked]:shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_var(--border)] dark:data-[state=checked]:bg-secondary dark:data-[state=checked]:shadow-[0_1px_2px_rgb(0_0_0/0.2)]"
-            >
-              {label}
-            </RadioGroup.Item>
-          ))}
-        </RadioGroup.Root>
+        <Segments aria-labelledby="theme-label" options={themes} value={theme} onValueChange={(theme) => setAppearance({ theme })} />
       </div>
       <div className={row}>
         <span id="accent-label" className="text-sm font-[550]">

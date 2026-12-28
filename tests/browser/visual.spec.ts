@@ -805,10 +805,15 @@ state("settings", async ({ open, shot }) => {
   const voices = await open({ at: "/settings/voice", service: elevenService() });
   await voices.page.getByText("100 voices").waitFor();
   await shot(voices.page, "settings-voice");
-  await voices.page.getByLabel("Add a language").selectOption("Vietnamese");
-  await voices.page.getByRole("button", { name: "Use Hien" }).waitFor();
-  await voices.page.getByText("Listening is free").scrollIntoViewIfNeeded();
-  await shot(voices.page, "settings-voice-language");
+  const db: any = seed();
+  db.learning = [{ lang: "vi", accent: "Hanoi", voice: "v_hien" }, { lang: "pt", accent: "Brazilian" }, { lang: "fr" }];
+  db.voices.voices.push({ id: "v_hien", name: "Hien", about: "Warm and deep broadcaster · Vietnamese, Northern accent", sample: true, removable: true });
+  const languages = await open({ at: "/settings/languages", service: elevenService(), db });
+  await languages.page.getByRole("button", { name: "Change the voice for Vietnamese" }).waitFor();
+  await shot(languages.page, "settings-languages");
+  await languages.page.getByRole("button", { name: "Change the voice for Vietnamese" }).click();
+  await languages.page.getByText("2 voices").waitFor();
+  await shot(languages.page, "settings-languages-voices");
 });
 
 state("account and usage", async ({ open, shot, phone }) => {

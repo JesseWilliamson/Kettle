@@ -1,6 +1,6 @@
 "use client";
 
-// Says a phrase in the voice chosen for its language (Settings → Voice). It is
+// Says a phrase in the voice chosen for its language (Settings → Languages). It is
 // made by ElevenLabs once and kept on the server (lib/server/speaking.ts), and
 // here for as long as the page is open.
 import { voiceHost } from "@/lib/account";

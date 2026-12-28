@@ -9,8 +9,8 @@ import { PanelButton } from "./panel";
 
 /** What can be done with a voice, and how that is going. */
 export type RowActions = {
-  /** The one that reads. */
-  chosen: string;
+  /** The one in use. */
+  chosen?: string;
   /** The one that is being made it, and whether it is added at ElevenLabs for that. */
   busy?: { voice: string; adding: boolean };
   /** Why the last one couldn't be. */
