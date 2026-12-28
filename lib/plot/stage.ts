@@ -45,6 +45,10 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   let opened: Mark[] = [];
   /** Just closed: it isn't shown again before the pointer has left it. */
   let shut: Mark | undefined;
+  /** Where a curve was followed last. The arrow keys go on from there. */
+  let left: Mark | undefined;
+  /** The point that can be moved under the pointer, or in hand. */
+  let held: Mark | undefined;
   /** What was read off last, for screen readers: closing one doesn't say another once more. */
   let latest: Mark | undefined;
   let frame = 0;
@@ -98,8 +102,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const marks = mark && !isOpen(mark) ? [...opened, mark] : opened;
     const s = now();
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), marks, loose: loose(), edged: true });
-    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m, s) })).filter(({ X, Y }) => X >= 0 && X <= s.w && Y >= 0 && Y <= s.h);
+    paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), marks: marks.filter((m) => !m.point), loose: loose(), held: held?.point && { row: held.row, ...held.point }, edged: true });
+    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m, s) })).filter(({ X, Y }) => Number.isFinite(X + Y));
     const last = marks.findLast((m) => latest && alike(m, latest));
     on.read(read(last ? [last] : [])[0], read(marks.filter((m) => m !== last)));
   }
@@ -127,6 +131,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     latest = next ?? latest;
     soon();
   };
+  function hold(next?: Mark) {
+    if (held === next || (held && next && alike(held, next))) return;
+    held = next;
+    soon();
+  }
   function openAt(m: Mark) {
     if (!isOpen(m)) opened = [...opened, m];
     latest = m;
@@ -140,6 +149,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   /** Nothing is read off any more, and nothing is in hand. */
   function clear() {
     opened = [];
+    left = undefined;
     put();
     pad.lead(undefined);
   }
@@ -242,8 +252,18 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const u = shape.graph.across === "y" ? snap(near.y, "y", s.py * dy) : snap(near.x, "x", s.px * dx);
     readAt(on_, u, onGraph(on_, u) ?? near);
   }
+  /** The line that a place is on, as it is drawn now: for another view it is another path. */
+  function lineOf({ on, x, y }: Mark): Layer | undefined {
+    const curve = ({ shape }: Layer) => (shape.as === "line" ? shape.graph?.curve : undefined);
+    const own = on ? layers.filter((l) => l.row === on.row && l.shape.n === on.shape.n && l.shape.column === on.shape.column && curve(l) === curve(on)) : [];
+    const s = now();
+    return (own.length > 1 && nearLine(own, s, across(s, x), down(s, y), Infinity)?.layer) || own[0];
+  }
   /** On along a line with the keys, by so many pixels. It stops once at each point worth knowing. */
-  function stroll(on_: Layer, { x, y }: Mark, by: number) {
+  function stroll(from_: Mark, by: number) {
+    const on_ = lineOf(from_);
+    if (!on_) return;
+    const { x, y } = from_;
     const s = now();
     const { shape, row, look } = on_;
     if (shape.as !== "line" || !shape.graph) return follow(on_, across(s, x) + by, down(s, y));
@@ -294,6 +314,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   function begin(e: PointerEvent) {
     if (e.button > 0) return;
     const p = at(e);
+    hold();
     canvas.setPointerCapture(e.pointerId);
     down_.set(e.pointerId, p);
     version++;
@@ -327,6 +348,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       pad.settle();
       pad.lead(row);
       put(markOf(point), !touch);
+      hold(markOf(point));
     } else if (known) {
       doing = { do: "hold", from: p, open: isOpen(known) ? known : undefined };
       pad.lead(known.row);
@@ -372,7 +394,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       if (!doing.moved && doing.waits && Math.hypot(p.X - doing.from.X, p.Y - doing.from.Y) < CLICK) return;
       doing.moved = true;
       const [x, y] = unitsAt(s, p.X + doing.dx, p.Y + doing.dy);
-      const free = cell ? pad.freeIn(row, cell[0]) : (store.getState().readings[row]?.moves?.by.map(canMove) ?? []);
+      const free = freeIn(row, cell?.[0]);
       if (!free.some(Boolean)) return;
       // Along an axis that the pointer hasn't gone, the number stays as it was typed.
       const to = { x: free[0] && p.X !== doing.from.X ? snap(x, "x", s.px) : doing.x, y: free[1] && p.Y !== doing.from.Y ? snap(y, "y", s.py) : doing.y };
@@ -402,6 +424,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       if (store.getState().readings[row]?.click) pad.act(row, "click");
       else if (point) isOpen(point) ? closeAt(point) : openAt(point);
     } else if (doing?.do === "drag" && doing.mark && e.pointerType !== "mouse") openAt(doing.mark);
+    // A pointer beside the curve hides nothing: what it read off goes with it. Under a finger it is seen only now.
+    if (doing?.do === "trace" && e.pointerType === "mouse") {
+      left = mark;
+      put();
+    }
     // With a mouse it stays where it is let go. A finger that flicks it means more than that.
     if (doing?.do === "pan" && doing.moved && !doing.stretch && e.type === "pointerup" && e.pointerType !== "mouse" && !still.matches) {
       const { time, far, ...speed } = doing.pace;
@@ -411,28 +438,44 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       }
     }
     if (doing?.do === "drag") pad.settle();
-    // A point is still on its way here: what is under the pointer shows with its next move.
-    const resting = e.pointerType === "mouse" && doing?.do !== "drag";
+    // A point that was dragged is still on its way here: what is under the mouse then shows with its next move.
+    const dragged = doing?.do === "drag" && !!doing.mark;
     if (!down_.size) doing = undefined;
-    resting ? hover(p, e.shiftKey) : cursor();
+    if (e.pointerType !== "mouse") {
+      hold();
+      cursor();
+    } else if (!dragged) hover(p, e.shiftKey);
   }
   const RESIZE = { x: "ew-resize", y: "ns-resize", both: "nesw-resize" };
   function hover(p: Point, shift: boolean) {
     if (shift) {
       // Nothing can be taken now but the axes.
       canvas.style.cursor = RESIZE[axesAt(now(), covered, p.X, p.Y)];
-      return leave();
+      hold();
+      return away();
     }
     const { point, known, line } = under(p, false);
-    canvas.style.cursor = point ? "grab" : known || line || clicks(p, false) ? "pointer" : pictured(p) ? "grab" : "";
+    hold(point && markOf(point));
+    canvas.style.cursor = point ? ways(point.row, point.layer.shape.column) : known || line || clicks(p, false) ? "pointer" : pictured(p) ? "grab" : "";
     const found = point ? markOf(point) : known;
     if (shut && !(found && alike(found, shut))) shut = undefined;
-    if (!found || shut || isOpen(found)) return leave();
+    if (!found || shut || isOpen(found)) return away();
     if (!passing || !mark || !alike(mark, found)) put(found, true);
   }
   const isLoose = (free: ReadonlySet<string>, { row, shape }: Layer) => free.has(row) || (shape.column !== undefined && free.has(`${row} ${shape.column}`));
-  const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.stretch ? RESIZE[doing.stretch] : doing.moved ? "grabbing" : "") : doing.do === "drag" ? "grabbing" : "pointer");
-  const leave = () => void (passing && put());
+  /** Which ways a point goes: along x, along y. */
+  const freeIn = (row: string, column?: number) => (column === undefined ? (store.getState().readings[row]?.moves?.by.map(canMove) ?? []) : pad.freeIn(row, column));
+  function ways(row: string, column?: number) {
+    const [x, y] = freeIn(row, column);
+    return x && y ? "move" : x ? RESIZE.x : RESIZE.y;
+  }
+  const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.stretch ? RESIZE[doing.stretch] : doing.moved ? "grabbing" : "") : doing.do !== "drag" ? "pointer" : doing.mark ? ways(doing.row, doing.mark.point?.column) : "grabbing");
+  const away = () => void (passing && put());
+  function leave() {
+    pointer = undefined;
+    if (!doing) hold();
+    away();
+  }
   /** Shift says what a drag does, also in the middle of one: that goes on from here in the other way. */
   function shift(e: KeyboardEvent) {
     if (e.key !== "Shift" || e.repeat) return;
@@ -473,7 +516,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   function key(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const arrow = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-    if (arrow && mark?.on && arrow[0]) stroll(mark.on, mark, -arrow[0] * (e.shiftKey ? 20 : 4));
+    const followed = mark?.on ? mark : left;
+    if (arrow?.[0] && followed) stroll(followed, -arrow[0] * (e.shiftKey ? 20 : 4));
     else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40));
     else if (e.key === "+" || e.key === "=") zoom(1 / STEP);
     else if (e.key === "-") zoom(STEP);
@@ -492,7 +536,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   document.addEventListener("keyup", shift);
   const watch = new ResizeObserver(measure);
   watch.observe(canvas);
-  const listeners: [string, (e: any) => void][] = [["pointerdown", begin], ["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["pointerleave", () => ((pointer = undefined), leave())], ["keydown", key]];
+  const listeners: [string, (e: any) => void][] = [["pointerdown", begin], ["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["pointerleave", leave], ["keydown", key]];
   for (const [name, run] of listeners) canvas.addEventListener(name, run);
   canvas.addEventListener("wheel", wheel, { passive: false });
   const stop = [
@@ -505,6 +549,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       // What was read off a curve belongs to it as it was, and to the one in hand. A point is looked up again.
       const holds = (m: Mark) => !!m.point || (next.plot.rows === last.plot.rows && next.plot.settings === last.plot.settings && m.row === next.lead);
       if (!opened.every(holds)) opened = opened.filter(holds);
+      if (left && !holds(left)) left = undefined;
       if (mark && !doing && !holds(mark)) put();
       soon();
     }),

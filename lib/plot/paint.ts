@@ -27,6 +27,8 @@ export type Scene = {
   marks?: readonly { x: number; y: number; color: string }[];
   /** Rows whose point can be dragged, and columns of tables, as "row column". */
   loose?: ReadonlySet<string>;
+  /** The one of them that is under the pointer or in hand. */
+  held?: { row: string; column?: number; n: number };
   /** The picture in hand has an edge. */
   edged?: boolean;
 };
@@ -155,7 +157,7 @@ export const radiusOf = (look: Look) => [3.25, 4.5, 6.5][look.width ?? 1];
 const dashes = (line: Look["line"], w: number) => (line === "dashed" ? [w * 2 + 5, w * 1.5 + 4] : line === "dotted" ? [0.01, w * 1.6 + 2.5] : []);
 
 export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
-  const { shown: s, layers, lead, settings, spots = [], marks = [], loose } = scene;
+  const { shown: s, layers, lead, settings, spots = [], marks = [], loose, held: taken } = scene;
   c.fillStyle = paint("$surface");
   c.fillRect(0, 0, s.w, s.h);
   c.lineCap = "butt";
@@ -213,7 +215,7 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   const last = lead === undefined ? order : [...order.filter((l) => l.row !== lead), ...order.filter((l) => l.row === lead)];
   last.forEach(stroke);
   c.lineCap = "round";
-  for (const { shape, look, row, colors } of last) if (shape.as === "points") for (const [i, [x, y]] of shape.at.entries()) point(c, across(s, x), down(s, y), colors ? { ...look, color: colors[i % colors.length] } : look, { lead: row === lead, loose: loose?.has(row) || loose?.has(`${row} ${shape.column}`) });
+  for (const { shape, look, row, colors } of last) if (shape.as === "points") for (const [i, [x, y]] of shape.at.entries()) point(c, across(s, x), down(s, y), colors ? { ...look, color: colors[i % colors.length] } : look, { halo: row === lead || loose?.has(row) || loose?.has(`${row} ${shape.column}`), held: taken?.row === row && taken.column === shape.column && taken.n === i });
   c.globalAlpha = 1;
   for (const { x, y } of spots) {
     c.beginPath();
@@ -245,18 +247,20 @@ export function paintPlot(c: CanvasRenderingContext2D, scene: Scene) {
   names(c, scene);
 }
 
-function point(c: CanvasRenderingContext2D, X: number, Y: number, look: Look, { lead, loose }: { lead?: boolean; loose?: boolean }) {
+function point(c: CanvasRenderingContext2D, X: number, Y: number, look: Look, { halo, held }: { halo?: boolean; held?: boolean }) {
   const r = radiusOf(look);
-  const color = paint(look.color);
-  c.fillStyle = color;
-  if (loose || lead) {
-    c.globalAlpha = 0.22;
+  c.fillStyle = paint(look.color);
+  if (halo || held) {
+    // As wide as it can be taken from. Under the pointer all of it is the point, so that it is seen before it is pressed.
+    c.globalAlpha = held ? (look.opacity ?? 1) : 0.22;
     c.beginPath();
-    c.arc(X, Y, r + 6, 0, TURN);
+    c.arc(X, Y, r + 7.5, 0, TURN);
     c.fill();
+    if (held && look.dot !== "cross" && look.dot !== "open") return;
   }
   c.globalAlpha = look.opacity ?? 1;
-  c.strokeStyle = color;
+  // A cross and a ring are seen on it as on paper.
+  c.strokeStyle = paint(held ? "$surface" : look.color);
   c.beginPath();
   if (look.dot === "cross") {
     const a = r * 0.95;

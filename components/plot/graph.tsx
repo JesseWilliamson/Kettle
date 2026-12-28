@@ -41,9 +41,11 @@ function set(el: HTMLElement, at: Readout | undefined, covered: Sides, most: num
   if (!at) return;
   if (el.textContent !== at.text) el.textContent = at.text;
   const { offsetWidth: w, offsetHeight: h } = el;
-  const x = at.X + 12 + w > most - 8 ? at.X - 12 - w : at.X + 12;
+  const beside = at.X + 12 + w > most - 8 ? at.X - 12 - w : at.X + 12;
+  // Out of sight together with its place, where a screen reader still finds it.
+  const x = at.X < 0 ? beside : Math.max(8, beside);
   const y = at.Y - h - 10 < covered.top + 4 ? at.Y + 14 : at.Y - h - 10;
-  el.style.translate = `${Math.round(Math.max(8, x))}px ${Math.round(y)}px`;
+  el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
 }
 
 /** `middle` is that of the part nothing covers, from the top. */

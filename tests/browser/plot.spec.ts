@@ -158,7 +158,47 @@ test("a trace stays near the pointer where a curve is steep, and in sight", asyn
   await expect(plot.readout).toHaveText(/^\(3\.0[4-8]\d*, 5\.\d+\)$/);
   await plot.move(4, 400);
   await expect(plot.readout).toBeInViewport({ ratio: 1 });
+  // It ends with the press, and the arrow keys go on from there, also in another view.
+  await plot.move(3, 5);
+  await expect(plot.readout).toHaveText("(3, 5)");
   await page.mouse.up();
+  await expect(plot.labels).toHaveCount(0);
+  await page.mouse.wheel(0, 100);
+  await plot.canvas.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(plot.readout).toHaveText(/^\(2\.[89]\d*, 4\.\d+\)$/);
+  await page.keyboard.press("Escape");
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("a point that can be moved fills under the pointer, and the cursor says which ways it goes", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(2,3)", "(a,-2)", "a=-3");
+  await plot.shows(DARK.accent);
+  /** How much of the disc about it is as blue as the point itself. */
+  const full = async (x: number, y: number) => {
+    const at = await plot.at(x, y);
+    return (await plot.blueAt({ x: at.x - 8, y: at.y - 8, width: 16, height: 16 })).share;
+  };
+  const cursor = () => plot.canvas.evaluate((el) => (el as HTMLElement).style.cursor);
+  await plot.move(-8, 6);
+  const rest = await full(2, 3);
+  await plot.move(2, 3);
+  await expect.poll(() => full(2, 3)).toBeGreaterThan(0.9);
+  expect(rest).toBeLessThan(0.5);
+  expect(await cursor()).toBe("move");
+  await plot.move(-3, -2);
+  await expect.poll(cursor).toBe("ew-resize");
+  await expect.poll(() => full(2, 3)).toBeCloseTo(rest, 1);
+  // Held as long as it is dragged, and until the pointer goes.
+  await plot.move(2, 3);
+  await page.mouse.down();
+  await plot.move(4, 5, 4);
+  await page.mouse.up();
+  await expect.poll(() => full(4, 5)).toBeGreaterThan(0.9);
+  await plot.move(-8, 6);
+  await expect.poll(() => full(4, 5)).toBeCloseTo(rest, 1);
+  await expect(plot.labels).toHaveCount(0);
 });
 
 test("from near, two places that differ read differently", async ({ open }) => {
@@ -569,7 +609,7 @@ test("the plot goes with the mouse from the first pixel and stays where it is le
 test("with a finger the plot goes on after a flick, until something else is done", async ({ open }) => {
   const { page, plot } = await start(open, { phone: true });
   await plot.keypad.getByRole("button", { name: "Hide the keys" }).tap();
-  const { x: start } = await plot.at(0, 0);
+  const { x: middle } = await plot.at(0, 0);
   /** Where 0 is on the screen: the axis is as dark as a line gets, from the top to the bottom. */
   const across = () =>
     plot.canvas.evaluate((el) => {
@@ -580,7 +620,7 @@ test("with a finger the plot goes on after a flick, until something else is done
       const far = light.map((l) => Math.abs(l - paper));
       return canvas.getBoundingClientRect().x + (far.indexOf(Math.max(...far)) * canvas.clientWidth) / canvas.width;
     });
-  await expect.poll(async () => Math.abs((await across()) - start)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await across()) - middle)).toBeLessThan(2);
   const swipe = () => plot.fingers([[[-6, 4], [-2, 4]]]);
   const { x: released } = await plot.at(4, 0);
   await swipe();
