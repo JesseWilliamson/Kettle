@@ -664,7 +664,7 @@ test("a small table is read row by row", async ({ open }) => {
   await reading(page).read(reply).click();
   await reading(page).sounds.waitFor();
   await reading(page).read(reply).waitFor({ timeout: 10_000 });
-  expect(service.state.read).toEqual([["Three greetings:", "Vietnamese, Said, When.", "to anyone.", "among friends.", "Say each one twice."]]);
+  expect(service.state.read).toEqual([["Three greetings:", "Vietnamese, When.", "to anyone.", "among friends.", "Say each one twice."]]);
   expect(db.said).toEqual(["vi: xin chào", "vi: chào"]);
   expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
 });

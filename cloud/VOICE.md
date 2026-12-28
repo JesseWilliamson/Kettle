@@ -40,7 +40,8 @@ out of sight reads on.
 otherwise. `reading.ts` goes from one sentence to the next. What is said comes from
 `aloud.ts` as in a conversation: a question with its options, a diagram by its name.
 Replies in a conversation are written to be heard, others aren't, so here a small table
-(at most 12 rows and 4 columns, such as one of words to learn) is read row by row.
+(at most 12 rows and 4 columns, such as one of words to learn) is read row by row, without
+a column of phonetic spelling.
 
 - **The button** (`components/voice/read-aloud.tsx`): its dots pulse until the voice
   can be heard and move while it reads. A long reply is read from its top while the
