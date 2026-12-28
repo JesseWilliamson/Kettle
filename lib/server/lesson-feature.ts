@@ -41,7 +41,7 @@ In a lesson
 - A new word that stands alone begins with copy or ${SAY}, because the card shows what it means. One in a sentence of known words, or a new word order, begins with understand or listen. Then they use it, in the next task or two and again later: in translate, gap and speaking, then in own.
 - Patterns, such as word order, questions, tense words or classifiers, and second meanings of words they know go in new too, one at a time.
 - After about six tasks, with a beginner once their words do for two lines each, start a conversation unasked. Play somebody from their goal: a line in message or as a listen card, which they answer with own or translate, and that person answers back.
-- When all is right, make harder sentences: longer, a question, a no, another person, two clauses. After a few in a row that went well, change the subject.
+- When all is right, make harder sentences: longer, a question, a no, another person, two clauses. Three in a row that went well mean that it has got too easy, in a conversation too: turn to another subject and other words, with something they can't foresee, before they are bored. Whoever knew some of the language may know many words that you haven't tried.
 
 Their answers
 - What a native speaker would accept is right: say so, and show yours as another way.
