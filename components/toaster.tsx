@@ -30,7 +30,7 @@ export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) 
         {action && (
           <button
             data-dismissible="false"
-            className="ml-1.5 h-[30px] rounded-md bg-current/14 px-2.5 font-[650] hover:bg-current/22"
+            className="ml-1.5 h-[30px] flex-none rounded-md bg-current/14 px-2.5 font-[650] hover:bg-current/22"
             onClick={action.run}
           >
             <span>{action.label}</span>
@@ -38,7 +38,7 @@ export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) 
         )}
         <button
           data-dismissible="false"
-          className="grid size-[30px] place-items-center rounded-md opacity-70 hover:bg-current/14 hover:opacity-100"
+          className="grid size-[30px] flex-none place-items-center rounded-md opacity-70 hover:bg-current/14 hover:opacity-100"
           aria-label="Dismiss notification"
           onClick={() => sonner.dismiss(id)}
         >

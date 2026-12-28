@@ -100,10 +100,12 @@ export type ChatFeature = {
   /** Refuses a bad request (by throwing Invalid) before the reply starts. */
   check?: (input: Record<string, unknown>) => void;
   /** Runs before the person's message is stored: text for Claude to read with
-      it, and fields to store on it. undo() runs if the message is refused. */
+      it, and fields to store on it. undo() runs if the message is refused.
+      `once` is for this reply alone: after the message, not stored and not sent
+      again. In a long chat it is left out where there is no other picture. */
   begin?: (
     turn: Turn,
-  ) => Promise<{ context?: string; message?: Partial<StoredMessage>; undo?: () => Promise<unknown> } | undefined>;
+  ) => Promise<{ context?: string; message?: Partial<StoredMessage>; undo?: () => Promise<unknown>; once?: Block[] } | undefined>;
   /** Runs once the person's answer to a question is stored. The turn goes on if it fails. */
   answered?: (account: string, chat: Pick<StoredChat, "id" | "messages">) => Promise<void>;
   /** Content to place before the text of stored messages, by message id, each
@@ -143,6 +145,12 @@ const maxTokens = (effort: Effort) => (effort === "low" || effort === "medium" ?
 /** Kept for an hour: people think, draw and read for longer than the usual five
     minutes, and writing a long chat again costs many times what keeping it does. */
 const HOUR = { type: "ephemeral", ttl: "1h" } as const;
+/** A chat that is long to write again, in characters: about 15,000 tokens. The cache
+    also goes by whether there are pictures in the messages. Were the ones for one
+    reply the only ones, all that was said would be written anew now, and again with
+    the next turn, which has none. For an hour that costs twice the input rate: $0.24 for
+    2 × 15,000 tokens where a million are $4, and $0.48 where they are $8, the dearest. */
+const LONG_CHARS = 60_000;
 
 // Stable across requests so the prompt cache keeps hitting. Anything that
 // changes per request (the date, attached propositions) goes in the user turn.
@@ -422,11 +430,13 @@ export function createAi({
     const contexts = [await context(account, attachments)];
     let fields: Partial<StoredMessage> = {};
     const undo: (() => Promise<unknown>)[] = [];
+    const once: Block[] = [];
     for (const feature of features) {
       const added = await feature.begin?.({ account, chat, input, emit });
       if (added?.context) contexts.push(added.context);
       fields = { ...fields, ...added?.message };
       if (added?.undo) undo.push(added.undo);
+      if (added?.once) once.push(...added.once);
     }
     const about = { ...fields, context: contexts.join("\n\n"), ...(attachments.length ? { attachments } : {}) };
     // On its card or by typing, the user is replying to an open question.
@@ -466,6 +476,10 @@ export function createAi({
     // it isn't sent again after this turn, so that is kept for five minutes.
     const latest = messages.at(-1)!;
     latest.content[latest.content.length - 1] = { ...latest.content.at(-1)!, cache_control: HOUR } as Block;
+    // So what is for this reply alone stands behind that, and is kept for the rounds of this turn.
+    const pictured = messages.some((m) => m.content.some((b) => b.type === "image"));
+    if (once.length && (pictured || messages.reduce((n, m) => n + size(m.content), 0) <= LONG_CHARS))
+      latest.content.push(...once.slice(0, -1), { ...once.at(-1)!, cache_control: { type: "ephemeral" } } as Block);
     let spent = 0;
     let beside: Block[] = [];
     const ctx: ToolContext = {

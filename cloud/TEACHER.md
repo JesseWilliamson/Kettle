@@ -235,7 +235,9 @@ recording is judged in the browser and stays there; the server gets the numbers
   lowers every number. It did so with 8 of 29 recordings by two native speakers
   (short Vietnamese phrases from Lingua Libre, December 2026), whatever the
   loudness or the quiet around them, and the single sounds don't tell such a
-  mistake from a real one. So `isOther` (`lib/speech/scores.ts`) means no result:
+  mistake from a real one. Of one to six words cut out of two native Vietnamese
+  readings it missed 124 of 330, and none of 69 out of a French one: the language
+  seems to matter more than the length. So `isOther` (`lib/speech/scores.ts`) means no result:
   the card and the summary show no numbers, nobody is told they were wrong, and
   Claude reads that it is often the program's own mistake.
 - **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
@@ -518,9 +520,36 @@ is left out isn't told of.
   from ElevenLabs' `include_timestamps` or else from when they arrived. The list then has them
   between the changes, so that "this side here" meets the side. Where the mouse or pen
   rests for a third of a second counts too, by the name of the thing and its place.
+- **A dictated message or answer** has its words with their times too, but only those that
+  are still in the text that is sent (`lib/voice/said.ts`), as it is written there: nobody is
+  told what somebody deleted first. The draft keeps them (`lib/sessions.ts`, and the card
+  for an answer). When less than half of them are left, or the times aren't known, it is a
+  message like any that is typed.
 - **The teacher's marks wait for its voice**: what a reply does on the two pads is shown when the
   sentence before the call begins to be read (`show` in `lib/voice/conversation.ts`),
   and at once when nothing is read, or when somebody talks over it.
+- **Pictures from in between**: what somebody says may be about something they have
+  erased since. From when a chat's whiteboard or calculator is open, the page keeps each
+  state of it since the last message, for the three chats worked in last
+  (`lib/timeline/states.ts`): as elements and only in memory. What didn't change is
+  shared, so a state costs next to nothing. When they have probably finished, or their
+  dictated words stand in the box, it chooses
+  the states to show (`moments.ts`): what they took back or altered after it had stood for a
+  second, as it was just before, then what was there when a sentence began and where they
+  stopped, never two alike and never the newest. A picture has only the part that was
+  worked on, in a size in which the writing can be read (`shots`). They are painted one at a
+  time while the pen is up (`shoot.ts`), and a message waits 250 ms for them at most: what
+  isn't ready stays away. The turn's `moments` has them, and `lib/server/moments.ts` puts them
+  behind the message, on the clock of the list, between the words said before and after.
+  They are for that reply: not stored, and not sent again, so what matters later the
+  teacher has to say in words. A typed message has none, and where nobody speaks, none is
+  ever painted.
+- **How many** is chosen in Settings → Voice (`LEVELS` in `lib/schema/moments.ts`): none, or at
+  most 3, 8 (the usual) or 16 with a message. That is at most 900, 3,200 or 12,800 tokens: with the
+  list prices of 28 December 2026 $0.002, $0.006 or $0.03 with Kimi, the usual model where
+  OpenRouter is connected, and $0.005, $0.02 or $0.06 with Claude Opus. This counts a token for
+  28 × 28 pixels, as Claude does; other makers may count pictures differently. Tried
+  with none of them yet: there was no key.
 - **A small model reads handwriting** (`lib/timeline/reader.ts`, `lib/server/handwriting.ts`):
   only freehand, only in a voice conversation, 1.5 s after the pen stopped, one at a time. It
   gets the part of the board that has changed, before and after, and what it said last.
@@ -680,7 +709,13 @@ calls `lib/server/teacher.ts` at these points:
    for an hour, since people often think or draw for more than five minutes, and
    writing a long chat to the cache again costs many times what keeping it does.
    What tools add within a turn isn't sent again later and is kept for five
-   minutes. Anything that changes earlier messages (old pictures, trimming)
+   minutes; so are the pictures from in between, which stand behind the message.
+   The cache also goes by whether there are pictures in the messages. Usually a drawing
+   or a plot is there before them and stays for the next turns. Where these would be the
+   only ones, say because the board was emptied, everything said so far is written anew,
+   now and with the next turn. So from about 15,000 tokens on (`LONG_CHARS` in `ai.ts`, with
+   the reckoning) they are left out then, and only the list says what was erased.
+   Anything that changes earlier messages (old pictures, trimming)
    does so rarely and a lot at a time. The person chooses the model and its
    effort in the message box (`lib/schema/models.ts`, `lib/mind.ts`); each
    model has a cache of its own, so changing it mid-chat writes the chat once more.

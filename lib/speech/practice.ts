@@ -70,7 +70,7 @@ export function usePractice(phrase: Phrase) {
     stopPlaying();
     setTrouble(undefined);
     level.current = 0;
-    const giveBack = voice.lend("recorder");
+    const giveBack = voice.lend("recorder", cancel);
     const over = () => {
       recording.current = undefined;
       giveBack();

@@ -3,7 +3,8 @@
 // being the one a language starts with: a voice with another one would teach
 // sounds that then score badly. `find` is what the owners of ElevenLabs' voices
 // label that accent with, and `said` what they call it in the description.
-export type Accent = { name: string; find: string[]; said?: string };
+// `judged` is there where Pronunciada doesn't know an accent: the one it goes by.
+export type Accent = { name: string; find: string[]; said?: string; judged?: string };
 type Language = { name: string; accents?: Accent[]; /** Tones tell its words apart. */ tones?: true };
 
 const LANGUAGES: Record<string, Language> = {
@@ -19,7 +20,7 @@ const LANGUAGES: Record<string, Language> = {
     name: "Spanish",
     accents: [
       { name: "Latin American", find: ["latin american", "mexican", "colombian"] },
-      { name: "European", find: ["peninsular"] },
+      { name: "European", find: ["peninsular"], judged: "Latin American" },
     ],
   },
   fi: { name: "Finnish" },
@@ -52,7 +53,7 @@ const LANGUAGES: Record<string, Language> = {
     accents: [
       { name: "Hanoi", find: ["northern"], said: "hanoi" },
       { name: "Saigon", find: ["southern"], said: "saigon" },
-      { name: "Huế", find: ["central"], said: "huế" },
+      { name: "Huế", find: ["central"], said: "huế", judged: "Saigon" },
     ],
   },
   zh: { name: "Mandarin Chinese", tones: true, accents: [{ name: "Standard", find: ["beijing mandarin", "standard"] }] },

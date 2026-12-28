@@ -1,0 +1,207 @@
+// What the lessons in a language go by, and the words somebody has met of it, in Settings → Languages.
+import type { Page } from "@playwright/test";
+import { expect, noOverflow, type Opened, type OpenOptions, test } from "../support/app";
+import { learner, speaking } from "../support/ear";
+
+type Open = (options?: OpenOptions) => Promise<Opened>;
+const change = "/v2/voice/learning";
+/** The card of Vietnamese. `words` opens the list of those that were met. */
+async function vietnamese(open: Open, { words = true, ...options }: OpenOptions & { words?: boolean } = {}) {
+  const opened = await open({ at: "/settings/languages", ...speaking(), ...options });
+  const card = opened.page.getByRole("region", { name: "Vietnamese", exact: true });
+  const show = card.getByRole("button", { name: "Show your Vietnamese words" });
+  await expect(show).toBeEnabled();
+  if (words) await show.click();
+  const list = card.getByRole("list", { name: "Your Vietnamese words" });
+  return {
+    ...opened,
+    card,
+    list,
+    rows: list.getByRole("listitem"),
+    row: (word: string) => list.getByRole("listitem").filter({ has: opened.page.getByText(word, { exact: true }) }),
+    find: card.getByRole("searchbox", { name: "Find a word" }),
+    said: opened.page.getByRole("status"),
+    /** From the menu of a word. */
+    pick: async (word: string, what: string) => {
+      await list.getByRole("button", { name: "Options for " + word, exact: true }).click();
+      await opened.page.getByRole("menuitem", { name: what, exact: true }).click();
+    },
+  };
+}
+const learning = (db: any) => db.learning.find((l: any) => l.lang === "vi");
+
+test("what the lessons go by is saved as it is chosen", async ({ open }) => {
+  const { page, db, card } = await vietnamese(open, { words: false, allowErrors: [/500/] });
+  const pace = card.getByRole("radiogroup", { name: "New Vietnamese words a day" });
+  await expect(pace.getByRole("radio", { name: "8", exact: true }), "until they choose").toBeChecked();
+  await pace.getByRole("radio", { name: "12" }).click();
+  await expect.poll(() => learning(db).pace).toBe(12);
+  await card.getByRole("radio", { name: "Knew some" }).click();
+  await expect.poll(() => learning(db).level).toBe("some");
+  await card.getByRole("switch", { name: "Say new words when they appear" }).click();
+  await expect.poll(() => learning(db).quiet).toBe(true);
+
+  const goal = card.getByRole("textbox", { name: "What it’s for" });
+  await goal.fill("Talking with my partner’s parents ");
+  await goal.press("Enter");
+  await expect.poll(() => learning(db).goal).toBe("Talking with my partner’s parents");
+  await goal.fill("Travel");
+  await goal.blur();
+  await expect.poll(() => learning(db).goal).toBe("Travel");
+  expect(learning(db), "the rest stays").toMatchObject({ accent: "Hanoi", voice: "v_hien", pace: 12, level: "some", quiet: true });
+
+  // What couldn't be saved goes back to what is.
+  db.fail[change] = { status: 500, error: "The server is busy." };
+  await pace.getByRole("radio", { name: "20" }).click();
+  await page.getByRole("alert").getByText("Couldn’t save that. The server is busy.").waitFor();
+  await expect(pace.getByRole("radio", { name: "12" })).toBeChecked();
+  delete db.fail[change];
+  await page.reload();
+  await expect(pace.getByRole("radio", { name: "12" })).toBeChecked();
+  await expect(goal).toHaveValue("Travel");
+});
+
+test("the words somebody has met are found, heard and put right", async ({ open }) => {
+  const { page, db, card, rows, row, find, pick } = await vietnamese(open);
+  await card.getByText("11 words: 4 known, 5 learning, 2 new").waitFor();
+  await expect(rows).toHaveCount(11);
+  await expect(row("sữa")).toContainText("milk");
+  await expect(row("sữa")).toContainText("Last slip: wrote sửa");
+  await row("nước").getByRole("button", { name: "Hear nước" }).click();
+  await expect.poll(() => db.said).toEqual(["vi: nước"]);
+  await expect(row("không + verb").getByRole("button", { name: /^Hear/ }), "a pattern has no sound").toHaveCount(0);
+
+  // Without its marks it is found with any, and with them only so.
+  await find.fill("uo");
+  await expect(rows).toHaveCount(4);
+  await find.fill("nuoc");
+  await expect(rows).toHaveText([/^nước/]);
+  await find.fill("COFF");
+  await expect(rows).toHaveText([/^cà phê/]);
+  await find.fill("nưóc");
+  await card.getByText("None of your words has “nưóc” in it.").waitFor();
+  await card.getByRole("button", { name: "Clear the search" }).click();
+  await expect(find).toBeFocused();
+  await expect(rows).toHaveCount(11);
+
+  await pick("sữa", "I know this");
+  await expect(row("sữa")).toContainText("Known");
+  await card.getByText("11 words: 5 known, 5 learning, 1 new").waitFor();
+  await pick("tôi", "I don’t know this yet");
+  await expect(row("tôi")).toContainText("New");
+  await pick("đường", "Delete");
+  await page.getByRole("status").getByText("“đường” deleted. It counts as new when it comes up again.").waitFor();
+  await expect(rows).toHaveCount(10);
+  await expect(card.getByRole("button", { name: "Options for không + verb" }), "the one in its place").toBeFocused();
+  expect(db.words.vi.map((w: any) => w.word)).not.toContain("đường");
+});
+
+test("the list of words with the keyboard", async ({ open }) => {
+  const { page, card, find, row } = await vietnamese(open);
+  await find.click();
+  await page.keyboard.press("Tab");
+  await expect(card.getByRole("button", { name: "Add words you know" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(card.getByRole("button", { name: "Hear sữa" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(card.getByRole("button", { name: "Hear đường" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const options = card.getByRole("button", { name: "Options for đường" });
+  await expect(options).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(card.getByRole("button", { name: "Options for không + verb" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "I know this" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row("đường")).toContainText("Known");
+  await expect(options, "one goes on from there").toBeFocused();
+  await page.keyboard.press("End");
+  await expect(card.getByRole("button", { name: "Options for phở" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(card.getByRole("button", { name: "Delete all words" }), "the list is one stop").toBeFocused();
+});
+
+test("all words are deleted only after a yes", async ({ open }) => {
+  const { page, db, card, list } = await vietnamese(open);
+  await card.getByRole("button", { name: "Delete all words" }).click();
+  const asking = page.getByRole("alertdialog", { name: "Delete all your Vietnamese words?" });
+  await asking.getByText("The 11 words you’ve met are forgotten").waitFor();
+  await asking.getByRole("button", { name: "Cancel" }).click();
+  await expect(asking).toHaveCount(0);
+  expect(db.words.vi).toHaveLength(11);
+  await card.getByRole("button", { name: "Delete all words" }).click();
+  await asking.getByRole("button", { name: "Delete all" }).click();
+  await card.getByText("None yet. The words of your lessons are kept here.").waitFor();
+  await expect(list).toHaveCount(0);
+  expect(db.words.vi).toEqual([]);
+});
+
+test("words they know are added, a hundred at once, and what can’t be read stays", async ({ open }) => {
+  const { page, db, card, rows, row } = await vietnamese(open, { allowErrors: [/500/] });
+  await card.getByRole("button", { name: "Add words you know" }).click();
+  const box = card.getByRole("textbox", { name: "Add words you know" });
+  await expect(box).toBeFocused();
+  await box.fill(["trà = tea", "sữa = milk", "= rice", "bánh mì"].join("\n"));
+  await card.getByRole("button", { name: "Add 3 words" }).click();
+  await card.getByRole("status").getByText("2 words added. 1 word was on your list, and counts as known now. One line couldn’t be read. It’s still here.").waitFor();
+  await expect(box).toHaveValue("= rice");
+  await expect(row("trà")).toContainText("tea");
+  await expect(row("trà")).toContainText("Known");
+  expect(db.words.vi.find((w: any) => w.word === "bánh mì").meaning).toBeUndefined();
+
+  // Nothing typed is lost when it can't be saved.
+  const hundred = Array.from({ length: 100 }, (_, i) => `từ ${i + 1} = word ${i + 1}`).join("\n");
+  await box.fill(hundred);
+  db.fail["/v2/words"] = { status: 500, error: "The server is busy." };
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await card.getByRole("alert").getByText("The server is busy.").waitFor();
+  await expect(box).toHaveValue(hundred);
+  delete db.fail["/v2/words"];
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await card.getByRole("status").getByText("100 words added.").waitFor();
+  await expect(box).toHaveValue("");
+  await expect(box).toBeFocused();
+  expect(db.words.vi).toHaveLength(113);
+
+  // Of many, a part is shown at a time.
+  await expect(rows).toHaveCount(100);
+  await card.getByRole("button", { name: "Show 13 more" }).click();
+  await expect(rows).toHaveCount(113);
+  await card.getByRole("button", { name: "Done" }).click();
+  await expect(card.getByRole("button", { name: "Add words you know" })).toBeFocused();
+});
+
+test("without any words there is only a box for some", async ({ open }) => {
+  const db = learner();
+  db.words.vi = [];
+  const { card, rows, find } = await vietnamese(open, { db });
+  await expect(find).toHaveCount(0);
+  await card.getByRole("textbox", { name: "Add words you know" }).fill("phở");
+  await card.getByRole("button", { name: "Add 1 word" }).click();
+  await card.getByRole("status").getByText("1 word added.").waitFor();
+  await expect(rows).toHaveText([/^phở/]);
+  await card.getByText("1 word: 1 known", { exact: true }).waitFor();
+});
+
+test("the words of a language that is removed are kept", async ({ open }) => {
+  const { page, db, card } = await vietnamese(open, { words: false });
+  await card.getByRole("button", { name: "Remove Vietnamese" }).click();
+  await page.getByRole("status").getByText("Vietnamese removed. Your words are kept if you come back.").waitFor();
+  expect(db.words.vi).toHaveLength(11);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await card.getByText("11 words: 4 known, 5 learning, 2 new").waitFor();
+});
+
+test("the settings of a lesson fit on a phone", async ({ open }) => {
+  const { page, card, list, pick } = await vietnamese(open, { phone: true });
+  await noOverflow(page);
+  for (const button of [card.getByRole("radio", { name: "Got by" }), list.getByRole("button", { name: "Options for sữa" })]) {
+    const { width, height } = (await button.boundingBox())!;
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(36);
+  }
+  await pick("sữa", "I know this");
+  await expect(list.getByRole("listitem").first()).toContainText("Known");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await noOverflow(page);
+});

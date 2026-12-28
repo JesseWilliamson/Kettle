@@ -1,6 +1,8 @@
 // Dictation: record, then put the words in a text box. Nothing is sent.
+import type { Word } from "@/lib/schema/timeline";
 import type { Mic, MicOptions } from "./mic";
 import { type Transcriber, type Trouble, troubleOf, type Utterance } from "./types";
+import { createTimes } from "./when";
 
 export type DictationPhase = "starting" | "listening" | "writing";
 export type VoiceEnvironment = {
@@ -19,8 +21,9 @@ export function createDictation(
     phase: (phase: DictationPhase) => void;
     /** All words so far. They may still change. */
     words?: (text: string) => void;
-    /** It has ended, with or without words. `again` tries the same sound once more. */
-    over: (end: { text?: string; trouble?: Trouble; again?: () => void }) => void;
+    /** It has ended, with or without words. `said`: when they were said, where that
+        is known. `again` tries the same sound once more. */
+    over: (end: { text?: string; said?: Word[]; trouble?: Trouble; again?: () => void }) => void;
   },
 ) {
   let mic: Mic | undefined;
@@ -29,8 +32,10 @@ export function createDictation(
   let writing = false;
   let wordsAt = 0;
   let silence: ReturnType<typeof setTimeout> | undefined;
+  const times = createTimes();
   const heardWords = (text: string) => {
     wordsAt = Date.now();
+    times.hear(text);
     watch();
     on.words?.(text);
   };
@@ -63,7 +68,10 @@ export function createDictation(
       const text = await utterance.finish();
       // A service that is given the sound may still have managed it.
       if (trouble === "service" && !transcriber.ownMic && text.trim()) trouble = "cut";
-      end({ text, trouble: trouble ?? (text.trim() ? undefined : "unheard") });
+      // Without words while they were said, or times from the service, it would be a guess.
+      const exact = utterance.when?.();
+      const said = wordsAt || exact?.length ? times.of(text, exact) : [];
+      end({ text, ...(said.length ? { said } : {}), trouble: trouble ?? (text.trim() ? undefined : "unheard") });
     } catch (e) {
       writing = false;
       if (ended) return;

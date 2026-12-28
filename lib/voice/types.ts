@@ -21,6 +21,8 @@ export class VoiceTrouble extends Error {
 }
 /** The service won't do it for now, whatever the connection is like. */
 export const refuses = (code?: Trouble) => code === "down" || code === "limit" || code === "budget";
+/** A limit isn't raised soon: for this long nobody asks again (ms). */
+export const SPENT_MS = 60 * 60_000;
 export const troubleOf = (e: unknown): Trouble => (e instanceof VoiceTrouble ? e.code : "service");
 
 /** One stretch of speech on its way to becoming text. */
@@ -60,9 +62,10 @@ export type Transcriber = {
 export type Speaker = {
   /** Lets sound play later. Call it in a tap, which phones insist on. */
   unlock(): void;
-  /** Reads a sentence. True once it was read to its end, false when stopped;
-      rejects when it can't read at all. */
-  say(text: string): Promise<boolean>;
+  /** Reads a sentence, or a phrase of the language `lang`. True once it was read
+      to its end, false when stopped; rejects when it can't read at all. `sounds`
+      is called when it can be heard: a voice that is made elsewhere takes a moment. */
+  say(text: string, sounds?: () => void, lang?: string): Promise<boolean>;
   stop(): void;
   // For voices that are made elsewhere. They read a reply as one piece, so that
   // it sounds like one, and are paid by the letter, so they get little ahead.
@@ -71,7 +74,10 @@ export type Speaker = {
   /** What is ready won't be used: the page closes. */
   drop?(): void;
   /** What will be read after the sentence being read now. */
-  next?(text: string): void;
+  next?(text: string, lang?: string): void;
+  /** All that is known of what will be read later, in its order: the phrases in it
+      (`lang`) take longer to make than the sentences. */
+  soon?(pieces: { said: string; lang?: string }[]): void;
   /** That was the whole reply. */
   done?(): void;
 };

@@ -40,6 +40,8 @@ const start = (): Helper => new Worker(new URL("./worker.ts", import.meta.url), 
 const same = (a: Box, b: Box) => (["x", "y", "z"] as const).every((k) => a[k][0] === b[k][0] && a[k][1] === b[k][1]) && String(a.steps) === String(b.steps);
 const wider = ({ x, y, px, py }: View, by: number): View => ({ x: [x[0] - by * (x[1] - x[0]), x[1] + by * (x[1] - x[0])], y: [y[0] - by * (y[1] - y[0]), y[1] + by * (y[1] - y[0])], px, py });
 const holds = (a: View, b: View) => a.x[0] <= b.x[0] && a.x[1] >= b.x[1] && a.y[0] <= b.y[0] && a.y[1] >= b.y[1];
+/** The stage makes a new view each time it asks, also of what hasn't moved. */
+const isView = (a?: View, b?: View) => a === b || (!!a && !!b && holds(a, b) && holds(b, a) && a.px === b.px && a.py === b.py);
 const close = (a: number, b: number) => Math.abs(a / b - 1) < 1e-9;
 /** All that the maths depends on: not the colours. */
 const said = ({ rows, space, settings }: Wanted) =>
@@ -107,7 +109,7 @@ export class Work {
       }
       this.text = text;
     }
-    if (last?.view !== next.view || last?.box !== next.box) this.moved = performance.now();
+    if (!last || !isView(last.view, next.view) || !same(last.box, next.box)) this.moved = performance.now();
     this.pump();
   }
   /** The rows with something to draw, hidden ones too. */

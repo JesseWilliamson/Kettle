@@ -205,7 +205,7 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
               <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-[rotate] duration-160", details && "rotate-180")} />
             </button>
           ) : strange && stage === "before" ? (
-            <ViewLink to={{ view: "settings", section: "voice" }} className="fa-say-choose -ml-1.5 inline-flex items-center rounded-sm px-1.5 py-[3px] font-[550] outline-offset-1 hover:bg-secondary hover:text-foreground pointer-coarse:min-h-11">
+            <ViewLink to={{ view: "settings", section: "languages" }} className="fa-say-choose -ml-1.5 inline-flex items-center rounded-sm px-1.5 py-[3px] font-[550] outline-offset-1 hover:bg-secondary hover:text-foreground pointer-coarse:min-h-11">
               Choose a voice for {languageName(phrase.lang)}
             </ViewLink>
           ) : null}

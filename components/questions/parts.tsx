@@ -7,6 +7,15 @@ export const shell =
   "group/card @container/card block rounded-2xl border bg-raised text-left text-sm leading-normal focus-visible:outline-brand-line";
 export const inner = "min-w-0 px-5 pt-[18px] pb-4 @max-[460px]/card:px-3.5 @max-[460px]/card:pt-[15px] @max-[460px]/card:pb-3.5";
 
+/** Chromium (seen in 138) can leave a box in a state where it has the cursor but takes
+    no typing, until it is laid out anew. So that is done whenever a card opens. */
+export function layOutAnew(box: HTMLElement | null) {
+  if (!box) return;
+  box.style.setProperty("field-sizing", "fixed");
+  void box.offsetHeight;
+  box.style.removeProperty("field-sizing");
+}
+
 export function QuestionText({ id, text, className }: { id?: string; text: string; className?: string }) {
   return (
     <div

@@ -22,17 +22,22 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice", "conversation"],
-    pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
+    tests: ["question-card", "questions-in-chat", "write", "voice", "conversation", "read-aloud"],
+    pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
   speech: {
-    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech))/,
-    tests: ["speech"],
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(say|speak|speech|sounds|lesson|writing|word|compare|fsrs)|schema\/(speech|writing|words)))/,
+    tests: ["speech", "write"],
     pictures: ["saying a phrase", "phrases in a reply"],
   },
+  language: {
+    files: /^(components\/(questions\/(write-question|written|by-hand|letters)|speech\/new-words|settings\/(language-settings|lesson-settings|word-list|add-words))|lib\/(speech\/(words|word-lines|word-check|letters|text|by-itself|learning)|schema\/words|server\/(words|word-check|word-evidence|writing|compare|lesson-feature|lesson-notes)))/,
+    tests: ["write", "words"],
+    pictures: ["writing in a language", "new words", "the words of a language"],
+  },
   draw: {
-    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting)|public\/excalidraw)/,
-    tests: ["draw", "draw-maths", "draw-teacher", "draw-timeline"],
+    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting|moments)|public\/excalidraw)/,
+    tests: ["draw", "draw-maths", "draw-moments", "draw-teacher", "draw-timeline"],
     pictures: ["drawing"],
   },
   plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },
@@ -53,7 +58,7 @@ const areas = {
     pictures: ["sketch"],
   },
   review: {
-    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/review))/,
+    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/(review|fsrs)))/,
     tests: ["review"],
     pictures: ["review", "start"],
   },
@@ -65,7 +70,7 @@ const areas = {
   databases: { files: /^(components\/database|lib\/(databases?|schema\/database))/, tests: ["databases"], pictures: ["databases"] },
   notes: { files: /^(components\/notes|lib\/(notes|editor|schema\/notes))/, tests: ["notes", "note-editor", "databases", "pdf", "sidebar", "knowledge"], pictures: ["notes", "PDF", "knowledge"] },
   "at-work": { files: /^(components\/shell\/at-work|lib\/at-work)/, tests: ["at-work"], pictures: ["agents at work"] },
-  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
+  settings: { files: /^(components\/settings|components\/shell\/account|lib\/(appearance|usage|voice\/sample|speech\/(languages|learning)))/, tests: ["settings", "account-menu"], pictures: ["settings", "account and usage"] },
   "sign-in": { files: /^(components|app)\/(auth|home)\//, tests: ["addresses", "sign-in", "home"], pictures: ["sign-in", "home"] },
   dev: { files: /^(components\/lab|app\/(v2\/)?lab|lib\/(lab|figures|schema\/lab|server\/(dev|fakes|lab))|instrumentation)/, tests: ["dev-server"], pictures: [] },
 };

@@ -14,6 +14,8 @@ export type Curve = { path: Path; f?: Run; /** y = f(x) or x = f(y), whose turns
 const MOST = 400;
 const BUDGET = 6e6;
 const BINS = 96;
+/** Halves, thirds, quarters, sixths, eighths and twelfths of π are whole numbers of these. */
+const PART = Math.PI / 24;
 
 /** Of the curves of one row, among themselves and with `others`. */
 export function spots(own: readonly Curve[], others: readonly Curve[], view: View, scope: Scope, logs: Logs = { x: false, y: false }): Spot[] {
@@ -104,10 +106,12 @@ export function spots(own: readonly Curve[], others: readonly Curve[], view: Vie
           if (value(p) * up >= value(q) * up) high = q;
           else low = p;
         }
-        let u = (low + high) / 2;
-        // As exact as a turn can be found: a rounder number close by that is as high is the one meant.
-        const round = Number(u.toPrecision(6));
-        if (Math.abs(round - u) < 1e-5 * (view[across][1] - view[across][0]) && value(round) * up >= value(u) * up - Math.abs(value(u)) * 1e-12 - 1e-15) u = round;
+        const found = (low + high) / 2;
+        // As exact as a turn can be found: a rounder number close by that is as high is the one meant, or a part of π. Of two the higher one.
+        const least = value(found) * up - Math.abs(value(found)) * 1e-12 - 1e-15;
+        const [u = found] = [Math.round(found / PART) * PART, Number(found.toPrecision(6))]
+          .filter((v) => Math.abs(v - found) < 1e-5 * (view[across][1] - view[across][0]) && value(v) * up >= least)
+          .sort((p, q) => (value(q) - value(p)) * up);
         const w = value(u);
         if (Number.isFinite(w)) k ? add(w, u, "turn") : add(u, w, "turn");
       }

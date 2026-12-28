@@ -12,19 +12,9 @@ import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { question, sources } from "../support/lookups";
 import { ask, seen } from "../support/questions";
-import { running, say, talk, tracks } from "../support/speech";
+import { listenIn, played, running, say, talk, tracks } from "../support/speech";
 
 const released = (page: Page) => expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
-/** Every sound the page starts, by its length and where in it it starts. */
-const listenIn = `(() => {
-  const { start } = AudioBufferSourceNode.prototype;
-  window.__played = [];
-  AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, length = undefined) {
-    if (this.context instanceof AudioContext && this.buffer?.length > 1) window.__played.push({ seconds: this.buffer.duration, from, length: length ?? this.buffer.duration - from });
-    return length === undefined ? start.call(this, when, from) : start.call(this, when, from, length);
-  };
-})();`;
-const played = (page: Page) => page.evaluate(() => (window as any).__played as { seconds: number; from: number; length: number }[]);
 
 test("a phrase is said, judged, and sent with its reading", async ({ open }) => {
   const sent: string[] = [];
@@ -60,7 +50,8 @@ test("a phrase is said, judged, and sent with its reading", async ({ open }) => 
   // How long a word lasts is found in the recording.
   const lasts = <T extends object>(part: T) => ({ ...part, end: expect.any(Number) });
   const words = greetedWell.words.map((w) => lasts({ ...w, sounds: w.sounds.map(lasts) }));
-  expect(answers()).toEqual([{ questionId: sayHello.id, reading: { ...greetedWell, seconds: expect.any(Number), words }, tries: 2 }]);
+  // The card shows the answer before it has reached the server.
+  await expect.poll(answers).toEqual([{ questionId: sayHello.id, reading: { ...greetedWell, seconds: expect.any(Number), words }, tries: 2 }]);
   expect(db.turns[0].text, "no message beside it").toBe(undefined);
   expect(Math.max(...sent.map((s) => s.length)), "the recording isn't sent").toBeLessThan(5_000);
   expect(await seen(summary)).toMatch(/Greet him\.[\s\S]*Xin\s*88 %[\s\S]*chào\s*72 %[\s\S]*2 tries/);
@@ -89,7 +80,7 @@ test("not now is an answer, and the phrase can still be practised", async ({ ope
   await c.later.click();
   await summary.waitFor();
   await released(page);
-  expect(answers()).toEqual([{ questionId: sayHello.id }]);
+  await expect.poll(answers).toEqual([{ questionId: sayHello.id }]);
   await expect(summary).toContainText("Not now");
   await summary.getByRole("button", { name: "Xin chào anh" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Practise" }).click();
@@ -235,7 +226,7 @@ test.describe("trouble has a way out", () => {
     await speak(other.page);
     await other.card.send.click();
     await other.summary.waitFor();
-    expect(other.answers()[0].reading.warnings).toEqual(mismatched.warnings);
+    await expect.poll(() => other.answers()[0]?.reading.warnings).toEqual(mismatched.warnings);
     expect(await seen(other.summary)).toMatch(/Said[\s\S]*Xin chào anh[\s\S]*It couldn’t be matched to the phrase/);
     expect(await seen(other.summary)).not.toContain("%");
     expect(answers()).toEqual([]);
@@ -289,7 +280,7 @@ test("while the replies’ voice says the phrases, a native one can be chosen", 
   await expect(choose, "it isn't in the way").toHaveCount(0);
   await c.cancel.click();
   await choose.click();
-  await page.getByRole("heading", { name: "Languages you’re learning" }).waitFor();
+  await page.getByRole("heading", { level: 2, name: "Languages" }).waitFor();
   const chosen = await askToSay(open, speaking());
   await chosen.card.listen.waitFor();
   await chosen.page.waitForTimeout(200);

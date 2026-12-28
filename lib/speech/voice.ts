@@ -1,6 +1,6 @@
 "use client";
 
-// Says a phrase in the voice chosen for its language (Settings → Voice). It is
+// Says a phrase in the voice chosen for its language (Settings → Languages). It is
 // made by ElevenLabs once and kept on the server (lib/server/speaking.ts), and
 // here for as long as the page is open.
 import { voiceHost } from "@/lib/account";
@@ -37,6 +37,17 @@ export async function spoken({ lang, text }: Phrase): Promise<AudioBuffer> {
     kept.set(key, sound);
     sound.catch(() => kept.get(key) === sound && kept.delete(key));
     if (kept.size > MOST_KEPT) kept.delete(kept.keys().next().value!);
+  }
+  return sound;
+}
+
+/** The sentence of a question that is only to be heard. The page never gets its words. */
+export function heard(chatId: string, questionId: string): Promise<AudioBuffer> {
+  let sound = kept.get(questionId);
+  if (!sound) {
+    sound = api.sayQuestion(chatId, questionId).then((mp3) => new OfflineAudioContext(1, 1, 44_100).decodeAudioData(mp3));
+    kept.set(questionId, sound);
+    sound.catch(() => kept.get(questionId) === sound && kept.delete(questionId));
   }
   return sound;
 }

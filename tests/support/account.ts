@@ -189,6 +189,8 @@ export function seed({ empty = false } = {}) {
     checkSettings: { facts: true, web: true, lookups: true },
     /** Whether handwriting is read in conversations, what each look at it finds, and what was asked. */
     handwriting: { on: true, reads: [] as (string | null)[], asked: [] as any[] },
+    /** How many pictures of the whiteboard and the calculator go with what is said. */
+    moments: "usual",
     /** How far today's review is, and what was asked for with /v2/review/start (review.ts). */
     review: empty ? nothing(server.now()) : review(server.now()),
     reviews: [] as any[],
@@ -297,12 +299,13 @@ function learn(db, { set, drop }: any) {
   return { learning: db.learning };
 }
 
-/** Half a second of it. */
-const silence = (() => {
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(8000);
-  return Buffer.concat([Buffer.from("52494646641f000057415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size, Buffer.alloc(8000)]);
-})();
+/** A sound file with nothing to hear in it. */
+export function silent(seconds: number) {
+  const bytes = seconds * 32_000;
+  const size = (n: number) => Buffer.from(Uint32Array.of(n).buffer);
+  return Buffer.concat([Buffer.from("RIFF"), size(36 + bytes), Buffer.from("57415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size(bytes), Buffer.alloc(bytes)]);
+}
+const silence = silent(0.25);
 export const settleVoice = (db, used = []) => used.forEach(({ id, amount }) => (db.voiceUsed[id] ??= amount));
 const usage = (db) => ({
   month: iso().slice(0, 7),
@@ -731,6 +734,7 @@ const routes = {
   ...reviewRoutes,
   "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
   "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
+  "/v2/moments": (db, { level }) => ((db.moments = level ?? db.moments), [200, { level: db.moments }]),
   "/v2/voice/settings": (db, { voice }) => [200, voiceSettings(db, voice)],
   "/v2/voice/remove": (db, { voice }) => ((db.voices.voices = db.voices.voices.filter((v) => v.id !== voice)), [200, voiceSettings(db)]),
   "/v2/voice/library": (db, query) => [200, searchVoices(db, query)],

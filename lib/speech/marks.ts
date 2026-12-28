@@ -38,8 +38,15 @@ export function markAt(text: string): { raw: string; phrase: Phrase } | undefine
   const phrase = found && phraseIn(found);
   return phrase ? { raw: found[0], phrase } : undefined;
 }
-/** The marked phrases of a text, in its order. */
-export const marksIn = (text: string): Phrase[] => (text.includes("say:") ? [...text.matchAll(all())].flatMap((m) => phraseIn(m) ?? []) : []);
+/** The marked phrases of a text and where each mark is, in its order. */
+export const marksAt = (text: string): { phrase: Phrase; from: number; to: number }[] =>
+  text.includes("say:")
+    ? [...text.matchAll(all())].flatMap((m) => {
+        const phrase = phraseIn(m);
+        return phrase ? { phrase, from: m.index, to: m.index + m[0].length } : [];
+      })
+    : [];
+export const marksIn = (text: string): Phrase[] => marksAt(text).map(({ phrase }) => phrase);
 /** A text with only the words of its marks, or something else in their place. */
 export const unmarked = (text: string, instead = "$1"): string => (text.includes("say:") ? text.replace(all(), instead) : text);
 /** A text that is still arriving, without the half of a mark at its end. */

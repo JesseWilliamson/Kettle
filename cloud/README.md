@@ -82,6 +82,8 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 | Agent (MCP) tool calls per account per day | 5,000 | `MCP_DAILY_CALLS` |
 | Storage per account | 5 GiB, 50,000 files, 16 MiB per file | `STORAGE_BYTES`, `lib/server/store.ts` |
 | Passes for ElevenLabs per account per day | 500 | `VOICE_PASSES` in `lib/server/usage.ts` |
+| Phrases to practise per account per day | 1,000 | `SOUNDS_A_DAY` in `lib/server/usage.ts` |
+| Languages per account | 10 | `MOST_LANGUAGES` in `lib/server/voices.ts` |
 | Agents per account | 20 | `lib/server/agents.ts` |
 | API Gateway | burst 20, 10 requests/s; static files burst 200, 100 requests/s | `stack.yaml` |
 

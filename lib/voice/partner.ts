@@ -1,12 +1,34 @@
-// A chat as the other side of a conversation (conversation.ts).
+// A chat as the other side of a conversation (conversation.ts), and what is read
+// aloud of its replies.
 import { chatPad, drawings } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
-import { takeAlong } from "@/lib/plot/drafts";
-import type { Session } from "@/lib/sessions";
+import type { LocalMessage, Session } from "@/lib/sessions";
+import { isLearning } from "@/lib/speech/learning";
+import { taughtIn } from "@/lib/speech/lesson";
+import { speaks } from "@/lib/speech/voice";
 import { lookup } from "@/lib/store";
+import { getReady, takeSaid } from "@/lib/timeline/along";
 import { listenIn } from "@/lib/timeline/pointer";
 import { readFrom, readNoMore } from "@/lib/timeline/reader";
+import { askFidelity } from "@/lib/timeline/shoot";
+import { type Apart, type NameOf, sayReply } from "./aloud";
 import type { Partner } from "./conversation";
+
+/** What a reply shows, by the names that are said. */
+const shownIn = (reply?: LocalMessage) => [
+  ...(reply?.pages ?? entriesOf(reply?.interactives)).filter((p) => p.state === "ready"),
+  ...(reply?.diagrams ?? []),
+  ...(reply?.sketches ?? []).map(({ id, alt }) => ({ id, title: alt })),
+];
+const nameIn = (reply?: LocalMessage): NameOf => (id) => (id[0] === "n" ? lookup(id)?.name : shownIn(reply).find((s) => s.id === id)?.title);
+const readable = (reply: LocalMessage) => ({ text: reply.text, shown: shownIn(reply).map((s) => s.id), failed: reply.state === "error", question: reply.question });
+
+/** Phrases that a voice of their own says. The usual one speaks the browser's
+    language anyway, unless that is the one they learn. */
+const apart: Apart = (lang) => (isLearning(lang) || lang !== navigator.language.toLowerCase().split("-")[0]) && !!speaks(lang);
+
+/** All that is said of a finished reply. */
+export const sayMessage = (reply: LocalMessage) => sayReply(readable(reply), nameIn(reply), apart);
 
 export function partnerOf(session: Session): Partner {
   /** The last reply asked for from this page. Stored ones have no key. */
@@ -14,23 +36,17 @@ export function partnerOf(session: Session): Partner {
     const message = session.view.messages.at(-1);
     return message?.role === "assistant" && message.key ? message : undefined;
   };
-  const shown = () => {
-    const reply = last();
-    return [...(reply?.pages ?? entriesOf(reply?.interactives)).filter((p) => p.state === "ready"), ...(reply?.diagrams ?? []), ...(reply?.sketches ?? []).map(({ id, alt }) => ({ id, title: alt }))];
-  };
   return {
     chat: () => session.view.chatId ?? undefined,
+    taught: () => taughtIn(session.view.messages),
     reply() {
       const reply = last();
       return (
         reply && {
+          ...readable(reply),
           key: reply.key!,
-          text: reply.text,
           // Its question can be answered once the chat is free again.
           streaming: reply.state === "streaming" || session.view.busy,
-          failed: reply.state === "error",
-          shown: shown().map((s) => s.id),
-          question: reply.question,
         }
       );
     },
@@ -41,6 +57,7 @@ export function partnerOf(session: Session): Partner {
       const pad = () => chatPad(session.view.chatId);
       listenIn(pad);
       readFrom(drawings.live()?.scene() ?? drawings.state(pad()).draft?.scene ?? []);
+      askFidelity();
       const off = session.subscribe(changed);
       return () => {
         session.aloud = false;
@@ -50,17 +67,18 @@ export function partnerOf(session: Session): Partner {
         off();
       };
     },
+    soon: (words) => getReady(chatPad(session.view.chatId), words),
     async send(text, words) {
       // What is attached, drawn and plotted goes along, as it does with typed messages.
       // What is being typed stays.
-      const pad = chatPad(session.view.chatId);
-      const along = await takeAlong(pad);
+      const along = await takeSaid(chatPad(session.view.chatId), words);
       const sent = session.send(text, undefined, { ...along, spoken: true, words });
       // Nothing that was said is lost.
       if (!sent) session.setDraft((session.view.draft + " " + text).trim());
       return sent;
     },
     stop: () => session.stop(),
-    nameOf: (id) => (id[0] === "n" ? lookup(id)?.name : shown().find((s) => s.id === id)?.title),
+    nameOf: (id) => nameIn(last())(id),
+    apart,
   };
 }
