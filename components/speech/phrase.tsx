@@ -3,7 +3,8 @@
 // Marked phrases: a click says one and shows what it means, and from there it is
 // practised right below its paragraph. In a reply the marks are part of the
 // rendered Markdown (lib/markdown.ts), so they are found by their attributes and
-// kept by their place in the text, which stays the same while more arrives.
+// kept by their place among the same words, which stays what it is while more of
+// the reply arrives, and when others in it turn out to be phrases as well.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Mic } from "lucide-react";
@@ -23,13 +24,17 @@ import "./speech.css";
 const MARK = "[data-say]";
 const phraseOf = (el: HTMLElement): Phrase => ({ lang: el.lang, text: el.textContent ?? "", ...(el.title && { meaning: el.title }) });
 const NONE: Phrase = { lang: "", text: "" };
+/** One mark: a phrase, and how many of the same words come before it. */
+type Place = { at: number; phrase: Phrase };
+const alike = (root: HTMLElement | null, { lang, text }: Phrase) =>
+  [...(root?.querySelectorAll<HTMLElement>(MARK) ?? [])].filter((el) => el.lang === lang && el.textContent === text);
 
 /** Everything that belongs to the marks inside `root`. `version` changes with its content. */
 export function usePhrases(root: RefObject<HTMLElement | null>, version: unknown = null) {
   /** Which of them was clicked, and which is practised. */
-  const [said, setSaid] = useState<{ at: number; phrase: Phrase; open: boolean; trouble?: string }>();
-  const [practised, setPractised] = useState<{ at: number; phrase: Phrase }>();
-  const find = useCallback((at?: number) => (at === undefined ? undefined : root.current?.querySelectorAll<HTMLElement>(MARK)[at]), [root]);
+  const [said, setSaid] = useState<Place & { open: boolean; trouble?: string }>();
+  const [practised, setPractised] = useState<Place>();
+  const find = useCallback((place?: Place) => place && alike(root.current, place.phrase)[place.at], [root]);
   const anchor = useRef<HTMLElement>(null);
   const escaped = useRef(false);
   const sounding = usePlaying(phraseKey(said?.phrase ?? NONE));
@@ -43,12 +48,12 @@ export function usePhrases(root: RefObject<HTMLElement | null>, version: unknown
   });
   // Its paragraph may be a new element by now.
   useLayoutEffect(() => {
-    const mark = find(practised?.at);
+    const mark = find(practised);
     if (host && practised && mark) settle(host, mark, root.current!);
     else host?.remove();
   }, [practised, version]);
   useLayoutEffect(() => {
-    const mark = find(said?.at);
+    const mark = find(said);
     if (!mark) return;
     anchor.current = mark;
     mark.toggleAttribute("data-on", !!sounding);
@@ -67,13 +72,13 @@ export function usePhrases(root: RefObject<HTMLElement | null>, version: unknown
   }, [practised, host]);
 
   const say = (mark: HTMLElement) => {
-    const at = [...root.current!.querySelectorAll(MARK)].indexOf(mark);
     const phrase = phraseOf(mark);
+    const at = alike(root.current, phrase).indexOf(mark);
     anchor.current = mark;
     escaped.current = false;
     setSaid({ at, phrase, open: true });
     // Without a voice it only shows what it means.
-    playPhrase(phrase).catch((e) => setSaid((s) => (s?.at === at ? { ...s, trouble: voiceTrouble(e) } : s)));
+    playPhrase(phrase).catch((e) => setSaid((s) => (s?.at === at && s.phrase.text === phrase.text ? { ...s, trouble: voiceTrouble(e) } : s)));
   };
   const markOf = (e: { target: EventTarget }) => {
     const mark = (e.target as Element).closest<HTMLElement>(MARK);
@@ -134,7 +139,7 @@ export function usePhrases(root: RefObject<HTMLElement | null>, version: unknown
                 phrase={practised.phrase}
                 onClose={() => {
                   setPractised(undefined);
-                  find(practised.at)?.focus({ preventScroll: true });
+                  find(practised)?.focus({ preventScroll: true });
                 }}
               />
             </section>,
