@@ -232,6 +232,31 @@ for (const width of [320, 1280])
     }
   });
 
+for (const scrolls of [false, true])
+  test("a card that grows " + (scrolls ? "leaves alone who has scrolled meanwhile" : "stays in sight"), async ({ open }) => {
+    const { page, tile, about } = await said(open, { ...speaking({ readings: [oneWordSaid] }), phone: true, width: 320, height: 700, phrase: oneWord });
+    await tile(/^ngang tone/).waitFor();
+    // Their own line is found after the card is there. Until the clock goes on it isn't.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await tile(/^ngang tone/).click();
+    const tone = about("the tone ngang");
+    const place = () => tone.evaluate((el) => ({ height: Math.round(el.getBoundingClientRect().height), below: Math.round(el.getBoundingClientRect().bottom - el.closest("[data-scroller]")!.getBoundingClientRect().bottom), at: Math.round(el.closest("[data-scroller]")!.scrollTop) }));
+    await expect.poll(async () => (await place()).below).toBeLessThanOrEqual(0);
+    if (scrolls) {
+      await tone.hover();
+      await page.mouse.wheel(0, -200);
+      await expect.poll(async () => (await place()).below).toBeGreaterThan(100);
+    }
+    const before = await place();
+    await page.clock.runFor(1000);
+    await expect.poll(async () => (await place()).height).toBeGreaterThan(before.height);
+    if (scrolls) {
+      await page.waitForTimeout(500);
+      expect((await place()).at).toBe(before.at);
+    } else await expect.poll(async () => (await place()).below).toBeLessThanOrEqual(0);
+  });
+
 test("reduced motion: the card is just there, and the dot stands at the end", async ({ open }) => {
   const { page, tile, about } = await said(open, { ...listening(), reducedMotion: "reduce" });
   await tile(/^huyền tone/).click();

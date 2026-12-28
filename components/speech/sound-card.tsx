@@ -43,8 +43,17 @@ export function SoundCard({ id, about, lang, accent, practised, inWord = "", spe
   const take = word?.omitted ? undefined : practised?.take;
   const own = useOwnCurve(tones && practised, lang, accent);
   const box = useRef<HTMLDivElement>(null);
+  /** Whoever has scrolled since it opened is looking at something else. */
+  const away = useRef(false);
+  useEffect(() => {
+    const over = new AbortController();
+    for (const type of ["wheel", "touchmove"]) addEventListener(type, () => void (away.current = true), { passive: true, signal: over.signal });
+    return () => over.abort();
+  }, []);
   // It may open below the edge of the screen, and what is said about their own line makes it longer.
-  useEffect(() => box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), [own.known]);
+  useEffect(() => {
+    if (!away.current) box.current!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [own.known]);
   const mine = practised ? ownWordKey(practised.phrase, practised.index) : "";
   const key = keyOf(about, lang) ?? inWord;
   /** Its own sound, a hum, or only a word that has it. */
