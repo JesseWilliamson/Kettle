@@ -146,7 +146,7 @@ test("loading, failed and empty, the graph has the same buttons and no bar", asy
         await page.getByRole("button", { name: "Hide sidebar" }).click();
         await go(page, "/graph");
       }
-      await page.getByText({ loading: "Loading your graph…", failed: "Couldn’t load your graph", empty: "Your graph is empty" }[state]!).waitFor();
+      await page.getByText({ loading: "Loading your graph…", failed: "Couldn’t load your graph", empty: "Your graph is empty" }[state]!).waitFor({ state: "attached" });
       await expect(page.getByRole("heading", { level: 1, name: "Graph" })).toHaveCount(1);
       await expect(page.getByRole("main").locator("header")).toHaveCount(0);
       const top = (await apart(page, state)).filter((b) => b.y < 50).map((b) => b.name);

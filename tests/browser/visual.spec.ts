@@ -425,7 +425,7 @@ state("groups", async ({ open, options, shot }) => {
 });
 state("empty graph", async ({ open, shot }) => {
   const { page } = await open({ db: seed({ empty: true }), at: "/graph" });
-  await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
+  await page.getByText("Your graph is empty").waitFor({ state: "attached" });
   await shot(page, "graph-empty");
 });
 

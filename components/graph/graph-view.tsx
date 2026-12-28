@@ -4,7 +4,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import {
-  Library,
   Minus,
   Pause,
   Play,
@@ -12,7 +11,6 @@ import {
   Scan,
   Settings,
   Square,
-  SquarePen,
   WandSparkles,
 } from "lucide-react";
 import { cn } from "cn";
@@ -24,7 +22,6 @@ import { Statement } from "@/components/statement";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { ViewLink } from "@/components/view-link";
 import { api, parseOrigin } from "@/lib/api";
 import { accents, resolvedTheme, useAppearance } from "@/lib/appearance";
 import { plural } from "@/lib/format";
@@ -136,27 +133,11 @@ export default function GraphView({ nodeId }: { nodeId?: string }) {
           {error}
         </EmptyState>
       )}
+      {/* Nothing to see until there is something in it; only a screen reader says so. */}
       {empty && (
-        <EmptyState
-          icon={<GraphMark />}
-          title={working(graph) ? "Your graph is on its way" : "Your graph is empty"}
-          actions={
-            <>
-              <Button onClick={() => startChat()}>
-                <SquarePen /> New chat
-              </Button>
-              <Button variant="outline" asChild>
-                <ViewLink to={{ view: "sources" }}>
-                  <Library /> Open Library
-                </ViewLink>
-              </Button>
-            </>
-          }
-        >
-          {working(graph)
-            ? "Your notes and answers are being read. Anything added will appear here."
-            : "Answer questions in a chat, and the ideas you show you understand appear here, along with ones still to learn. So do ideas you ask to keep, and your notes, linked to the claims they make."}
-        </EmptyState>
+        <p className="sr-only" role="status">
+          {working(graph) ? "Your graph is on its way" : "Your graph is empty"}
+        </p>
       )}
       {graph && !empty && <GraphCanvas nodeId={nodeId} compact={compact} />}
     </section>
@@ -707,21 +688,5 @@ function GraphCanvas({ nodeId, compact }: { nodeId?: string; compact: boolean })
         </GraphSheet>
       )}
     </div>
-  );
-}
-
-function GraphMark() {
-  return (
-    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" className="inline align-baseline">
-      <path
-        className="fill-none stroke-current stroke-2 opacity-60"
-        d="M14 46 L30 30 M14 18 L30 30 M30 30 L50 22 M30 30 L46 48"
-      />
-      <circle cx="14" cy="46" r="5" className="fill-brand" />
-      <circle cx="14" cy="18" r="4" className="fill-brand" />
-      <circle cx="30" cy="30" r="2.5" className="fill-current" />
-      <circle cx="50" cy="22" r="6" className="fill-brand" />
-      <circle cx="46" cy="48" r="4" className="fill-brand" />
-    </svg>
   );
 }

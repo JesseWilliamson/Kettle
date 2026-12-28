@@ -54,15 +54,13 @@ test("the graph draws, searches, opens details and deletes a proposition", async
   for (const key of ["+", "-", "ArrowLeft", "0"]) await page.keyboard.press(key);
 });
 
-test("an empty graph explains what will appear", async ({ open }) => {
-  const { page, ui } = await open({ db: seed({ empty: true }), at: "/graph" });
-  await page.getByRole("heading", { name: "Your graph is empty" }).waitFor();
-  await page.getByText(/the ideas you show you understand appear here, along with ones still to learn/).waitFor();
-  await page.getByRole("main").getByRole("link", { name: "Open Library" }).waitFor();
-  await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
-  await at(page, "/");
-  await page.getByText("Your chats will appear here.").waitFor();
-  await page.getByRole("link", { name: "Import them into your library" }).waitFor();
+test("an empty graph is a blank page", async ({ open }) => {
+  const { page } = await open({ db: seed({ empty: true }), at: "/graph" });
+  await expect(page.getByRole("status").filter({ hasText: "Your graph is empty" }), "said to a screen reader").toHaveCount(1);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "New chat" })).toHaveCount(0);
+  await expect(main.locator("canvas")).toHaveCount(0);
 });
 
 test("a large graph lays out in a worker and stays interactive", async ({ open }) => {
