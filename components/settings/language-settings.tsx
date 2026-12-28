@@ -214,7 +214,15 @@ function Language({
         </Button>
       </div>
       {accents.length > 0 && (
-        <SettingRow id={id} label="Accent" about="Your teacher uses it, and when you practise you’re judged by its sounds.">
+        <SettingRow
+          id={id}
+          label="Accent"
+          about={
+            spoken?.judged
+              ? `Your teacher uses it, but when you practise you’re judged by ${spoken.judged} sounds. Some that are right can score low.`
+              : "Your teacher uses it, and when you practise you’re judged by its sounds."
+          }
+        >
           {accents.length > 1 ? (
             <Segments
               aria-label={"Accent of " + name}
