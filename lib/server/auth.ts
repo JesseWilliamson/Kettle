@@ -9,6 +9,7 @@ import {
   NEON_AUTH_SESSION_COOKIE_NAME,
   serializeSetCookie,
 } from "@neon/auth/server";
+import { DESKTOP_HEADER } from "@/lib/schema/desktop-link";
 import { originFor } from "./site";
 
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -92,7 +93,14 @@ export function neon(headers: Headers, { only }: { only?: (cookie: string) => bo
   return { auth, cookies };
 }
 
-export type Account = { account: string; email: string; name?: string; cookies: string[] };
+export type Account = {
+  account: string;
+  email: string;
+  name?: string;
+  cookies: string[];
+  /** Asked by the desktop app on this computer of theirs (desktop-access.ts), and not by a browser. */
+  desktop?: string;
+};
 /** On one's own computer there is no sign-in. LOCAL_SITE is fixed when building
     (next.config.ts), so what is deployed doesn't have this; and it counts only
     once dev.ts has seen that nobody else can reach the server. */
@@ -101,8 +109,21 @@ const devAccount = (): Account | undefined =>
     ? { account: sha256("fillament-dev"), email: "dev@localhost", ...(process.env.DESKTOP_SITE === "1" ? { name: process.env.LEARNBETTER_PERSON } : {}), cookies: [] }
     : undefined;
 
+/** Whether a mailbox is still on the list, and with the same account. */
+export const mayUse = ({ account, email }: { account: string; email: string }) => listed(email.trim().toLowerCase()) === account;
+/** The desktop app shows a token instead of a session. */
+async function computer(token: string): Promise<Account | { refused: 401 | 403 }> {
+  const { desktopAccess } = await import("./desktop-access");
+  const found = await desktopAccess().whose(token);
+  if (!found) return { refused: 401 };
+  if (!mayUse(found)) return { refused: 403 };
+  return { account: found.account, email: found.email, name: found.name, desktop: found.id, cookies: [] };
+}
+
 /** The signed-in account, or the status to refuse the request with. */
 export async function authenticate(headers: Headers): Promise<Account | { refused: 401 | 403 | 503 }> {
+  const token = headers.get(DESKTOP_HEADER);
+  if (token !== null) return computer(token);
   const dev = devAccount();
   if (dev) return dev;
   if (!process.env.NEON_AUTH_URL || !members().size) return { refused: 503 };

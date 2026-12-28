@@ -207,6 +207,12 @@ Resources:
             Status: Enabled
             Prefix: v2/sounds/
             ExpirationInDays: 90
+          # Codes that connect the desktop app work for two minutes
+          # (lib/server/desktop-access.ts). These are the ones nobody used.
+          - Id: desktop-codes
+            Status: Enabled
+            Prefix: v2/desktop-codes/
+            ExpirationInDays: 1
   SecureVaults:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -297,6 +303,63 @@ Resources:
                 Action: sts:GetWebIdentityToken
                 Resource: '*'
 
+  # What the desktop app may be given (lib/server/desktop-access-aws.ts): the
+  # storage of an account, for models that run on somebody's own computer. The
+  # site narrows this down to one account each time it hands out credentials.
+  # Naming WebRole here is what allows it to; its own policy doesn't have to.
+  DesktopRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !GetAtt WebRole.Arn}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: accounts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Folders named by the 64 digits of an account, and nothing beside
+              # them in v2/, such as the digests of tokens.
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${Vaults.Arn}/v2/????????????????????????????????????????????????????????????????/*'
+              # What limits an account, and who else has access to it.
+              - Effect: Deny
+                Action: 's3:*'
+                Resource:
+                  - !Sub '${Vaults.Arn}/v2/*/usage/*'
+                  - !Sub '${Vaults.Arn}/v2/*/agents.json'
+                  - !Sub '${Vaults.Arn}/v2/*/desktops.json'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Vaults.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: 'v2/????????????????????????????????????????????????????????????????/*'
+              - Effect: Allow
+                Action:
+                  - s3vectors:GetIndex
+                  - s3vectors:CreateIndex
+                  - s3vectors:PutVectors
+                  - s3vectors:GetVectors
+                  - s3vectors:DeleteVectors
+                  - s3vectors:QueryVectors
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${AWS::StackName}-vectors-${AWS::AccountId}/index/n-*'
+                  - !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${AWS::StackName}-vectors-${AWS::AccountId}/index/p-*'
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:GenerateDataKey]
+                Resource: !GetAtt NotesKey.Arn
+                Condition:
+                  StringEquals:
+                    kms:ViaService:
+                      - !Sub 's3.${AWS::Region}.amazonaws.com'
+                      - !Sub 's3vectors.${AWS::Region}.amazonaws.com'
+
   Web:
     Type: AWS::Lambda::Function
     DependsOn: Vectors
@@ -340,6 +403,7 @@ Resources:
           # The chat function answers here and nowhere else (proxy.ts).
           CHAT_URL: !Sub '${ChatUrl.FunctionUrl}chat'
           WORKER_FUNCTION: !Sub '${AWS::StackName}-worker'
+          DESKTOP_ROLE_ARN: !GetAtt DesktopRole.Arn
   # API Gateway can't stream and caps requests at 30 s, so chat replies come
   # from a function URL. Requests carry a token minted by the signed-in API.
   Chat:

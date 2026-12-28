@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { connectPath, type ConnectRequest } from "@/lib/schema/desktop-link";
 import { Privacy } from "./privacy";
 
 const post = (path: string, body: object) =>
@@ -20,7 +21,16 @@ const wide = "h-10 w-full pointer-coarse:h-11";
 const field = "h-10 bg-raised pointer-coarse:h-11 pointer-coarse:text-base";
 const label = "mb-2 block text-[13px] font-semibold";
 
-export function SignInForm({ failed, others }: { /** Why Google or GitHub sent them back. */ failed?: string | string[]; /** For the text on privacy. */ others: boolean }) {
+type Props = {
+  /** Why Google or GitHub sent them back. */
+  failed?: string | string[];
+  /** For the text on privacy. */
+  others: boolean;
+  /** The computer to connect once they are signed in. */
+  connect?: ConnectRequest;
+};
+export function SignInForm({ failed, others, connect }: Props) {
+  const here = connect ? connectPath(connect) : "/auth/login";
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -31,7 +41,7 @@ export function SignInForm({ failed, others }: { /** Why Google or GitHub sent t
   const codeBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (failed) history.replaceState(null, "", location.pathname);
+    if (failed) history.replaceState(null, "", here);
     // Coming back from Google or GitHub with the browser's Back button.
     const back = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
@@ -40,7 +50,7 @@ export function SignInForm({ failed, others }: { /** Why Google or GitHub sent t
     };
     window.addEventListener("pageshow", back);
     return () => window.removeEventListener("pageshow", back);
-  }, [failed]);
+  }, [failed, here]);
   useEffect(() => {
     if (step === "code") codeBox.current?.focus();
   }, [step]);
@@ -49,7 +59,7 @@ export function SignInForm({ failed, others }: { /** Why Google or GitHub sent t
     setBusy(true);
     setStatus("Opening sign-in…");
     try {
-      const response = await post("/auth/social", { provider });
+      const response = await post("/auth/social", { provider, connect });
       if (!response.ok) throw Error();
       location.assign((await response.json()).url);
     } catch {
@@ -76,7 +86,7 @@ export function SignInForm({ failed, others }: { /** Why Google or GitHub sent t
                 ? "Check the code or request a new one."
                 : "Could not send a code. Try again later.",
         );
-      if (verify) return location.replace("/");
+      if (verify) return location.replace(connect ? here : "/");
       setStep("code");
       setStatus("");
     } catch (e) {
@@ -96,11 +106,13 @@ export function SignInForm({ failed, others }: { /** Why Google or GitHub sent t
       <main className="flex flex-1 flex-col items-center px-4 pt-[clamp(20px,14dvh,150px)] pb-10">
         <h1 className="flex items-center justify-center gap-3.5 font-serif text-[40px] leading-[1.1] font-normal tracking-[-0.02em] max-sm:gap-2.5 max-sm:text-[clamp(26px,8.2vw,31px)]">
           <Logo className="size-[34px] max-sm:size-7" />
-          {step === "email" ? "Welcome to Learnbetter" : "Check your email"}
+          {step === "code" ? "Check your email" : connect ? "Sign in to connect" : "Welcome to Learnbetter"}
         </h1>
         <p className="mt-4 max-w-[40ch] text-center text-[15px] leading-[1.55] text-balance wrap-anywhere text-muted-foreground">
           {step === "email"
-            ? "It is invite-only for now. Use the email address, Google or GitHub account you were added with."
+            ? connect
+              ? "The desktop app can use your account once you have signed in here. Use the email address, Google or GitHub account you were added with."
+              : "It is invite-only for now. Use the email address, Google or GitHub account you were added with."
             : `Enter the six-digit code sent to ${email.trim()}.`}
         </p>
         <form

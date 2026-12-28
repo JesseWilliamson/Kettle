@@ -1,4 +1,5 @@
 // Signing in and out through Neon Auth, for listed mailboxes only.
+import { connectPath, ConnectRequest } from "@/lib/schema/desktop-link";
 import { allowedUser, hasSession, isChallenge, listed, neon, normalizeEmail, requestCookies } from "./auth";
 import { body, json, open } from "./http";
 import { originFor, securityHeaders } from "./site";
@@ -11,6 +12,18 @@ const redirect = (location: string, cookies: string[] = []) => {
   return response;
 };
 const originOf = (request: Request) => originFor(request.headers.get("host"));
+
+// Someone who signs in to connect the desktop app goes on to that page. What it
+// was opened with waits in a cookie while they are at Google or GitHub. It never
+// holds an address: whatever is in it, they come to that one page or to the app.
+const CONNECTING = "__Host-learnbetter-connect";
+const connecting = (request?: ConnectRequest) => `${CONNECTING}=${request ? connectPath(request).split("?")[1] : ""}; Path=/; Max-Age=${request ? 600 : 0}; Secure; HttpOnly; SameSite=Lax`;
+function connectingFor(headers: Headers) {
+  const cookie = requestCookies(headers).find((c) => c.startsWith(CONNECTING + "="));
+  if (!cookie) return;
+  const read = ConnectRequest.safeParse(Object.fromEntries(new URLSearchParams(cookie.slice(CONNECTING.length + 1))));
+  return { clear: connecting(), path: read.success ? connectPath(read.data) : undefined };
+}
 
 /** Sends a sign-in code, or checks one. */
 export const emailCode = (verify: boolean) =>
@@ -42,6 +55,7 @@ export const startSocial = open(async (request) => {
   if (!input) return json(413);
   const { provider } = input;
   if (!["google", "github"].includes(provider)) return json(400);
+  const connect = ConnectRequest.safeParse(input.connect).data;
   // Who they are is only known, and checked, when they come back (finishSocial).
   const { auth, cookies } = neon(request.headers);
   const callbackURL = originOf(request) + "/auth/callback";
@@ -63,12 +77,15 @@ export const startSocial = open(async (request) => {
     !cookies.some(isChallenge)
   )
     return json(503);
-  return json(200, { url: target.href }, cookies.filter(isChallenge));
+  const waits = connect ? [connecting(connect)] : (connectingFor(request.headers)?.clear ?? []);
+  return json(200, { url: target.href }, cookies.filter(isChallenge).concat(waits));
 });
 
 /** Where Google or GitHub sign-in comes back to. */
 export async function finishSocial(request: Request) {
-  const failed = (why = "oauth") => redirect("/auth/login?error=" + why);
+  const connect = connectingFor(request.headers);
+  const then = (path: string, cookies: string[] = []) => redirect(path, connect ? [...cookies, connect.clear] : cookies);
+  const failed = (why = "oauth") => then(connect?.path ? connect.path + "&error=" + why : "/auth/login?error=" + why);
   try {
     if (!ready()) return json(503);
     const params = new URL(request.url).searchParams;
@@ -88,7 +105,7 @@ export async function finishSocial(request: Request) {
     // Someone Neon knows and we don't. No session is handed on.
     if (!error && data?.user && !allowedUser(data.user)) return failed("unlisted");
     if (error || !data?.user || !hasSession(cookies)) return failed();
-    return redirect("/", cookies);
+    return then(connect?.path ?? "/", cookies);
   } catch {
     return failed();
   }

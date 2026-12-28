@@ -36,6 +36,37 @@ claude mcp add --transport http learnbetter https://learnbetter.dev/mcp --header
 
 VS Code, GitHub Copilot and other clients take the same URL and header in their MCP server configuration. Tools: `search_notes`, `read_note` and `list_notes`, plus `edit_note` (replace one exact passage), `write_note` and `append_to_note` for agents with write access. `write_note` refuses to replace a note unless the agent passes the `hash` it read, so concurrent edits are never overwritten silently. Agent edits sync to every device like any other change, and the manifest records which agent made each one. Every agent can read every note, and whatever it reads goes to that agent's model provider. Local agents can still use `memory-bridge` against a local folder.
 
+## The desktop app on an account
+
+The desktop app (`desktop/`) can work on somebody's account here. It keeps nothing of it: the account on AWS stays the only copy. Both sides use `lib/schema/desktop-link.ts`.
+
+1. The app listens on a free port of 127.0.0.1 and opens `/auth/desktop?port=&state=&challenge=&name=` in the system's browser. Someone who isn't signed in does that on the same page. What the page was opened with waits in a cookie while they are at Google or GitHub. The page shows the account's address and what the computer calls itself, and connects only on a click.
+2. The browser takes a code to `http://127.0.0.1:<port>/connected` and never anywhere else. The code works once and for two minutes, only with the secret behind the challenge (PKCE, S256), at `POST /auth/desktop/token`. The answer is a token, `lbd_…`.
+3. The app sends the token as `x-learnbetter-desktop` with every request, and every route for a signed-in account accepts it (`lib/server/auth.ts`). The account still has to be on the approved list, with the same email address. A token can't connect another computer.
+
+Only SHA-256 digests are stored: codes in `v2/desktop-codes/`, tokens in `v2/desktop-tokens/`, and the account's computers in `v2/<account>/desktops.json`. **Settings → Account** lists them, up to 20. Removing one there, or signing out in the app, ends its token with the next request.
+
+Chats with models of one's own run on the person's computer and use the account's storage directly. `POST /v2/desktop-link {action: "open", storage}` gives the app, and never a page, AWS credentials for 15 minutes. They come from `DesktopRole` in `stack.yaml`, narrowed down to the one account by a session policy (`lib/server/desktop-access-aws.ts`):
+
+- Read, write and delete `v2/<account>/*`, list only there, use the account's two vector indexes, and use the KMS key only through S3 and S3 Vectors.
+- Never `usage/`, `agents.json` or `desktops.json`: what limits the account and who else has access to it. The role refuses these for every account. It has no permission for object versions, so what is overwritten or deleted can be recovered for 30 days.
+- A computer that is removed keeps its credentials until they run out, for up to 15 minutes.
+- The storage limit isn't enforced for these writes. S3 has no such limit to set.
+
+`storage` is the number of the storage format (`STORAGE`). Raise it with every change to stored documents that an older app would damage or misread. An app with another number is told to update, and leaves the storage alone.
+
+S3 says that an object doesn't exist (404) only to those who may list the bucket, and answers 403 to others. These credentials may list only under one prefix, which a request for an object doesn't have, so 403 is to be expected. AWS doesn't document that last step. `accountStorage` in `lib/server/desktop-access-storage.ts` works with either answer: after a 403 it finds out with a list whether the object exists.
+
+After the first deployment, check with a connected app:
+
+- `open` gives credentials, so `WebRole` may take `DesktopRole` and AWS accepts the size of the policy.
+- With them, `GetObject` of a key of the account that doesn't exist gives 403 or 404, and through `accountStorage` always `NoSuchKey`. Also `HeadObject`.
+- `PutObject` with `If-None-Match: *` on an existing object gives 412, and with an old `If-Match` too. The right `If-Match` writes.
+- Listing `v2/<account>/` works. Without a prefix, and with that of another account, it gives 403.
+- Reading and writing `usage/<month>.json`, `agents.json` and `desktops.json` gives 403, as does any key of another account.
+- `QueryVectors` with metadata, `PutVectors` and `DeleteVectors` work on `n-…` and `p-…` of the account, and `CreateIndex` in an account that has none. Another account's index gives 403.
+- After removing the computer, its next request gives 401.
+
 ## Local development
 
 Run the account site on your machine, with no AWS and no sign-in:
@@ -83,6 +114,7 @@ Replies stream from a separate Lambda function URL (`kettle-notes-chat`, 300 s t
 | Storage per account | 5 GiB, 50,000 files, 16 MiB per file | `STORAGE_BYTES`, `lib/server/store.ts` |
 | Passes for ElevenLabs per account per day | 500 | `VOICE_PASSES` in `lib/server/usage.ts` |
 | Agents per account | 20 | `lib/server/agents.ts` |
+| Computers with the desktop app per account | 20 | `lib/server/desktop-access.ts` |
 | API Gateway | burst 20, 10 requests/s; static files burst 200, 100 requests/s | `stack.yaml` |
 
 Counters live in `v2/<account>/usage/<YYYY-MM>.json`, updated with compare-and-swap. Spend is estimated from the token counts the API returns, at list prices, and for voice from what the page says it used (VOICE.md). Anthropic bills the real amount against the Console organization, so set a spend limit there too. When storage is full, sync can still delete and shrink files. **Settings → Usage & limits** shows every counter against its limit, and the chat shows this month's spend under the composer.

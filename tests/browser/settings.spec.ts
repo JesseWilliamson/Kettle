@@ -67,6 +67,21 @@ test("an agent's token is shown once and can be revoked", async ({ open }) => {
   expect(asked.at(-1)).toEqual({ action: "revoke", id: "ag_1" });
 });
 
+test("the computers that the desktop app connected are listed, and can be removed", async ({ open }) => {
+  const db = { ...seed(), computers: [{ id: "c1", name: "ada-laptop", created: "2026-12-26T00:00:00Z" }, { id: "c2", name: "<b>desk</b>", created: "2026-12-28T00:00:00Z", current: true }] };
+  const { page } = await open({ at: "/settings/account", db });
+  const list = page.getByRole("region", { name: "Connected computers" });
+  await expect(list.getByRole("listitem")).toHaveText([/^ada-laptopconnected /, /^<b>desk<\/b>This computer · connected /]);
+  await list.getByRole("button", { name: "Remove ada-laptop" }).click();
+  await page.getByRole("alertdialog", { name: "Remove ada-laptop?" }).getByRole("button", { name: "Remove" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(db.computers.map((c) => c.id)).toEqual(["c2"]);
+  await list.getByRole("button", { name: "Remove <b>desk</b>" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  // Without any there is nothing to say about them.
+  await expect(page.getByText("Connected computers")).toHaveCount(0);
+});
+
 test("signing out leaves for the sign-in page, and a failure is explained", async ({ open }) => {
   let down = true;
   const { page } = await open({ at: "/settings/account", allowErrors: [/503/] });

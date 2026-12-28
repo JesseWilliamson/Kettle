@@ -2,7 +2,8 @@
 // Taken from the app as it was on 26 December 2026 (28a2c1d). Update a picture
 // only for a change to the design: npm run test:visual -- -u
 import type { Locator, Page } from "@playwright/test";
-import { iso, seed, server, sourceId, written } from "../support/account";
+import { scopeOf } from "../../lib/account";
+import { account, iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
 import { voice } from "../support/controls";
 import { elevenService } from "../support/elevenlabs";
@@ -24,6 +25,7 @@ import { nothing, review } from "../support/review";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
+import { connectPath } from "../../lib/schema/desktop-link";
 import { plotting } from "../support/plot";
 import { say } from "../support/speech";
 
@@ -788,6 +790,14 @@ for (const { look, phone, theme } of looks) {
     const { page } = await visit("/auth/login", outside);
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot(`sign-in-${look}.png`);
+  });
+  visitor("connect, " + look, async ({ visit }) => {
+    // Someone who is signed in sees the theme that they chose in the app.
+    const before = (page: Page) => page.addInitScript(([key, look]) => localStorage.setItem(key, look), [scopeOf(account) + "learnbetter:appearance", JSON.stringify({ theme })]);
+    const { page } = await visit(connectPath({ port: 49152, state: "s".repeat(22), challenge: "c".repeat(43), name: "ada-laptop" }), { ...outside, signedIn: true, before });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole("button", { name: "Connect" })).toBeEnabled();
+    await expect(page).toHaveScreenshot(`connect-${look}.png`);
   });
   visitor("home, " + look, async ({ visit }) => {
     const { page } = await visit("/", outside);

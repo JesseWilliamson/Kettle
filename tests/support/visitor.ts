@@ -60,7 +60,7 @@ export const test = app.extend<{ visit: (at: string, o?: VisitOptions) => Promis
 });
 
 /** Answers a sign-in request, once `until` says so, and keeps what was sent. */
-export async function answer(page: Page, path: "/auth/code" | "/auth/social" | "/auth/verify", status: number, body: object = {}, until?: Promise<unknown>) {
+export async function answer(page: Page, path: "/auth/code" | "/auth/social" | "/auth/verify" | "/auth/logout" | "/auth/desktop/connect", status: number, body: object = {}, until?: Promise<unknown>) {
   const sent: unknown[] = [];
   const one = async (route: Route, request: Request) => {
     sent.push(request.postDataJSON());

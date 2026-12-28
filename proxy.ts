@@ -36,7 +36,7 @@ const filePolicy = policyOf("'self'");
 // A worker answers to the policy of its own script, not to the page's, and all
 // of them start from one file of Next's.
 const chunkPolicy = policyOf("'self'") + "; connect-src 'self'";
-const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!login$)/.test(path);
+const isApi = (path: string) => /^\/(v1|v2|mcp|chat|health|s3)(\/|$)|^\/auth\/(?!(login|desktop)$)/.test(path);
 /** Shown until sign-in has been configured. */
 const setup = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Learnbetter</title><h1>Learnbetter</h1><p>Account setup is in progress. Sign-in and sync are temporarily unavailable.</p>`;
 

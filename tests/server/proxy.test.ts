@@ -16,7 +16,7 @@ beforeAll(() => {
 });
 
 test("whatever could be answered with a page carries the page's policy", () => {
-  for (const path of ["/", "/graph", "/c/x.js", "/anything.html", "/graph/a.png", "/icon.svg/x.html", "/images/x.html", "/notes-sw.js.html", "/_next/x.js", "/_next/image", "/v2/nothing.json", "/v2/nothing", "/auth/x.html", "/s3/x.css"]) {
+  for (const path of ["/", "/graph", "/c/x.js", "/anything.html", "/graph/a.png", "/icon.svg/x.html", "/images/x.html", "/notes-sw.js.html", "/auth/login", "/auth/desktop", "/auth/desktop/token", "/_next/x.js", "/_next/image", "/v2/nothing.json", "/v2/nothing", "/auth/x.html", "/s3/x.css"]) {
     expect(policy(path), path).toContain("default-src 'none'");
     expect(policy(path), path).toContain("frame-ancestors 'none'");
     expect(policy(path), path).toMatch(/'nonce-[^']+'/);
@@ -48,7 +48,8 @@ test("a file-like address is no way around the password, the host or the origin"
 test("without sign-in configured, a file-like address is closed like any other", () => {
   vi.stubEnv("NEON_AUTH_URL", "");
   expect(ask("/x.js").status).toBe(503);
-  expect(ask("/v2/x.js").headers.get("content-type")).toContain("json");
+  for (const path of ["/v2/x.js", "/auth/desktop/token"]) expect(ask(path).headers.get("content-type"), path).toContain("json");
+  for (const path of ["/auth/login", "/auth/desktop"]) expect(ask(path).headers.get("content-type"), path).toContain("html");
   vi.stubEnv("NEON_AUTH_URL", "https://auth.test");
 });
 

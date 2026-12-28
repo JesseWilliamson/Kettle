@@ -11,12 +11,14 @@ import type { Mark, Pathway } from "./schema/pathway";
 import type { Review, Today } from "./schema/review";
 import type { Agent } from "./schema/agents";
 import type { Batch, Database, DatabaseSummary } from "./schema/database";
+import type { Computer } from "./schema/desktop-link";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
 import type { LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
+export type { Computer } from "./schema/desktop-link";
 export type * from "./schema/graph";
 export type * from "./schema/groups";
 export type * from "./schema/knowledge";
@@ -298,6 +300,10 @@ export const api = {
     call<{ agent: Agent; token: string }>("/v2/agents", { action: "create", name, scope }),
   /** `/v2/agents` */
   revokeAgent: (id: string) => call<{ revoked: boolean }>("/v2/agents", { action: "revoke", id }),
+  /** `/v2/desktop-link` — the computers connected to the account. */
+  computers: () => call<{ computers: Computer[] }>("/v2/desktop-link", { action: "list" }).then((r) => list<Computer>(r.computers)),
+  /** `/v2/desktop-link` */
+  removeComputer: (id: string) => call<{ removed: boolean }>("/v2/desktop-link", { action: "remove", id }),
   /** `/v2/ai` — a short-lived grant for the chat stream. */
   chatGrant: () => call<ChatGrant>("/v2/ai"),
 };

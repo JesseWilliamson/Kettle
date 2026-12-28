@@ -723,6 +723,10 @@ const routes = {
           },
         ]
       : [200, { agents: [] }],
+  "/v2/desktop-link": (db, { action, id }) => {
+    if (action === "remove") db.computers = db.computers.filter((c) => c.id !== id);
+    return [200, action === "remove" ? { removed: true } : { computers: db.computers ?? [] }];
+  },
 };
 
 function reply(n) {

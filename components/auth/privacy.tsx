@@ -2,7 +2,8 @@
 
 // Every sentence here has to be true of the code. Where to look: cloud/stack.yaml
 // and lib/server/graph.ts (storage), openrouter.ts, services.ts, extract.ts and
-// fact-check.ts there (models), cloud/VOICE.md (speech), auth.ts (sign-in),
+// fact-check.ts there (models), cloud/VOICE.md (speech), auth.ts and
+// desktop-access.ts (sign-in),
 // lib/notes.ts and lib/draw/pads.ts (what the browser keeps).
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ const parts = (others: boolean) => [
     "Voice",
     "When you dictate or talk, the sound goes from your browser to ElevenLabs, with up to 30 technical terms from your chats. So does the text of replies that are read aloud. When ElevenLabs isn’t available, your browser’s own speech service does it, and many browsers send the sound to their maker. Learnbetter never keeps the sound. While you talk, a small Claude model reads what you write by hand on the whiteboard, unless you turn that off in Settings. When you did what there goes with your message and is kept in the chat.",
   ],
-  ["Signing in", "Neon Auth signs you in and has your email address. A cookie keeps you signed in."],
+  ["Signing in", "Neon Auth signs you in and has your email address. A cookie keeps you signed in. When you connect the desktop app, Learnbetter keeps your email address, your name and what the computer calls itself, until you remove that computer in the settings."],
   ["In this browser", "Your display settings, unsaved changes to notes, and what is on each chat’s whiteboard and calculator stay in this browser, even after you sign out."],
 ];
 
