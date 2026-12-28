@@ -602,7 +602,7 @@ is left out isn't told of.
   with a picture from before the first. While a slider is dragged a state stays every quarter
   of a second, so there is one for what is said meanwhile. A picture has only the part that was
   worked on, in a size in which the writing can be read (`shots`). They are painted one at a
-  time while the pen is up (`shoot.ts`), and a message waits 250 ms for them at most: what
+  time while the pen is up (`shoot.ts`), on the calculator also while a slider is held, and a message waits 250 ms for them at most: what
   isn't ready stays away. The turn's `moments` has them, and `lib/server/moments.ts` puts them
   behind the message, on the clock of the list, between the words said before and after.
   They are for that reply: not stored, and not sent again, so what matters later the

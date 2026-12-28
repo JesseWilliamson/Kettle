@@ -132,18 +132,41 @@ test("the calculator, as it was", async ({ open }) => {
   expect(db.turns[0].moments[0]).not.toHaveProperty("part");
 });
 
-test("a slider on its way up: how it was before, and where it stopped", async ({ open }) => {
-  const { page, ui, db } = await open(start);
+/** The calculator with a slider for `c`, and its handle from one number to another. */
+async function sliding(page: Page) {
   const plot = plotting(page);
   await plot.open();
   await plot.type("y=x^2-4x+c", "c=1");
   const slider = page.getByRole("slider", { name: "c" });
   await slider.waitFor();
+  await page.waitForTimeout(1500);
+  return async (from: number, to: number) => {
+    const { x, y, width, height } = (await slider.boundingBox())!;
+    await page.mouse.move(x + 8 + ((to + 10) / 20) * (width - 16), y + height / 2, { steps: Math.round((to - from) * 10) || 1 });
+  };
+}
+
+test("a slider that is held while they talk is shown where it stopped, though it goes on", async ({ open }) => {
+  const { page, db } = await listening(open);
+  const go = await sliding(page);
+  await go(1, 1);
+  await page.mouse.down();
+  await go(1, 4);
+  await say(page, "now it touches the axis");
+  await page.waitForTimeout(1200);
+  for (let to = 4; !db.turns.length && to < 200; to++) {
+    await go(4, 6 + (to % 3));
+    await page.waitForTimeout(100);
+  }
+  await page.mouse.up();
+  expect(db.turns[0].moments.filter((m: any) => m.on === "plot" && m.lost)).toHaveLength(2);
+});
+
+test("a slider on its way up: how it was before, and where it stopped", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const go = await sliding(page);
   await voice(page).mic.click();
   await voice(page).finish.waitFor();
-  await page.waitForTimeout(1500);
-  const { x, y, width, height } = (await slider.boundingBox())!;
-  const go = (from: number, to: number) => page.mouse.move(x + 8 + ((to + 10) / 20) * (width - 16), y + height / 2, { steps: Math.round((to - from) * 10) });
   await go(1, 1);
   await page.mouse.down();
   await go(1, 4);
