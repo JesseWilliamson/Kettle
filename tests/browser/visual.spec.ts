@@ -758,7 +758,7 @@ state("settings", async ({ open, shot }) => {
     await shot(page, "settings-" + section);
   }
   const voices = await open({ at: "/settings/voice", service: elevenService() });
-  await voices.page.getByRole("radio", { name: "Adam Tyler" }).waitFor();
+  await voices.page.getByText("100 voices").waitFor();
   await shot(voices.page, "settings-voice");
 });
 

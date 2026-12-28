@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
-import { RadioGroup } from "radix-ui";
+import { useEffect, useRef, useState } from "react";
+import { Confirm } from "@/components/confirm";
 import { Card } from "@/components/page";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { voiceHost } from "@/lib/account";
-import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
+import { api, failure, type VoiceChoice, type VoiceSettings as Settings } from "@/lib/api";
+import { stopSample } from "@/lib/voice/sample";
 import { HandwritingSetting } from "./handwriting-setting";
 import { Panel, Problem } from "./panel";
-import { SampleButton } from "./sample-button";
+import { VoiceLibrary } from "./voice-library";
+import { VoiceList, type RowActions } from "./voice-list";
+import { VoiceRow } from "./voice-row";
 
 /** Which voice reads in a conversation. */
 export function VoiceSettings() {
@@ -28,22 +32,17 @@ export function VoiceSettings() {
 function Voices() {
   const [settings, setSettings] = useState<Settings>();
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState<RowActions["busy"]>();
+  const [refused, setRefused] = useState<RowActions["refused"]>();
+  const [removing, setRemoving] = useState<VoiceChoice>();
+  const [asking, setAsking] = useState(false);
+  const yours = useRef<HTMLButtonElement>(null);
   const load = () =>
     api.voiceSettings().then(
       (s) => (setSettings(s), setError("")),
       (e) => setError(failure(e, "Couldn’t load the voices.")),
     );
-  useEffect(() => void load(), []);
-  async function choose(voice: string) {
-    const before = settings;
-    setSettings({ ...settings!, voice });
-    try {
-      setSettings(await api.voiceSettings(voice));
-    } catch (e) {
-      setSettings(before);
-      toast("Couldn’t save the voice. " + failure(e), { tone: "error" });
-    }
-  }
+  useEffect(() => (void load(), stopSample), []);
   if (!settings)
     return error ? (
       <>
@@ -57,31 +56,70 @@ function Voices() {
         <Spinner /> Loading…
       </p>
     );
+  const { voice: chosen, voices } = settings;
+  const current = voices.find((v) => v.id === chosen);
+  async function use({ id, name }: VoiceChoice) {
+    setBusy({ voice: id, adding: !voices.some((v) => v.id === id) });
+    setRefused(undefined);
+    try {
+      setSettings(await api.voiceSettings(id));
+      toast(name + " reads your replies now.");
+    } catch (e) {
+      setRefused({ voice: id, why: failure(e, "Couldn’t save the voice.") });
+    }
+    setBusy(undefined);
+  }
+  const actions: RowActions = { chosen, busy, refused, onUse: (voice) => void use(voice) };
   return (
     <>
-      <p id="voice-about" className="mb-3.5 text-[13px] text-pretty text-muted-foreground">
-        This voice reads the replies when you talk with Learnbetter, on all your devices.
-      </p>
-      <RadioGroup.Root asChild aria-label="Voice" aria-describedby="voice-about" value={settings.voice} onValueChange={(voice) => void choose(voice)}>
-        <Card className="divide-y overflow-hidden">
-          {settings.voices.map(({ id, name, about, sample }) => (
-            <div key={id} className="flex items-center gap-2 pr-3 hover:bg-accent/50">
-              <RadioGroup.Item value={id} aria-label={name} aria-describedby={"about-" + id} className="group flex min-w-0 flex-1 items-center gap-3.5 py-3.5 pl-[18px] text-left max-sm:pl-3.5">
-                <span className="grid size-[18px] flex-none place-items-center rounded-full border-[1.5px] border-muted-foreground/60 group-data-[state=checked]:border-brand" aria-hidden="true">
-                  <RadioGroup.Indicator className="size-[9px] rounded-full bg-brand" />
-                </span>
-                <span className="min-w-0">
-                  <span className="text-sm font-[550]">{name}</span>
-                  <span id={"about-" + id} className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
-                    {about}
-                  </span>
-                </span>
-              </RadioGroup.Item>
-              {sample && <SampleButton name={name} load={() => api.voiceSample(id)} />}
-            </div>
-          ))}
+      <p className="mb-3.5 text-[13px] text-pretty text-muted-foreground">This voice reads the replies when you talk with Learnbetter, on all your devices.</p>
+      {current && (
+        <Card className="overflow-hidden" aria-label="Your voice">
+          <VoiceRow voice={current} large />
         </Card>
-      </RadioGroup.Root>
+      )}
+      <Tabs defaultValue="all" className="mt-6 gap-3" onValueChange={() => setRefused(undefined)}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <TabsList aria-label="Voices to choose from" className="pointer-coarse:h-11!">
+            <TabsTrigger value="all">All voices</TabsTrigger>
+            <TabsTrigger value="yours" ref={yours}>
+              Yours
+            </TabsTrigger>
+          </TabsList>
+          <p className="text-xs text-muted-foreground pointer-coarse:hidden">
+            <Key>Space</Key> plays, <Key>↑</Key> <Key>↓</Key> move on
+          </p>
+        </div>
+        <Card className="overflow-hidden">
+          {/* Kept while the other is open, with its search. */}
+          <TabsContent value="all" forceMount className="data-[state=inactive]:hidden">
+            <VoiceLibrary {...actions} />
+          </TabsContent>
+          <TabsContent value="yours">
+            <p className="border-b px-[18px] py-3 text-[13px] text-pretty text-muted-foreground max-sm:px-3.5">The voices in the ElevenLabs account. Its plan has room for a number of them; removing one makes room for another.</p>
+            <VoiceList
+              label="Your voices"
+              voices={voices}
+              onRemove={(voice) => (voice.id !== chosen && voices.find((v) => v.id === voice.id)?.removable ? () => (setRemoving(voice), setAsking(true)) : undefined)}
+              {...actions}
+            />
+          </TabsContent>
+        </Card>
+      </Tabs>
+      <Confirm
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Remove ${removing?.name}?`}
+        action="Remove"
+        run={async () => {
+          setSettings(await api.removeVoice(removing!.id));
+          // Its row is gone, and the focus with it.
+          setTimeout(() => yours.current?.focus(), 50);
+        }}
+      >
+        The voice leaves the ElevenLabs account, for everything that uses it. While it’s in the library, you can choose it again.
+      </Confirm>
     </>
   );
 }
+const Key = ({ children }: { children: string }) => <kbd className="rounded-[5px] border border-input px-1.5 py-px font-sans text-[11px]">{children}</kbd>;

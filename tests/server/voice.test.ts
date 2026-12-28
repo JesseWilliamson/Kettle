@@ -25,8 +25,21 @@ const settings = async (voice?: unknown, as = account) => {
 };
 const other = "OtherVoice0000000001";
 let voices: () => Response;
+/** ElevenLabs' library, and what was asked of it. */
+let library: any[];
+let searches: URLSearchParams[];
+let samples: (url: string, init: any) => Response;
+/** What it answers to adding or removing a voice, instead of doing it. */
+let refusal: Response | undefined;
+const changes = vi.fn();
+const shared = (voice_id: string, name: string, more = {}) => ({ voice_id, name, public_owner_id: "0wner".repeat(8), accent: "british", language: "en", descriptive: "calm", preview_url: "https://storage.googleapis.com/eleven-public-prod/custom/" + voice_id + ".mp3", rate: 1, fiat_rate: null, live_moderation_enabled: false, add_blocked_reason: null, ...more });
+const calm = "SharedVoice000000001";
+const send = async (path: string, body: object, as = account) => {
+  const r = await notesRequest("/v2/voice/" + path, as, body);
+  return { status: r.statusCode, body: JSON.parse(r.body), text: r.body };
+};
 let s3: ReturnType<typeof fakeS3>;
-const listed = (voice_id: string, name: string, more = {}) => ({ voice_id, name, category: "professional", labels: { accent: "american" }, preview_url: "https://samples.elevenlabs.test/" + voice_id, secret: key, ...more });
+const listed = (voice_id: string, name: string, more = {}) => ({ voice_id, name, category: "professional", labels: { accent: "american" }, preview_url: "https://samples.elevenlabs.io/" + voice_id, secret: key, ...more });
 
 beforeEach(() => {
   asked.mockReset();
@@ -40,13 +53,41 @@ beforeEach(() => {
         listed(VOICE, "Adam Tyler - Friendly Explainer", { labels: { accent: "us midwest" } }),
       ],
     });
+  library = [
+    shared(calm, "Allison - Inviting and Velvety"),
+    shared("SharedVoice000000002", "Nam", { language: "vi", accent: "northern" }),
+    shared("DearVoice00000000001", "Dear", { rate: 3 }),
+    shared("DearVoice00000000002", "Dear", { fiat_rate: 0.2 }),
+    shared("ModeratedVoice000001", "Moderated", { live_moderation_enabled: true }),
+    shared("BlockedVoice00000001", "Blocked", { add_blocked_reason: "custom_rates_disabled_by_workspace" }),
+    shared("ElsewhereVoice000001", "Elsewhere", { preview_url: "https://storage.googleapis.com/somebody-else/x.mp3" }),
+    shared("ElsewhereVoice000002", "Elsewhere", { preview_url: "https://elevenlabs.io.example.com/x.mp3" }),
+  ];
+  searches = [];
+  samples = (url) => new Response("sound of " + url.slice(-20));
+  refusal = undefined;
+  changes.mockReset();
   answer = () => Response.json({ token: "pass", expires_in_seconds: 60, more: key });
   vi.stubEnv("VAULT_BUCKET", "kettle-test-only");
   vi.stubEnv("VECTOR_BUCKET", "kettle-test-vectors");
   vi.stubGlobal("fetch", async (url: any, init: any) => {
-    if (!String(url).includes("elevenlabs")) return real(url, init);
+    if (!/elevenlabs|eleven-public-prod/.test(String(url))) return real(url, init);
     if (String(url).endsWith("/v1/voices")) return voices();
-    if (String(url).startsWith("https://samples.")) return new Response("sound of " + String(url).slice(-20));
+    if (String(url).endsWith("/v1/voices/accents")) return Response.json({ accents: [{ language: "en", accent: "british", name: "British" }, { language: "vi", accent: "northern", name: "Northern" }] });
+    if (String(url).includes("/v1/shared-voices?")) {
+      const query = new URL(String(url)).searchParams;
+      searches.push(query);
+      const word = query.get("search") ?? "";
+      const found = library.filter((v) => (v.voice_id + v.name).includes(word));
+      return Response.json({ voices: found, total_count: found.length, has_more: !word });
+    }
+    if (/\/v1\/voices\/./.test(String(url))) {
+      changes(init.method, String(url), init.body);
+      if (refusal) return refusal;
+      const id = String(url).split("/").at(-1)!;
+      return Response.json(init.method === "DELETE" ? { status: "ok" } : { voice_id: id });
+    }
+    if (/^https:\/\/(samples|storage)\./.test(String(url))) return samples(String(url), init);
     asked(String(url), init);
     return answer();
   });
@@ -102,8 +143,8 @@ test("each account has a number of passes for a day", async () => {
 test("the account chooses among the voices that were added, for all its devices", async () => {
   vi.stubEnv("ELEVENLABS_API_KEY", key);
   const list = [
-    { id: VOICE, name: "Adam Tyler", about: "Friendly explainer · US Midwest accent", sample: true },
-    { id: other, name: "Brady J", about: "Engaging e-learning tutor · American accent", sample: false },
+    { id: VOICE, name: "Adam Tyler", about: "Friendly explainer · US Midwest accent", sample: true, removable: false },
+    { id: other, name: "Brady J", about: "Engaging e-learning tutor · American accent", sample: false, removable: false },
   ];
   expect(await settings()).toEqual({ status: 200, body: { voice: VOICE, voices: list } });
   expect((await settings("PremadeVoice00000001")).status, "only those on the list").toBe(400);
@@ -124,14 +165,122 @@ test("a list that can't be read stops no reading", async () => {
   expect((await post(account, "speak")).body).toEqual({ token: "pass", id: expect.any(String), voice: VOICE, spare: SPARE_VOICE });
 });
 
-test("a sample is only of a voice on the list", async () => {
+test("the library is searched at ElevenLabs, without what costs more or has terms of its own", async () => {
   vi.stubEnv("ELEVENLABS_API_KEY", key);
-  const sample = (voice: string) => notesRequest("/v2/voice/sample", account, { voice });
+  const { status, body, text } = await send("library", { search: " ", accent: "british", gender: "female", age: "middle_aged", use: "informative_educational", sort: "newest", page: 2 });
+  expect(status).toBe(200);
+  expect(body).toEqual({
+    voices: [
+      { id: calm, name: "Allison", about: "Inviting and velvety · British accent", sample: true },
+      { id: "SharedVoice000000002", name: "Nam", about: "Calm · Vietnamese, Northern accent", sample: true },
+    ],
+    total: 8,
+    more: true,
+    accents: [{ accent: "british", name: "British" }],
+  });
+  expect(text).not.toMatch(/https|0wner/);
+  expect(Object.fromEntries(searches[0])).toEqual({
+    language: "en",
+    accent: "british",
+    gender: "female",
+    age: "middle_aged",
+    use_cases: "informative_educational",
+    sort: "created_date",
+    page_size: "40",
+    page: "2",
+    include_custom_rates: "false",
+    include_live_moderated: "false",
+  });
+  await send("library", {});
+  expect(searches[1].get("sort")).toBe("usage_character_count_1y");
+  await send("library", {});
+  expect(searches, "a page is asked for once").toHaveLength(2);
+  for (const wrong of [{ language: "xx" }, { gender: "x" }, { page: -1 }, { search: "x".repeat(101) }, { accent: "a&b=c" }]) expect((await send("library", wrong)).status).toBe(400);
+});
+
+test("choosing a voice of the library adds it to the account there, once", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  const added = await settings(calm);
+  expect(added.body.voice).toBe(calm);
+  expect(added.body.voices.at(-1), "though their list doesn't show it yet").toMatchObject({ id: calm, removable: true });
+  expect(changes.mock.calls).toEqual([["POST", "https://api.elevenlabs.io/v1/voices/add/" + "0wner".repeat(8) + "/" + calm, JSON.stringify({ new_name: "Allison - Inviting and Velvety" })]]);
+  await settings(calm);
+  expect(changes).toHaveBeenCalledTimes(1);
+  expect((await post(account, "speak")).body.voice).toBe(calm);
+  for (const id of ["DearVoice00000000001", "ModeratedVoice000001", "NobodysVoice00000001", "../user", 7]) expect((await settings(id)).status).toBe(400);
+  expect(changes).toHaveBeenCalledTimes(1);
+});
+
+test("a voice another server has just added is found", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  await settings(calm);
+  forgetVoices();
+  await post(account, "speak");
+  const before = voices;
+  voices = () => Response.json({ voices: [listed(VOICE, "Adam Tyler"), listed(calm, "Allison")] });
+  expect((await post(account, "speak")).body.voice, "asked a moment ago").toBe(VOICE);
+  at(Date.now() + 16_000);
+  expect((await post(account, "speak")).body.voice).toBe(calm);
+  voices = before;
+});
+
+test("why a voice can't be added is said plainly", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const tell = (status: number, code: string, legacy = code) => Response.json({ detail: { code, status: legacy, message: "with " + key } }, { status });
+  for (const [answer, status, words] of [
+    [tell(401, "unauthorized", "missing_permissions"), 400, /key at ElevenLabs may not add voices/],
+    [tell(403, "insufficient_permissions"), 400, /key at ElevenLabs may not add voices/],
+    [tell(400, "voice_limit_reached"), 400, /no room for another voice/],
+    [tell(400, "voice_add_edit_limit_reached"), 400, /no more new voices this month/],
+    [tell(403, "subscription_required"), 400, /doesn’t include voices of the library/],
+    [new Response("not JSON " + key, { status: 400 }), 400, /didn’t add that voice/],
+    [tell(429, "rate_limit_exceeded"), 503, /can’t be reached/],
+    [tell(500, "internal_error"), 503, /can’t be reached/],
+  ] as const) {
+    refusal = answer;
+    const got = await settings(calm);
+    expect(got).toMatchObject({ status, body: { error: expect.stringMatching(words) } });
+    expect(JSON.stringify([got, log.mock.calls])).not.toContain(key);
+  }
+  expect((await settings()).body.voice, "the voice before stays").toBe(VOICE);
+  log.mockRestore();
+});
+
+test("only a copied voice that isn't in use is taken out of the account there", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  const copy = { sharing: { status: "copied" } };
+  voices = () =>
+    Response.json({
+      voices: [listed(VOICE, "Adam Tyler", copy), listed(SPARE_VOICE, "Talia", copy), listed(other, "Brady J", copy), listed("CopiedVoice000000001", "Rudy", copy), listed("HomemadeVoice0000001", "Mine", { is_owner: true, category: "cloned" })],
+    });
+  await settings(other);
+  for (const id of [other, VOICE, SPARE_VOICE, "HomemadeVoice0000001"]) expect((await send("remove", { voice: id })).status, id).toBe(400);
+  expect((await send("remove", { voice: "NobodysVoice00000001" })).status, "gone already").toBe(200);
+  expect(changes).not.toHaveBeenCalled();
+  const { body } = await send("remove", { voice: "CopiedVoice000000001" });
+  expect(changes.mock.calls).toEqual([["DELETE", "https://api.elevenlabs.io/v1/voices/CopiedVoice000000001", undefined]]);
+  expect(body.voices.map((v: any) => v.id)).toEqual([VOICE, SPARE_VOICE, other, "HomemadeVoice0000001"]);
+});
+
+test("a sample comes by the id of a voice, from ElevenLabs' own addresses, without the key", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", key);
+  const sample = (voice: unknown) => notesRequest("/v2/voice/sample", account, { voice });
   const got = await sample(VOICE);
   expect(got.statusCode).toBe(200);
   expect(got.headers["content-type"]).toBe("audio/mpeg");
-  expect((await sample(other)).statusCode).toBe(404);
-  expect((await sample("https://samples.elevenlabs.test/x")).statusCode).toBe(404);
+  expect((await sample(other)).statusCode, "it has none").toBe(404);
+  const asked = vi.fn();
+  samples = (url, init) => (asked(url, init), new Response("sound"));
+  expect((await sample(calm)).statusCode).toBe(200);
+  expect(searches.map((q) => q.get("search")), "looked up by its id").toEqual([calm]);
+  expect(asked).toHaveBeenCalledWith("https://storage.googleapis.com/eleven-public-prod/custom/" + calm + ".mp3", expect.objectContaining({ redirect: "error" }));
+  expect(JSON.stringify(asked.mock.calls)).not.toContain(key);
+  asked.mockReset();
+  for (const id of ["https://samples.elevenlabs.io/x", "ElsewhereVoice000001", "ElsewhereVoice000002", { id: calm }]) expect((await sample(id)).statusCode).toBe(404);
+  expect(asked).not.toHaveBeenCalled();
+  samples = () => new Response(new Uint8Array(3_000_001));
+  expect((await sample(calm)).statusCode, "too large").toBe(404);
 });
 
 // The monthly budget --------------------------------------------------------------

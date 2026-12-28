@@ -143,6 +143,19 @@
   --animate-breathe: breathe 1.4s ease-in-out infinite;
   --animate-spinner: spin 0.75s linear infinite;
   --animate-pulse: pulse 1.4s ease-in-out infinite;
+  --animate-sample: sample linear both;
+  --animate-sounding: sounding 0.8s ease-in-out infinite alternate;
+  /* A sample of a voice that is heard (components/settings/voice-row.tsx). */
+  @keyframes sample {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes sounding {
+    from {
+      transform: scaleY(0.3);
+    }
+  }
   @keyframes pop {
     from {
       opacity: 0;

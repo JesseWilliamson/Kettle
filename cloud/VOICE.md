@@ -49,8 +49,8 @@ note says so quietly. Where there is neither, the buttons aren't there.
   production the server reads it from the secret `ELEVENLABS_SECRET_ARN` names
   (`cloud/terraform`, `elevenlabs_secret_arn`). It needs the scopes Text to
   Speech, Speech to Text and Voices (read). With Voices (write) somebody can also
-  choose a voice for a language straight from ElevenLabs' library; without it they
-  add the voice at elevenlabs.io first. Give it no other scope, and a credit limit:
+  choose any voice of ElevenLabs' library in Settings, and remove one; without it
+  they do that at elevenlabs.io. Give it no other scope, and a credit limit:
   a pass opens one connection, and how much is read on it can't be capped.
 - **Passes.** `POST /v2/voice` gives the page a pass for one connection, for
   hearing or for reading, 500 a day for each account. The page then talks to
@@ -133,14 +133,29 @@ of the key, so set one. Passes that are open when a month ends aren't charged.
 
 ## The voice
 
-Adam Tyler reads, unless the account chose another in **Settings → Voice**. The list
-is the voices added to the ElevenLabs account (at most 12, refreshed every ten
-minutes): add one there and it can be chosen here. ElevenLabs' premade voices aren't
-offered, because they end on 31 December 2026. The choice is in `v2/<account>/voice.json`.
-The server names the voice with each pass. When a voice gives no sound, the page
-tries Talia, which ElevenLabs keeps for good, and then the browser's. Samples are
-ElevenLabs' own, pass through `/v2/voice/sample` and cost nothing.
+Adam Tyler reads, unless the account chose another in **Settings → Voice**
+(`lib/server/voices.ts`, `components/settings/voice-*.tsx`). The choice is in
+`v2/<account>/voice.json`. The server names the voice with each pass. When the chosen
+one is gone, Adam Tyler reads. When a voice gives no sound, the page tries Talia, which
+ElevenLabs keeps for good, and then the browser's.
 
+- **All voices** is ElevenLabs' whole library, searched, filtered and sorted there and
+  loaded 40 at a time (`/v2/voice/library`; 12,000 in English in December 2026). A page is
+  kept for ten minutes. Left out are voices that cost more than usual, refuse texts on terms
+  of their own, or can't be added. The list of accents is ElevenLabs' too.
+- **Yours** are the voices in the ElevenLabs account, which everybody who uses this server
+  shares. ElevenLabs' premade voices aren't offered, because they end on 31 December 2026.
+- **Choosing** one that isn't there adds it first, as only those can read. The plan
+  limits how many there are, so another can be removed (`/v2/voice/remove`): only one that
+  came from the library, not the chosen one, and not Adam Tyler or Talia. Somebody else
+  here who had chosen it hears Adam Tyler.
+- **Samples** are ElevenLabs' own and cost nothing. The page gives the id of a voice, and
+  `/v2/voice/sample` fetches it, without the key, from ElevenLabs' addresses only and at
+  most 3 MB. The one after it in the list is fetched ahead.
+
+Adding and removing were tested only against a scripted service. ElevenLabs doesn't document
+its error for a full plan, so any code with "limit" is taken for one, and a refusal
+without a known code mentions it as a possible reason.
 
 ## Words for the ear
 

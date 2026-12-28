@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { expect, go, test } from "../support/app";
+import { seed } from "../support/account";
+import { expect, go, type Opened, type OpenOptions, test } from "../support/app";
 import { elevenService } from "../support/elevenlabs";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -106,23 +107,115 @@ test("the arrow keys move between themes", async ({ open }) => {
   await expect.poll(() => background(page)).toBe("rgb(255, 255, 255)");
 });
 
-test("the voice that reads is chosen by ear, and the server keeps it", async ({ open }) => {
-  const { page, db } = await open({ at: "/settings/voice", service: elevenService(), allowErrors: [/400/] });
-  const voices = page.getByRole("radiogroup", { name: "Voice" });
-  await expect(voices.getByRole("radio", { name: "Adam Tyler" })).toBeChecked();
-  await expect(page.getByRole("button", { name: /sample of Talia/ }), "there is none").toHaveCount(0);
-  await page.getByRole("button", { name: "Play a sample of Alex Wright" }).click();
-  await page.getByRole("button", { name: "Stop the sample of Alex Wright" }).waitFor();
-  await page.getByRole("button", { name: "Play a sample of Alex Wright" }).waitFor();
-  await expect(voices.getByRole("radio", { name: "Adam Tyler" }), "listening chooses nothing").toBeChecked();
-  await voices.getByRole("radio", { name: "Talia" }).check();
-  await expect.poll(() => db.voices.voice).toBe("v_talia");
+/** Settings → Voice with the scripted service. */
+async function voicePicker(open: (o?: OpenOptions) => Promise<Opened>, o: OpenOptions = {}) {
+  const opened = await open({ at: "/settings/voice", service: elevenService(), ...o });
+  const { page } = opened;
+  const library = page.getByRole("list", { name: "Voices of the library" });
+  await library.getByText("Allison", { exact: true }).waitFor();
+  return {
+    ...opened,
+    library,
+    yours: page.getByRole("list", { name: "Your voices" }),
+    chosen: page.getByRole("region", { name: "Your voice" }),
+    play: (name: string) => library.getByRole("button", { name: "Play a sample of " + name, exact: true }),
+    stop: (name: string) => library.getByRole("button", { name: "Stop the sample of " + name, exact: true }),
+    use: (name: string) => page.getByRole("button", { name: "Use " + name, exact: true }),
+    count: (text: string) => page.getByRole("status").getByText(text, { exact: true }),
+  };
+}
+
+test("a voice of the library is heard, chosen, and kept by the server", async ({ open }) => {
+  const { page, db, chosen, library, play, stop, use } = await voicePicker(open);
+  await expect(chosen).toContainText("Adam Tyler");
+  await play("Mark").click();
+  await stop("Mark").waitFor();
+  await play("Hope").click();
+  await stop("Hope").waitFor();
+  await expect(stop("Mark"), "one at a time").toHaveCount(0);
+  await play("Hope").waitFor();
+  await expect(chosen, "listening chooses nothing").toContainText("Adam Tyler");
+  await use("Hope").click();
+  await expect(chosen).toContainText("Hope");
+  await expect(use("Hope")).toHaveAttribute("aria-pressed", "true");
+  expect(db.voices.voice).toBe("v_library2");
   await page.reload();
-  await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
-  db.fail["/v2/voice/settings"] = { status: 400, error: "That voice isn’t available any more. Choose another." };
-  await voices.getByRole("radio", { name: "Alex Wright" }).click();
-  await page.getByText(/isn’t available any more/).waitFor();
-  await expect(voices.getByRole("radio", { name: "Talia" })).toBeChecked();
+  await library.waitFor();
+  await expect(chosen).toContainText("Hope");
+});
+
+test("the arrows move on in the voices, and the next is heard at once", async ({ open }) => {
+  const { page, db, play, stop, use } = await voicePicker(open);
+  await play("Allison").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(play("Mark"), "silent until one is played").toBeFocused();
+  expect(db.voiceSamples).toEqual([]);
+  await page.keyboard.press("Space");
+  await expect(stop("Mark")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(stop("Hope")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(play("Hope")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(use("Hope")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(play("Allison")).toBeFocused();
+});
+
+test("voices are searched and filtered by the service, and more come while scrolling", async ({ open }) => {
+  const { page, db, library, count } = await voicePicker(open);
+  await count("100 voices").waitFor();
+  await expect(library.getByRole("listitem")).toHaveCount(40);
+  await library.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect.poll(() => library.getByRole("listitem").count()).toBeGreaterThan(40);
+  await page.getByLabel("Accent", { exact: true }).selectOption("British");
+  await count("25 voices").waitFor();
+  await page.getByLabel("Female, male or neutral", { exact: true }).selectOption("Male");
+  await page.getByLabel("Age", { exact: true }).selectOption("Old");
+  await page.getByLabel("Order", { exact: true }).selectOption("Newest");
+  await page.getByRole("searchbox", { name: "Search voices" }).fill("calm");
+  await expect.poll(() => db.voiceSearches.at(-1)).toEqual({ search: "calm", language: "en", accent: "british", gender: "male", age: "old", use: "", sort: "newest", page: 0 });
+  await page.getByRole("searchbox", { name: "Search voices" }).fill("nobody at all");
+  await page.getByText("No voices found").waitFor();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await count("100 voices").waitFor();
+  await page.getByLabel("Accent", { exact: true }).selectOption("British");
+  await page.getByLabel("Language", { exact: true }).selectOption("French");
+  await count("4 voices").waitFor();
+  await expect(page.getByLabel("Accent", { exact: true }), "another language has others").toHaveValue("");
+});
+
+test("a voice that can't be added says why, and one is removed to make room", async ({ open }) => {
+  const { page, db, chosen, yours, use } = await voicePicker(open, { allowErrors: [/400/] });
+  const full = "The plan at ElevenLabs has no room for another voice. Remove one under “Yours”, then choose this one again.";
+  db.fail["/v2/voice/settings"] = { status: 400, error: full };
+  await use("Mark").click();
+  await page.getByRole("alert").getByText(full).waitFor();
+  await expect(chosen).toContainText("Adam Tyler");
+  delete db.fail["/v2/voice/settings"];
+  await page.getByRole("tab", { name: "Yours" }).click();
+  await expect(yours.getByRole("listitem")).toHaveCount(3);
+  await expect(yours.getByRole("button", { name: /^Remove/ }), "not the chosen one, nor the one that stands in").toHaveCount(1);
+  await yours.getByRole("button", { name: "Remove Alex Wright" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  expect(db.voices.voices).toHaveLength(3);
+  await yours.getByRole("button", { name: "Remove Alex Wright" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(yours.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("tab", { name: "All voices" }).click();
+  await use("Mark").click();
+  await expect(chosen).toContainText("Mark");
+});
+
+test("when the library can't be reached, the voice stays and one can try again", async ({ open }) => {
+  const db = seed();
+  db.fail["/v2/voice/library"] = { status: 503, error: "ElevenLabs can’t be reached right now. Try again in a moment." };
+  const { page } = await open({ at: "/settings/voice", service: elevenService(), allowErrors: [/503/], db });
+  await page.getByText("ElevenLabs can’t be reached right now").waitFor();
+  await expect(page.getByRole("region", { name: "Your voice" })).toContainText("Adam Tyler");
+  delete db.fail["/v2/voice/library"];
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByText("Allison", { exact: true }).waitFor();
 });
 
 test("settings say what the speech service gets", async ({ open }) => {

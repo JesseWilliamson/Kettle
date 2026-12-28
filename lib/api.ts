@@ -13,7 +13,7 @@ import type { Agent } from "./schema/agents";
 import type { Batch, Database, DatabaseSummary } from "./schema/database";
 import type { Note, NoteDrawing, NoteSave, NoteSummary } from "./schema/notes";
 import type { Usage } from "./schema/usage";
-import type { VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
+import type { LibraryPage, LibraryQuery, VoicePass, VoiceSettings, VoiceUsed } from "./schema/voice";
 
 export type * from "./schema/agents";
 export type * from "./schema/chat";
@@ -273,8 +273,12 @@ export const api = {
   voicePass: (use: "hear" | "speak", used: VoiceUsed[], chat?: string) => call<VoicePass>("/v2/voice", { use, used, chat }),
   /** `/v2/voice/used` — what was used of passes from before. `leaving`: the page may be closing. */
   voiceUsed: async (used: VoiceUsed[], leaving?: boolean) => void (leaving ? api.leaving("/v2/voice/used", { used }) : await call("/v2/voice/used", { used })),
-  /** `/v2/voice/settings` — the voices to choose from, after choosing one when it is given. */
-  voiceSettings: (voice?: string) => call<VoiceSettings>("/v2/voice/settings", { voice }),
+  /** `/v2/voice/settings` — the voices of the account at ElevenLabs, after choosing one when it is given. One of the library is added there first. */
+  voiceSettings: (voice?: string) => call<VoiceSettings>("/v2/voice/settings", { voice }, 30_000),
+  /** `/v2/voice/remove` — takes one out of the account there. */
+  removeVoice: (voice: string) => call<VoiceSettings>("/v2/voice/remove", { voice }, 30_000),
+  /** `/v2/voice/library` — a page of ElevenLabs' library. */
+  voiceLibrary: (query: LibraryQuery, signal?: AbortSignal) => call<LibraryPage>("/v2/voice/library", query, 20_000, signal),
   /** `/v2/voice/sample` — a few seconds of a voice (MP3). */
   async voiceSample(voice: string) {
     const r = await accountFetch("/v2/voice/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice }), signal: AbortSignal.timeout(15_000) });
