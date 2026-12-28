@@ -13,9 +13,9 @@ const DOUBT = /reading of this text/i;
 /** Whether one of these warnings says so. */
 export const isDoubted = (warnings?: readonly string[]) => !!warnings?.some((w) => DOUBT.test(w));
 
-/** From here on the recording is of the phrase. Another phrase has about -10. */
+/** From here on the recording is of the phrase. Another phrase has about -11. */
 const PHRASE = -5.5;
-/** Below this, a word of it was another one. */
+/** Below this, a word of it was probably another one. */
 const WORD = -7;
 
 const within = (n: unknown, least: number, most: number) => (typeof n === "number" ? Math.min(most, Math.max(least, n)) : least);
