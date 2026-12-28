@@ -6,6 +6,7 @@ import type { Answer, Question } from "../schema/chat";
 import type { Phrase } from "../schema/speech";
 import { GAP, WriteTask, type Checked } from "../schema/words";
 import { isLanguage, languageName, languages, languagesNamed } from "../speech/languages";
+import { keysOf } from "../speech/letters";
 import { unmarked } from "../speech/marks";
 import { fold, placesIn, tokens } from "../speech/text";
 import type { StoredMessage } from "./chats";
@@ -391,8 +392,9 @@ const JUDGE = 'So judge it now: tell them first whether it is right, then put th
 /** Letters without any marks are what a keyboard gives that has none. */
 const isUnmarked = (text: string) => !/[\p{M}đ]/iu.test(text.normalize("NFD"));
 /** Nothing else would say it where the app can't compare. */
-const marksMissing = (text: string, sentence: string) =>
-  isUnmarked(text) && !isUnmarked(sentence)
+const marksMissing = (lang: string, text: string, sentence: string) =>
+  // In Japanese or Russian a mark is part of some letters, and there are no keys for it.
+  keysOf(lang).length && isUnmarked(text) && !isUnmarked(sentence)
     ? " There isn't one mark in it. If its words need some, it isn't fully right yet: say so in a sentence, show it with them, and remind them that the card has keys for marks."
     : "";
 
@@ -416,7 +418,7 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     return `${about} by hand, in the drawing that follows${answer.text ? ", and typed something too" : ""}. ${
       task === "own" ? `The task was: ${escaped(key.ask ?? "")}` : `Right is ${readsMeaning(task) ? quoted(meaning) : right}.`
     } Only you can read it. First copy into last_answer.wrote what stands there, letter by letter and mark by mark, with its mistakes, not as it should be. Then compare. ${JUDGE}${wrote}`;
-  if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${marksMissing(answer.text ?? "", sentence)}${wrote}`;
+  if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${marksMissing(language, answer.text ?? "", sentence)}${wrote}`;
   const { check } = answer;
   const other = !check || readsMeaning(task) || check.right === sentence ? "" : key.also?.includes(check.right) ? ", one of your other answers" : ", only with a subject pronoun more or less than yours, which is fine here";
   switch (check?.how) {
@@ -433,7 +435,7 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     default: {
       if (task === "dictation" || task === "copy") return `${about}. It isn't ${right}: ${check ? slips(check) : "the app couldn't compare it"}. They see both side by side, without a verdict. ${JUDGE}${wrote}`;
       const both = `${about}. The app can't tell whether it is right, because it isn't the same as yours: ${readsMeaning(task) ? `${right} means ${quoted(meaning)}` : quoted(check?.right ?? sentence)}. They see both, without a verdict.`;
-      if (!readsMeaning(task)) return `${both} ${JUDGE}${marksMissing(answer.text ?? "", sentence)}${wrote}`;
+      if (!readsMeaning(task)) return `${both} ${JUDGE}${marksMissing(language, answer.text ?? "", sentence)}${wrote}`;
       const near = (check?.parts ?? []).filter((p) => p.why === "letter").map((p) => `${quoted(p.text)} for ${quoted(p.for!)}`);
       return `${both} What counts is what they understood: say nothing about their spelling. ${near.length ? `They wrote ${near.join(", ")}: if that is only a slip in typing, it is right, and if it is another word, they misunderstood it. ` : ""}${JUDGE}${wrote}`;
     }

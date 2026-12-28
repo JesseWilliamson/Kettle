@@ -224,6 +224,7 @@ describe("what the teacher reads", () => {
     expect(reads(own, { text: "Tôi uong tra" }), "they can type them").not.toContain(missing);
     expect(reads({ task: "understand" }, { text: "I have milk coffee" }), "in their own language").not.toContain(missing);
     expect(reads({ ...own, language: "es", sentence: "Bebo agua." }, { text: "Bebo leche" }), "nothing says that it needs any").not.toContain(missing);
+    expect(reads({ ...own, language: "ja", sentence: "みずをのみました。がんばる" }, { text: "水をのみました" }), "a card without keys for them").not.toContain(missing);
   });
   it("speech is never judged, and everything that speaks of it says the same", () => {
     for (const text of [reads({}, {}, { spoken: true }), typedNotWritten(make().question), LESSON_PROMPT]) expect(text).toContain(`comes from ${HEARING}.`);

@@ -514,8 +514,10 @@ describe("learn_language", () => {
     const learner = { lang: "vi", since: "", goal: "talking with my girlfriend’s parents at the new year, and later perhaps about \"work\" and other things" };
     const note = wordsNote(learner, doc, 101, model);
     expect(note).toBe(
-      '<words language="vi" goal="talking with my girlfriend’s parents at the new year, and later perhaps about …">Today\'s new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words. If they want something harder before that, bring the two in at once.</words>',
+      '<words language="vi" goal="talking with my girlfriend’s parents at the new year, and later perhaps about …">Today\'s new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words. If they want something harder before that, begin with the first of the two now.</words>',
     );
+    const more = introduce(doc, "vi", [n("thêm", "x"), n("nữa", "x")], 101, model);
+    expect(wordsNote(learner, more, 102, model), "offered once").toMatch(/and so are the two more\. .*Bring in another word only if they ask for one\./);
     expect(languageNote(learner, doc, 101, model)).not.toMatch(/9 of 8/);
   });
   test("an accent or a language there isn’t is explained", async () => {
