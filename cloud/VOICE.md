@@ -5,7 +5,9 @@ Two ways to talk, both in the message box (`lib/voice`, `components/voice`):
 - **Dictation.** The microphone in the message box, and the one in a question
   card's own box. The words go in at the caret, to be read and edited. Nothing is
   sent. Enter or the tick finishes, Esc or the cross throws it away. The box keeps
-  its size. An answer with dictated words is marked `dictated: true`.
+  its size. An answer with dictated words is marked `dictated: true`. When each word
+  was said stays with the draft, for who worked on the whiteboard or the calculator
+  meanwhile: see "What the model is told". It is known only from when the words arrived.
 - **Conversation.** The waveform, where Send is while the box is empty. It
   listens, sends when the person has finished, reads the reply aloud while it
   streams and listens again. The box says what it is doing; the pill with the
@@ -179,9 +181,9 @@ A turn from a conversation has `aloud: "spoken" | "typed"`. The `ChatFeature` in
 read aloud, so keep it short and speakable, and spoken words may be misheard. It
 is not stored with the message or shown.
 
-Who works on the whiteboard or the calculator while they talk sends more: what they did
-and when, between their words, and pictures of what stood there meanwhile, also of what they
-have erased since. See "What happened when" in TEACHER.md.
+Who works on the whiteboard or the calculator and talks or dictates sends more: what they
+did and when, between their words, and pictures of what stood there meanwhile, also of what
+they have erased since. See "What happened when" in TEACHER.md.
 
 ## Older messages
 

@@ -10,7 +10,7 @@ import { smallPng } from "@/lib/draw/small-png";
 import { LEVELS, MOST_IMAGE, MOST_IMAGES, type Fidelity, type Moment } from "@/lib/schema/moments";
 import type { Word } from "@/lib/schema/timeline";
 import { choose, inPart, shots, type Shot } from "./moments";
-import { keepNoStates, statesOf, type State } from "./states";
+import { keepStates, statesOf, type State } from "./states";
 
 /** The longest that a message waits. */
 const WAIT_MS = 250;
@@ -23,7 +23,7 @@ const SOLID_MS = 1_200;
 let level: Fidelity | undefined;
 export function setFidelity(next: Fidelity) {
   level = next;
-  if (next === "off") keepNoStates();
+  keepStates(next !== "off");
 }
 /** Somebody begins to talk. */
 export const askFidelity = () =>

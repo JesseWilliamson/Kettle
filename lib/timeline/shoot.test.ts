@@ -6,7 +6,7 @@ import { MOST_IMAGE } from "@/lib/schema/moments";
 import type { Word } from "@/lib/schema/timeline";
 import { handwritten } from "../../tests/support/handwriting";
 import { prepareMoments, setFidelity, takeMoments } from "./shoot";
-import { forgetStates, keepStates, looksLike, stepped } from "./states";
+import { forgetStates, looksLike, showsAnother, stepped } from "./states";
 
 /** What is painted, how long that takes, and for how long the pen has been up. */
 const t = vi.hoisted(() => ({ painted: [] as string[], takes: 5, size: 3, off: 10_000, level: "usual" }));
@@ -38,7 +38,7 @@ const wrong = handwritten("+2", 150, 0) as unknown as Mark[];
 /** Something is written, a mistake after it is taken back, and the right thing takes its place. */
 function correct() {
   const right = handwritten("+5", 150, 0) as unknown as Mark[];
-  keepStates(key, { scene: [] }, {});
+  showsAnother(key, "board", { scene: [] });
   stepped(key, "board", { scene: first }, { at: T, to: T + 1000, gone: [] });
   stepped(key, "board", { scene: [...first, ...wrong] }, { at: T + 2000, to: T + 3000, gone: [] });
   stepped(key, "board", { scene: first }, { at: T + 6000, to: T + 6100, gone: wrong.map((e) => e.id) });
@@ -114,7 +114,7 @@ test("nothing is painted until the account has said how much it wants", async ()
   vi.useRealTimers();
   vi.resetModules();
   const [fresh, states] = await Promise.all([import("./shoot"), import("./states")]);
-  states.keepStates(key, { scene: first }, {});
+  states.looksLike(key, "board", { scene: first });
   states.stepped(key, "board", { scene: [] }, { at: T + 6000, to: T + 6000, gone: first.map((e) => e.id) });
   expect(await fresh.takeMoments(key, said)).toBeUndefined();
   expect(t.painted).toEqual([]);
@@ -130,7 +130,7 @@ test("nothing is painted until the account has said how much it wants", async ()
 
 test("the calculator, and pictures that are too large to go", async () => {
   const plot = (latex: string) => ({ ...emptyPlot(), rows: [{ ...maths(latex), id: "r" }] });
-  keepStates(key, {}, { plot: plot("y=x^2") });
+  showsAnother(key, "plot", { plot: plot("y=x^2") });
   stepped(key, "plot", { plot: plot("y=x^3") }, { at: T + 5000, to: T + 5000, gone: ["r"] });
   looksLike(key, "plot", { plot: plot("y=x^3") });
   t.size = MOST_IMAGE;

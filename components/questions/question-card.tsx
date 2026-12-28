@@ -21,10 +21,13 @@ import { DrawButton, PlotButton } from "@/components/draw/panel";
 import { GoingOut, padRow } from "@/components/draw/picture";
 import { dictationKey, MicButton, Recording, useBox, useDictating } from "@/components/voice/dictate";
 import { voice } from "@/lib/voice";
+import { stillIn } from "@/lib/voice/said";
 import { insert } from "@/lib/voice/words";
 import type { Answer, Question } from "@/lib/schema/chat";
+import type { Word } from "@/lib/schema/timeline";
 import { goesAlong, usePad } from "@/lib/draw/pads";
-import { plots, takeAlong, type Along } from "@/lib/plot/drafts";
+import { plots } from "@/lib/plot/drafts";
+import { getReady, takeSaid, type AlongSaid } from "@/lib/timeline/along";
 import { chosen, chosenUnknown, inner, Letter, letter, OptionText, QuestionText, shell } from "./parts";
 import { QuestionSummary } from "./question-summary";
 import "./question-card.css";
@@ -52,7 +55,7 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
-  onSubmit(answer: Answer, along: Along): void;
+  onSubmit(answer: Answer, along: AlongSaid): void;
 };
 /** Longest answer or thinking the server accepts, in characters. */
 const MAX_ANSWER_TEXT = 10_000;
@@ -81,6 +84,8 @@ export function QuestionCard({
   // The thinking for a choice question, the answer itself for an open one.
   const [text, setText] = useState("");
   const [dictated, setDictated] = useState(false);
+  /** The words of that, with when they were said. */
+  const heard = useRef<Word[][]>([]);
   const [nudge, setNudge] = useState("");
   const root = useRef<HTMLElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -137,10 +142,12 @@ export function QuestionCard({
     root: () => root.current,
     enabled: () => !disabled && !answered && !skipped,
     chat: () => chatId ?? undefined,
-    put: (said: string) => {
+    put: (words: string, said?: Word[]) => {
       const el = box.current;
       if (!el) return;
-      const next = insert(el.value, el.selectionStart, el.selectionEnd, said);
+      const next = insert(el.value, el.selectionStart, el.selectionEnd, words);
+      if (said) heard.current.push(said);
+      getReady(padKey, stillIn(heard.current, next.text));
       place.current = next.caret;
       setText(next.text.slice(0, MAX_ANSWER_TEXT));
       setDictated(true);
@@ -177,8 +184,9 @@ export function QuestionCard({
       return;
     }
     lastSent.current = Date.now();
-    const along = drawn || plotted ? await takeAlong(padKey) : {};
     const written = text.trim();
+    const words = stillIn(heard.current, written);
+    const along = drawn || plotted || words ? { ...(await takeSaid(padKey, words)), words } : {};
     const answer: Answer = { questionId: question.id };
     if (question.kind === "choice") {
       answer.choice = choice!;
@@ -257,7 +265,10 @@ export function QuestionCard({
           aria-describedby={open ? questionId : undefined}
           onChange={(e) => {
             setText(e.target.value);
-            if (!e.target.value.trim()) setDictated(false);
+            if (!e.target.value.trim()) {
+              setDictated(false);
+              heard.current = [];
+            }
             setNudge("");
           }}
         />

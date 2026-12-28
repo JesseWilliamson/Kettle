@@ -17,7 +17,7 @@ const WRITING_MS = 4_000;
 
 export const TIMELINE_PROMPT = `What happened when
 
-A <timeline> with a message lists what the user did on the whiteboard and the graphing calculator since their last message, in order, with minutes and seconds from the first of it. In a voice conversation their words stand between, where they were said. Things have the names of the lists you get: b3.2 on the whiteboard, row 2 on the calculator.
+A <timeline> with a message lists what the user did on the whiteboard and the graphing calculator since their last message, in order, with minutes and seconds from the first of it. What they said aloud, in a voice conversation or dictated into the message, stands between, where they said it; what they typed doesn't. Things have the names of the lists you get: b3.2 on the whiteboard, row 2 on the calculator.
 
 - Use it to know what "this", "here" and "that one" mean: what they drew, changed or had the pointer on while they said it. The pointer may also just have rested there, so it only counts together with the words.
 - The order shows how they worked: what they wrote first, where they stopped, what they took back. Mention it only when it helps them.

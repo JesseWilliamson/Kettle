@@ -332,13 +332,20 @@ is left out isn't told of.
   from ElevenLabs' `include_timestamps` or else from when they arrived. The list then has them
   between the changes, so that "this side here" meets the side. Where the mouse or pen
   rests for a third of a second counts too, by the name of the thing and its place.
+- **A dictated message or answer** has its words with their times too, but only those that
+  are still in the text that is sent (`lib/voice/said.ts`), as it is written there: nobody is
+  told what somebody deleted first. The draft keeps them (`lib/sessions.ts`, and the card
+  for an answer). When less than half of them are left, or the times aren't known, it is a
+  message like any that is typed.
 - **The teacher's marks wait for its voice**: what a reply does on the two pads is shown when the
   sentence before the call begins to be read (`show` in `lib/voice/conversation.ts`),
   and at once when nothing is read, or when somebody talks over it.
 - **Pictures from in between**: what somebody says may be about something they have
-  erased since. During a voice conversation the page keeps each state of the two pads
-  (`lib/timeline/states.ts`), as elements and only in memory; what didn't change is
-  shared, so a state costs next to nothing. When they have probably finished, it chooses
+  erased since. From when a chat's whiteboard or calculator is open, the page keeps each
+  state of it since the last message, for the three chats worked in last
+  (`lib/timeline/states.ts`): as elements and only in memory. What didn't change is
+  shared, so a state costs next to nothing. When they have probably finished, or their
+  dictated words stand in the box, it chooses
   the states to show (`moments.ts`): what they took back or altered after it had stood for a
   second, as it was just before, then what was there when a sentence began and where they
   stopped, never two alike and never the newest. A picture has only the part that was
@@ -347,7 +354,8 @@ is left out isn't told of.
   isn't ready stays away. The turn's `moments` has them, and `lib/server/moments.ts` puts them
   behind the message, on the clock of the list, between the words said before and after.
   They are for that reply: not stored, and not sent again, so what matters later the
-  teacher has to say in words. A typed message has none.
+  teacher has to say in words. A typed message has none, and where nobody speaks, none is
+  ever painted.
 - **How many** is chosen in Settings → Voice (`LEVELS` in `lib/schema/moments.ts`): none, or at
   most 3, 8 (the usual) or 16 with a message. That is at most 900, 3,200 or 12,800 tokens: with the
   list prices of 28 December 2026 $0.002, $0.006 or $0.03 with Kimi, the usual model where

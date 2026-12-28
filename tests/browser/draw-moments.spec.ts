@@ -1,12 +1,13 @@
-// Pictures of what stood on the whiteboard and the calculator while somebody talked:
-// that they go with what was said, and that nothing waits or stutters for them.
+// Pictures of what stood on the whiteboard and the calculator before something was
+// said: that they go with it, and that nothing waits or stutters for them.
 // Which are chosen is tested in lib/timeline, what the teacher reads in lib/server/moments.test.ts.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { describeMoments } from "@/lib/server/moments";
 import { expect, type Opened, type OpenOptions, test } from "../support/app";
 import { voice } from "../support/controls";
 import { drawing } from "../support/draw";
 import { plotting } from "../support/plot";
+import { ask, heavier } from "../support/questions";
 import { say, talk } from "../support/speech";
 
 test.skip(process.env.TEST_APP === "old");
@@ -148,6 +149,104 @@ for (const [name, prepare] of Object.entries({
     expect(db.turns[0]).not.toHaveProperty("moments");
     expect(await packed(page)).toBe(0);
   });
+
+/** Works on the board with the microphone on, and says something before it goes off. */
+async function dictate(page: Page, mic: Locator, words: string) {
+  await mic.click();
+  await voice(page).finish.waitFor();
+  await correct(page);
+  await say(page, words);
+  await voice(page).finish.click();
+}
+const wordsOf = (turn: any) => turn.timeline.said?.map((w: any) => w.text).join(" ");
+
+test("what was dictated goes with the pictures and when it was said, as far as it is still in the message", async ({ open }) => {
+  let refused = 0;
+  const { page, ui, db } = await open({ ...start, reply: () => (refused++ ? undefined : [{ type: "error", message: "Not now." }]) });
+  await drawing(page).ready();
+  await dictate(page, voice(page).mic, "stupid thing this bit here is where I got stuck");
+  await expect(ui.message).toHaveValue("stupid thing this bit here is where I got stuck");
+  // The draft outlives its box, and so does this.
+  await ui.nav.getByRole("link", { name: /^Graph \d/ }).click();
+  await ui.graph.waitFor();
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).click();
+  await ui.message.fill("This bit here is where I got stuck, look:");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  const [first] = db.turns;
+  expect(first).toMatchObject({ text: "This bit here is where I got stuck, look:" });
+  expect(wordsOf(first)).toBe("This bit here is where I got stuck,");
+  expect(first.moments.filter((m: any) => m.lost)).toHaveLength(1);
+  expect(JSON.stringify(first), "what was deleted is never told").not.toContain("stupid");
+
+  // It wasn't taken, and is put right once more.
+  await ui.replies.getByText("Not now.").waitFor();
+  await page.getByRole("button", { name: "Edit message" }).click();
+  await ui.message.press("End");
+  await page.keyboard.type(" there");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(2);
+  expect(wordsOf(db.turns[1])).toBe(wordsOf(first));
+  expect(db.turns[1].moments.filter((m: any) => m.lost)).toHaveLength(1);
+  expect(db.turns[1].timeline.changes).toEqual(first.timeline.changes);
+
+  // Most of it is written anew by hand, and what is typed has no pictures.
+  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await dictate(page, voice(page).mic, "and what about that one");
+  await expect(ui.message).toHaveValue("and what about that one");
+  // They are made ready as soon as the words are there.
+  await page.waitForTimeout(1500);
+  const before = await packed(page);
+  await ui.message.fill("And what does it mean?");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(3);
+  expect(db.turns[2].timeline.changes.length).toBeGreaterThan(0);
+  expect(wordsOf(db.turns[2])).toBeUndefined();
+  expect(db.turns[2]).not.toHaveProperty("moments");
+  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await correct(page);
+  await ui.message.fill("And what about this?");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(4);
+  expect(wordsOf(db.turns[3])).toBeUndefined();
+  expect(db.turns[3]).not.toHaveProperty("moments");
+  await page.waitForTimeout(1000);
+  expect(await packed(page)).toBe(before);
+});
+
+test("an answer that was dictated has them too", async ({ open }) => {
+  const { page, form, submit, answers, db } = await ask(open, { ...heavier, confidence: false }, start);
+  await drawing(page).ready();
+  await dictate(page, form.getByRole("button", { name: "Dictate" }), "this arrow is the same for both");
+  await expect(form.getByRole("textbox")).toHaveValue("this arrow is the same for both");
+  await submit.click();
+  await expect.poll(() => answers().length).toBe(1);
+  expect(answers()[0]).toEqual({ questionId: heavier.id, text: "this arrow is the same for both", dictated: true });
+  expect(wordsOf(db.turns[0])).toBe("this arrow is the same for both");
+  expect(db.turns[0].moments.filter((m: any) => m.lost)).toHaveLength(1);
+});
+
+test("in a chat that nobody speaks in, nothing is painted, and nobody asks whether it may be", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await drawing(page).ready();
+  await correct(page);
+  const plot = plotting(page);
+  await plot.open();
+  await plot.type("y=x^2");
+  await page.waitForTimeout(1500);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("3");
+  await ui.message.fill("Look");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  expect(db.turns[0].timeline.changes.length).toBeGreaterThan(0);
+  expect(db.turns[0]).not.toHaveProperty("moments");
+  await page.waitForTimeout(1000);
+  expect(await packed(page)).toBe(0);
+  expect(asked.filter((to) => to.endsWith("/moments"))).toEqual([]);
+});
 
 test("nothing is painted for what is typed", async ({ open }) => {
   const { page, ui, db } = await listening(open);

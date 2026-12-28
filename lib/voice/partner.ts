@@ -1,13 +1,12 @@
 // A chat as the other side of a conversation (conversation.ts).
 import { chatPad, drawings } from "@/lib/draw/pads";
 import { entriesOf } from "@/lib/interactive/split";
-import { leftOut, plots, takeAlong } from "@/lib/plot/drafts";
 import type { Session } from "@/lib/sessions";
 import { lookup } from "@/lib/store";
 import { listenIn } from "@/lib/timeline/pointer";
 import { readFrom, readNoMore } from "@/lib/timeline/reader";
-import { askFidelity, prepareMoments, takeMoments } from "@/lib/timeline/shoot";
-import { keepNoStates, keepStates } from "@/lib/timeline/states";
+import { getReady, takeSaid } from "@/lib/timeline/along";
+import { askFidelity } from "@/lib/timeline/shoot";
 import type { Partner } from "./conversation";
 
 export function partnerOf(session: Session): Partner {
@@ -42,10 +41,7 @@ export function partnerOf(session: Session): Partner {
       session.shows = show;
       const pad = () => chatPad(session.view.chatId);
       listenIn(pad);
-      const [board, plot] = [drawings.state(pad()), plots.state(pad())];
-      const scene = drawings.live()?.scene() ?? board.draft?.scene ?? [];
-      readFrom(scene);
-      keepStates(pad(), { scene, sent: board.sent }, { plot: plots.ahead(pad())?.plot ?? plot.draft?.plot, sent: plot.sent });
+      readFrom(drawings.live()?.scene() ?? drawings.state(pad()).draft?.scene ?? []);
       askFidelity();
       const off = session.subscribe(changed);
       return () => {
@@ -53,20 +49,15 @@ export function partnerOf(session: Session): Partner {
         session.shows = undefined;
         listenIn();
         readNoMore();
-        keepNoStates();
         off();
       };
     },
-    soon(words) {
-      const pad = chatPad(session.view.chatId);
-      prepareMoments(pad, words, leftOut(pad));
-    },
+    soon: (words) => getReady(chatPad(session.view.chatId), words),
     async send(text, words) {
       // What is attached, drawn and plotted goes along, as it does with typed messages.
       // What is being typed stays.
-      const pad = chatPad(session.view.chatId);
-      const [along, moments] = await Promise.all([takeAlong(pad), takeMoments(pad, words, leftOut(pad))]);
-      const sent = session.send(text, undefined, { ...along, spoken: true, words, moments });
+      const along = await takeSaid(chatPad(session.view.chatId), words);
+      const sent = session.send(text, undefined, { ...along, spoken: true, words });
       // Nothing that was said is lost.
       if (!sent) session.setDraft((session.view.draft + " " + text).trim());
       return sent;

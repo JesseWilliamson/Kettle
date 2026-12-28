@@ -99,7 +99,10 @@ export const plots = {
   setLive(pad?: LivePlot) {
     const before = pads.live()?.key;
     pads.setLive(pad);
-    if (pad) opened.forEach((run) => run(pad.key));
+    if (pad) {
+      opened.forEach((run) => run(pad.key));
+      looksLike(pad.key, "plot", { plot: plots.newest(pad.key).plot }, pads.state(pad.key).sent);
+    }
     // Closed before its draft was there: it still has to go with the next message.
     const undrawn = before === undefined ? undefined : ahead.get(before);
     if (undrawn && !undrawn.quiet) pads.setMarked(undrawn.key, !isEmpty(undrawn.plot));
