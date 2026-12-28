@@ -30,6 +30,7 @@ export function createReading(
   function readOn() {
     if (ended) return;
     phrasing.ahead(queue.slice(0, AHEAD));
+    speaker.soon?.(queue);
     const [next] = queue;
     const words = next && phrasing.words(next, reading);
     // Its words are on their way.
@@ -38,7 +39,7 @@ export function createReading(
       if (!next) return;
       // Only the next one: what is asked for and not heard is paid all the same.
       queue[0] = { ...next, said: words!, maths: undefined };
-      return speaker.next?.(words!);
+      return speaker.next?.(words!, next.lang);
     }
     if (!next) {
       speaker.done?.();
@@ -46,7 +47,7 @@ export function createReading(
     }
     queue.shift();
     reading = true;
-    speaker.say(words!, () => ended || on.sounds()).then(
+    speaker.say(words!, () => ended || on.sounds(), next.lang).then(
       (read) => {
         reading = false;
         // Something else on the page needed the voice, or quiet.

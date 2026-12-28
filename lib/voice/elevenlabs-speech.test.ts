@@ -10,15 +10,16 @@ beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", 
 afterEach(() => void vi.useRealTimers());
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-function setUp(sentences: string[], { turns = false, language = "en-AU", opens = 60 } = {}) {
+function setUp(sentences: string[], { turns = false, language = "en-AU", others = [] as string[], opens = 60 } = {}) {
   const service = elevenService({ sentences, opens });
   let refused: Trouble | undefined;
   /** What was reported must be what it was sent, and each pass once. */
   const reported: Record<string, number> = {};
-  const at = { chat: "a", terms: undefined as string[] | undefined };
+  const at = { chat: "a", terms: undefined as string[] | undefined, others };
   const transcriber = elevenTranscriber({
     host: HOST,
     language,
+    others: () => at.others,
     Socket: fakeSocket(service),
     used: (id, seconds) => (expect(reported).not.toHaveProperty(id), void (reported[id] = seconds)),
     chat: () => at.chat,
@@ -295,6 +296,77 @@ test("a list it refuses costs nothing but the list, and not even a connection th
     expect(state.terms).toEqual(dislikes === "end" ? [["bad"], []] : [["bad"]]);
     clean(state);
   }
+});
+
+test("in a language lesson it is told to expect that language beside the browser's, once for each", async () => {
+  const told = async (language: string, others: string[], turns = false) => {
+    const { state, start } = setUp(["one"], { language, others, turns });
+    start().cancel();
+    const utterance = start();
+    await wait(200);
+    utterance.cancel();
+    expect(state.broken).toEqual([]);
+    return { first: state.connections.at(-1)!.language_code, others: state.others.at(-1) };
+  };
+  expect(await told("en-US", ["vi"])).toEqual({ first: "en", others: ["vi"] });
+  expect(await told("en-US", ["vi", "fr", "vi"], true)).toEqual({ first: "en", others: ["vi", "fr"] });
+  expect(await told("en-US", []), "any other chat is heard as before").toEqual({ first: "en", others: [] });
+  expect(await told("vi-VN", ["vi", "nb", "fil"]), "in its own codes, and only what it lists").toEqual({ first: "vi", others: ["no"] });
+  expect(await told("fil", ["vi"]), "without a first language there is no second").toEqual({ first: undefined, others: [] });
+});
+
+test("the languages are those of the moment it connects", async () => {
+  const { state, at, start } = setUp(["one two", "three"], { turns: true });
+  const first = start();
+  await speak(first, 400);
+  first.cancel();
+  at.others = ["vi"];
+  const second = start();
+  await speak(second, 200);
+  second.cancel();
+  expect(state.others).toEqual([[], ["vi"]]);
+  clean(state);
+});
+
+test("when it doesn't take further languages it is asked once more without, and for good", async () => {
+  for (const single of ["closes", "says", "later"] as const) {
+    const { at, state, t, start } = setUp(["one two", "one two", "three"], { others: ["vi"] });
+    if (single === "later") at.terms = ["Krebs cycle"];
+    state.single = single;
+    const utterance = start();
+    await speak(utterance, 400);
+    const text = utterance.finish();
+    await wait(400);
+    expect(await text, single).toBe(single === "later" ? "three" : "one two");
+    expect(t.troubles, single).toEqual([]);
+    // What it complains about after it has begun may be the terms as well.
+    expect(state.others, single).toEqual(single === "later" ? [["vi"], ["vi"], []] : [["vi"], []]);
+    const next = start();
+    await wait(200);
+    next.cancel();
+    expect(state.others.at(-1), "also the next time").toEqual([]);
+    clean(state);
+  }
+});
+
+test("a bad connection isn't taken for a refusal of the languages", async () => {
+  const { state, t, start } = setUp(["", "", "one two"], { others: ["vi"] });
+  // Neither with them nor without.
+  state.single = "closes";
+  state.refuse.push("", "error");
+  const lost = start();
+  await wait(400);
+  expect(state.others).toEqual([["vi"], []]);
+  expect(t.troubles).toEqual(["down"]);
+  lost.cancel();
+  state.single = undefined;
+  const utterance = start();
+  await speak(utterance, 400);
+  const text = utterance.finish();
+  await wait(200);
+  expect(await text).toBe("one two");
+  expect(state.others.at(-1), "it is told of them again").toEqual(["vi"]);
+  clean(state);
 });
 
 test("words come with the clock of when they were said, also those of a second connection", async () => {

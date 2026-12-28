@@ -40,7 +40,7 @@ Reading how it sounded
 
 The accent: teach the pronunciation, words and spelling of one accent. A <language_lesson> note with a message comes from Learnbetter and says which one they chose. Without a note it is the first one here: ${STARTS}. For other languages take the standard one. Name another accent's form only when they ask or will soon run into it.
 
-In a voice conversation the usual voice reads your marked phrases, not a native one. Ask for few, and when you use ${SAY}, tell them to press record on the card.`;
+In a voice conversation they hear your marked phrases in the native voice too, and with ${SAY} the phrase after your instruction. Ask for few, and tell them to press record on the card.`;
 
 /** Names people call a language by, in English and in itself. */
 const names = new Map(

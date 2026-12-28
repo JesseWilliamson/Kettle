@@ -13,6 +13,7 @@ import { useSession, type Session } from "@/lib/sessions";
 import { toast } from "@/components/toaster";
 import { onTheirWay } from "@/lib/attachments";
 import { chatPad } from "@/lib/draw/pads";
+import { taughtIn } from "@/lib/speech/lesson";
 import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
@@ -143,6 +144,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                       question={m.question}
                       padKey={chatPad(view.chatId)}
                       chatId={view.chatId}
+                      taught={() => taughtIn(view.messages)}
                       answered={next?.answer}
                       drawing={sent.drawing && <MessageDrawing message={next} chatId={view.chatId} />}
                       plot={sent.plot && <MessagePlot message={next} chatId={view.chatId} />}

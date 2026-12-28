@@ -14,6 +14,7 @@ import { chatAvailable } from "@/lib/account";
 import { chatPad, goesAlong, usePad } from "@/lib/draw/pads";
 import { plots, takeAlong } from "@/lib/plot/drafts";
 import type { Session, SessionView } from "@/lib/sessions";
+import { taughtIn } from "@/lib/speech/lesson";
 import { useApp } from "@/lib/store";
 import { useVoice, voice } from "@/lib/voice";
 import { insert } from "@/lib/voice/words";
@@ -103,6 +104,7 @@ export function Composer({
     root: () => form.current,
     enabled: () => !disabled,
     chat: () => session.view.chatId ?? undefined,
+    taught: () => taughtIn(session.view.messages),
     // Here also after this box is gone: the draft belongs to the chat.
     put: (said: string) => {
       const el = box.current;
