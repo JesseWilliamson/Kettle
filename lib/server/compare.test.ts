@@ -61,7 +61,30 @@ describe("what they understood", () => {
     ["I don’t drink coffee with milk.", "i do not drink coffee with milk", "right"],
     ["It’s cold.", "it is cold", "right"],
     ["I can’t come.", "I cannot come", "right"],
-    ["I drink coffee with milk.", "I drink cofee with milk", "letters"],
+    // How they spell their own language is no business of a lesson.
+    ["I don’t drink water.", "I dont drink water", "right"],
+    ["I do not drink water.", "i dont drink water", "right"],
+    ["What’s your name?", "whats your name", "right"],
+    ["What is your name?", "whats your name", "right"],
+    ["We’re eating.", "were eating", "right"],
+    ["I’m well.", "im well", "right"],
+    ["I’d like a coffee.", "i would like a coffee", "right"],
+    ["I’d like a coffee.", "id like a coffee", "right"],
+    ["I’d better go home.", "I had better go home", "right"],
+    ["He’s eaten already.", "he has eaten already", "right"],
+    ["This is my mother’s house.", "this is my mothers house", "right"],
+    ["Here’s the coffee.", "heres the coffee", "right"],
+    ["Let’s go!", "lets go", "right"],
+    ["Goodbye, see you sometime.", "good bye, see you some time", "right"],
+    ["I live in Đà Nẵng and eat phở.", "i live in da nang and eat pho", "right"],
+    ["Das ist schön.", "das ist schon", "right"],
+    // Nobody here can tell a slip from another word.
+    ["I drink coffee with milk.", "I drink cofee with milk", "other"],
+    ["My house is big.", "my horse is big", "other"],
+    ["We eat.", "I eat", "other"],
+    ["I would like a coffee.", "I had a coffee", "other"],
+    ["Tomorrow I’m going to Hanoi.", "I’m going to Hanoi tomorrow", "other"],
+    ["The dog bites the man.", "the man bites the dog", "other"],
     // Worded differently: the teacher's to judge.
     ["I drink coffee with milk.", "I have milk coffee", "other"],
     ["Ich trinke Kaffee.", "ich trinke Kaffee", "right"],
@@ -78,8 +101,8 @@ describe("what they understood", () => {
   ])("%s · %s", (meaning, wrote, how) => expect(compareMeaning(meaning, wrote).how).toBe(how));
   it("shows what is in brackets, and never marks it as missing", () => {
     expect(compareMeaning("I drink water. (to her mother)", "I drink water").right).toBe("I drink water. (to her mother)");
-    const near = compareMeaning("I drink water. (to her mother)", "I drink watr");
-    expect([near.how, near.right, wrong(near)]).toEqual(["letters", "I drink water. (to her mother)", "watr→water letter"]);
+    const near = compareMeaning("I don’t drink water. (to her mother)", "I dont drink watr");
+    expect([near.how, near.right, wrong(near)], "only the word that may be another one").toEqual(["other", "I don’t drink water. (to her mother)", "watr→water letter"]);
   });
   it("keeps what they wrote", () => expect(compareMeaning("I don’t drink.", "I do not drink").parts.map((p) => p.text)).toEqual(["I", "do", "not", "drink"]));
 });
