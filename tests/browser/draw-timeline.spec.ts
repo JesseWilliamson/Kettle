@@ -29,7 +29,7 @@ test("typed: what was drawn and taken back goes along, once, and nobody reads it
   expect(turn.timeline.changes.map((c: any) => c.do)).toEqual(["add", "add", "remove"]);
   expect(turn.timeline.changes[0].ids).toEqual(turn.board.things.map((t: any) => t.id));
   expect(turn.timeline).not.toHaveProperty("said");
-  await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
   await ui.message.fill("And now?");
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(2);
