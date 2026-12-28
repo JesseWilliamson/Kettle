@@ -21,7 +21,7 @@ export const PanelButton = ({ className, ...props }: ComponentProps<typeof Butto
 /** One thing to set, on a card of several: what it is, what it does, and the choice. */
 export const SettingRow = ({ id, label, about, children }: { /** For what names or describes the choice: `id` + "-label", `id` + "-about". */ id?: string; label: string; about?: ReactNode; children?: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-[18px] py-4 max-sm:p-3.5">
-    <div className="min-w-0 flex-[1_1_240px]">
+    <div className="min-w-0 flex-[1_1_240px] max-sm:basis-[200px]">
       <p id={id && id + "-label"} className="text-sm font-[550]">
         {label}
       </p>

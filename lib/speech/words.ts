@@ -41,6 +41,13 @@ export function wordsMet(lang: string, words: WordView[]) {
   keep({ ...list, words: [...news.values(), ...kept], today: list.today + news.size });
 }
 
+/** Those that are here already. */
+export const wordsOf = (lang: string): WordView[] => store.getState()[lang]?.words ?? [];
+/** As it is said: "năm (year)" and "stehe … auf" have more in them. */
+export const spokenOf = (word: string) => word.replace(/\s*\([^)]*\)/g, "").replace(/\s*(?:…|\.\.\.)\s*/g, " ").trim();
+/** "1 word", "46 words". */
+export const countOf = (n: number) => `${n.toLocaleString("en")} word${n === 1 ? "" : "s"}`;
+
 /** `lang`: none asks for nothing. */
 export function useWords(lang?: string): WordList | undefined {
   useEffect(() => void (lang && loadWords(lang).catch(() => {})), [lang]);

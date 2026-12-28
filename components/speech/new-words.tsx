@@ -10,12 +10,11 @@ import { failure } from "@/lib/api";
 import type { Fresh, WordsChange } from "@/lib/schema/words";
 import { sayByItself } from "@/lib/speech/by-itself";
 import { playPhrase, useSpeaks } from "@/lib/speech/player";
-import { changeWords, useWords } from "@/lib/speech/words";
+import { changeWords, spokenOf, useWords } from "@/lib/speech/words";
 import { dirOf, ListenButton } from "./parts";
 import { usePhrases } from "./phrase";
 
-/** As it is said: "năm (year)" and "stehe … auf" have more in them. */
-const spoken = ({ word }: Fresh) => word.replace(/\s*\([^)]*\)/g, "").replace(/\s*(?:…|\.\.\.)\s*/g, " ").trim();
+const spoken = ({ word }: Fresh) => spokenOf(word);
 /** A pattern has a hole in it, and nothing to say. */
 const canSay = ({ kind }: Fresh) => kind !== "grammar";
 
