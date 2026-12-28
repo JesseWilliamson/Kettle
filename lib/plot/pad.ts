@@ -61,7 +61,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   });
 
   const history: History = { back: [], on: [] };
-  let merging: { key: string; at: number } | undefined;
+  let merging: { key: string; at: number; /** What could be done again before it. */ on: Step[] } | undefined;
   let count = 0;
   const steps = () => ({ canUndo: history.back.length > 0, canRedo: history.on.length > 0 });
 
@@ -73,15 +73,24 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     if (!(merge && merging?.key === merge && now - merging.at < TOGETHER_MS)) {
       history.back.push(stepOf(plot));
       if (history.back.length > MOST_STEPS) history.back.shift();
-    }
+      merging = merge ? { key: merge, at: now, on: history.on } : undefined;
+    } else merging!.at = now;
     history.on = [];
-    merging = merge ? { key: merge, at: now } : undefined;
     set({ plot: made, ...steps() });
     on.changed();
   }
   /** Moves the view, which is no step to undo. */
   function look(next: Partial<Pick<Plot, "view" | "box">>) {
     set({ plot: { ...get().plot, ...next } });
+    on.changed();
+  }
+  /** Takes back what is still going on, as if it had never been. */
+  function forget(key: string) {
+    const step = merging?.key === key && history.back.pop();
+    if (!step) return;
+    history.on = merging!.on;
+    merging = undefined;
+    set({ plot: seenAs(get().plot, { ...get().plot, ...step }), ...steps() });
     on.changed();
   }
   function travel(from: "back" | "on", to: "back" | "on") {
@@ -284,6 +293,8 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       if (slider !== undefined) reaching(row, slider);
       patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
     },
+    /** It wasn't meant: a finger that began on the slider scrolls the list. */
+    unslide: (id: string) => forget("slide " + id),
     act,
     /** A point is taken: the sliders it goes with stop, or it would run away from the hand. */
     grasp(id: string) {

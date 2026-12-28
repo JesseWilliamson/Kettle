@@ -951,6 +951,28 @@ test("copy the plot as an image", async ({ open }) => {
   expect(Math.min(...size)).toBeGreaterThan(400);
 });
 
+test("a finger that scrolls the list from a slider leaves its value, and one along it moves it", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  await plot.type("a=1", "y=ax", "b=2", "c=3", "d=4", "k=5");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (dx: number, dy: number) => {
+    const [x, y] = [box.x + box.width * 0.2, box.y + box.height / 2];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(0, -60);
+  await expect.poll(async () => (await slider.boundingBox())!.y).toBeLessThan(box.y - 20);
+  expect((await plot.rows())[0]).toBe("a=1");
+  await slider.scrollIntoViewIfNeeded();
+  Object.assign(box, await slider.boundingBox());
+  await swipe(box.width * 0.6, 0);
+  await expect.poll(async () => Number((await plot.rows())[0]!.slice(2))).toBeGreaterThan(4);
+});
+
 test("on a phone: typed with its own keys, over the chat, and done", async ({ open }) => {
   const { page, plot } = await start(open, { phone: true });
   const key = (name: string) => plot.keypad.getByRole("button", { name, exact: true }).tap();

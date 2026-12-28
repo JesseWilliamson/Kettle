@@ -194,6 +194,22 @@ test("a slider goes out to a value beyond its ends, and stays there when it is m
   expect(ends(3)).toEqual([0, 5]);
   expect((pad.store.getState().plot.rows[0] as Maths).slider).toBeUndefined();
 });
+test("a slide that wasn't meant leaves no trace, not even in what can be done again", async () => {
+  const { pad, latexes, read, id } = make("a=1", "y=x");
+  await read();
+  pad.setLatex(id(1), "y=2x");
+  pad.undo();
+  pad.settle();
+  pad.slide(id(0), -6.6);
+  pad.slide(id(0), -6.5);
+  pad.unslide(id(0));
+  expect(latexes()).toEqual(["a=1", "y=x"]);
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  // Without one going on it does nothing.
+  pad.unslide(id(0));
+  pad.redo();
+  expect(latexes()).toEqual(["a=1", "y=2x"]);
+});
 test("a point that is taken stops the sliders it goes with, and no others", async () => {
   const { pad, latexes, read, id } = make("(a,2)", "a=1", "b=1");
   await read();

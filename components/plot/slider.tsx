@@ -1,6 +1,7 @@
 "use client";
 
 // A number that is moved: its line, its ends, and how it plays.
+import { useRef } from "react";
 import { Pause, Play } from "lucide-react";
 import { minus, written } from "@/lib/plot/numbers";
 import type { Maths, Slider } from "@/lib/plot/state";
@@ -33,6 +34,8 @@ export function SliderLine({ row, value, name }: { row: Maths; value: number; na
   const { min, max, step } = slider;
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));
   const at = Math.min(max, Math.max(min, value));
+  /** The finger that is on it turned out to scroll the list. */
+  const scrolls = useRef(false);
   const end = (which: "min" | "max") => (
     <Pop
       name={`Slider for ${name}`}
@@ -64,9 +67,12 @@ export function SliderLine({ row, value, name }: { row: Maths; value: number; na
         max={max}
         step={by}
         value={at}
-        onPointerDown={() => (pad.settle(), pad.play(row.id, false), pad.lead(row.id))}
+        onPointerDown={() => ((scrolls.current = false), pad.settle(), pad.play(row.id, false), pad.lead(row.id))}
         onPointerUp={() => pad.settle()}
-        onChange={(e) => pad.slide(row.id, stepped(Number(e.target.value), slider))}
+        onPointerCancel={() => ((scrolls.current = true), pad.unslide(row.id))}
+        onTouchEnd={() => (scrolls.current = false)}
+        onTouchCancel={() => (scrolls.current = false)}
+        onChange={(e) => scrolls.current || pad.slide(row.id, stepped(Number(e.target.value), slider))}
       />
       {end("max")}
     </div>
