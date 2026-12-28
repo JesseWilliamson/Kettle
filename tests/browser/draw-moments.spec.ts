@@ -415,11 +415,11 @@ test("how much goes along is chosen with the keyboard, and stays", async ({ open
   const right = () => page.keyboard.press("ArrowRight", { delay: 50 });
   await right();
   await expect(level("Detailed")).toBeChecked();
-  await page.getByText("Up to 16 sharper pictures with a message").waitFor();
+  await page.getByText("Up to 16 pictures with a message").waitFor();
   await expect.poll(() => db.moments).toBe("detailed");
   await right();
   await expect(level("Off")).toBeChecked();
-  await page.getByText("The teacher sees only the finished whiteboard and calculator.").waitFor();
+  await page.getByText("No pictures. A short list of what you changed, and when, still goes to the teacher.").waitFor();
   await expect.poll(() => db.moments).toBe("off");
   db.fail["/v2/moments"] = { status: 503, error: "Try again in a moment." };
   await level("A few").click();

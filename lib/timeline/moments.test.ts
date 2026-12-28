@@ -103,6 +103,33 @@ test("a long time at work stays within the limits, and what was taken back wins"
   }
 });
 
+test("what Settings says that a minute of work and a full board cost is what they cost", () => {
+  for (const [lines, wrong, most] of [[8, 4, { few: 500, usual: 1100, detailed: 1900 }], [25, 3, { few: 1200, usual: 3100, detailed: 11_000 }]] as const) {
+    const work = atWork();
+    const said: ReturnType<typeof work.say> = [];
+    for (let i = 0; i < lines; i++) {
+      said.push(...work.say("So this one has to be equal to that."));
+      const [x, y] = [60 + Math.floor(i / 8) * 420, 100 + (i % 8) * 85];
+      for (const stroke of handwritten("3x + 5 = ", x, y)) work.write([stroke]), work.wait(150);
+      const last = work.write(handwritten("14", x + 210, y));
+      work.wait(2200);
+      if (i % wrong !== 1) continue;
+      said.push(...work.say("No, wait."));
+      work.erase(last);
+      work.wait(500);
+      work.write(handwritten("19", x + 210, y));
+      work.wait(2000);
+    }
+    for (const level of levels) {
+      const list = shots(choose(work.states.all(), said, LEVELS[level]), work.states.all(), LEVELS[level]);
+      const tokens = cost(list).reduce((a, b) => a + b);
+      // The words between the pictures are the rest: 200 to 600.
+      expect(tokens, level).toBeLessThan(most[level]);
+      expect(tokens, level).toBeGreaterThan(most[level] / 2 - 50);
+    }
+  }
+});
+
 test("undo pressed again and again is one act, and shows how it was before", () => {
   const work = atWork(handwritten("3x + 5 = 14", 0, 0));
   const strokes = work.write(handwritten("3x = 9", 0, 90));

@@ -613,7 +613,10 @@ is left out isn't told of.
   list prices of 28 December 2026 $0.002, $0.006 or $0.03 with Kimi, the usual model where
   OpenRouter is connected, and $0.005, $0.02 or $0.06 with Claude Opus. This counts a token for
   28 × 28 pixels, as Claude does; other makers may count pictures differently. Tried
-  with none of them yet: there was no key.
+  with none of them yet: there was no key. The figures in Settings are measured with simulated
+  handwriting, with the words between the pictures: about 450, 1,100 and 1,900 tokens for a
+  minute of work, and 1,200, 3,100 and 10,800 for a board that was filled in three. "Off" sends no
+  pictures, but the list stays.
 - **A small model reads handwriting** (`lib/timeline/reader.ts`, `lib/server/handwriting.ts`):
   only freehand, only in a voice conversation, 1.5 s after the pen stopped, one at a time. It
   gets the part of the board that has changed, before and after, and what it said last.
