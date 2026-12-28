@@ -232,14 +232,12 @@ recording is judged in the browser and stays there; the server gets the numbers
   The number for the whole phrase is added from five words on. The remark about
   tones goes away by itself when the judge fills `SpokenWord.tone`.
 - **No match.** Pronunciada sometimes takes a recording for another text and then
-  lowers every number. It did so with 8 of 29 recordings by two native speakers
-  (short Vietnamese phrases from Lingua Libre, December 2026), whatever the
-  loudness or the quiet around them, and the single sounds don't tell such a
-  mistake from a real one. Of one to six words cut out of two native Vietnamese
-  readings it missed 124 of 330, and none of 69 out of a French one: the language
-  seems to matter more than the length. So `isOther` (`lib/speech/scores.ts`) means no result:
-  the card and the summary show no numbers, nobody is told they were wrong, and
-  Claude reads that it is often the program's own mistake.
+  lowers every number, also for what natives say. Where the single sounds fit the
+  phrase after all, `lib/speech/doubt.ts` drops the doubt and gives the numbers of
+  the sounds ([SPEECH.md](SPEECH.md), "When the judge doubts"). What is left has no
+  result (`isOther` in `lib/speech/scores.ts`): the card and the summary show no
+  numbers, nobody is told they were wrong, and Claude reads that it can be the
+  program's own mistake.
 - **Not evidence.** `answeredExchanges` leaves these questions out, whatever came
   back, so neither the graph nor the memory nor a pathway counts them as a mistake
   or a gap. They can still belong to a piece of a pathway (`piece`, `shown`), but
@@ -268,7 +266,7 @@ a sentence back that has words they don't know.
 | `words.ts` | The list, how well each word is remembered, what is due |
 | `word-check.ts` | Whether they can be given a sentence |
 | `word-evidence.ts` | What an answer shows about each word |
-| `compare.ts`, `lib/speech/text.ts` | Comparing two sentences; finding the words of a list in one |
+| `compare.ts`, `pronouns.ts`, `lib/speech/text.ts` | Comparing two sentences, also with a subject pronoun more or less; finding the words of a list in one |
 
 **Which language.** Claude saves it with `learn_language`: when they say that they
 learn one, or say yes after it asked once. "No" and "stop" are saved too
@@ -299,16 +297,39 @@ isn't graded there. What isn't certain counts for nothing.
 
 | | Who judges | Understanding | Using |
 | --- | --- | --- | --- |
-| `understand`, `listen` | the app when it is worded alike, else Claude | right or wrong | |
+| `understand`, `listen` | the app when it says the same as the meaning, else Claude | right or wrong | |
 | `translate`, `gap` typed: right, a mark, a letter, the order | the app | right | right, or a slip on that word |
 | the same in other words, by hand, `own`, or typed in the chat | Claude, in `last_answer` | right, unless the word was wrong | right, a slip, or wrong |
 | `dictation`, `copy` | the app | | (the slip is noted) |
-| "Show answer" | the app | wrong for `understand` and `listen` | wrong for `translate` and `gap`, only for words that aren't known yet |
+| "Show answer", or a gap left empty | the app | wrong for `understand` and `listen` | wrong for `translate` and `gap`, only for words that aren't known yet |
 | said aloud | the browser | | (how clear it was) |
 
 `last_answer` comes with Claude's next question, so judging costs no extra round. It
-is ignored where the app has judged already. "Wrong" about a whole sentence doesn't
-take away words that were known: one hard sentence is no proof against them.
+is left out, or ignored, where the app has judged already. What they write in the chat
+counts only when it says how that went: a question about a word is no use of it. "Wrong"
+about a whole sentence doesn't take away words that were known: one hard sentence is no
+proof against them.
+
+What a sentence means they write in their own language, so nothing there is a mistake of
+spelling (`compareMeaning`). Short forms, apostrophes, marks left out and spaces make no
+difference, and neither does a note in brackets. For everything else, a single letter
+too, there is no verdict: nobody here can tell "coffe" from "horse" for "house". Claude
+hears which word it was.
+
+In the language itself a subject pronoun may be said or left out where the verb shows it
+(Spanish, Italian and others, `pronouns.ts`). In a gap a short word can have a wrong
+letter too, but not in Vietnamese, where that is another word. With a capital, a word is
+a name, which nobody has to know; in Vietnamese only when the meaning has it as well.
+
+**What they knew before.** `knows`, in `learn_language` and `last_answer`, puts words on
+the list as known (`o`). It can't do that to a word that is there already, nor to a
+sentence made of such words (`knewBefore`). Whoever said that they knew some or a good
+deal isn't stopped at words nobody has listed: sentences to understand may have any, and
+when they got one right, its words go on the list as understood, not as used. Claude reads
+which are still missing, and gives those in `knows`.
+
+A word is `new` until it was right once, then `learning`, and `known` when it lasts for
+three weeks. Its card shows a slip only when this answer made it.
 
 **Sentences.** `refuse` sends one back when it has words that are neither on the list
 nor in `new`, or more than three new ones (two from 30 words on). The answer names the
@@ -316,12 +337,21 @@ words, what to do, and words they know. It does so once in a reply; the next one
 shown whatever it has, and the note with their answer says what they hadn't met. Whoever
 knew some of the language before has a list with gaps: with `level: "some"` everything is
 let through until there are 100 words, then two unknown ones; with `"good"` nothing is
-checked. A sentence they wrote themselves never goes back.
+checked. A sentence they wrote themselves never goes back. Other right answers (`also`)
+that have too many unknown words are left out.
+
+It also goes back when there is nothing to find out (`isKnownAlready`): they have just had
+it and still see its answer, they got it right before in this chat, the message above the
+card shows it, or it is one new word whose meaning they are asked for, which stands on the
+card. To copy or to say it is allowed, and a set phrase that they had right, such as a
+greeting, may come back: there is no other sentence with it.
 
 **What Claude reads.** With the first message about the language, `<language>`: how much
 they knew, what for, their words (at most 400), what is shaky, what is due, how many new
-words today. After that `<words>`: new words to bring back (until each was used three
-times), what is due, and the count. The long one comes again after 60 messages, half a
+words today, and what is true of this language or accent alone (`OWN`). After that
+`<words>`: what they learn it for, new words to bring back (until each was used three
+times), what is due, and the count, or what to do when today's new words are used up. The
+long one comes again after 60 messages, half a
 day, or for another accent. A chat about something else gets one line in its first
 message, and whoever learns nothing gets none. Notes are stored as `context`, so old
 turns don't change and the prompt cache holds.
@@ -345,7 +375,7 @@ a `checked` event before Claude begins, and `words` says how the words stand.
 **Limits.** A sentence can be wrong, and only Claude can notice; the page shows theirs
 beside its own without a verdict where the app can't tell. Forms of Korean, Indonesian and
 Malay are known by their endings alone. Whether a sentence is natural isn't checked. In a
-voice conversation foreign words arrive garbled from speech recognition, so nothing said
+voice conversation speech recognition can mishear the language they learn, so nothing said
 there is evidence (`HEARING` in `writing.ts` is what Claude reads of it).
 
 ## Data shapes

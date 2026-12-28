@@ -39,7 +39,7 @@ function maths(page: Page, db: any, ui: any) {
       await ui.message.fill("Look");
       await ui.send.click();
       await expect.poll(() => db.turns.length).toBe(before + 1);
-      await page.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Stop reply" }).waitFor({ state: "detached" });
       return JSON.parse(gunzipSync(Buffer.from(db.turns.at(-1).drawing.scene, "base64")).toString());
     },
   };

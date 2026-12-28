@@ -2,6 +2,7 @@
 // the chance that a listener would accept a sound, a word or the phrase. Which
 // wrong sound was said is never known, so nothing here claims to.
 import type { Reading, Sound, SpokenWord } from "@/lib/schema/speech";
+import { isDoubted } from "./doubt";
 import { hasTones } from "./languages";
 
 /** From here on a listener would rather accept it. */
@@ -28,9 +29,9 @@ export function weakest({ words }: Reading): number {
 /** The language has tones, and nothing judged them. */
 export const tonesOpen = (lang: string, { words }: Reading) => hasTones(lang) && !words.some((w) => w.tone);
 /** Pronunciada couldn't match the recording to the phrase, and lowered every number
-    because of it. That can be its own mistake, so nobody is told a number or that
-    it was wrong. */
-export const isOther = ({ warnings }: Reading) => !!warnings?.some((w) => /reading of this text/i.test(w));
+    because of it; its sounds didn't fit either (doubt.ts). That can still be a
+    mistake, so nobody is told a number or that it was wrong. */
+export const isOther = ({ warnings }: Reading) => isDoubted(warnings);
 
 const quoted = (words: SpokenWord[]) => words.map((w) => "“" + w.text + "”").join(" and ");
 /** The result in one sentence. `before`: the reading before it, as only a word that has become clear is progress. */
