@@ -3,8 +3,8 @@
 // A number that is moved: its line, its ends, and how it plays.
 import { Pause, Play } from "lucide-react";
 import { minus, written } from "@/lib/plot/numbers";
-import { SLIDER, type Maths, type Slider } from "@/lib/plot/state";
-import { stepped } from "@/lib/plot/pad";
+import type { Maths, Slider } from "@/lib/plot/state";
+import { sliderOf, stepped } from "@/lib/plot/pad";
 import { cn } from "cn";
 import { Switch } from "@/components/ui/switch";
 import { Entry, numberOf, Pop, Tap, usePadState, usePlot } from "./parts";
@@ -29,7 +29,7 @@ export function PlayButton({ id }: { id: string }) {
 
 export function SliderLine({ row, value, name }: { row: Maths; value: number; name: string }) {
   const { pad } = usePlot();
-  const slider = row.slider ?? SLIDER;
+  const slider = sliderOf(row, value, usePadState((s) => s.reach[row.id]));
   const { min, max, step } = slider;
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));
   const at = Math.min(max, Math.max(min, value));

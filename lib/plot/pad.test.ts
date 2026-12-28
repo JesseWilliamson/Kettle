@@ -17,6 +17,7 @@ class Here {
   }
 }
 let createPad: typeof import("./pad").createPad;
+let sliderOf: typeof import("./pad").sliderOf;
 let stepped: typeof import("./pad").stepped;
 const open = new Set<{ close(): void }>();
 beforeEach(async () => {
@@ -24,7 +25,7 @@ beforeEach(async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal("requestAnimationFrame", (run: (now: number) => void) => setTimeout(() => run(performance.now()), 8));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-  ({ createPad, stepped } = await import("./pad"));
+  ({ createPad, sliderOf, stepped } = await import("./pad"));
 });
 afterEach(() => {
   open.forEach((p) => p.close());
@@ -167,6 +168,31 @@ test("a slider that plays runs between its ends, and is one step to undo", async
   expect(latexes()).toEqual(["a=1"]);
   pad.undo();
   expect(latexes()).toEqual(["a=0"]);
+});
+test("a slider goes out to a value beyond its ends, and stays there when it is moved back", async () => {
+  const { pad, latexes, read, id } = make("a=25", "(b,2)", "b=1", "c=25");
+  await read();
+  const ends = (i: number) => {
+    const { plot, readings, reach } = pad.store.getState();
+    const { min, max } = sliderOf(plot.rows[i] as Maths, readings[id(i)].slider!, reach[id(i)]);
+    return [min, max];
+  };
+  expect(ends(0)).toEqual([-10, 25]);
+  pad.slide(id(0), 22.6);
+  await read();
+  expect([latexes()[0], ends(0)]).toEqual(["a=22.6", [-10, 25]]);
+  pad.drag(id(1), -40, 2);
+  pad.drag(id(1), 5, 2);
+  await read();
+  expect([latexes()[2], ends(2)]).toEqual(["b=5", [-40, 10]]);
+  // It plays on from there, and doesn't jump.
+  pad.play(id(0));
+  await vi.waitFor(() => expect(latexes()[0]).not.toBe("a=22.6"));
+  expect(Number(latexes()[0].slice(2))).toBeGreaterThan(20);
+  // Ends that somebody has set stay, and none of this is stored.
+  pad.setSlider(id(3), { min: 0, max: 5 });
+  expect(ends(3)).toEqual([0, 5]);
+  expect((pad.store.getState().plot.rows[0] as Maths).slider).toBeUndefined();
 });
 test("a point that is taken stops the sliders it goes with, and no others", async () => {
   const { pad, latexes, read, id } = make("(a,2)", "a=1", "b=1");

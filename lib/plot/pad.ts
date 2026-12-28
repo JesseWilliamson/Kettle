@@ -28,6 +28,8 @@ export type PadState = {
   /** Too much is on it to be worked out. */
   stuck: boolean;
   playing: ReadonlySet<string>;
+  /** How far the sliders go whose ends nobody has set, once a value was beyond the usual ones. */
+  reach: Record<string, Slider>;
   canUndo: boolean;
   canRedo: boolean;
 };
@@ -41,7 +43,7 @@ const withRow = (plot: Plot): Plot => (plot.rows.length ? plot : { ...plot, rows
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function createPad(initial: Plot, on: { /** The person changed something. */ changed(): void; /** There is something new to paint. */ drawn(): void }) {
-  const store = createStore<PadState>(() => ({ plot: withRow(initial), readings: {}, wrong: {}, draws: new Set(), stuck: false, playing: new Set(), canUndo: false, canRedo: false }));
+  const store = createStore<PadState>(() => ({ plot: withRow(initial), readings: {}, wrong: {}, draws: new Set(), stuck: false, playing: new Set(), reach: {}, canUndo: false, canRedo: false }));
   const { getState: get, setState: set } = store;
   const work = new Work((read) => {
     if (read) {
@@ -158,6 +160,14 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   }
 
   // Sliders that play, and actions that go on ---------------------------------------------------------------------------------------------------------
+  /** A row's slider with its ends out at the value. They stay there: under a hand that goes back they would shrink. */
+  function reaching(row: Maths, value: number) {
+    const { reach } = get();
+    const slider = sliderOf(row, value, reach[row.id]);
+    const { min, max } = reach[row.id] ?? SLIDER;
+    if (!row.slider && (slider.min < min || slider.max > max)) set({ reach: { ...reach, [row.id]: slider } });
+    return slider;
+  }
   let frame = 0;
   let before = 0;
   const ways = new Map<string, { way: 1 | -1; /** Between its steps. */ at: number }>();
@@ -178,7 +188,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       const value = readings[row.id]?.slider;
       const name = readings[row.id]?.name;
       if (value === undefined || !name) return done.push(row.id), row;
-      const { min, max, step, time = 4, once } = { ...SLIDER, ...row.slider };
+      const { min, max, step, time = 4, once } = reaching(row, value);
       const own = ways.get(row.id) ?? { way: 1 as const, at: value >= max && once ? min : value };
       let at = own.at + (own.way * passed * (max - min)) / time;
       let { way } = own;
@@ -253,7 +263,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       history.back = [];
       history.on = [];
       merging = undefined;
-      set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, ...steps() });
+      set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, reach: {}, ...steps() });
     },
     clear() {
       pause();
@@ -268,8 +278,11 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     patch,
     setLatex: (id: string, latex: string) => patch<Maths>(id, { latex }, "type " + id),
     slide(id: string, value: number) {
-      const name = get().readings[id]?.name;
-      if (name) patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
+      const { name, slider } = get().readings[id] ?? {};
+      const row = find(id);
+      if (!name || row?.kind !== "maths") return;
+      if (slider !== undefined) reaching(row, slider);
+      patch<Maths>(id, { latex: `${nameLatex(name)}=${latexOf(value)}` }, "slide " + id);
     },
     act,
     /** A point is taken: the sliders it goes with stop, or it would run away from the hand. */
@@ -448,7 +461,9 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
           const [times, plus] = sliderLine(moves.by[by]);
-          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed((to[by] - plus) / times, row.slider))}` };
+          const value = allowed((to[by] - plus) / times, row.slider);
+          reaching(row, value);
+          return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(value)}` };
         }),
       }), "drag " + id);
     },
@@ -467,6 +482,8 @@ export type Pad = ReturnType<typeof createPad>;
 
 /** Where a slider can be that is taken along on the plot: between the ends that somebody gave it, and on its steps if it has some. */
 const allowed = (v: number, slider?: Slider) => (!slider ? v : slider.step ? stepped(v, slider) : Math.min(slider.max, Math.max(slider.min, v)));
+/** A slider as it is shown and as it plays. Ends that nobody has set go out to a value beyond them, as in Desmos: it would say another value, and lose it with the first touch. */
+export const sliderOf = (row: Maths, value: number, reach: Slider = SLIDER): Slider => row.slider ?? { min: Math.min(reach.min, value), max: Math.max(reach.max, value) };
 /** A value on the slider's steps, or on steps that read well for its length. */
 export function stepped(v: number, { min, max, step }: Pick<Slider, "min" | "max" | "step">) {
   const by = step ?? 10 ** Math.floor(Math.log10((max - min) / 100));
