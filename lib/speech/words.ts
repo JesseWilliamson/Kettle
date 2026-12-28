@@ -63,13 +63,13 @@ const made = new Map<string, { list: WordView[]; of: string; vocabulary: Vocabul
 function vocabulary(lang: string, list: WordView[]): Vocabulary {
   const had = made.get(lang);
   if (had?.list === list) return had.vocabulary;
-  const of = JSON.stringify(list.map((w) => [w.word, w.meaning, w.forms, w.kind]));
+  const of = JSON.stringify(list.map((w) => [w.word, w.meaning, w.forms, w.kind, w.status === "new"]));
   const now = { list, of, vocabulary: had?.of === of ? had.vocabulary : vocabularyOf(lang, list) };
   made.set(lang, now);
   return now.vocabulary;
 }
 const NONE: Vocabulary[] = [];
-/** What a reply can have forgotten phrases of. `taught`: "vi" or "vi es", what its chat
+/** What tells the forgotten phrases of a reply, and the new ones. `taught`: "vi" or "vi es", what its chat
     taught when it came. `question`: its card, which can introduce words. */
 export function useVocabulary(taught: string, question?: Question): Vocabulary[] {
   const langs = useLearnt(taught);

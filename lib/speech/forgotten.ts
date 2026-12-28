@@ -2,10 +2,10 @@
 // in bold, in italics or in quotation marks is one when every word of it is theirs:
 // on their list, or introduced by the reply's own card. The page looks for them, so
 // that older replies have them too. An English word must never be taken for one, so
-// what could be either is left alone.
+// what could be either is left alone. The same words tell which phrases are new.
 import type { Phrase } from "@/lib/schema/speech";
 import type { Fresh, WordView } from "@/lib/schema/words";
-import { spokenOf, type Token, tokens, withoutArticle } from "./text";
+import { cover, type Item, spokenOf, type Token, tokens, withoutArticle } from "./text";
 
 // English words that some other language has as well, spelt the same and meaning
 // something else: Spanish "once" is eleven. Those that mean the same, such as
@@ -34,7 +34,12 @@ export type Vocabulary = {
   sure: Set<string>;
   /** What whole entries mean. */
   means: Map<string, string>;
+  /** The whole entries that they have only just met. */
+  fresh: Set<string>;
+  items: Item[];
 };
+/** An entry as it is said, with its article and without. */
+const waysOf = (lang: string, entry: string) => [spokenOf(entry), withoutArticle(lang, spokenOf(entry))];
 const wholeOf = (parts: Token[]) => parts.map((t) => t.norm).join(" ");
 const marked = (word: string) => /[^\0-\x7f]/.test(word);
 
@@ -44,9 +49,9 @@ function add(to: Vocabulary, { word, meaning, forms = [] }: Pick<WordView, "word
   // Whoever learns English has nothing else than English words.
   const english = (word: string) =>
     lang !== "en" && !marked(word) && (word.length === 1 || !meaning || ENGLISH.has(word) || new RegExp(`\\b${word.replace(/\W/g, "\\$&")}\\b`, "i").test(meaning));
-  const written = (text: string) => [spokenOf(text), withoutArticle(lang, spokenOf(text))];
+  const itself = waysOf(lang, word);
   // The word itself last, so that it isn't explained as one of its forms.
-  for (const text of new Set([...forms.flatMap(written), ...written(word)])) {
+  for (const text of new Set([...forms.flatMap((form) => waysOf(lang, form)), ...itself])) {
     const parts = tokens(lang, text);
     if (!parts.length) continue;
     const whole = wholeOf(parts);
@@ -56,32 +61,47 @@ function add(to: Vocabulary, { word, meaning, forms = [] }: Pick<WordView, "word
       if (marked(norm)) to.sure.add(norm);
     }
     if (sure || parts.some(({ norm }) => !english(norm))) to.sure.add(whole);
-    if (meaning) to.means.set(whole, written(word).includes(text) ? meaning : `${spokenOf(word)}: ${meaning}`);
+    if (meaning) to.means.set(whole, itself.includes(text) ? meaning : `${spokenOf(word)}: ${meaning}`);
   }
 }
 export function vocabularyOf(lang: string, list: WordView[]): Vocabulary {
-  const made: Vocabulary = { lang, words: new Set(), sure: new Set(), means: new Map() };
+  const items = list.filter((w) => !w.kind).map(({ word, forms = [] }) => ({ key: word, texts: [...new Set([word, ...forms].flatMap((text) => waysOf(lang, text)))] }));
+  const made: Vocabulary = { lang, words: new Set(), sure: new Set(), means: new Map(), fresh: new Set(), items };
   // Those met last come first, and what they mean is what counts.
   for (const entry of [...list].reverse()) {
     if (entry.kind) pattern(made, entry.word);
     else add(made, entry);
+    if (entry.status === "new") isFresh(made, entry.word);
   }
   return made;
 }
+const isFresh = ({ lang, fresh }: Vocabulary, entry: string) => waysOf(lang, entry).forEach((text) => fresh.add(wholeOf(tokens(lang, text))));
 /** The words of a pattern stand beside English ones: "đang + verb". */
 const pattern = ({ lang, words, sure }: Vocabulary, text: string) => {
   for (const { norm } of tokens(lang, text)) if (marked(norm)) for (const to of [words, sure]) to.add(norm);
 };
 /** With what a reply's card introduces. There even a word like "son" is the other language's. */
 export function introducing(known: Vocabulary, fresh: Fresh[]): Vocabulary {
-  const made: Vocabulary = { lang: known.lang, words: new Set(known.words), sure: new Set(known.sure), means: new Map(known.means) };
+  const made: Vocabulary = { ...known, words: new Set(known.words), sure: new Set(known.sure), means: new Map(known.means), fresh: new Set(known.fresh) };
   for (const { word, as, meaning, kind } of fresh) {
     if (kind === "grammar") pattern(made, word);
     // Nobody has to learn a name, but a sentence can begin with one.
     else if (kind === "name") for (const { norm } of tokens(made.lang, as ?? word)) made.words.add(norm);
-    else add(made, { word, meaning, ...(as && { forms: [as] }) }, true);
+    else {
+      add(made, { word, meaning, ...(as && { forms: [as] }) }, true);
+      for (const text of [word, as ?? word]) isFresh(made, text);
+    }
   }
   return made;
+}
+/** Whether they have only just met a phrase, or something in it not at all. */
+export function isNew({ lang, text }: Phrase, all: Vocabulary[]): boolean {
+  const known = all.find((one) => one.lang === lang);
+  if (!known) return false;
+  const bare = withoutArticle(lang, text);
+  if ([text, bare].some((said) => known.fresh.has(wholeOf(tokens(lang, said))))) return true;
+  // Without a list nobody knows what they have met.
+  return known.items.length > 0 && cover(lang, bare, known.items).unknown.length > 0;
 }
 
 export type Forgotten = { phrase: Phrase; from: number; to: number };

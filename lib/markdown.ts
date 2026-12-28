@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import katex from "katex";
 import type { Proposition } from "@/lib/schema/graph";
 import type { Source } from "@/lib/schema/lookup";
-import { forgotten, type Vocabulary } from "@/lib/speech/forgotten";
+import { forgotten, isNew, type Vocabulary } from "@/lib/speech/forgotten";
 import { markAt, settled, unmarked } from "@/lib/speech/marks";
 
 export const citation = /\[\[(n_[A-Za-z0-9]{4,40})(?:\|[^\]\n]{0,200})?\]\]/g;
@@ -49,6 +49,7 @@ function math(tex: string, block: boolean) {
 let resolve: Resolve = () => undefined;
 let sources: Cited = {};
 let cited: string[] = [];
+let met: Vocabulary[] = [];
 const parser = new Marked({
   gfm: true,
   breaks: true,
@@ -104,6 +105,7 @@ const parser = new Marked({
       // Not a button element: those can't break across lines.
       renderer: ({ phrase: { lang, text, meaning } }: Tokens.Generic) =>
         `<span class="fa-say" data-say="" role="button" tabindex="0" aria-haspopup="dialog" lang="${esc(lang)}"` +
+        (isNew({ lang, text }, met) ? ' data-new=""' : "") +
         (/^(ar|he)$/.test(lang) ? ' dir="rtl"' : "") +
         (meaning ? ` title="${esc(meaning)}"` : "") +
         `>${esc(text)}</span>`,
@@ -170,13 +172,13 @@ export function arriving(text: string) {
   return code ? text : text.slice(0, half.index) + half[1] + half[2];
 }
 
-/** Makes phrases of what is stressed or quoted in a text and consists of `known` words.
+/** Makes phrases of what is stressed or quoted in a text and consists of words they have met.
     It is called for each part of the text, and for what is in a part after it. */
-function finding(known: Vocabulary[]) {
+function finding() {
   /** The words of a link lead somewhere else. */
   const linked = new WeakSet<Token>();
   const split = (text: string, stressed: boolean): Token[] | undefined => {
-    const found = forgotten(text, stressed, known);
+    const found = forgotten(text, stressed, met);
     if (!found.length) return;
     const plain = (from: number, to?: number) => {
       const part = text.slice(from, to);
@@ -197,11 +199,12 @@ function finding(known: Vocabulary[]) {
 export function render(text: string, lookup: Resolve, streaming = false, pages: Cited = {}, known: Vocabulary[] = []) {
   resolve = lookup;
   sources = pages;
+  met = known;
   cited = [];
   // The number of a page stands right at the claim.
   text = text.replace(web, (whole) => whole.trimStart());
   const source = streaming ? arriving(text.replace(/\[\[(?:[nw](?:_[A-Za-z0-9]*(?:\|[^\]\n]*)?\]?)?)?$/, "")) : text;
-  const html = String(parser.parse(source, known.length ? { walkTokens: finding(known) } : undefined))
+  const html = String(parser.parse(source, known.length ? { walkTokens: finding() } : undefined))
     .replaceAll("<table>", '<div class="fa-table"><table>')
     .replaceAll("</table>", "</table></div>");
   return { html: clean(html), cited: [...new Set(cited)] };
