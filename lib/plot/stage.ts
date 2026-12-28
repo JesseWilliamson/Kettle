@@ -40,7 +40,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   let mark: Mark | undefined;
   /** It goes away as soon as the pointer does. */
   let passing = false;
-  /** Those that a click has opened. They stay until another closes them. */
+  /** Those that a click has opened, of any curve. They stay until another closes them, or one on the paper all. */
   let opened: Mark[] = [];
   /** Just closed: it isn't shown again before the pointer has left it. */
   let shut: Mark | undefined;
@@ -308,13 +308,14 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const { lead } = store.getState();
     let known = fixed && markOf(fixed);
     let least = fixed ? fixed.away : NEAR.spot[k];
-    if (lead)
-      for (const { x, y } of spots()) {
-        const away = Math.hypot(across(s, x) - X, down(s, y) - Y);
-        if (away > least) continue;
-        least = away;
-        known = { x, y, row: lead, color: colorOf(lead), spot: true };
-      }
+    // Those of another curve that are open can be clicked too, which closes them.
+    const others = opened.filter((m) => !m.point && m.row !== lead);
+    for (const m of [...others, ...(lead ? spots().map(({ x, y }): Mark => ({ x, y, row: lead, color: colorOf(lead), spot: true })) : [])]) {
+      const away = Math.hypot(across(s, m.x) - X, down(s, m.y) - Y);
+      if (away > least) continue;
+      least = away;
+      known = m;
+    }
     if (known) return { known };
     const line = nearLine(layers, s, X, Y, NEAR.line[k]);
     return line ? { line } : {};
@@ -576,11 +577,13 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       if (next.plot !== last.plot || next.lead !== last.lead) want();
       // Put somewhere else, or something was typed. What a slider does that plays is neither.
       if ((!own && next.plot.view !== last.plot.view) || (next.plot.rows !== last.plot.rows && !next.playing.size)) halt();
-      // What was read off a curve belongs to it as it was, and to the one in hand. A point is looked up again.
-      const holds = (m: Mark) => !!m.point || (next.plot.rows === last.plot.rows && next.plot.settings === last.plot.settings && m.row === next.lead);
+      // What was read off a curve belongs to it as it was. A point is looked up again.
+      const holds = (m: Mark) => !!m.point || (next.plot.rows === last.plot.rows && next.plot.settings === last.plot.settings);
       if (!opened.every(holds)) opened = opened.filter(holds);
-      if (left && !holds(left)) left = undefined;
-      if (mark && !doing && !holds(mark)) put();
+      // What was opened stays when another curve is taken. What was only followed doesn't.
+      const inHand = (m: Mark) => !!m.point || (holds(m) && m.row === next.lead);
+      if (left && !inHand(left)) left = undefined;
+      if (mark && !doing && !inHand(mark)) put();
       soon();
     }),
   ];

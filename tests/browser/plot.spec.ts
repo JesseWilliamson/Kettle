@@ -118,13 +118,37 @@ test("places worth knowing are told exactly, and stay open until another click",
   await plot.move(-8, 6);
   await plot.move(Math.PI / 2, 1);
   await expect(plot.labels).toHaveText(["(π/2, 1)", "(π, 0)"]);
-  // They belong to the curve in hand. That of a point goes where the point goes.
+  // They stay when something else is taken, until what is typed changes. That of a point goes where the point goes.
   await plot.click(-5, -2);
   await plot.move(-8, 6);
-  await expect(plot.labels).toHaveText(["(−5, −2)"]);
+  await expect(plot.labels).toHaveText(["(−5, −2)", "(π, 0)"]);
   await plot.row(2).getByRole("slider").press("End");
   await expect(plot.labels).toHaveText(["(10, −2)"]);
   await plot.click(-8, 6);
+  await expect(plot.labels).toHaveCount(0);
+});
+
+test("what is open on one curve stays while another is read off", async ({ open }) => {
+  const { plot } = await start(open);
+  await plot.type("y=x^2-4", "y=-x");
+  await plot.shows(DARK.accent);
+  // What is worth knowing on a curve is worked out once it is in hand.
+  await plot.click(2.5, 2.25);
+  await plot.move(2, 0);
+  await expect(plot.readout).toHaveText("(2, 0)");
+  await plot.click(2, 0);
+  await plot.click(-6, 6);
+  await plot.move(0, 0);
+  await expect(plot.readout).toHaveText("(0, 0)");
+  await plot.click(0, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)", "(2, 0)"]);
+  // A click closes one, though its curve isn't in hand any more.
+  await plot.click(2, 0);
+  await plot.move(-8, -6);
+  await expect(plot.labels).toHaveText(["(0, 0)"]);
+  await plot.click(2, 0);
+  await plot.click(-8, -6);
   await expect(plot.labels).toHaveCount(0);
 });
 
