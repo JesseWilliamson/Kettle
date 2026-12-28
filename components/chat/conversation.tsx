@@ -7,6 +7,7 @@ import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
 import { OverPad } from "@/components/draw/panel";
+import { StopReading } from "@/components/voice/read-aloud";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
 import { toast } from "@/components/toaster";
@@ -28,6 +29,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   const [below, setBelow] = useState(false);
   const [flash, setFlash] = useState<string>();
   const over = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(36);
   const list = useRef<HTMLDivElement>(null);
   const count = view.messages.length;
   const last = view.messages[count - 1];
@@ -53,9 +55,10 @@ export function Conversation({ session, messageId }: { session: Session; message
     const el = scroller.current;
     if (!over.current || !el) return;
     const watch = new ResizeObserver(([entry]) => {
-      const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14) + "px";
-      if (el.style.getPropertyValue("--over") === room) return;
-      el.style.setProperty("--over", room);
+      const room = Math.max(36, Math.ceil(entry.contentRect.height) + 14);
+      if (el.style.getPropertyValue("--over") === room + "px") return;
+      el.style.setProperty("--over", room + "px");
+      setRoom(room);
       if (pinned.current && list.current) el.scrollTop = el.scrollHeight;
     });
     watch.observe(over.current);
@@ -164,6 +167,19 @@ export function Conversation({ session, messageId }: { session: Session; message
             })}
           </div>
         )}
+        {/* Over the end of the messages, and above what voice says. */}
+        <div className="sticky bottom-[calc(var(--over,36px)+20px)] z-2 mx-auto h-0 w-[min(760px,calc(100%-40px))] max-sm:w-[calc(100%-28px)]">
+          {below && (
+            <button
+              className="absolute left-1/2 grid size-9 -translate-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+              onClick={scrollDown}
+              aria-label="Scroll to latest message"
+            >
+              <ArrowDown className="size-[17px]" />
+            </button>
+          )}
+          <StopReading scroller={scroller} room={room} className="absolute right-0 -translate-y-1/2" />
+        </div>
       </div>
       <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">
         <div className="absolute inset-x-0 bottom-full bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-b before:from-transparent before:to-background">
@@ -171,15 +187,6 @@ export function Conversation({ session, messageId }: { session: Session; message
             <VoiceNotes />
           </div>
         </div>
-        {below && (
-          <button
-            className="absolute -top-[74px] left-1/2 z-2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
-            onClick={scrollDown}
-            aria-label="Scroll to latest message"
-          >
-            <ArrowDown className="size-[17px]" />
-          </button>
-        )}
         <Composer
           session={session}
           view={view}

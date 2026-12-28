@@ -24,6 +24,7 @@ import type { Word } from "./schema/timeline";
 import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
 import { pointedAway } from "./timeline/pointer";
 import { messageSent } from "./timeline/reader";
+import { voice } from "./voice";
 
 export type LocalMessage = ChatMessage & {
   /** Stable React key while the server id is still unknown. */
@@ -220,6 +221,8 @@ export class Session {
   }
 
   private begin(user: LocalMessage, turn: ChatTurn, patch: Partial<SessionView> = {}, spoken = false, words?: Word[]) {
+    // Who writes has moved on from the reply that is read aloud. What was said just before that began is only sent now.
+    if (!spoken) voice.stopReading();
     const pad = chatPad(this.view.chatId);
     newTurn();
     pointedAway();

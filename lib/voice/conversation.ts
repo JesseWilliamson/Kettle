@@ -4,12 +4,12 @@
 // tests without a browser. See cloud/VOICE.md.
 import type { Question } from "@/lib/schema/chat";
 import type { Word } from "@/lib/schema/timeline";
-import { createReader, type NameOf, sayQuestion, type Sentence } from "./aloud";
+import { createReader, type NameOf, type Sentence } from "./aloud";
 import type { VoiceEnvironment } from "./dictation";
 import { createHearing, createOverhearing } from "./hearing";
 import type { Mic } from "./mic";
 import { RATE } from "./pcm";
-import { createPhrasing } from "./phrasing";
+import { AHEAD, createPhrasing } from "./phrasing";
 import { refuses, type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
 import { createTimes } from "./when";
 import { isEcho, unfinished } from "./words";
@@ -55,8 +55,6 @@ const WORDLESS_MS = 12_000;
 const BEFORE_MS = 700;
 /** Quiet after its own voice, before it listens. */
 const BREATH_MS = 250;
-/** Sentences whose maths is put in words before they are due. */
-const AHEAD = 3;
 /** Nobody said anything for this long: it ends. */
 export const FORGOTTEN_MS = 10 * 60_000;
 
@@ -332,9 +330,7 @@ export function createConversation(
     queue.push(...reader.read(reply.text, !reply.streaming));
     if (!reply.streaming && !finished) {
       finished = true;
-      queue.push(...reader.unplaced(reply.shown));
-      if (reply.failed) queue.push({ said: "That reply couldn’t be finished." });
-      else if (reply.question) queue.push(...sayQuestion(reply.question, partner.nameOf));
+      queue.push(...reader.ending(reply));
     }
     readOn();
   }
@@ -518,6 +514,8 @@ export function createConversation(
     },
     level: () => mic?.level(),
     reading: () => phase === "speaking",
+    /** Whether some of this reply is still to be read. */
+    reads: (key?: string) => !!key && key === seen && (!!reader || !!queue.length || reading !== undefined),
   };
 }
 export type Conversation = ReturnType<typeof createConversation>;

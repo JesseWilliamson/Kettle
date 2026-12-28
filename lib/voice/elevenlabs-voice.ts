@@ -8,7 +8,7 @@
 import { createPasses } from "./passes";
 import { type Sound, SOUND_RATE } from "./sound";
 import type { VoicePass } from "@/lib/schema/voice";
-import { type Speaker, type Trouble, troubleOf, VoiceTrouble } from "./types";
+import { type Speaker, SPENT_MS, type Trouble, troubleOf, VoiceTrouble } from "./types";
 
 /** It phrases long formulas better than Flash v2.5, for the same price. */
 const MODEL = "eleven_v4_turbo";
@@ -63,7 +63,7 @@ export function elevenSpeaker({
 }): Speaker {
   const passes = createPasses(pass, ({ id }) => used(id, 0));
   let line: Line | undefined;
-  let current: { sentence: Sentence; since: number; settle: (read: boolean) => void; fail: (e: unknown) => void } | undefined;
+  let current: { sentence: Sentence; since: number; sounds?: () => void; settle: (read: boolean) => void; fail: (e: unknown) => void } | undefined;
   let ticking: ReturnType<typeof setInterval> | undefined;
   /** This sentence was tried on another connection already. */
   let again = false;
@@ -143,7 +143,12 @@ export function elevenSpeaker({
     if (!current) {
       if (now - mine.usedAt > IDLE_MS) return hangUp();
     } else {
-      const { sentence, since, settle } = current;
+      const { sentence, since, sounds, settle } = current;
+      // The sentences before it are over, so what is still to be played is this one.
+      if (sounds && sound.now() < mine.until) {
+        current.sounds = undefined;
+        sounds();
+      }
       const played = !!mine.soundAt && sound.now() >= mine.until;
       if (mine.soundAt && !sound.runs() && now - mine.soundAt > 2_000) return lost("down");
       const quiet = played && now - Math.max(since, mine.soundAt) > QUIET_MS && sound.now() >= mine.until + QUIET_MS / 1000;
@@ -178,7 +183,7 @@ export function elevenSpeaker({
     unlock: () => sound.unlock(),
     prepare: () => void (line || call()),
     drop: passes.drop,
-    say(text) {
+    say(text, sounds) {
       const first = line?.sentences[0];
       again = false;
       const sentence = first?.text === text ? first : add(text);
@@ -187,7 +192,7 @@ export function elevenSpeaker({
           current = undefined;
           end();
         };
-        current = { sentence, since: Date.now(), settle: (read) => over(() => resolve(read)), fail: (e) => over(() => reject(e)) };
+        current = { sentence, since: Date.now(), sounds, settle: (read) => over(() => resolve(read)), fail: (e) => over(() => reject(e)) };
       });
     },
     next(text) {
@@ -203,12 +208,14 @@ export function elevenSpeaker({
 }
 
 /** Reads with one voice, and with the other from where that fails until the
-    next conversation, so that a reply is never cut short. */
+    next conversation or reply that is asked for, so that none is cut short. */
 export function speakerWithFallback(first: Speaker, second: Speaker, switched: (why: Trouble) => void): Speaker {
   let failed = false;
+  /** Until then it would only be refused again, and `switched` was told. */
+  let spentUntil = 0;
   return {
     unlock() {
-      failed = false;
+      failed = Date.now() < spentUntil;
       first.unlock();
       second.unlock();
     },
@@ -216,16 +223,18 @@ export function speakerWithFallback(first: Speaker, second: Speaker, switched: (
     drop: () => first.drop?.(),
     next: (text) => void (failed || first.next?.(text)),
     done: () => first.done?.(),
-    async say(text) {
+    async say(text, sounds) {
       if (!failed)
         try {
-          return await first.say(text);
+          return await first.say(text, sounds);
         } catch (e) {
+          const why = troubleOf(e);
           failed = true;
+          if (why === "limit" || why === "budget") spentUntil = Date.now() + SPENT_MS;
           first.stop();
-          switched(troubleOf(e));
+          switched(why);
         }
-      return second.say(text);
+      return second.say(text, sounds);
     },
     stop() {
       first.stop();

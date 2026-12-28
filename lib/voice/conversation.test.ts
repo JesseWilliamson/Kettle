@@ -533,6 +533,21 @@ test("a reply waits while a phrase is heard, and goes on at the sentence it stop
   expect(phase()).toBe("listening");
 });
 
+test("it knows which reply it still has to read, so that nobody hears that twice", async () => {
+  const { t, pass, answer, phase, conversation } = setUp();
+  await pass(500);
+  expect(conversation.reads(undefined)).toBe(false);
+  answer({ text: "One thing. Two things.", streaming: false });
+  expect([conversation.reads("r1"), conversation.reads("r0")]).toEqual([true, false]);
+  const giveBack = conversation.lend(conversation.reads("r1"));
+  expect(conversation.reads("r1"), "what borrowed the voice reads it").toBe(false);
+  await pass(1000);
+  giveBack();
+  await pass(3000);
+  expect(t.said).toEqual(["One thing."]);
+  expect(phase()).toBe("listening");
+});
+
 test("a reply isn't read on once the person records", async () => {
   const { t, pass, answer, phase, conversation } = setUp();
   await pass(500);

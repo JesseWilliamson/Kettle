@@ -54,6 +54,17 @@ export function controls(page: Page) {
 }
 export type Controls = ReturnType<typeof controls>;
 
+/** Replies that are read aloud. `under`: one of them. */
+export const reading = (page: Page) => ({
+  read: (under: Locator) => under.getByRole("button", { name: "Read aloud" }),
+  /** The same button, while it is read. */
+  stop: (under: Locator) => under.getByRole("button", { name: "Stop reading" }),
+  /** What stops it where that button is out of reach. */
+  pill: page.getByRole("button", { name: "Stop reading" }).and(page.locator(":not(article *)")),
+  /** Hook: `data-reading` on the button is "preparing" until the voice can be heard, then "speaking". */
+  sounds: page.locator("article [data-reading=speaking]"),
+});
+
 /** Dictation and conversations. */
 export const voice = (page: Page) => {
   const recording = page.getByRole("group", { name: "Dictation", exact: true });

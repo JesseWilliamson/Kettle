@@ -21,6 +21,8 @@ export class VoiceTrouble extends Error {
 }
 /** The service won't do it for now, whatever the connection is like. */
 export const refuses = (code?: Trouble) => code === "down" || code === "limit" || code === "budget";
+/** A limit isn't raised soon: for this long nobody asks again (ms). */
+export const SPENT_MS = 60 * 60_000;
 export const troubleOf = (e: unknown): Trouble => (e instanceof VoiceTrouble ? e.code : "service");
 
 /** One stretch of speech on its way to becoming text. */
@@ -61,8 +63,9 @@ export type Speaker = {
   /** Lets sound play later. Call it in a tap, which phones insist on. */
   unlock(): void;
   /** Reads a sentence. True once it was read to its end, false when stopped;
-      rejects when it can't read at all. */
-  say(text: string): Promise<boolean>;
+      rejects when it can't read at all. `sounds` is called when it can be heard:
+      a voice that is made elsewhere takes a moment. */
+  say(text: string, sounds?: () => void): Promise<boolean>;
   stop(): void;
   // For voices that are made elsewhere. They read a reply as one piece, so that
   // it sounds like one, and are paid by the letter, so they get little ahead.

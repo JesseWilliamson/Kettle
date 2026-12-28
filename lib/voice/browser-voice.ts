@@ -29,7 +29,7 @@ export function browserSpeaker(synth: SpeechSynthesis, Utterance: typeof SpeechS
   let stopNow: (() => void) | undefined;
   // Kept here: Chrome drops an utterance nobody holds, and its end with it.
   let current: SpeechSynthesisUtterance | undefined;
-  function one(text: string): Promise<boolean> {
+  function one(text: string, sounds?: () => void): Promise<boolean> {
     return new Promise((resolve, reject) => {
       const utterance = (current = new Utterance(text));
       const voice = bestVoice(synth.getVoices(), language);
@@ -44,6 +44,7 @@ export function browserSpeaker(synth: SpeechSynthesis, Utterance: typeof SpeechS
       let timer = setTimeout(() => over(() => (synth.cancel(), reject(new VoiceTrouble("mute")))), START_MS);
       utterance.onstart = () => {
         clearTimeout(timer);
+        sounds?.();
         // Now and then the end is never reported.
         timer = setTimeout(() => over(() => (synth.cancel(), resolve(true))), 4_000 + text.length * 150);
       };
@@ -60,8 +61,8 @@ export function browserSpeaker(synth: SpeechSynthesis, Utterance: typeof SpeechS
       synth.cancel();
       synth.speak(silent);
     },
-    async say(text) {
-      for (const piece of shortPieces(text)) if (!(await one(piece))) return false;
+    async say(text, sounds) {
+      for (const [i, piece] of shortPieces(text).entries()) if (!(await one(piece, i ? undefined : sounds))) return false;
       return true;
     },
     stop() {

@@ -18,6 +18,7 @@ import { SentDrawing } from "@/components/draw/picture";
 import { TaughtBoard } from "@/components/draw/taught";
 import { continueDrawing, continuePlot } from "@/lib/draw/reopen";
 import { partsOf } from "@/lib/schema/chat";
+import { ReadAloud } from "@/components/voice/read-aloud";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { SentFiles } from "./attachments";
 import { AddedToGraph } from "./added";
@@ -27,9 +28,9 @@ import { LookingUp, shimmer, Steps } from "./steps";
 
 const frame =
   "group/message scroll-m-20 rounded-xl data-highlight:animate-flash data-highlight:outline-6 data-highlight:outline-transparent";
-/** Shown on hover, and always under the latest reply and on touch screens. */
+/** Shown on hover, and always under the latest reply, under one that is read aloud, and on touch screens. */
 const actions =
-  "flex flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 [@media(hover:none)]:opacity-100";
+  "flex flex-wrap items-center gap-1 opacity-0 transition-opacity duration-[140ms] group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-data-reading:opacity-100 [@media(hover:none)]:opacity-100";
 const footer = "-mt-0.5 flex min-h-[30px] flex-wrap items-center gap-x-2";
 /** When it was sent. The whole date is there when one points at it. */
 const Sent = ({ at }: { at: string }) => (
@@ -219,6 +220,7 @@ export function Message({
                 {copied ? <Check /> : <Copy />}
               </Button>
             )}
+            <ReadAloud message={message} className={smallIcon} />
             {message.usd !== undefined && message.usd > 0 && (
               <small className="ml-1 text-xs text-faint tabular-nums" title="Estimated cost of this reply">
                 {message.model && modelName(message.model) ? modelName(message.model) + " · " : ""}${message.usd < 0.01 ? "<0.01" : message.usd.toFixed(2)}</small>

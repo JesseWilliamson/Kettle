@@ -1,6 +1,7 @@
-# Voice: dictation and conversations
+# Voice: dictation, conversations and reading aloud
 
-Two ways to talk, both in the message box (`lib/voice`, `components/voice`):
+Two ways to talk, both in the message box, and one to listen (`lib/voice`,
+`components/voice`):
 
 - **Dictation.** The microphone in the message box, and the one in a question
   card's own box. The words go in at the caret, to be read and edited. Nothing is
@@ -12,6 +13,8 @@ Two ways to talk, both in the message box (`lib/voice`, `components/voice`):
   three dots ends it. Talking over it, or a tap on the box, interrupts. What is
   said and answered are ordinary messages, so typing, attaching, drawing and
   answering on a card work as always.
+- **Read aloud.** The speaker under every reply, old or new, reads that reply from
+  its start, with the voice of a conversation. While it does, the button says Stop.
 
 Ctrl/⌘+Shift+M starts and finishes dictation where the focus is. In a
 conversation it closes and opens the microphone.
@@ -22,6 +25,34 @@ One thing at a time, in one tab at a time: the newest tab gets the microphone.
 Leaving the chat ends a conversation (a reply under way goes on) and writes
 dictation into that chat's draft. So does a phone hiding the page. Signing out or
 closing the page throws it away. Ten minutes without a word end a conversation.
+
+A reply that is read aloud stops for all of that too: leaving the chat, a phone hiding
+the page, signing out, voice in another tab. So it does for its button, Esc (anywhere
+in the chat, unless a menu or a dialog there needs the key), another reply's button,
+dictating, starting a conversation, and sending a message. A desktop tab that is only
+out of sight reads on.
+
+## Reading one reply
+
+`voice.read` starts it in the click itself, because browsers let no sound play
+otherwise. `reading.ts` goes from one sentence to the next. What is said comes from
+`aloud.ts` as in a conversation: a question with its options, a diagram by its name.
+
+- **The button** (`components/voice/read-aloud.tsx`): its dots pulse until the voice
+  can be heard and move while it reads. A long reply is read from its top while the
+  button is at its end, so while that is scrolled out of sight a second one stands
+  above the message box, and in the header of a pad that covers the chat. There is no
+  button while a reply is still being written, for a picture on its own, and where the
+  browser has no voice.
+- **During a conversation** the conversation waits, with its microphone closed so that
+  it can't hear the voice (`voice.lend`). Afterwards it goes on at the sentence it
+  stopped at, or listens. The button of the very reply it is reading starts that from
+  the top instead, and what the conversation had left of it is dropped.
+- **Others that play or record** on the page borrow the voice with `voice.lend` too,
+  and give it what stops them: there is one of them at a time.
+- **Not covered:** the app can't tell whether an interactive page makes a sound, as it
+  runs in a sandbox. The sentence being read isn't marked in the text: rendered text
+  doesn't know where in the reply it came from, and a mark looks torn across formulas.
 
 ## Whose turn it is
 
@@ -68,7 +99,8 @@ note says so quietly. Where there is neither, the buttons aren't there.
   and times that can't be are replaced by when the words came. Not tried with the real service.
 - **Reading** (`elevenlabs-voice.ts`): one connection for a reply, so it sounds like
   one piece, opened when the service says that the person has finished, and at the
-  latest when the message is sent. A pass takes 0.2-0.6 s, connecting 0.3 s and
+  latest when the message is sent. For Read aloud it is opened by the click, so all of
+  the following comes before the first word. A pass takes 0.2-0.6 s, connecting 0.3 s and
   loading the voice 0.8 s; after that a sentence sounds 0.3 s after it is sent
   instead of 1.3 s. A line that is open and not used costs nothing and is hung up
   after a minute. One sentence is
@@ -108,7 +140,10 @@ Sound is $0.22 an hour, $0.05 more with key terms, and reading $0.04 per 1,000 c
 (`VOICE_RATES` in `lib/server/usage.ts`). Both go into the same monthly budget as the model
 (`AI_MONTHLY_USD`), and Settings → Usage & limits shows the voice's part. When the
 budget is used up there is no pass: the browser listens and reads from the next
-sentence on, and a note says why. A connection that is open is never cut for it.
+sentence on, and a note says why. For an hour after that the page doesn't ask again. A
+connection that is open is never cut for it. Read aloud costs the same as a reply read in
+a conversation, each time: 2,000 characters are $0.08. Sentences that aren't reached
+aren't paid, except the one after the sentence it is stopped in.
 
 The server doesn't see the sound or the text, so the page says what each pass was
 used for (`lib/voice/used.ts`): seconds of sound or characters sent, also when the
