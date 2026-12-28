@@ -98,13 +98,12 @@ test("Unlisted emails and anonymous requests never contact Neon", async () => {
   assert.match(loginPage, says.closed);
   assert.doesNotMatch(loginPage, /create an account|a@b[.]test|ALLOWED_ACCOUNTS/i);
   for (const email of ["unknown@b.test", "a+extra@b.test", "a@b.test.example"]) {
-    for (const path of ["/auth/code", "/auth/verify", "/auth/social"]) {
-      const result = await call(path, { email, otp: "123456", provider: "google" });
+    for (const path of ["/auth/code", "/auth/verify"]) {
+      const result = await call(path, { email, otp: "123456" });
       assert.equal(result.statusCode, 403);
       assert.equal(result.cookies, undefined);
     }
   }
-  assert.equal((await call("/auth/social", {provider:"google"})).statusCode, 403);
   for (const path of ["/v1/session", "/v1/notes-key", "/v1/vault", "/v2/manifest", "/v2/commit", "/v2/agents", "/v2/chats", "/v2/graph", "/v2/graph/import"]) {
     assert.equal((await call(path, path === "/v1/session" ? undefined : {}, {}, [])).statusCode, 401);
   }
@@ -216,7 +215,7 @@ test("Social sign-in uses fixed callbacks, a trusted Neon URL and HttpOnly cooki
   const page = html(await call("/auth/login"));
   for (const provider of ["google", "github"]) {
     assert.match(page, new RegExp("continue with " + provider, "i"));
-    const res = await call("/auth/social", { provider, email: "a@b.test", callbackURL: "https://evil.invalid" });
+    const res = await call("/auth/social", { provider, callbackURL: "https://evil.invalid" });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(JSON.parse(res.body), {url: socialInit});
     const req = calls.at(-1)[1];
@@ -234,7 +233,7 @@ test("Social sign-in uses fixed callbacks, a trusted Neon URL and HttpOnly cooki
   assert.equal((await call("/auth/social")).statusCode, 405);
   try {
     socialUrl = "https://evil.invalid/neondb/auth/sign-in/social/init?token=fake";
-    assert.equal((await call("/auth/social", {provider:"github",email:"a@b.test"})).statusCode, 503);
+    assert.equal((await call("/auth/social", {provider:"github"})).statusCode, 503);
   } finally { socialUrl = socialInit; }
 });
 
@@ -244,14 +243,14 @@ test("OAuth callback binds the challenge and redirects without leaking the verif
     requestContext: {http:{method:"GET"}},
   });
   const key = "neon_auth_session_verifier=";
-  for (const r of [
-    await back(key + "ok", []), await back("error=access_denied"),
-    await back(key + "ok&" + key + "no"), await back(key + "expired"),
-    await back(key + "unverified"), await back(key + "different-id"),
-    await back(key + "wrong-email"),
+  for (const [r, why] of [
+    [await back(key + "ok", []), "oauth"], [await back("error=access_denied"), "oauth"],
+    [await back(key + "ok&" + key + "no"), "oauth"], [await back(key + "expired"), "oauth"],
+    [await back(key + "unverified"), "unlisted"], [await back(key + "different-id"), "unlisted"],
+    [await back(key + "wrong-email"), "unlisted"],
   ]) {
     assert.equal(r.statusCode, 303);
-    assert.equal(r.headers.location, "/auth/login?error=oauth");
+    assert.equal(r.headers.location, "/auth/login?error=" + why);
     assert.deepEqual(r.cookies, []);
   }
   const res = await back(key + "ok&next=https://evil.invalid", [challenge, "__Secure-neon-auth.session_token=prior"]);

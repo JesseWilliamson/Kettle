@@ -40,10 +40,9 @@ export const startSocial = open(async (request) => {
   if (!ready()) return json(503);
   const input = await body(request);
   if (!input) return json(413);
-  const { provider, email } = input;
+  const { provider } = input;
   if (!["google", "github"].includes(provider)) return json(400);
-  // This only filters requests. The callback independently verifies Neon's identity.
-  if (!listed(normalizeEmail(email))) return json(403);
+  // Who they are is only known, and checked, when they come back (finishSocial).
   const { auth, cookies } = neon(request.headers);
   const callbackURL = originOf(request) + "/auth/callback";
   const { data, error } = await auth.signIn.social({
@@ -69,7 +68,7 @@ export const startSocial = open(async (request) => {
 
 /** Where Google or GitHub sign-in comes back to. */
 export async function finishSocial(request: Request) {
-  const failed = () => redirect("/auth/login?error=oauth");
+  const failed = (why = "oauth") => redirect("/auth/login?error=" + why);
   try {
     if (!ready()) return json(503);
     const params = new URL(request.url).searchParams;
@@ -86,7 +85,9 @@ export async function finishSocial(request: Request) {
     const { data, error } = await auth.getSession({
       query: { disableCookieCache: "true", neon_auth_session_verifier: verifiers[0] } as any,
     });
-    if (error || !allowedUser(data?.user) || !hasSession(cookies)) return failed();
+    // Someone Neon knows and we don't. No session is handed on.
+    if (!error && data?.user && !allowedUser(data.user)) return failed("unlisted");
+    if (error || !data?.user || !hasSession(cookies)) return failed();
     return redirect("/", cookies);
   } catch {
     return failed();

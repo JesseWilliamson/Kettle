@@ -53,33 +53,22 @@ for (const provider of ["google", "github"] as const)
     const sent = await answer(page, "/auth/social", 200, { url: site.origin + "/health?" + provider }, until);
     const name = provider === "google" ? "Continue with Google" : "Continue with GitHub";
 
-    // It can't go without the address: it says so at the field.
-    await press(page, name);
-    await expect(field(page)).toBeFocused();
-    await field(page).fill("not an address");
-    await press(page, name);
-    expect(await field(page).evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
-    expect(asked).toEqual([]);
-
-    await field(page).fill(email);
+    // It needs no address.
     await press(page, name);
     await expect(says(page)).toHaveText("Opening sign-in…");
     now();
     await page.waitForURL("**/health?" + provider);
-    expect(sent).toEqual([{ provider, email }]);
+    expect(sent).toEqual([{ provider }]);
   });
 
 test("says why it didn't work, and lets one try again", async ({ visit }) => {
   // The browser reports every refused request itself.
   const { page } = await visit("/auth/login", { allowErrors: [/Failed to load resource/] });
   await field(page).fill(email);
-  const why = page.getByText("it is checked against the list of people who were added");
-  await expect(why).toBeVisible();
   const place = () => page.getByRole("button", { name: "Continue with GitHub" }).boundingBox();
   const before = await place();
 
   for (const [status, words] of [
-    [403, "Sign-in is limited to approved accounts."],
     [500, "Could not start sign-in. Try again or use an email code."],
   ] as const) {
     await answer(page, "/auth/social", status);
@@ -96,8 +85,7 @@ test("says why it didn't work, and lets one try again", async ({ visit }) => {
     await press(page, "Email me a code");
     await expect(says(page)).toHaveText(words);
   }
-  // What went wrong stands where the explanation was, and moves nothing.
-  await expect(why).toBeHidden();
+  // What went wrong stands under the field, and moves nothing.
   expect(await place()).toEqual(before);
   await expect(field(page)).toHaveValue(email);
 
@@ -132,8 +120,10 @@ test("a lost connection is no dead end", async ({ visit }) => {
 });
 
 test("coming back after a refusal by Google or GitHub, or with the Back button", async ({ visit, site }) => {
-  const { page } = await visit("/auth/login?error=oauth");
-  await expect(says(page)).toHaveText("Sign-in didn’t finish. Try again or use an email code.");
+  const { page } = await visit("/auth/login?error=unlisted");
+  await expect(says(page)).toHaveText("That account isn’t on the list. Use the one you were added with.");
+  await page.goto(site.origin + "/auth/login?error=oauth");
+  await expect(says(page)).toHaveText("Sign-in didn’t finish. Use the account you were added with, or an email code.");
   // Loading the page again doesn't say it again.
   expect(page.url()).toBe(site.origin + "/auth/login");
 

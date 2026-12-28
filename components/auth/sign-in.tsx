@@ -6,7 +6,7 @@ import { SignInForm } from "./sign-in-form";
 
 export const signInMetadata = () => frontMetadata("/auth/login", "Sign in · Learnbetter", "Sign in to Learnbetter with Google, GitHub or a code by email.");
 
-export const SignIn = ({ failed, nonce }: { failed?: boolean; nonce?: string }) => (
+export const SignIn = ({ failed, nonce }: { failed?: string | string[]; nonce?: string }) => (
   <div className="flex min-h-dvh flex-col">
     <FrontTheme nonce={nonce} />
     <FrontHeader>

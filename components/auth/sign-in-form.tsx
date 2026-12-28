@@ -20,15 +20,14 @@ const wide = "h-10 w-full pointer-coarse:h-11";
 const field = "h-10 bg-raised pointer-coarse:h-11 pointer-coarse:text-base";
 const label = "mb-2 block text-[13px] font-semibold";
 
-export function SignInForm({ failed, others }: { failed?: boolean; /** For the text on privacy. */ others: boolean }) {
+export function SignInForm({ failed, others }: { /** Why Google or GitHub sent them back. */ failed?: string | string[]; /** For the text on privacy. */ others: boolean }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(
-    failed ? "Sign-in didn’t finish. Try again or use an email code." : "",
+    failed === "unlisted" ? "That account isn’t on the list. Use the one you were added with." : failed ? "Sign-in didn’t finish. Use the account you were added with, or an email code." : "",
   );
-  const emailBox = useRef<HTMLInputElement>(null);
   const codeBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -47,16 +46,10 @@ export function SignInForm({ failed, others }: { failed?: boolean; /** For the t
   }, [step]);
 
   async function continueWith(provider: "google" | "github") {
-    if (!emailBox.current?.reportValidity()) return;
     setBusy(true);
     setStatus("Opening sign-in…");
     try {
-      const response = await post("/auth/social", { provider, email: email.trim() });
-      if (response.status === 403) {
-        setBusy(false);
-        setStatus("Sign-in is limited to approved accounts.");
-        return;
-      }
+      const response = await post("/auth/social", { provider });
       if (!response.ok) throw Error();
       location.assign((await response.json()).url);
     } catch {
@@ -107,7 +100,7 @@ export function SignInForm({ failed, others }: { failed?: boolean; /** For the t
         </h1>
         <p className="mt-4 max-w-[40ch] text-center text-[15px] leading-[1.55] text-balance wrap-anywhere text-muted-foreground">
           {step === "email"
-            ? "It is invite-only for now. Sign in with the email address you were added with."
+            ? "It is invite-only for now. Use the email address, Google or GitHub account you were added with."
             : `Enter the six-digit code sent to ${email.trim()}.`}
         </p>
         <form
@@ -123,26 +116,19 @@ export function SignInForm({ failed, others }: { failed?: boolean; /** For the t
                 Email address
               </label>
               <Input
-                ref={emailBox}
                 id="email"
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
                 maxLength={254}
                 required
-                aria-describedby="why"
                 className={field}
                 value={email}
                 disabled={busy}
                 onChange={(e) => setEmail(e.target.value)}
               />
-              {/* As tall with either, so the buttons stay where they are. */}
-              <div className="mt-2 mb-3.5 min-h-[2lh] max-[350px]:min-h-[3lh] text-[13px] leading-[1.45] text-pretty text-muted-foreground">
-                <p id="why" className={cn(status && "hidden")}>
-                  Needed for Google and GitHub too: it is checked against the list of people who were added.
-                </p>
-                {says}
-              </div>
+              {/* As tall without a word, so the buttons stay where they are. */}
+              <div className="mt-2 mb-3 min-h-[1lh] text-[13px] leading-[1.45] text-pretty text-muted-foreground">{says}</div>
               <Button type="submit" disabled={busy} className={wide}>
                 Email me a code
               </Button>

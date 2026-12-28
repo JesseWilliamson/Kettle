@@ -6,5 +6,5 @@ export const generateMetadata = signInMetadata;
 export const viewport = frontViewport;
 
 export default async function Page({ searchParams }: PageProps<"/auth/login">) {
-  return <SignIn failed={"error" in (await searchParams)} nonce={(await headers()).get("x-nonce") ?? undefined} />;
+  return <SignIn failed={(await searchParams).error} nonce={(await headers()).get("x-nonce") ?? undefined} />;
 }
