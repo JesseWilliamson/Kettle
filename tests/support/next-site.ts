@@ -47,7 +47,7 @@ function neonAuth() {
 
 /** Next also reads .env.local, in a build as in the built server, and what is
     set already wins, even when it's empty: no test may reach a paid service. */
-export const noServices = { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "", OPENROUTER_API_KEY: "" };
+export const noServices = { ELEVENLABS_API_KEY: "", ELEVENLABS_SECRET_ARN: "", OPENROUTER_API_KEY: "", OPENROUTER_SECRET_ARN: "" };
 
 export async function startNext() {
   const server = join(root, ".next/standalone/server.js");

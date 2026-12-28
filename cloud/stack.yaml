@@ -26,6 +26,11 @@ Parameters:
     Default: ''
     AllowedPattern: '^$|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
     Description: The secret that holds the ElevenLabs API key (cloud/VOICE.md). Empty leaves voice to the browser.
+  OpenRouterSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+'
+    Description: The secret that holds the OpenRouter API key. Empty leaves only Claude to choose from.
   NeonAuthUrl:
     Type: String
     Default: ''
@@ -80,6 +85,7 @@ Parameters:
 Conditions:
   Staging: !Equals [!Ref SiteDomain, '']
   Voice: !Not [!Equals [!Ref ElevenLabsSecretArn, '']]
+  OtherModels: !Not [!Equals [!Ref OpenRouterSecretArn, '']]
 Resources:
   ChatSecret:
     Type: AWS::SecretsManager::Secret
@@ -279,6 +285,12 @@ Resources:
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref ElevenLabsSecretArn
                 - !Ref AWS::NoValue
+              - !If
+                - OtherModels
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref OpenRouterSecretArn
+                - !Ref AWS::NoValue
               # Short-lived identity tokens for Claude API workload identity
               # federation. The Claude Console rule trusts only this role.
               - Effect: Allow
@@ -310,6 +322,7 @@ Resources:
           SITE_DOMAIN: !Ref SiteDomain
           INTERACTIVE_URL: !Ref InteractiveUrl
           ELEVENLABS_SECRET_ARN: !Ref ElevenLabsSecretArn
+          OPENROUTER_SECRET_ARN: !Ref OpenRouterSecretArn
           SITE_PASSWORD_HASH: !If [Staging, !Ref SitePasswordHash, !Ref AWS::NoValue]
           ALLOWED_ACCOUNTS: !Ref AllowedAccounts
           VAULT_BUCKET: !Ref Vaults
@@ -350,6 +363,7 @@ Resources:
           AWS_LWA_READINESS_CHECK_PATH: /health
           AWS_LWA_INVOKE_MODE: response_stream
           CHAT_ONLY: '1'
+          OPENROUTER_SECRET_ARN: !Ref OpenRouterSecretArn
           APP_ORIGIN: !GetAtt Api.ApiEndpoint
           SITE_DOMAIN: !Ref SiteDomain
           INTERACTIVE_URL: !Ref InteractiveUrl

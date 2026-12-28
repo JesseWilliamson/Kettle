@@ -128,3 +128,20 @@ run "reject_voice_key" {
   }
   expect_failures = [var.elevenlabs_secret_arn]
 }
+run "other_models_on" {
+  command = plan
+  variables {
+    openrouter_secret_arn = "arn:aws:secretsmanager:ap-southeast-2:123456789012:secret:fillament/openrouter-AbCdEf"
+  }
+  assert {
+    condition     = aws_cloudformation_stack.notes.parameters["OpenRouterSecretArn"] == var.openrouter_secret_arn
+    error_message = "The ARN of the secret is passed on."
+  }
+}
+run "reject_model_key" {
+  command = plan
+  variables {
+    openrouter_secret_arn = "sk_not_an_arn"
+  }
+  expect_failures = [var.openrouter_secret_arn]
+}

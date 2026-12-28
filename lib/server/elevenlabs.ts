@@ -3,8 +3,8 @@
 // connection, for one of the two, and says nothing about who asked. It is void
 // after its use or 15 minutes.
 // https://elevenlabs.io/docs/api-reference/single-use/create
-import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import type { VoiceChoice } from "@/lib/schema/voice";
+import { keyOf } from "./secret";
 
 /** What a pass is for, and the longest its connection may last (seconds). */
 const kinds = {
@@ -22,16 +22,6 @@ const VOICES_MS = 10 * 60_000;
 export type VoiceUse = keyof typeof kinds;
 export const isVoiceUse = (use: unknown): use is VoiceUse => use === "hear" || use === "speak";
 
-let secret: Promise<string> | undefined;
-function key() {
-  if (process.env.ELEVENLABS_API_KEY) return process.env.ELEVENLABS_API_KEY;
-  secret ??= new SecretsManagerClient({})
-    .send(new GetSecretValueCommand({ SecretId: process.env.ELEVENLABS_SECRET_ARN }))
-    .then((r) => r.SecretString!.trim());
-  secret.catch(() => (secret = undefined));
-  return secret;
-}
-
 export class Refused extends Error {
   status: number;
   // Only the number: what they answer could repeat the request.
@@ -43,7 +33,7 @@ export class Refused extends Error {
 async function send(path: string, method: "GET" | "POST", body?: object, wait = 10_000) {
   const r = await fetch("https://api.elevenlabs.io/v1/" + path, {
     method,
-    headers: { "xi-api-key": await key(), ...(body && { "content-type": "application/json" }) },
+    headers: { "xi-api-key": await keyOf("ELEVENLABS"), ...(body && { "content-type": "application/json" }) },
     ...(body && { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(wait),
   });

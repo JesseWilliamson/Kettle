@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import Anthropic from "@anthropic-ai/sdk";
+import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { afterEach, expect, test, vi } from "vitest";
 import { effortFor } from "@/lib/schema/models";
 import { createAi } from "./ai";
 import { createChats } from "./chats";
 import { fakeS3 } from "./fakes";
-import { withOtherModels } from "./openrouter";
+import { openRouter, withOtherModels } from "./openrouter";
+import { keyOf } from "./secret";
 import { cost, createUsage } from "./usage";
 
 const account = "ab".repeat(32);
@@ -32,7 +33,7 @@ async function router(answer: { status?: number; usd?: number } = {}) {
     response.end();
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-  const client = new Anthropic({ baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, authToken: "secret", apiKey: null, maxRetries: 0 });
+  const client = openRouter({ baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`, maxRetries: 0 });
   const s3 = fakeS3() as any;
   const chats = createChats({ s3, bucket: "b" });
   const usage = createUsage({ s3, bucket: "b" });
@@ -65,6 +66,20 @@ test("Kimi answers through OpenRouter, which says what it cost", async () => {
   expect(events.filter((e) => e.type === "text").map((e) => e.text).join("")).toBe("Hello there.");
   expect(events.at(-1)).toMatchObject({ type: "done", usd: 0.0123, model: "moonshotai/kimi-k3.1-pro" });
   expect((await usage.load(account)).doc.ai.usd).toBeCloseTo(0.0123);
+});
+
+test("Online the key comes from AWS, once, and is asked for again after a failure", async () => {
+  const send = vi.spyOn(SecretsManagerClient.prototype, "send").mockRejectedValueOnce(new Error("denied") as never).mockResolvedValue({ SecretString: "from-aws\n" } as never);
+  vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("OPENROUTER_SECRET_ARN", "arn:aws:secretsmanager:x:1:secret:test");
+  await expect(keyOf("OPENROUTER")).rejects.toThrow("denied");
+  const { sent, run, close } = await router({ usd: 0.01 });
+  await run({ text: "Hello", model: "moonshotai/kimi-k3.1-pro", effort: "medium" });
+  await run({ text: "Hello", model: "moonshotai/kimi-k3.1-pro", effort: "medium" });
+  close();
+  expect(sent.map((r) => r.key)).toEqual(["Bearer from-aws", "Bearer from-aws"]);
+  expect(send).toHaveBeenCalledTimes(2);
+  send.mockRestore();
 });
 
 test("Claude is still asked at Anthropic", async () => {

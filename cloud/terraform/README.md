@@ -57,6 +57,10 @@ The certificate and both API Gateway mappings are regional in Sydney. The DNS zo
 
 `elevenlabs_secret_arn` turns on ElevenLabs for dictation and conversations. It is empty by default, and then the browser does both. Make a key as [VOICE.md](../VOICE.md) says, store it in Secrets Manager by hand as plain text, and put only its ARN in `terraform.tfvars`. The key never goes through Terraform or its state.
 
+## Other models
+
+`openrouter_secret_arn` lets people choose models that aren't Claude (`lib/server/openrouter.ts`). It works as the one for voice: the key goes into Secrets Manager by hand, and only its ARN into `terraform.tfvars`. Set a credit limit on the key at OpenRouter.
+
 ## Rollback
 
 Keep the previous ZIP for rollback. Restore it as ../lambda.zip and plan again. The stack has prevent_destroy enabled. Removing its resource block removes that safeguard. Deleting the stack retains the data bucket, which can continue to incur charges. Never destroy the stack as a routine pause.

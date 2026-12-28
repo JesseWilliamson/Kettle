@@ -40,6 +40,16 @@ variable "elevenlabs_secret_arn" {
   }
 }
 
+variable "openrouter_secret_arn" {
+  description = "ARN of the Secrets Manager secret that holds the OpenRouter API key. Never the key. Empty leaves only Claude to choose from."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.openrouter_secret_arn == "" || can(regex("^arn:aws:secretsmanager:[a-z0-9-]+:${var.account_id}:secret:[A-Za-z0-9/_+=.@-]+$", var.openrouter_secret_arn))
+    error_message = "Use the ARN of a secret in this account, not the key."
+  }
+}
+
 variable "allowed_accounts" {
   description = "Approved email to existing Neon user ID. Keep in the ignored terraform.tfvars file."
   type        = map(string)
