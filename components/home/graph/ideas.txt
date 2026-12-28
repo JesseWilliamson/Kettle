@@ -1,0 +1,1067 @@
+// The ideas of the home page's graph and what each rests on: `key: Name < keys`.
+// `node components/home/graph/layout.mjs` checks them and works out where they go.
+// A definition rests on what it mentions, a theorem on what a standard proof uses.
+
+# Foundations
+empty: The empty set
+prop: Proposition
+connectives: And, or, not < prop
+implies: Implication < connectives
+contrapositive: Contrapositive < implies
+contradiction: Proof by contradiction < implies
+truth-table: Truth tables < connectives
+quantifiers: For all, there exists < prop
+negating: Negating a quantifier < quantifiers connectives
+fol: First-order logic < quantifiers implies
+membership: Membership < prop
+extensionality: Extensionality < membership quantifiers
+subset: Subset < membership implies
+union-int: Union and intersection < membership connectives
+de-morgan: De Morgan’s laws < union-int connectives
+powerset: Power set < subset
+pair: Ordered pair < membership extensionality
+product-set: Cartesian product < pair
+relation: Relation < product-set subset
+equiv: Equivalence relation < relation
+partition-set: Partition into classes < equiv union-int
+quotient-set: Quotient set < partition-set
+order: Partial order < relation
+total-order: Total order < order
+well-order: Well-order < total-order
+function: Function < relation
+injection: Injection < function
+surjection: Surjection < function
+bijection: Bijection < injection surjection
+composition: Composition < function
+inverse-fn: Inverse function < bijection composition
+preimage: Image and preimage < function subset
+infinity: Axiom of infinity < empty union-int
+nat: ℕ, the natural numbers < empty infinity
+induction: Induction < nat
+strong-induction: Strong induction < induction
+nat-well: ℕ is well-ordered < strong-induction well-order
+recursion: Recursion theorem < induction function
+addition: Addition on ℕ < recursion
+multiplication: Multiplication on ℕ < addition
+int: ℤ, the integers < nat addition equiv
+rat: ℚ, the rational numbers < int multiplication equiv
+cuts: Dedekind cuts < rat total-order
+lub: Least upper bounds < cuts
+cauchy-reals: ℝ from Cauchy sequences < rat quotient-set
+archimedean: Archimedean property < lub
+dense-q: ℚ is dense in ℝ < archimedean rat
+abs: Absolute value < cuts
+triangle: Triangle inequality < abs
+complex: ℂ, the complex numbers < cuts pair
+modulus: Modulus and argument < complex
+floor: Integer part < archimedean
+decimal: Decimal expansion < floor lub
+cardinality: Cardinality < bijection
+finite-set: Finite set < cardinality nat
+countable: Countable set < cardinality nat
+pigeonhole: Pigeonhole principle < finite-set injection
+q-countable: ℚ is countable < countable rat
+diagonal: Cantor’s diagonal argument < countable decimal
+cantor: Cantor’s theorem < powerset surjection contradiction
+schroeder-bernstein: Cantor–Schröder–Bernstein theorem < injection cardinality
+continuum: |ℝ| = 2^ℵ₀ < schroeder-bernstein diagonal powerset
+ch: Continuum hypothesis < continuum cardinal
+ordinal: Ordinal < well-order
+transfinite: Transfinite induction < ordinal strong-induction
+transfinite-rec: Transfinite recursion < transfinite recursion
+cardinal: Cardinal number < ordinal cardinality
+aleph: The alephs < cardinal transfinite-rec
+choice: Axiom of choice < function union-int
+zorn: Zorn’s lemma < choice transfinite-rec order
+well-ordering-thm: Well-ordering theorem < choice transfinite-rec
+countable-union: A countable union of countable sets < choice countable
+russell: Russell’s paradox < membership contradiction
+zf: Zermelo–Fraenkel axioms < fol extensionality infinity powerset regularity
+zfc: ZFC < zf choice
+regularity: Axiom of foundation < membership quantifiers
+von-neumann-h: Von Neumann hierarchy < transfinite-rec powerset regularity
+constructible: Constructible universe < von-neumann-h
+independence-ch: Independence of CH < ch constructible forcing
+forcing: Forcing < zfc order model
+filter: Filter < powerset
+ultrafilter: Ultrafilter < filter zorn
+model: Model of a theory < fol function
+soundness: Soundness theorem < model deduction
+deduction: Formal proof < fol
+completeness-logic: Gödel’s completeness theorem < soundness zorn
+compactness-logic: Compactness theorem < completeness-logic
+lowenheim: Löwenheim–Skolem theorem < completeness-logic cardinal
+nonstandard: Non-standard models of arithmetic < compactness-logic peano
+peano: Peano arithmetic < fol induction multiplication
+godel-number: Gödel numbering < deduction unique-fact
+incompleteness: Gödel’s incompleteness theorem < peano godel-number diagonal computable
+undefinability: Tarski’s undefinability theorem < godel-number model
+hyperreals: Hyperreal numbers < ultrafilter cuts
+lattice-order: Lattice (order) < order
+boolean-algebra: Boolean algebra < lattice-order de-morgan
+stone-rep: Stone’s representation theorem < boolean-algebra ultrafilter compact
+knaster-tarski: Knaster–Tarski theorem < lattice-order
+intuitionistic: Intuitionistic logic < deduction
+lambda: Lambda calculus < function
+simple-types: Simply typed lambda calculus < lambda
+curry-howard: Curry–Howard correspondence < simple-types intuitionistic
+dependent-types: Dependent types < curry-howard
+ultraproduct: Łoś’s theorem < ultrafilter model
+quantifier-elim: Quantifier elimination < model
+elliptic-rcf: Real closed fields are decidable < quantifier-elim decidable ordered-field
+goodstein: Goodstein’s theorem < ordinal peano
+
+# Number theory
+divides: Divisibility < int
+division: Division with remainder < int nat-well
+gcd: Greatest common divisor < divides
+euclid-alg: Euclid’s algorithm < division gcd
+bezout: Bézout’s identity < euclid-alg
+prime: Prime number < divides
+euclid-lemma: Euclid’s lemma < bezout prime
+unique-fact: Fundamental theorem of arithmetic < euclid-lemma strong-induction
+inf-primes: There are infinitely many primes < unique-fact contradiction
+sqrt2: √2 is irrational < unique-fact rat
+congruence: Congruence modulo n < divides equiv
+mod-arith: Arithmetic modulo n < congruence
+mod-inverse: Inverses modulo n < mod-arith bezout
+crt: Chinese remainder theorem < mod-inverse
+fermat-little: Fermat’s little theorem < mod-inverse prime
+wilson: Wilson’s theorem < mod-inverse prime
+totient: Euler’s totient function < gcd crt
+euler-thm: Euler’s theorem < totient mod-inverse
+rsa: RSA < euler-thm crt
+primitive-root: Primitive roots < euler-thm poly-roots
+discrete-log: Discrete logarithm < primitive-root
+diffie-hellman: Diffie–Hellman key exchange < discrete-log
+quad-residue: Quadratic residues < fermat-little
+legendre: Legendre symbol < quad-residue
+euler-criterion: Euler’s criterion < legendre primitive-root
+gauss-sum: Gauss sums < legendre roots-unity
+quad-recip: Quadratic reciprocity < euler-criterion gauss-sum
+two-squares: Sums of two squares < gaussian-int quad-residue
+four-squares: Lagrange’s four-square theorem < quad-residue quaternions
+gaussian-int: Gaussian integers < complex euclid-domain
+pythag-triples: Pythagorean triples < unique-fact pythagoras
+infinite-descent: Infinite descent < nat-well contradiction
+fermat-4: x⁴ + y⁴ = z⁴ has no solution < infinite-descent pythag-triples
+diophantine: Diophantine equations < int
+pell: Pell’s equation < diophantine continued-frac
+continued-frac: Continued fractions < euclid-alg convergence
+diophantine-approx: Dirichlet’s approximation theorem < pigeonhole floor
+liouville: Liouville numbers < diophantine-approx algebraic-number
+e-transcendental: e is transcendental < algebraic-number exp integration-parts
+algebraic-number: Algebraic numbers < poly-ring complex
+algebraic-int: Algebraic integers < algebraic-number
+number-field: Number field < algebraic-number field-ext
+ring-integers: Ring of integers < number-field algebraic-int integral-ext
+dedekind-domain: Dedekind domain < ring-integers noetherian-ring prime-ideal
+ideal-fact: Unique factorisation of ideals < dedekind-domain
+class-group: Ideal class group < ideal-fact quotient-group
+minkowski: Minkowski’s theorem < lattice-euclid convex-set lebesgue
+lattice-euclid: Lattices in ℝⁿ < free-abelian rn
+finite-class: The class number is finite < class-group minkowski
+unit-thm: Dirichlet’s unit theorem < ring-integers minkowski
+cyclotomic: Cyclotomic fields < number-field roots-unity
+kummer: Kummer’s theorem on regular primes < cyclotomic class-group
+arith-function: Arithmetic functions < unique-fact
+mobius: Möbius inversion < arith-function
+dirichlet-conv: Dirichlet convolution < arith-function
+dirichlet-series: Dirichlet series < arith-function series
+zeta: Riemann zeta function < dirichlet-series analytic-cont
+euler-product: Euler product < dirichlet-series unique-fact abs-conv
+chebyshev-primes: Chebyshev’s bounds on π(x) < inf-primes binomial-coef log
+functional-eq: Functional equation of ζ < zeta poisson-sum gamma
+pnt: Prime number theorem < zeta euler-product contour-int
+riemann-hyp: Riemann hypothesis < functional-eq
+dirichlet-char: Dirichlet characters < mod-arith character
+dirichlet-l: Dirichlet L-functions < dirichlet-char dirichlet-series
+primes-ap: Dirichlet’s theorem on primes < dirichlet-l euler-product
+sieve: Sieve of Eratosthenes < prime
+brun: Brun’s theorem on twin primes < sieve incl-excl series
+goldbach: Goldbach’s conjecture < prime
+p-adic: p-adic numbers < prime completion
+hensel: Hensel’s lemma < p-adic newton-method
+ostrowski: Ostrowski’s theorem < p-adic abs
+hasse-minkowski: Hasse–Minkowski theorem < hensel ostrowski quadratic-form
+elliptic-curve: Elliptic curves < projective-curve group
+mordell: Mordell’s theorem < elliptic-curve infinite-descent
+hasse-bound: Hasse’s bound < elliptic-curve finite-field
+modular-form: Modular forms < holomorphic mobius-transf
+modularity: Modularity theorem < elliptic-curve modular-form galois-rep
+galois-rep: Galois representations < galois-group rep
+fermat-last: Fermat’s last theorem < modularity ribet
+ribet: Ribet’s theorem < modular-form galois-rep elliptic-curve
+primality: Miller–Rabin test < fermat-little primitive-root
+partitions-int: Integer partitions < nat
+pentagonal: Pentagonal number theorem < partitions-int gen-function
+fibonacci: Fibonacci numbers < recursion
+binet: Binet’s formula < fibonacci linear-recurrence
+perfect: Perfect numbers < divides
+mersenne: Mersenne primes < prime perfect
+bernoulli-num: Bernoulli numbers < power-series
+zeta-even: ζ(2) = π²/6 < fourier-series parseval
+
+# Discrete mathematics
+counting: Counting principles < finite-set product-set
+factorial: Factorial < recursion multiplication
+permutation: Permutations < factorial bijection
+binomial-coef: Binomial coefficients < permutation subset
+binomial-thm: Binomial theorem < binomial-coef induction
+pascal: Pascal’s triangle < binomial-coef
+stars-bars: Stars and bars < binomial-coef
+incl-excl: Inclusion–exclusion < counting binomial-thm union-int
+derangement: Derangements < incl-excl permutation
+double-count: Double counting < counting
+multinomial: Multinomial theorem < binomial-thm
+catalan: Catalan numbers < recursion binomial-coef
+stirling-num: Stirling numbers < partition-set recursion
+gen-function: Generating functions < formal-series
+formal-series: Formal power series < poly-ring
+linear-recurrence: Linear recurrences < recursion gen-function
+exp-gen: Exponential generating functions < gen-function factorial
+burnside: Burnside’s lemma < orbit-stab counting
+polya: Pólya enumeration theorem < burnside gen-function
+graph: Graph < finite-set relation
+degree: Handshake lemma < graph double-count
+walk: Walks and paths < graph
+connected-graph: Connected graph < walk
+tree: Tree < connected-graph
+spanning-tree: Spanning tree < tree
+cayley-formula: Cayley’s formula < spanning-tree counting
+matrix-tree: Matrix-tree theorem < spanning-tree laplacian-graph cauchy-binet
+euler-circuit: Eulerian circuits < connected-graph degree
+hamilton: Hamiltonian cycles < walk
+dirac-thm: Dirac’s theorem < hamilton pigeonhole
+bipartite: Bipartite graph < walk
+matching: Matching < graph
+hall: Hall’s marriage theorem < matching bipartite
+konig: Kőnig’s theorem < matching bipartite hall
+flow: Network flow < directed
+directed: Directed graph < relation
+max-flow: Max-flow min-cut < flow lp-duality
+menger: Menger’s theorem < max-flow walk
+planar: Planar graph < graph jordan-curve
+euler-formula: Euler’s formula V − E + F = 2 < planar tree
+kuratowski: Kuratowski’s theorem < planar euler-formula
+coloring: Graph colouring < graph
+five-colour: Five colour theorem < coloring euler-formula
+four-colour: Four colour theorem < coloring euler-formula
+brooks: Brooks’ theorem < coloring
+chromatic-poly: Chromatic polynomial < coloring incl-excl
+ramsey: Ramsey’s theorem < graph pigeonhole
+ramsey-lower: Erdős’s lower bound for R(k, k) < ramsey prob-method
+prob-method: Probabilistic method < expectation prob-space
+lovasz-local: Lovász local lemma < prob-method cond-prob
+turan: Turán’s theorem < graph induction
+szemeredi-reg: Szemerédi’s regularity lemma < graph cauchy-schwarz
+szemeredi: Szemerédi’s theorem < szemeredi-reg van-waerden
+van-waerden: Van der Waerden’s theorem < pigeonhole induction
+sperner-comb: Sperner’s theorem on antichains < binomial-coef order
+dilworth: Dilworth’s theorem < order konig
+erdos-ko-rado: Erdős–Ko–Rado theorem < binomial-coef double-count
+design: Block designs < double-count finite-set
+latin: Latin squares < finite-set hall
+laplacian-graph: Graph Laplacian < graph matrix
+adjacency: Adjacency matrix < graph matrix
+expander: Expander graphs < adjacency spectral-thm
+matroid: Matroid < lin-indep finite-set
+greedy: Greedy algorithms < algorithm
+algorithm: Algorithm < function
+big-o: Big O notation < limsup
+sorting: Sorting in n log n < algorithm big-o log
+binary-search: Binary search < algorithm total-order
+dijkstra: Dijkstra’s algorithm < algorithm walk
+kruskal: Kruskal’s algorithm < greedy spanning-tree
+dynamic-prog: Dynamic programming < algorithm recursion
+master-thm: Master theorem < big-o geometric-series
+automaton: Finite automaton < directed algorithm
+regular-lang: Regular languages < automaton
+pumping: Pumping lemma < regular-lang pigeonhole
+context-free: Context-free grammars < regular-lang tree
+turing: Turing machine < finite-set function
+church-turing: Church–Turing thesis < turing lambda
+computable: Computable functions < turing
+halting: Halting problem < turing diagonal
+decidable: Decidability < computable
+rice: Rice’s theorem < halting
+p-class: P < turing big-o
+np: NP < p-class
+np-complete: NP-completeness < np
+cook-levin: Cook–Levin theorem < np-complete connectives
+p-vs-np: P versus NP < cook-levin
+fft: Fast Fourier transform < dft algorithm
+hash: Hashing < algorithm mod-arith
+code: Error-correcting codes < finite-field
+hamming: Hamming codes < code kernel
+reed-solomon: Reed–Solomon codes < code poly-roots
+game: Combinatorial games < directed
+sprague-grundy: Sprague–Grundy theorem < game recursion
+
+# Algebra
+binary-op: Binary operation < function product-set
+monoid: Monoid < binary-op
+group: Group < monoid
+abelian: Abelian group < group
+subgroup: Subgroup < group subset
+cyclic: Cyclic group < subgroup mod-arith
+sym-group: Symmetric group < group permutation
+dihedral: Dihedral group < group
+sign: Sign of a permutation < sym-group
+alternating: Alternating group < sign subgroup
+coset: Coset < subgroup equiv
+lagrange: Lagrange’s theorem < coset partition-set
+hom: Homomorphism < group
+kernel-group: Kernel of a homomorphism < hom subgroup
+normal: Normal subgroup < coset kernel-group
+quotient-group: Quotient group < normal quotient-set
+iso1: First isomorphism theorem < quotient-group kernel-group
+iso23: Second and third isomorphism theorems < iso1
+action: Group action < group function
+orbit-stab: Orbit–stabiliser theorem < action coset
+cayley: Cayley’s theorem < action sym-group
+class-eq: Class equation < orbit-stab center
+center: Centre < subgroup
+cauchy-group: Cauchy’s theorem for groups < class-eq lagrange
+sylow: Sylow theorems < cauchy-group orbit-stab normal
+p-group: p-groups < class-eq lagrange
+simple-group: Simple group < normal
+a5: A₅ is simple < simple-group alternating class-eq
+composition-series: Composition series < simple-group quotient-group
+jordan-holder: Jordan–Hölder theorem < composition-series iso23
+solvable: Solvable group < composition-series commutator
+commutator: Commutator subgroup < normal
+nilpotent: Nilpotent group < commutator center
+semidirect: Semidirect product < normal action
+direct-product: Direct product < group product-set
+fg-abelian: Finitely generated abelian groups < pid-modules abelian
+free-group: Free group < group
+free-abelian: Free abelian group < abelian
+presentation: Generators and relations < free-group quotient-group
+word-problem: Word problem < presentation halting
+nielsen-schreier: Nielsen–Schreier theorem < free-group covering pi1-graph
+cfsg: Classification of finite simple groups < simple-group sylow
+feit-thompson: Feit–Thompson theorem < solvable character-group
+ring: Ring < abelian monoid
+subring: Subring < ring
+integral-domain: Integral domain < ring
+field: Field < ring
+ordered-field: Ordered field < field total-order
+ideal: Ideal < ring
+quotient-ring: Quotient ring < ideal quotient-group
+ring-hom: Ring homomorphism < ring hom
+prime-ideal: Prime ideal < ideal integral-domain quotient-ring
+maximal-ideal: Maximal ideal < ideal field quotient-ring
+exists-maximal: Every proper ideal lies in a maximal one < maximal-ideal zorn
+crt-ring: Chinese remainder theorem for rings < quotient-ring crt
+poly-ring: Polynomial ring < ring
+poly-division: Division of polynomials < poly-ring field
+poly-roots: A polynomial of degree n has at most n roots < poly-division integral-domain
+euclid-domain: Euclidean domain < integral-domain division
+pid: Principal ideal domain < euclid-domain ideal
+ufd: Unique factorisation domain < pid unique-fact
+gauss-lemma: Gauss’s lemma < ufd poly-ring
+eisenstein: Eisenstein’s criterion < gauss-lemma
+frac-field: Field of fractions < integral-domain rat
+localization: Localisation < frac-field prime-ideal
+noetherian-ring: Noetherian ring < ideal
+hilbert-basis: Hilbert’s basis theorem < noetherian-ring poly-ring
+primary-dec: Primary decomposition < noetherian-ring prime-ideal
+module: Module < ring abelian
+submodule: Submodule < module
+free-module: Free module < module basis
+exact: Exact sequence < module kernel-group
+snake: Snake lemma < exact
+five-lemma: Five lemma < exact
+tensor-mod: Tensor product of modules < module bilinear quotient-group
+flat: Flat module < tensor-mod exact
+projective-mod: Projective module < free-module exact
+injective-mod: Injective module < exact zorn
+pid-modules: Modules over a PID < pid free-module smith
+smith: Smith normal form < pid matrix
+nakayama: Nakayama’s lemma < module maximal-ideal cayley-hamilton
+artinian: Artinian ring < ideal
+integral-ext: Integral extension < ring-hom poly-ring module
+noether-norm: Noether normalisation < integral-ext poly-ring
+nullstellensatz: Hilbert’s Nullstellensatz < noether-norm maximal-ideal alg-closed
+krull-dim: Krull dimension < prime-ideal
+field-ext: Field extension < field vector-space
+char-field: Characteristic of a field < field mod-arith
+degree-ext: Tower law < field-ext dimension
+algebraic-ext: Algebraic extension < field-ext poly-ring
+min-poly-ext: Minimal polynomial of an element < algebraic-ext pid
+splitting: Splitting field < min-poly-ext maximal-ideal
+alg-closed: Algebraic closure < splitting zorn
+separable: Separable extension < splitting formal-derivative
+formal-derivative: Formal derivative < poly-ring
+finite-field: Finite fields < splitting char-field
+frobenius: Frobenius map < char-field binomial-thm
+galois-group: Galois group < splitting group
+galois-ext: Galois extension < galois-group separable
+galois-thm: Fundamental theorem of Galois theory < galois-ext artin-lemma
+artin-lemma: Artin’s theorem on fixed fields < galois-group lin-indep
+roots-unity: Roots of unity < complex cyclic
+abel-ruffini: Abel–Ruffini theorem < galois-thm solvable a5
+constructible-num: Constructible numbers < degree-ext
+trisect: The angle cannot be trisected < constructible-num
+primitive-elt: Primitive element theorem < separable
+quaternions: Quaternions < complex ring
+division-ring: Wedderburn’s little theorem < class-eq roots-unity finite-field
+rep: Group representation < hom gl
+maschke: Maschke’s theorem < rep projection
+schur: Schur’s lemma < rep eigenvalue
+character-group: Characters of a finite group < rep trace
+character: Characters of an abelian group < hom roots-unity
+orthogonality: Orthogonality of characters < character-group schur inner-product
+regular-rep: Regular representation < rep maschke
+frobenius-recip: Frobenius reciprocity < character-group induced
+induced: Induced representation < rep coset
+burnside-pq: Burnside’s pᵃqᵇ theorem < orthogonality algebraic-int solvable
+artin-wedderburn: Artin–Wedderburn theorem < semisimple schur
+semisimple: Semisimple ring < module artinian
+young: Young tableaux < partitions-int sym-group
+rep-sn: Representations of Sₙ < young character-group
+category: Category < monoid
+functor: Functor < category
+natural: Natural transformation < functor
+yoneda: Yoneda lemma < natural
+universal: Universal property < category
+limit-cat: Limits and colimits < universal functor
+adjoint: Adjoint functors < natural universal
+adjoint-limits: Right adjoints preserve limits < adjoint limit-cat
+monad: Monad < adjoint monoid
+abelian-cat: Abelian category < limit-cat exact
+chain-complex: Chain complex < module kernel-group
+derived: Derived functors < abelian-cat injective-mod chain-complex
+ext-tor: Ext and Tor < derived tensor-mod
+group-cohom: Group cohomology < ext-tor action
+spectral-seq: Spectral sequence < chain-complex
+derived-cat: Derived category < derived localization
+lie-algebra: Lie algebra < vector-space bilinear
+killing: Killing form < lie-algebra trace
+engel: Engel’s theorem < lie-algebra nilpotent-op
+semisimple-lie: Semisimple Lie algebras < killing engel
+root-system: Root systems < semisimple-lie inner-product
+dynkin: Dynkin diagrams < root-system graph
+sl2: Representations of sl₂ < lie-algebra eigenvalue
+weyl-group: Weyl group < root-system reflection
+symmetric-poly: Symmetric polynomials < poly-ring sym-group
+discriminant: Discriminant < symmetric-poly
+resultant: Resultant < poly-ring determinant
+groebner: Gröbner basis < hilbert-basis poly-division
+
+# Linear algebra
+vector-space: Vector space < field abelian
+rn: ℝⁿ < cuts product-set
+subspace: Subspace < vector-space
+span: Span < subspace
+lin-indep: Linear independence < vector-space
+basis: Basis < span lin-indep
+exchange: Steinitz exchange lemma < basis
+dimension: Dimension < exchange
+hamel: Every vector space has a basis < basis zorn
+linear-map: Linear map < vector-space function
+kernel: Kernel and image < linear-map subspace
+rank-nullity: Rank–nullity theorem < kernel dimension
+matrix: Matrix < linear-map basis
+matmul: Matrix multiplication < matrix composition
+inverse-matrix: Inverse matrix < matmul
+elimination: Gaussian elimination < matrix
+rref: Row echelon form < elimination
+rank: Row rank = column rank < rank-nullity rref
+lu: LU decomposition < elimination matmul
+change-basis: Change of basis < inverse-matrix basis
+gl: General linear group < inverse-matrix group
+alternating-form: Alternating forms < multilinear sign
+multilinear: Multilinear map < linear-map
+bilinear: Bilinear form < linear-map
+determinant: Determinant < alternating-form matrix
+det-mult: det(AB) = det A det B < determinant matmul
+laplace-exp: Cofactor expansion < determinant
+cramer: Cramer’s rule < laplace-exp inverse-matrix
+cauchy-binet: Cauchy–Binet formula < det-mult
+vandermonde: Vandermonde determinant < determinant poly-roots
+trace: Trace < matrix
+eigenvalue: Eigenvalues and eigenvectors < linear-map
+char-poly: Characteristic polynomial < eigenvalue determinant
+eigen-exist: Every operator over ℂ has an eigenvalue < char-poly fta
+diagonalizable: Diagonalisation < eigenvalue change-basis
+cayley-hamilton: Cayley–Hamilton theorem < char-poly
+min-poly: Minimal polynomial < cayley-hamilton poly-division
+nilpotent-op: Nilpotent operator < linear-map
+gen-eigenspace: Generalised eigenspaces < min-poly kernel
+jordan: Jordan normal form < gen-eigenspace nilpotent-op eigen-exist
+rational-form: Rational canonical form < pid-modules min-poly
+schur-form: Schur decomposition < eigen-exist gram-schmidt
+dual-space: Dual space < linear-map
+dual-basis: Dual basis < dual-space basis
+double-dual: Double dual < dual-basis natural
+annihilator: Annihilator < dual-space subspace
+transpose: Transpose < dual-space matrix
+quotient-space: Quotient space < subspace quotient-group
+direct-sum: Direct sum < subspace
+invariant: Invariant subspace < subspace linear-map
+inner-product: Inner product < bilinear cuts
+cauchy-schwarz: Cauchy–Schwarz inequality < inner-product
+norm: Norm < vector-space triangle
+norm-inner: Norm from an inner product < norm cauchy-schwarz
+parallelogram: Parallelogram law < norm-inner
+orthogonal: Orthogonality < inner-product
+pythagoras: Pythagoras’ theorem < orthogonal norm-inner
+gram-schmidt: Gram–Schmidt process < orthogonal basis projection
+projection: Orthogonal projection < orthogonal direct-sum
+least-squares: Least squares < projection
+qr: QR decomposition < gram-schmidt matmul
+adjoint-op: Adjoint operator < inner-product transpose
+self-adjoint: Self-adjoint operator < adjoint-op
+unitary: Orthogonal and unitary maps < adjoint-op
+normal-op: Normal operator < adjoint-op
+spectral-thm: Spectral theorem < self-adjoint schur-form
+psd: Positive definite matrix < self-adjoint spectral-thm
+cholesky: Cholesky decomposition < psd lu
+svd: Singular value decomposition < spectral-thm adjoint-op
+low-rank: Eckart–Young theorem < svd
+pseudo-inverse: Pseudoinverse < svd least-squares
+polar: Polar decomposition < svd unitary
+quadratic-form: Quadratic form < bilinear matrix
+sylvester: Sylvester’s law of inertia < quadratic-form spectral-thm
+courant-fischer: Courant–Fischer theorem < spectral-thm rayleigh
+rayleigh: Rayleigh quotient < self-adjoint
+perron: Perron–Frobenius theorem < eigenvalue brouwer
+matrix-exp: Matrix exponential < matmul exp norm
+matrix-norm: Operator norm < norm linear-map
+condition-number: Condition number < matrix-norm inverse-matrix
+gershgorin: Gershgorin’s theorem < eigenvalue triangle
+tensor-product: Tensor product < bilinear multilinear quotient-space
+exterior: Exterior algebra < tensor-product alternating-form
+symmetric-alg: Symmetric algebra < tensor-product
+cross-product: Cross product < exterior rn
+symplectic-form: Symplectic form < alternating-form
+reflection: Reflections < unitary
+householder: Householder reflections < reflection qr
+circulant: Circulant matrices < matrix roots-unity diagonalizable
+dft: Discrete Fourier transform < circulant unitary
+simultaneous: Commuting operators share eigenvectors < eigen-exist invariant
+
+# Analysis
+seq: Sequence < function nat
+convergence: Convergence of a sequence < seq abs quantifiers
+unique-limit: Limits are unique < convergence triangle
+limit-laws: Algebra of limits < convergence triangle
+squeeze: Squeeze theorem < convergence
+bounded-seq: Convergent sequences are bounded < convergence
+monotone-seq: Monotone convergence of sequences < lub convergence
+mono-sub: Every sequence has a monotone subsequence < seq total-order
+bw: Bolzano–Weierstrass theorem < lub mono-sub monotone-seq
+nested: Nested intervals < lub
+uncountable-r: ℝ is uncountable < nested countable
+cauchy-seq: Cauchy sequence < convergence
+cauchy-crit: Cauchy criterion < cauchy-seq bw
+limsup: Limit superior < monotone-seq
+series: Series < convergence
+geometric-series: Geometric series < series induction
+harmonic: The harmonic series diverges < series
+comparison: Comparison test < series monotone-seq
+ratio-test: Ratio test < comparison geometric-series
+root-test: Root test < comparison geometric-series limsup
+abs-conv: Absolute convergence < series cauchy-crit
+alternating-series: Alternating series test < series nested
+rearrangement: Riemann rearrangement theorem < abs-conv harmonic
+cauchy-product: Cauchy product < abs-conv
+e-number: The number e < monotone-seq binomial-thm
+limit-fn: Limit of a function < cuts abs quantifiers
+continuity: Continuity < limit-fn
+seq-continuity: Sequential continuity < continuity convergence
+evt: Extreme value theorem < bw seq-continuity lub
+ivt: Intermediate value theorem < continuity lub
+uniform-cont: Uniform continuity < continuity
+heine-cantor: Heine–Cantor theorem < uniform-cont bw
+lipschitz: Lipschitz continuity < uniform-cont
+derivative: Derivative < limit-fn
+diff-cont: Differentiable functions are continuous < derivative continuity
+product-rule: Product rule < derivative diff-cont
+chain-rule: Chain rule < derivative composition diff-cont
+inverse-rule: Derivative of an inverse < chain-rule inverse-fn
+interior-extremum: Fermat’s theorem on interior extrema < derivative
+rolle: Rolle’s theorem < evt interior-extremum
+mvt: Mean value theorem < rolle
+cauchy-mvt: Cauchy’s mean value theorem < rolle
+lhopital: L’Hôpital’s rule < cauchy-mvt
+darboux: Darboux’s theorem < interior-extremum evt
+monotone-deriv: The sign of f′ and monotonicity < mvt
+taylor: Taylor’s theorem < cauchy-mvt factorial
+convex-1d: Convex function of one variable < monotone-deriv
+newton-method: Newton’s method < taylor
+partition-int: Darboux sums < lub
+riemann: Riemann integral < partition-int
+cont-integrable: Continuous functions are integrable < riemann heine-cantor
+ftc: Fundamental theorem of calculus < mvt riemann derivative
+ftc-1: Differentiating an integral < riemann continuity derivative
+integration-parts: Integration by parts < ftc product-rule
+substitution: Substitution < ftc chain-rule
+improper: Improper integral < riemann limit-fn
+integral-test: Integral test < improper comparison
+volterra: Volterra’s function < derivative smith-volterra riemann
+lebesgue-crit: Lebesgue’s criterion for integrability < riemann null-set
+pointwise: Pointwise convergence < convergence function
+uniform-conv: Uniform convergence < pointwise
+uniform-limit: Uniform limits of continuous functions < uniform-conv continuity
+weierstrass-m: Weierstrass M-test < uniform-conv comparison
+power-series: Power series < root-test weierstrass-m
+term-by-term: Differentiating term by term < uniform-conv ftc
+exp: Exponential function < power-series cauchy-product
+log: Logarithm < exp inverse-rule
+trig: Sine and cosine < power-series term-by-term
+pi: π < trig ivt
+euler-identity: Euler’s formula < exp trig complex
+stone-weier: Stone–Weierstrass theorem < uniform-conv compact
+weier-approx: Weierstrass approximation theorem < uniform-conv heine-cantor bernoulli-dist
+nowhere-diff: A continuous, nowhere differentiable function < weierstrass-m derivative
+arzela-ascoli: Arzelà–Ascoli theorem < uniform-conv diagonal-arg equicont
+equicont: Equicontinuity < uniform-cont
+diagonal-arg: Diagonal subsequences < bw countable
+stirling: Stirling’s formula < factorial log integral-test
+gamma: Gamma function < improper factorial integration-parts
+partial-deriv: Partial derivative < derivative rn
+total-deriv: Total derivative < partial-deriv linear-map norm
+gradient: Gradient < total-deriv inner-product
+directional: Directional derivative < gradient
+chain-multi: Chain rule in several variables < total-deriv matmul
+hessian: Hessian < gradient bilinear
+clairaut: Symmetry of second derivatives < partial-deriv mvt
+taylor-multi: Taylor’s theorem in ℝⁿ < taylor hessian chain-multi
+second-test: Second derivative test < taylor-multi psd
+jacobian: Jacobian < total-deriv determinant
+inverse-fn-thm: Inverse function theorem < jacobian contraction
+implicit: Implicit function theorem < inverse-fn-thm
+lagrange-mult: Lagrange multipliers < implicit gradient
+multi-int: Multiple integral < riemann rn
+fubini-riemann: Iterated integrals < multi-int
+change-var: Change of variables < multi-int jacobian inverse-fn-thm
+line-int: Line integral < riemann rn
+green: Green’s theorem < line-int fubini-riemann ftc
+gauss-div: Divergence theorem < stokes
+gaussian-int-calc: ∫ e^(−x²) dx = √π < change-var improper exp
+sigma-algebra: σ-algebra < countable union-int
+measure: Measure < sigma-algebra series
+outer-measure: Outer measure < lub countable
+caratheodory: Carathéodory’s extension theorem < outer-measure measure
+lebesgue: Lebesgue measure < caratheodory
+null-set: Null set < lebesgue
+cantor-set: Cantor set < nested null-set
+smith-volterra: Fat Cantor set < cantor-set
+vitali: Vitali’s non-measurable set < lebesgue choice quotient-set
+measurable: Measurable function < sigma-algebra preimage
+simple-fn: Simple function < measurable
+lebesgue-int: Lebesgue integral < simple-fn measure lub
+mct: Monotone convergence theorem < lebesgue-int
+fatou: Fatou’s lemma < mct limsup
+dct: Dominated convergence theorem < fatou
+diff-under: Differentiating under the integral < dct mvt
+product-measure: Product measure < caratheodory product-set
+fubini: Fubini’s theorem < product-measure mct
+egorov: Egorov’s theorem < measurable pointwise measure
+lusin: Lusin’s theorem < egorov lebesgue
+holder: Hölder’s inequality < young-ineq lebesgue-int
+young-ineq: Young’s inequality < convex-1d log
+minkowski-ineq: Minkowski’s inequality < holder
+lp: Lᵖ spaces < minkowski-ineq null-set
+riesz-fischer: Riesz–Fischer theorem < lp dct banach
+abs-cont: Absolute continuity of measures < measure null-set
+radon-nikodym: Radon–Nikodym theorem < abs-cont riesz-hilbert
+hardy-littlewood: Hardy–Littlewood maximal inequality < vitali-cover lebesgue-int
+vitali-cover: Vitali covering lemma < metric lebesgue
+lebesgue-diff: Lebesgue differentiation theorem < hardy-littlewood
+hausdorff-meas: Hausdorff measure < outer-measure metric
+banach: Banach space < norm complete
+bounded-op: Bounded operator < banach linear-map
+hahn-banach: Hahn–Banach theorem < zorn norm dual-space
+uniform-bdd: Uniform boundedness principle < baire bounded-op
+open-mapping: Open mapping theorem < baire bounded-op
+closed-graph: Closed graph theorem < open-mapping
+baire: Baire category theorem < complete open-set
+weak-top: Weak topology < dual-space product-top
+banach-alaoglu: Banach–Alaoglu theorem < weak-top tychonoff
+hilbert: Hilbert space < norm-inner complete
+hilbert-proj: Projection theorem < hilbert parallelogram convex-set
+riesz-hilbert: Riesz representation theorem < hilbert-proj dual-space
+orthonormal: Orthonormal basis < hilbert orthogonal zorn
+bessel: Bessel’s inequality < orthogonal series
+parseval: Parseval’s identity < bessel orthonormal
+compact-op: Compact operator < bounded-op compact
+spectral-compact: Spectral theorem for compact operators < compact-op spectral-thm hilbert
+fredholm: Fredholm alternative < compact-op
+spectrum: Spectrum < bounded-op eigenvalue
+gelfand: Gelfand representation < spectrum maximal-ideal
+fourier-series: Fourier series < trig riemann orthogonal
+dirichlet-kernel: Dirichlet kernel < fourier-series geometric-series
+fejer: Fejér’s theorem < dirichlet-kernel uniform-conv
+riemann-lebesgue: Riemann–Lebesgue lemma < fourier-series simple-fn
+fourier-transform: Fourier transform < lebesgue-int euler-identity
+fourier-inv: Fourier inversion < fourier-transform convolution dct
+convolution: Convolution < fubini
+plancherel: Plancherel’s theorem < fourier-inv lp
+poisson-sum: Poisson summation < fourier-series fourier-transform
+schwartz: Schwartz space < fourier-transform
+distribution: Distributions < schwartz dual-space
+sobolev: Sobolev spaces < distribution lp
+sobolev-embed: Sobolev embedding < sobolev holder
+uncertainty: Heisenberg’s uncertainty inequality < plancherel cauchy-schwarz
+holomorphic: Holomorphic function < derivative modulus
+cauchy-riemann: Cauchy–Riemann equations < holomorphic partial-deriv
+contour-int: Contour integral < line-int complex
+cauchy-thm: Cauchy’s theorem < contour-int holomorphic nested
+cauchy-formula: Cauchy’s integral formula < cauchy-thm
+holo-analytic: Holomorphic functions are analytic < cauchy-formula power-series
+liouville-thm: Liouville’s theorem < cauchy-formula
+fta: Fundamental theorem of algebra < liouville-thm poly-ring
+max-modulus: Maximum modulus principle < cauchy-formula connected
+identity-thm: Identity theorem < holo-analytic connected
+analytic-cont: Analytic continuation < identity-thm
+laurent: Laurent series < cauchy-formula
+residue: Residue theorem < laurent cauchy-thm
+argument-pr: Argument principle < residue
+rouche: Rouché’s theorem < argument-pr
+montel: Montel’s theorem < cauchy-formula arzela-ascoli
+riemann-map: Riemann mapping theorem < montel schwarz-lemma simply-conn
+schwarz-lemma: Schwarz lemma < max-modulus
+mobius-transf: Möbius transformations < complex gl
+picard-little: Picard’s little theorem < holomorphic covering liouville-thm
+ode: Ordinary differential equation < derivative
+picard-lindelof: Picard–Lindelöf theorem < ode contraction ftc-1
+peano-ode: Peano’s existence theorem < ode arzela-ascoli
+gronwall: Grönwall’s inequality < ftc exp
+linear-ode: Linear systems of ODEs < matrix-exp picard-lindelof
+lyapunov: Lyapunov stability < ode evt
+sturm: Sturm–Liouville theory < linear-ode spectral-compact
+pde: Partial differential equation < partial-deriv
+heat: Heat equation < pde fourier-series
+wave: Wave equation < pde
+laplace-eq: Laplace’s equation < pde hessian
+mean-value-harm: Mean value property < laplace-eq gauss-div
+max-principle: Maximum principle < mean-value-harm
+lax-milgram: Lax–Milgram theorem < riesz-hilbert contraction
+weak-sol: Weak solutions < sobolev lax-milgram
+euler-lagrange: Euler–Lagrange equation < integration-parts diff-under
+navier-stokes: Navier–Stokes equations < pde gauss-div
+
+# Geometry and topology
+metric: Metric space < triangle product-set
+open-set: Open set < metric
+top-space: Topological space < open-set union-int
+closed-set: Closed set < open-set de-morgan
+closure: Closure < closed-set
+cont-top: Continuous map < top-space preimage
+homeo: Homeomorphism < cont-top bijection
+subspace-top: Subspace topology < top-space
+product-top: Product topology < top-space product-set
+quotient-top: Quotient topology < top-space quotient-set
+hausdorff: Hausdorff space < top-space
+compact: Compact space < top-space
+heine-borel: Heine–Borel theorem < compact lub rn
+compact-image: Images of compact sets are compact < compact cont-top
+seq-compact: In metric spaces, compact = sequentially compact < compact metric seq
+tychonoff: Tychonoff’s theorem < compact product-top zorn
+complete: Complete metric space < metric cauchy-seq
+completion: Completion < complete quotient-set
+contraction: Banach fixed point theorem < complete geometric-series lipschitz
+connected: Connected space < top-space
+path-conn: Path-connected space < connected ivt
+urysohn: Urysohn’s lemma < normal-space dense-q
+normal-space: Normal space < hausdorff closed-set
+tietze: Tietze extension theorem < urysohn uniform-limit
+metrization: Urysohn’s metrisation theorem < urysohn product-top
+homotopy: Homotopy < cont-top product-top
+pi1: Fundamental group < homotopy group path-conn
+simply-conn: Simply connected space < pi1
+covering: Covering space < cont-top homeo
+pi1-circle: π₁(S¹) = ℤ < covering pi1
+pi1-graph: Fundamental group of a graph < van-kampen tree
+van-kampen: Seifert–van Kampen theorem < pi1 free-product
+free-product: Free product < free-group
+galois-covering: Classification of covering spaces < covering pi1 subgroup
+simplicial: Simplicial complex < top-space finite-set
+cw: CW complex < quotient-top
+simplicial-hom: Simplicial homology < simplicial chain-complex free-abelian
+singular-hom: Singular homology < chain-complex homotopy free-abelian
+mayer-vietoris: Mayer–Vietoris sequence < singular-hom exact
+excision: Excision < singular-hom
+degree-map: Degree of a map < singular-hom
+euler-char: Euler characteristic < simplicial-hom euler-formula
+brouwer: Brouwer fixed point theorem < singular-hom
+invariance-dom: Invariance of domain < singular-hom excision
+jordan-curve: Jordan curve theorem < connected mayer-vietoris
+borsuk-ulam: Borsuk–Ulam theorem < degree-map
+ham-sandwich: Ham sandwich theorem < borsuk-ulam lebesgue
+hairy-ball: Hairy ball theorem < degree-map vector-field
+lefschetz: Lefschetz fixed point theorem < singular-hom trace
+cohomology: Cohomology < singular-hom dual-space
+cup: Cup product < cohomology
+universal-coef: Universal coefficient theorem < cohomology ext-tor
+poincare-dual: Poincaré duality < cup manifold
+higher-homotopy: Higher homotopy groups < homotopy abelian
+hurewicz: Hurewicz theorem < higher-homotopy singular-hom
+fibration: Fibration < homotopy
+hopf: Hopf fibration < fibration complex
+eilenberg: Eilenberg–MacLane spaces < higher-homotopy cw
+knot: Knot < homeo
+jones: Jones polynomial < knot
+seifert-surf: Seifert surface < knot surface-class
+surface-class: Classification of surfaces < euler-char manifold
+manifold: Topological manifold < hausdorff homeo
+smooth-mfd: Smooth manifold < manifold inverse-fn-thm
+tangent: Tangent space < smooth-mfd total-deriv
+vector-field: Vector field < tangent
+flow-field: Flow of a vector field < vector-field picard-lindelof
+lie-bracket: Lie bracket < vector-field lie-algebra
+lie-group: Lie group < smooth-mfd group
+lie-group-alg: Lie algebra of a Lie group < lie-group lie-bracket
+exp-map: Exponential map of a Lie group < lie-group-alg flow-field
+immersion: Immersions and submersions < tangent implicit
+sard: Sard’s theorem < smooth-mfd null-set
+regular-value: Regular value theorem < immersion
+whitney: Whitney embedding theorem < sard immersion
+transversality: Transversality < sard regular-value
+morse: Morse theory < sard hessian cw
+diff-form: Differential forms < tangent exterior
+ext-deriv: Exterior derivative < diff-form clairaut
+stokes: Stokes’ theorem < ext-deriv change-var ftc
+de-rham: De Rham cohomology < ext-deriv cohomology
+de-rham-thm: De Rham’s theorem < de-rham mayer-vietoris stokes
+vector-bundle: Vector bundle < tangent
+connection: Connection < vector-bundle
+curvature-form: Curvature of a connection < connection ext-deriv
+chern: Chern classes < curvature-form cohomology
+riem-metric: Riemannian metric < tangent inner-product
+levi-civita: Levi-Civita connection < riem-metric connection
+geodesic: Geodesic < levi-civita picard-lindelof
+riem-curv: Riemann curvature tensor < levi-civita
+ricci: Ricci curvature < riem-curv trace
+hopf-rinow: Hopf–Rinow theorem < geodesic complete
+gauss-map: Gauss map < surface-r3
+surface-r3: Surfaces in ℝ³ < regular-value cross-product
+gauss-curv: Gaussian curvature < gauss-map determinant
+egregium: Theorema Egregium < gauss-curv
+gauss-bonnet: Gauss–Bonnet theorem < egregium euler-char green
+curve-curv: Curvature of a curve < derivative rn
+frenet: Frenet–Serret formulas < curve-curv cross-product
+symplectic: Symplectic manifold < symplectic-form diff-form
+hamiltonian: Hamiltonian flow < symplectic flow-field
+noether: Noether’s theorem < euler-lagrange lie-group
+ricci-flow: Ricci flow < ricci pde
+poincare-conj: Poincaré conjecture < ricci-flow simply-conn
+hyperbolic: Hyperbolic plane < mobius-transf riem-metric
+parallel-post: Independence of the parallel postulate < hyperbolic
+tilings: Wallpaper groups < discrete-iso
+discrete-iso: Isometries of the plane < unitary semidirect
+affine-var: Affine variety < poly-ring ideal
+zariski: Zariski topology < affine-var top-space nullstellensatz
+projective-space: Projective space < quotient-set vector-space
+projective-curve: Projective curve < projective-space affine-var
+bezout-thm: Bézout’s theorem < projective-curve resultant
+genus: Genus < projective-curve euler-char
+sheaf: Sheaf < top-space functor
+spec: Spectrum of a ring < zariski localization prime-ideal
+scheme: Scheme < spec sheaf
+sheaf-cohom: Sheaf cohomology < sheaf derived
+divisor: Divisors < projective-curve abelian
+riemann-roch: Riemann–Roch theorem < divisor genus sheaf-cohom
+riemann-surface: Riemann surface < holomorphic manifold
+uniformization: Uniformisation theorem < riemann-surface simply-conn riemann-map
+blow-up: Blowing up < projective-space affine-var
+grassmannian: Grassmannian < projective-space exterior
+
+# Optimisation and learning
+convex-set: Convex set < rn
+convex-fn: Convex function < convex-set convex-1d
+first-order-cvx: First-order condition for convexity < convex-fn gradient
+second-order-cvx: Second-order condition for convexity < convex-fn hessian psd
+jensen: Jensen’s inequality < convex-fn induction
+local-global: Local minima of convex functions are global < convex-fn
+strong-convex: Strong convexity < first-order-cvx
+l-smooth: L-smooth function < gradient lipschitz
+descent: Descent lemma < ftc chain-multi cauchy-schwarz l-smooth
+gd: Convergence of gradient descent < descent first-order-cvx
+gd-strong: Linear rate under strong convexity < descent strong-convex
+pl: Polyak–Łojasiewicz inequality < descent
+gd-stationary: Gradient descent finds stationary points < descent
+momentum: Heavy ball method < gd
+nesterov: Nesterov’s acceleration < gd
+lower-bound-opt: Lower bounds for first-order methods < l-smooth convex-fn
+sgd: Stochastic gradient descent < gd-stationary cond-exp unbiased
+minibatch: Minibatch gradients < sgd variance
+svrg: Variance reduction < sgd strong-convex
+adagrad: AdaGrad < sgd
+adam: Adam < adagrad momentum
+robbins-monro: Robbins–Monro theorem < sgd martingale-conv
+subgradient: Subgradient < convex-fn sep-hyperplane
+prox: Proximal operator < strong-convex subgradient
+prox-grad: Proximal gradient method < prox gd
+mirror: Mirror descent < bregman subgradient
+bregman: Bregman divergence < first-order-cvx
+sep-hyperplane: Separating hyperplane theorem < convex-set hilbert-proj
+farkas: Farkas’ lemma < sep-hyperplane
+lp-prog: Linear programme < convex-set elimination
+simplex: Simplex method < lp-prog extreme-points
+extreme-points: Extreme points < convex-set
+krein-milman: Krein–Milman theorem < extreme-points hahn-banach
+lp-duality: Linear programming duality < farkas lp-prog
+lagrangian: Lagrangian duality < lagrange-mult convex-fn
+slater: Slater’s condition < lagrangian sep-hyperplane
+kkt: Karush–Kuhn–Tucker conditions < slater subgradient
+conjugate: Convex conjugate < convex-fn lub
+fenchel: Fenchel–Moreau theorem < conjugate sep-hyperplane
+minimax: Von Neumann’s minimax theorem < lp-duality
+nash: Nash equilibrium < brouwer
+sdp: Semidefinite programming < psd lp-duality
+interior-point: Interior point methods < kkt newton-opt
+newton-opt: Newton’s method for minimising < taylor-multi newton-method
+quasi-newton: BFGS < newton-opt rayleigh
+conj-gradient: Conjugate gradient method < psd gram-schmidt
+line-search: Line search < descent
+power-iter: Power iteration < diagonalizable
+backprop: Backpropagation < chain-multi computation-graph
+computation-graph: Computation graph < directed composition
+neural-net: Neural network < computation-graph matrix
+training: Training a neural network < sgd backprop neural-net
+universal-approx: Universal approximation theorem < neural-net stone-weier
+convnet: Convolutional network < neural-net convolution
+attention: Attention < neural-net softmax
+transformer: Transformer < attention training
+softmax: Softmax < exp prob-space
+cross-entropy: Cross-entropy loss < softmax kl
+overfitting: Bias–variance decomposition < variance unbiased regression
+regression: Linear regression < least-squares expectation
+ridge: Ridge regression < regression psd
+lasso: Lasso < regression subgradient
+logistic: Logistic regression < cross-entropy convex-fn
+svm: Support vector machine < kkt sep-hyperplane
+kernel-method: Reproducing kernel Hilbert space < riesz-hilbert psd
+representer: Representer theorem < kernel-method
+pca: Principal component analysis < low-rank covariance
+kmeans: k-means < variance algorithm
+em: Expectation–maximisation < mle jensen kl
+vae: Variational autoencoder < em training
+erm: Empirical risk minimisation < lln
+vc: VC dimension < erm binomial-coef
+pac: PAC learning < vc hoeffding
+rademacher: Rademacher complexity < erm mcdiarmid
+bandits: Multi-armed bandits < hoeffding
+bellman: Bellman equation < contraction markov
+q-learning: Q-learning < bellman robbins-monro
+diffusion-model: Diffusion models < sde training
+float: Floating-point arithmetic < decimal
+stability-num: Backward stability < float condition-number
+quadrature: Gaussian quadrature < riemann orthogonal-poly
+orthogonal-poly: Orthogonal polynomials < gram-schmidt poly-ring
+interpolation: Lagrange interpolation < poly-roots
+runge-kutta: Runge–Kutta methods < ode taylor
+euler-method: Euler’s method < ode gronwall
+fem: Finite element method < weak-sol
+
+# Probability and statistics
+prob-space: Probability space < measure
+event: Events < prob-space
+cond-prob: Conditional probability < event
+bayes: Bayes’ theorem < cond-prob
+total-prob: Law of total probability < cond-prob partition-set
+independence: Independence < event
+random-var: Random variable < prob-space measurable
+distribution-fn: Distribution function < random-var
+density: Probability density < distribution-fn radon-nikodym
+expectation: Expectation < random-var lebesgue-int
+linearity-exp: Linearity of expectation < expectation
+variance: Variance < expectation
+covariance: Covariance matrix < variance psd
+correlation: Correlation < covariance cauchy-schwarz
+bernoulli-dist: Binomial distribution < independence binomial-coef
+poisson: Poisson distribution < bernoulli-dist exp
+geometric-dist: Geometric distribution < independence geometric-series
+exponential: Exponential distribution < density exp
+normal-dist: Normal distribution < density gaussian-int-calc
+multi-normal: Multivariate normal distribution < normal-dist covariance
+gamma-dist: Gamma distribution < gamma density
+beta-dist: Beta distribution < gamma-dist
+chi-squared: Chi-squared distribution < normal-dist gamma-dist
+student-t: Student’s t-distribution < chi-squared
+markov-ineq: Markov’s inequality < expectation
+chebyshev: Chebyshev’s inequality < markov-ineq variance
+chernoff: Chernoff bound < markov-ineq mgf
+mgf: Moment generating function < expectation exp
+hoeffding: Hoeffding’s inequality < chernoff convex-1d
+mcdiarmid: McDiarmid’s inequality < hoeffding martingale
+borel-cantelli: Borel–Cantelli lemmas < independence series
+zero-one: Kolmogorov’s 0–1 law < independence sigma-algebra
+conv-prob: Convergence in probability < random-var
+almost-sure: Almost sure convergence < random-var pointwise null-set
+conv-dist: Convergence in distribution < distribution-fn
+wlln: Weak law of large numbers < chebyshev conv-prob
+lln: Strong law of large numbers < borel-cantelli almost-sure wlln
+char-fn: Characteristic function < fourier-transform expectation
+levy-cont: Lévy’s continuity theorem < char-fn conv-dist
+clt: Central limit theorem < levy-cont normal-dist independence
+berry-esseen: Berry–Esseen theorem < clt
+large-dev: Cramér’s theorem on large deviations < chernoff conjugate
+cond-exp: Conditional expectation < radon-nikodym expectation
+tower: Tower property < cond-exp
+martingale: Martingale < cond-exp
+optional-stop: Optional stopping theorem < martingale dct
+doob: Doob’s inequality < martingale markov-ineq
+martingale-conv: Martingale convergence theorem < martingale doob
+random-walk: Random walk < independence martingale
+polya-walk: Pólya’s theorem on random walks < random-walk stirling
+gamblers: Gambler’s ruin < random-walk optional-stop
+markov: Markov chain < cond-prob matrix
+stationary-dist: Stationary distribution < markov perron
+ergodic-markov: Convergence of Markov chains < stationary-dist coupling
+coupling: Coupling < prob-space product-measure
+mcmc: Metropolis–Hastings algorithm < ergodic-markov
+poisson-process: Poisson process < poisson exponential
+branching: Branching process < gen-function markov
+brownian: Brownian motion < multi-normal random-walk uniform-conv
+donsker: Donsker’s theorem < brownian clt
+ito: Itô integral < brownian martingale lp
+ito-lemma: Itô’s lemma < ito taylor
+sde: Stochastic differential equation < ito-lemma picard-lindelof
+black-scholes: Black–Scholes equation < ito-lemma heat
+girsanov: Girsanov theorem < ito-lemma radon-nikodym
+feynman-kac: Feynman–Kac formula < sde heat
+ergodic: Birkhoff’s ergodic theorem < lebesgue-int limsup
+poincare-rec: Poincaré recurrence < measure pigeonhole
+percolation: Percolation < independence connected-graph
+random-graph: Random graphs < independence graph
+random-matrix: Wigner’s semicircle law < eigenvalue catalan random-var
+sample: Random sample < independence random-var
+estimator: Estimator < sample
+unbiased: Unbiased estimator < estimator expectation
+likelihood: Likelihood < density sample
+mle: Maximum likelihood < likelihood log
+sufficient: Sufficient statistic < likelihood cond-prob
+rao-blackwell: Rao–Blackwell theorem < sufficient unbiased cond-exp
+fisher-info: Fisher information < likelihood variance diff-under
+cramer-rao: Cramér–Rao bound < fisher-info unbiased cauchy-schwarz
+mle-normal: Asymptotic normality of the MLE < mle clt fisher-info
+confidence: Confidence interval < estimator distribution-fn
+hypothesis: Hypothesis test < sample
+p-value: p-value < hypothesis distribution-fn
+neyman-pearson: Neyman–Pearson lemma < hypothesis likelihood
+t-test: t-test < student-t hypothesis
+chi-test: Chi-squared test < chi-squared hypothesis clt
+multiple-test: Bonferroni correction < p-value
+bootstrap: Bootstrap < estimator lln
+gauss-markov: Gauss–Markov theorem < regression unbiased covariance
+prior: Prior and posterior < bayes density
+conjugate-prior: Conjugate priors < prior beta-dist
+bernstein-mises: Bernstein–von Mises theorem < prior mle-normal
+james-stein: James–Stein estimator < multi-normal estimator
+gaussian-process: Gaussian process < multi-normal kernel-method
+kalman: Kalman filter < multi-normal markov
+monte-carlo: Monte Carlo integration < lln
+importance: Importance sampling < monte-carlo density
+entropy: Entropy < expectation log
+kl: Kullback–Leibler divergence < entropy jensen
+mutual-info: Mutual information < kl
+max-entropy: Maximum entropy < entropy lagrange-mult
+source-coding: Shannon’s source coding theorem < entropy wlln
+huffman: Huffman coding < entropy greedy
+channel: Noisy channel coding theorem < mutual-info source-coding prob-method

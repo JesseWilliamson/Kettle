@@ -1,244 +1,237 @@
-// The home page: what Learnbetter is, shown with its own parts. Its words can be
-// read before any script has run; what works on it loads as one gets there.
+// The home page: what Learnbetter is, in words and with the app's own parts. Its
+// words can be read before any script has run; what works on it loads as one gets
+// there. The lesson at the top is a picture of the app (tests/pictures).
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import type { Metadata } from "next";
 import { cn } from "cn";
-import { FrontHeader, frontMetadata, FrontTheme, frontWidth } from "@/components/auth/front";
+import { FrontTheme } from "@/components/auth/front";
 import { Privacy } from "@/components/auth/privacy";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
-import { bandOf, bands } from "@/lib/graph-data";
-import { otherModels } from "@/lib/server/site";
-import type { Case } from "./answer";
-import { figures, type Drawing } from "./figures";
-import { COIN, list, recall } from "./ideas";
-import { Ideas, Rolling, Sketched, YourIdea, Yours } from "./live";
+import { otherModels, siteOrigin } from "@/lib/server/site";
+import { Day } from "./day";
+import { Forgetting } from "./forgetting";
+import graph from "./graph/graph.json";
+import { Graph } from "./near";
 import { Outline } from "./outline";
-import { Pathway } from "./pathway";
+import narrowDark from "./pictures/lesson-narrow-dark.webp";
+import narrowLight from "./pictures/lesson-narrow-light.webp";
+import wideDark from "./pictures/lesson-wide-dark.webp";
+import wideLight from "./pictures/lesson-wide-light.webp";
+import { chain } from "./statements";
+import { Tex } from "./tex";
 import { TryIt } from "./try-it";
+import { TwoGraphs } from "./two-graphs";
 import "./home.css";
 
-const section = cn(frontWidth, "py-20 max-desk:py-13");
-/** Words on the left, what they are about on the right. */
-const split = "grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-20 max-desk:grid-cols-1 max-desk:gap-y-9";
-/** Where more words follow: on a phone they come after what they are about. */
-const aside = "desk:grid-rows-[auto_1fr]";
-const beside = "min-w-0 desk:col-start-2 desk:row-span-2 desk:row-start-1";
-const text = "text-[16px] leading-[1.6] text-pretty text-muted-foreground";
+const NAME = "Learnbetter";
+const title = "An AI teacher that finds the lemma you are missing";
+const description = "Learnbetter is for learning mathematics. It asks until it sees where your reasoning gives out, teaches from there, and brings back what you are about to forget.";
 
-const Title = ({ children }: { children: ReactNode }) => (
-  <h2 className="font-serif text-[36px] leading-[1.12] font-normal tracking-[-0.02em] text-balance max-sm:text-[30px]">{children}</h2>
-);
-const Words = ({ title, children }: { title: ReactNode; children: ReactNode }) => (
-  <div>
-    <Title>{title}</Title>
-    <div className={cn(text, "mt-5 grid max-w-[56ch] gap-4")}>{children}</div>
+export function homeMetadata(): Metadata {
+  const origin = siteOrigin();
+  return {
+    title: `${NAME} · ${title}`,
+    description,
+    metadataBase: origin ? new URL(origin) : null,
+    alternates: { canonical: "/" },
+    openGraph: { type: "website", siteName: NAME, url: "/", title: `${NAME} · ${title}`, description, images: [{ url: "/images/home.png", width: 1200, height: 630, alt: `${NAME}. ${title}.` }] },
+    twitter: { card: "summary_large_image" },
+  };
+}
+
+const number = (n: number) => n.toLocaleString("en");
+const names = new Map(chain.map(({ key }, i) => [key, graph.ideas[graph.chain[i]][0] as string]));
+
+const studies: { found: string; by: string; url: string }[] = [
+  {
+    found: "Once students had a foreign word right, reading it again did nothing for what they knew a week later. Being asked for it again did a great deal.",
+    by: "Karpicke and Roediger, 2008",
+    url: "https://doi.org/10.1126/science.1152408",
+  },
+  {
+    found: "Practice spread out beats the same practice in one go, and the longer it has to last, the longer the best gap. This is from 317 experiments.",
+    by: "Cepeda and others, 2006",
+    url: "https://doi.org/10.1037/0033-2909.132.3.354",
+  },
+  {
+    found: "People who tried a question, failed, and were then told the answer kept it better than those who were told at once.",
+    by: "Kornell, Hays and Bjork, 2009",
+    url: "https://doi.org/10.1037/a0015729",
+  },
+  {
+    found: "The mistakes that people had been surest of were the likeliest to be put right later. The authors had expected the opposite.",
+    by: "Butterfield and Metcalfe, 2001",
+    url: "https://doi.org/10.1037/0278-7393.27.6.1491",
+  },
+];
+
+const section = "home-wide pt-(--apart)";
+const Words = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => (
+  <div className={className}>
+    <h2>{title}</h2>
+    <div className="home-text mt-[1.1em]">{children}</div>
   </div>
 );
-const More = ({ title, className, children }: { title: string; className?: string; children: ReactNode }) => (
-  <details className={cn("group/more", className)}>
-    <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-[15px] font-[550] text-foreground pointer-coarse:py-2 [&::-webkit-details-marker]:hidden">
-      {title}
-      <ChevronDown aria-hidden="true" className="size-4 text-faint transition-[rotate] duration-160 group-open/more:rotate-180" />
-    </summary>
-    <div className="mt-2.5">{children}</div>
-  </details>
-);
-/** A place for a sketch. Where scripts are off, its words stand there and take no more room than they need. */
-const Sketch = ({ drawing: { alt, ...pictures }, className, ...how }: { drawing: Drawing; className: string; most?: number; left?: boolean }) => (
-  <div role="img" aria-label={alt} className={cn("relative noscript:aspect-auto! noscript:h-auto!", className)}>
-    <p className={cn(text, "hidden noscript:block")}>{alt}</p>
-    <Sketched {...pictures} {...how} />
-  </div>
-);
-
-const cases: [title: string, what: string, when?: Case][] = [
-  ["Wrong, and sure", "The teacher slows down. It names the idea behind your answer, says what makes it tempting, and shows a case where it breaks. Later, a different question checks it again.", "misconceived"],
-  ["Wrong, and unsure", "It picks up your reasoning where it went off, and teaches from there.", "wrong"],
-  ["Right, but unsure", "It tells you that you were right, and why, so that next time you trust it.", "doubted"],
-  ["Right, for the wrong reason", "It says so, because that reasoning will let you down on the next question."],
-  ["Right, and sure", "A word to say so, and on to something harder.", "right"],
-  ["“I don’t know”", "That counts as an answer. It finds out what you do know and goes on from there, in smaller steps.", "unknown"],
-];
-const others: [title: string, what: string][] = [
-  ["Draw your answer", "There is a pad beside the answer box. The teacher looks at what you drew, line by line."],
-  ["Say it", "Dictate an answer, or have the whole lesson out loud. You can interrupt."],
-  ["Bring your notes", "Write them in Learnbetter, or import Markdown and text files. What they say goes into your graph, marked as not tested yet. Their claims are checked, and what looks wrong is pointed out with the reason. Your words are never changed for you."],
-];
-const models = () =>
-  otherModels() ? "Claude, Kimi or GPT, and how hard it thinks before it answers. You can change both in the middle of a chat." : "Which Claude model answers, and how hard it thinks first. You can change both in the middle of a chat.";
-
-export const homeMetadata = () =>
-  frontMetadata("/", "Learnbetter · An AI teacher that asks before it explains", "Tell Learnbetter what you want to learn. It asks you a question, reads your answer and how sure you were, and teaches from there.");
 
 /** `account` is set for someone who is signed in. */
-export async function Home({ nonce, account }: { nonce?: string; account?: string }) {
-  const { coins, sheet, rolling } = await figures();
-  const enter = (variant: "default" | "outline") => (
-    <Button variant={variant} asChild>
-      {account ? <a href="/">Open Learnbetter</a> : <a href="/auth/login">Sign in</a>}
+export function Home({ nonce, account }: { nonce?: string; account?: string }) {
+  const enter = (variant: "default" | "outline", className?: string) => (
+    <Button variant={variant} className={className} asChild>
+      {account ? <a href="/">Open {NAME}</a> : <a href="/auth/login">Sign in</a>}
     </Button>
   );
+  const picture = (theme: "dark" | "light", wide: { src: string }, narrow: { src: string }) => (
+    <picture className={theme + "-only"}>
+      <source media="(max-width: 639px)" srcSet={narrow.src} width={narrowDark.width} height={narrowDark.height} />
+      <img src={wide.src} width={wideDark.width} height={wideDark.height} loading="lazy" alt={lesson} />
+    </picture>
+  );
   return (
-    <>
+    <div className="home">
+      {/* The picture at the top waits for the theme. The browser can already fetch the one it will be. */}
+      {([["dark", wideDark, narrowDark], ["light", wideLight, narrowLight]] as const).flatMap(([theme, wide, narrow]) => [
+        <link key={theme} rel="preload" as="image" href={wide.src} media={`(prefers-color-scheme: ${theme}) and (min-width: 640px)`} />,
+        <link key={theme + " narrow"} rel="preload" as="image" href={narrow.src} media={`(prefers-color-scheme: ${theme}) and (max-width: 639px)`} />,
+      ])}
       <FrontTheme nonce={nonce} account={account} />
-      <FrontHeader home>
+      <header className="home-wide flex h-[72px] items-center justify-between gap-4 max-sm:h-16">
+        <p className="flex items-center gap-2.5 text-[17px] font-semibold">
+          <Logo /> {NAME}
+        </p>
         <div className="flex items-center gap-4">
-          {!account && (
-            <p className="text-muted-foreground">
-              Invite-only<span className="max-sm:hidden"> for now</span>
-            </p>
-          )}
+          {!account && <p className="whitespace-nowrap text-muted-foreground max-[370px]:hidden">Invite-only</p>}
           {enter("outline")}
         </div>
-      </FrontHeader>
+      </header>
       <main>
-        <section className={cn(frontWidth, "grid grid-cols-[minmax(0,1fr)_minmax(0,560px)] gap-x-16 pt-10 pb-20 max-desk:grid-cols-1 max-sm:pt-5")}>
-          <div>
-            <h1 className="font-serif text-[58px] leading-[1.04] font-normal tracking-[-0.03em] text-balance max-sm:text-[clamp(34px,10.4vw,42px)]">An AI teacher that asks before it explains</h1>
-            <p className="mt-6 max-w-[44ch] text-[17px] leading-[1.55] text-pretty text-muted-foreground max-sm:mt-5 max-sm:text-[16px]">
-              Tell Learnbetter what you want to learn. It asks you a question about it, reads your answer and how sure you were, and teaches from there. An explanation sticks better once you have
-              committed to an answer. Try it:
+        <section className="home-wide grid grid-cols-[minmax(0,4.4fr)_minmax(0,7.6fr)] gap-x-[clamp(32px,4.6vw,100px)] pt-[clamp(20px,2.6vw,56px)] max-desk:grid-cols-1 max-desk:gap-y-11">
+          <div className="desk:pt-[clamp(0px,2.4vw,56px)]">
+            <h1>{title}</h1>
+            <div className="home-text mt-[1.7em]">
+              <p>{NAME} is for learning mathematics. Tell it what you want to understand. It asks until it sees where your reasoning gives out, and teaches from there.</p>
+              <p>Then it brings back what you are about to forget.</p>
+            </div>
+            <p className="mt-[clamp(26px,2.4vw,44px)] flex items-center gap-4 text-[15px] text-muted-foreground">
+              {enter("default", "h-10 px-5 text-[15px] pointer-coarse:h-11")}
+              {!account && "Invite-only for now"}
             </p>
-            <Sketch drawing={coins} most={0.95} left className="mt-7 h-[330px] max-desk:mt-5 max-desk:mb-6 max-desk:h-[210px]" />
           </div>
+          <figure>
+            <div className="home-app">
+              {picture("dark", wideDark, narrowDark)}
+              {picture("light", wideLight, narrowLight)}
+            </div>
+            <figcaption className="mt-3.5 text-[13.5px] text-faint">The app, partway through a lesson. What the teacher says on this page was written beforehand.</figcaption>
+          </figure>
+        </section>
+
+        <section className={cn(section, "grid grid-cols-[minmax(0,4.4fr)_minmax(0,7.6fr)] gap-x-[clamp(32px,4.6vw,100px)] gap-y-12 max-desk:grid-cols-1")}>
+          <Words title="Your notes know more analysis than you do">
+            <p>A second brain holds what you put into it. That says little about the first one. You can link two hundred notes on measure theory and still not be able to prove Fatou’s lemma.</p>
+            <p>What you know is what you can bring back and use. Getting there takes effort, and software can’t take it off you. It can see to it that the effort goes where it counts: to the step you are missing, to what you were sure of and had wrong, to what is about to go.</p>
+          </Words>
+          <TwoGraphs />
+        </section>
+
+        <section className={cn(section, "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-[clamp(32px,7vw,150px)] gap-y-12 max-desk:grid-cols-1")}>
+          <Words title="It asks before it explains">
+            <p>“Does that make sense?” has only one answer, so {NAME} doesn’t ask it. It asks something you can get wrong, how you got there, and how sure you are.</p>
+            <p>If you were wrong and sure, it shows you a case where your idea breaks. If you were unsure, it picks up your reasoning where it went off. If you were right for the wrong reason, it says so.</p>
+            <p>And if the gap is further down, it goes further down, to something you do know, and builds up from there.</p>
+          </Words>
           <div>
             <TryIt>
               <Outline />
             </TryIt>
-            <p className="mt-4 text-[13px] leading-normal text-pretty text-faint">
-              This is the card the app uses, without the box for your reasoning. In a lesson the teacher writes its replies for you. The ones here were written beforehand.
-            </p>
-            <p className="mt-2 hidden text-[13px] leading-normal text-faint noscript:block">The parts of this page that work need JavaScript, which is off in this browser.</p>
+            <p className="mt-3.5 text-[13.5px] text-faint">The app’s own card, without the box for your reasoning.</p>
           </div>
-        </section>
-
-        <section id="roll" className={cn(section, split, aside)}>
-          <Words title="Roll it and see">
-            <p>When something is easier to move than to describe, the teacher makes a diagram of it. Drag the blue coin round the other, or press play.</p>
-          </Words>
-          <div className={cn("home-room", beside)}>
-            <i className="diagram noscript:hidden" aria-hidden="true" />
-            <p className={cn(text, "hidden noscript:block")}>{rolling.diagram.alt}</p>
-            <Rolling data={rolling} />
-          </div>
-          <div className={cn(text, "grid max-w-[56ch] content-start gap-4 desk:mt-4")}>
-            <p>Stop a quarter of the way. The coin has rolled along a quarter of the edge, and yet its arrow has made half a turn.</p>
-            <More title="Where does the other turn come from?">
-              Slide the coin round instead, always with the same point touching. It never rolls, and still it has turned once by the time it is back, just from going round. Rolling along an edge as long as
-              its own adds the other one.
-            </More>
-            <p>When you write next, the teacher can see how you left the diagram.</p>
-          </div>
-        </section>
-
-        <section className={cn(section, split)}>
-          <Words title="The most useful answer is a wrong one you were sure of">
-            <p>Right or wrong says little by itself. Together with how sure you were and how you got there, it says what should come next.</p>
-            <p>When you only want a fact, Learnbetter just answers. If you would rather not be asked, say so.</p>
-          </Words>
-          <dl className="grid">
-            {cases.map(([title, what, when]) => (
-              <Row key={title} title={title} mark={when && <Yours when={when} />}>
-                {what}
-              </Row>
-            ))}
-          </dl>
         </section>
 
         <section className={section}>
-          <div className={split}>
-            <Title>Some things are quicker to draw</Title>
-            <p className={cn(text, "max-w-[56ch]")}>
-              In the middle of an explanation, the teacher may stop and sketch. It writes down what goes where, and the app draws it. <span className="noscript:hidden">These were drawn just now, in your browser.</span>
-            </p>
-          </div>
-          <div className="mt-14 grid grid-cols-2 gap-x-16 gap-y-20 max-desk:mt-10 max-sm:grid-cols-1 max-sm:gap-y-12 sm:max-desk:gap-x-8 sm:max-desk:gap-y-14">
-            {sheet.map(({ asks, answer, ...drawing }) => (
-              <figure key={asks}>
-                <Sketch drawing={drawing} most={1.15} className="aspect-[3/2] max-sm:aspect-[4/3]" />
-                <figcaption className="mt-5 text-[16px] leading-[1.55] text-pretty">
-                  <strong className="block font-[550]">{asks}</strong>
-                  <span className="text-muted-foreground">{answer}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-
-        <section className={cn(section, split)}>
-          <div>
-            <Words title="Only what you show counts as known">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-[clamp(32px,7vw,150px)] gap-y-6 max-desk:grid-cols-1">
+            <h2>Everything rests on something</h2>
+            <div className="home-text">
               <p>
-                Having something explained doesn’t count, and neither does reading it. After each answer, Learnbetter works out which ideas you have shown you understand. They go into your graph, joined by
-                the reasoning that leads from one to the next. What turned out to be missing goes in as well.
+                Here are {number(graph.ideas.length)} ideas of mathematics and what each of them rests on. The line is one way down, from the convergence of gradient descent to the empty set. Most ideas rest on several others, and the line follows
+                one.
               </p>
-              <p>The graph can show what is fading: the less likely you are to still know an idea, the fainter its dot. The teacher checks what has faded before it builds on it.</p>
-              <p>
-                Here are ideas from this page, as they might look in someone’s graph a few weeks on. <YourIdea />
-              </p>
-            </Words>
-            <More title="Read them as a list" className="mt-5">
-              <ul className="grid gap-2.5 text-[14.5px] leading-[1.55]">
-                {list.map((n) => (
-                  <li key={n.id} className={cn(!n.few && "max-sm:hidden")}>
-                    {n.statement} <span className="text-faint">{n.id === COIN ? "The question at the top" : bands.find((b) => b.band === bandOf(recall[n.id]))!.label}.</span>
-                  </li>
-                ))}
-              </ul>
-            </More>
+              <p>In the app the graph is your own. It starts empty and grows from your answers: with what you have shown you know, and with what turned out to be missing.</p>
+            </div>
           </div>
-          <div className="relative aspect-[8/7] overflow-hidden rounded-2xl border max-sm:aspect-[9/8] noscript:hidden">
-            <Ideas />
+          <div className="mt-[clamp(28px,3.4vw,64px)]">
+            <Graph />
           </div>
+          <details className="mt-8 text-[15px]">
+            <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground hover:text-foreground">The line as a list</summary>
+            <ol className="home-chain mt-6 grid gap-x-16 gap-y-7 leading-[1.6] sm:columns-2 sm:block sm:*:mb-7 sm:*:break-inside-avoid">
+              {chain.map(({ key, says, on }) => (
+                <li key={key}>
+                  <strong className="block font-[550]">{names.get(key)}</strong>
+                  <Tex>{says}</Tex>{" "}
+                  <span className="text-muted-foreground">
+                    <Tex>{on}</Tex>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </details>
         </section>
 
-        <section className={cn(section, split, aside)}>
-          <Words title="A big subject becomes a map">
-            <p>
-              Ask for something large and the teacher splits it into pieces, each resting on the ones before. It finds out where you stand and starts there. A piece is done when your answers show it.
-            </p>
-            <p>This is an example, partway through. Choose a piece to see what it is about. If you know one already, say so, or skip it.</p>
-          </Words>
-          <Pathway map={cn("home-room", beside)} details="flex flex-col self-start overflow-hidden rounded-2xl border bg-raised desk:col-start-1 desk:mt-9 desk:min-h-[316px]" />
-        </section>
-
-        <section className={cn(section, split)}>
-          <div>
-            <Title>Type, talk, draw, or bring your notes</Title>
+        <section className={section}>
+          <div className="grid grid-cols-[minmax(0,4.4fr)_minmax(0,7.6fr)] gap-x-[clamp(32px,4.6vw,100px)] gap-y-12 max-desk:grid-cols-1">
+            <div>
+              <Words title="You will forget it, so it asks again">
+                <p>What you don’t use fades, and its dot in your graph fades with it. Each day has a review: the ideas you are least sure to still have, ten at most. What went well is left alone for longer.</p>
+                <p>When the ring closes, that was it for the day.</p>
+              </Words>
+              <div className="mt-9">
+                <Day />
+              </div>
+            </div>
+            <figure>
+              <Forgetting />
+              <figcaption className="mt-3 max-w-[62ch] text-[13.5px] leading-[1.55] text-pretty text-faint">
+                The chance that you still have an idea, answered rightly each time, as the app works it out with FSRS-7. That model was fitted to flashcards, and a theorem is not a flashcard, so the app uses it to choose what to ask first.
+              </figcaption>
+            </figure>
           </div>
-          <dl className="grid">
-            {others.map(([title, what]) => (
-              <Row key={title} title={title}>
-                {what}
-              </Row>
+          <ul className="mt-[clamp(56px,6vw,120px)] grid grid-cols-4 gap-x-[clamp(24px,3vw,64px)] gap-y-10 max-desk:grid-cols-2 max-sm:grid-cols-1">
+            {studies.map(({ found, by, url }) => (
+              <li key={url} className="flex flex-col gap-3 border-t pt-4 text-[clamp(15px,0.3vw+11px,17.5px)] leading-[1.55] text-pretty">
+                {found}
+                <a href={url} className="mt-auto text-[14px] text-muted-foreground underline decoration-input underline-offset-[3px] hover:decoration-current">
+                  {by}
+                </a>
+              </li>
             ))}
-            <Row title="Choose who teaches">{models()}</Row>
-          </dl>
+          </ul>
+          <p className="mt-6 text-[13.5px] text-faint">These were words and facts, not proofs. Proofs are harder to get into a laboratory.</p>
         </section>
 
-        <section className={cn(section, "pb-28")}>
-          <Words title={account ? "You are signed in" : <>Learnbetter is <span className="whitespace-nowrap">invite-only</span> for now</>}>
-            {!account && <p>If you have been added, sign in with the email address you were added with.</p>}
-            <p>{enter("default")}</p>
-          </Words>
+        <section className={cn(section, "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-[clamp(32px,7vw,150px)] gap-y-10 pb-[calc(var(--apart)*0.8)] max-desk:grid-cols-1")}>
+          <div>
+            <h2>{account ? "You are signed in" : `${NAME} is invite-only`}</h2>
+            <div className="home-text mt-[1.1em]">
+              {!account && <p>If you have been added, sign in with the email address, Google or GitHub account you were added with.</p>}
+              <p>{enter("default", "h-10 px-5 text-[15px] pointer-coarse:h-11")}</p>
+            </div>
+          </div>
+          <p className="home-text text-muted-foreground">
+            The teacher sketches, plots, and shares a whiteboard with you. You can answer with a drawing or out loud, bring your notes as Markdown, text or PDF, and choose the model
+            {otherModels() ? ": Claude, Kimi or GPT" : " that teaches"}.
+          </p>
         </section>
       </main>
-      <footer className={frontWidth}>
+      <footer className="home-wide">
         <div className="flex items-center justify-between gap-4 border-t pt-6 pb-8 text-[13px] text-faint">
-          <p>Learnbetter</p>
-          <Privacy others={otherModels()} />
+          <p>{NAME}</p>
+          <Privacy others={otherModels()}/>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
 
-const Row = ({ title, mark, children }: { title: string; mark?: ReactNode; children: ReactNode }) => (
-  <div className="relative grid grid-cols-[190px_minmax(0,1fr)] gap-x-8 border-t py-4.5 first:border-t-0 first:pt-1 max-sm:grid-cols-1 max-sm:gap-y-1">
-    <dt className="text-[15.5px] leading-[1.55] font-[550]">
-      {title}
-      {mark}
-    </dt>
-    <dd className="text-[15.5px] leading-[1.55] text-pretty text-muted-foreground">{children}</dd>
-  </div>
-);
+const lesson =
+  "A lesson called Why gradient descent converges, at the descent lemma, the fourth of seven steps. The teacher has just derived f(y) ≤ f(x) + ∇f(x)·(y − x) + (L/2)‖y − x‖², has sketched f under the parabola that touches it at x, and asks for which step sizes η the lemma promises that f goes down. The answer chosen is η ≤ 1/L and no others, 70 % sure, with the reasoning: The bound is lowest at 1/L, so beyond that f goes up again?";

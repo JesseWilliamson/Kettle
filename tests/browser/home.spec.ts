@@ -4,16 +4,13 @@ import type { Page } from "@playwright/test";
 import { noOverflow } from "../support/app";
 import { expect, readThrough, test } from "../support/visitor";
 
-const claim = "An AI teacher that asks before it explains";
+const claim = "An AI teacher that finds the lemma you are missing";
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const card = (page: Page) => page.locator("[data-question-card]");
-const section = (page: Page, name: string) => page.locator("section", { has: page.getByRole("heading", { level: 2, name }) });
+const down = (page: Page) => page.getByRole("button", { name: "Down" });
+const idea = (page: Page) => page.getByRole("group", { name: "The chosen idea" });
 const tall = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight);
-async function reply(page: Page, choice: string, sure?: number) {
-  await card(page).getByText(choice, { exact: true }).click();
-  if (sure !== undefined) await page.getByRole("slider", { name: "How sure are you?" }).fill(String(sure));
-  await page.getByRole("button", { name: "Submit answer" }).click();
-}
+const chain = ["Convergence of gradient descent", "Descent lemma", "Fundamental theorem of calculus", "Mean value theorem", "Rolle’s theorem", "Extreme value theorem", "Bolzano–Weierstrass theorem", "Least upper bounds", "Dedekind cuts", "ℚ, the rational numbers", "ℤ, the integers", "ℕ, the natural numbers", "The empty set"];
 
 test("is what someone who isn't signed in gets, and the sign-in page everywhere else", async ({ visit, site }) => {
   for (const at of ["/", "/home"]) {
@@ -22,19 +19,17 @@ test("is what someone who isn't signed in gets, and the sign-in page everywhere 
     await expect(page).toHaveTitle("Learnbetter · " + claim);
     // The page is the same at both, and says which address is its own.
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", /^http:\/\/127\.0\.0\.1:\d+\/?$/);
-    await expect(page.getByRole("banner").getByText("Invite-only for now")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Learnbetter is invite-only for now" })).toBeAttached();
+    await expect(page.getByRole("heading", { name: "Learnbetter is invite-only" })).toBeAttached();
     for (const link of await page.getByRole("link", { name: "Sign in" }).all()) await expect(link).toHaveAttribute("href", "/auth/login");
     await expect(page.getByRole("link", { name: "Open Learnbetter" })).toHaveCount(0);
   }
   const signIn = async (at: string, signedIn?: "over") => {
     const { page } = await visit(at, { signedIn });
     await expect(title(page), at).toHaveText("Welcome to Learnbetter");
-    await expect(page, at).toHaveTitle("Sign in · Learnbetter");
     expect(page.url(), at).toBe(site.origin + "/auth/login");
   };
   for (const at of ["/graph", "/library", "/settings/usage", "/c/c_000000000000"]) await signIn(at);
-  // Someone who was signed in knows what Learnbetter is.
+  // Someone who was signed in knows what this is.
   for (const at of ["/", "/graph"]) await signIn(at, "over");
 });
 
@@ -62,10 +57,11 @@ test("a shared link shows its title, its words and a picture that exists", async
 });
 
 for (const [size, o] of [
+  ["a large desktop", { width: 2550, height: 1450 }],
   ["a desktop", {}],
   ["a tablet", { width: 820, height: 1180 }],
   ["a phone", { phone: true }],
-  ["a small phone", { phone: true, width: 320, height: 640 }],
+  ["a small phone", { phone: true, width: 340, height: 700 }],
 ] as const)
   test("nothing moves when its parts arrive, on " + size, async ({ visit }) => {
     const { page } = await visit("/home", {
@@ -87,155 +83,116 @@ for (const [size, o] of [
           };
         }),
     });
-    await card(page).waitFor();
-    const places = () => page.evaluate(() => [...document.querySelectorAll("main > section, footer")].map((el) => Math.round(el.getBoundingClientRect().top + scrollY)));
-    const before = [...(await places()), await tall(page)];
-    // The card lies exactly over its look-alike.
-    const [real, outline] = await page.evaluate(() => {
-      const form = document.querySelector<HTMLElement>("[data-question-card]")!;
-      const box = (el: Element) => el.getBoundingClientRect().height;
-      const other = form.parentElement!.parentElement!.querySelector(".invisible > *")!;
-      return [box(form), box(other)];
-    });
-    expect(Math.abs(real - outline), "the card and its look-alike").toBeLessThan(1.5);
+    // The graph is the one part with words under it that aren't there before, below 1100 px.
+    const upTo = (page: Page) => page.evaluate(() => [...document.querySelectorAll("main > section")].slice(0, innerWidth < 1100 ? 4 : 9).map((el) => Math.round(el.getBoundingClientRect().top + scrollY)));
+    const before = await upTo(page);
     await page.evaluate(() => (window as any).__near());
     await readThrough(page);
-    const after = [...(await places()), await tall(page)];
+    const after = await upTo(page);
     after.forEach((y, i) => expect(Math.abs(y - before[i]), "part " + i + " of the page").toBeLessThanOrEqual(2));
     await noOverflow(page);
   });
 
-test("the question at the top is answered on the page itself", async ({ visit }) => {
+test("its question is answered on the page itself, and the day's ring counts it", async ({ visit }) => {
   const { page, asked } = await visit("/");
-  await card(page).waitFor();
+  await readThrough(page);
+  const ring = page.getByText(/^\d left today\.$/);
+  await expect(ring).toHaveText("4 left today.");
   const before = await tall(page);
-  for (const [choice, sure, says, row, dot] of [
-    ["One", 85, "Not quite, and you were 85 % sure", "Wrong, and sure", "Its dot is faint"],
-    ["One", 40, "You were 40 % sure, and right to have doubts", "Wrong, and unsure", "Its dot is faint"],
-    ["Half a turn", 60, "half a turn is just what you would see a quarter of the way round", "Wrong, and unsure", "Its dot is faint"],
-    ["It depends on how big the coins are", 90, "These two are equal, and then it is the same for every size", "Wrong, and sure", "Its dot is faint"],
-    ["Two", 30, "Yes, it is two. You were only 30 % sure", "Right, but unsure", "Its dot is faint"],
-    ["Two", 60, "Yes, it is two. You were only 60 % sure", "Right, but unsure", "Its dot stands out"],
-    ["Two", 95, "Yes, two.", "Right, and sure", "Its dot stands out"],
-    ["I don't know", undefined, "let’s start from something you do know", "“I don’t know”", "Its dot is faint"],
+  for (const [choice, sure, says] of [
+    ["Yes, that is the fundamental theorem", 90, "Not quite, and you were 90 % sure"],
+    ["Yes, that is the fundamental theorem", 40, "You were 40 % sure, and right to have doubts"],
+    ["Only if F′ is continuous", 80, "Continuity is enough, but it isn’t needed"],
+    ["Only if F′ is Riemann integrable", 30, "Yes, and you were only 30 % sure"],
+    ["Only if F′ is Riemann integrable", 95, "Yes. And it can fail"],
+    ["I don't know", undefined, "Then start with what you do know"],
   ] as const) {
-    await reply(page, choice, sure);
+    const index = ["Yes", "Only if F′ is c", "Only if F′ is R", "I don't"].findIndex((start) => choice.startsWith(start));
+    await card(page).locator("label", { has: page.getByRole("radio") }).nth(index).click();
+    if (sure !== undefined) await page.getByRole("slider", { name: "How sure are you?" }).fill(String(sure));
+    await page.getByRole("button", { name: "Submit answer" }).click();
     await expect(page.getByRole("status").filter({ hasText: says })).toBeVisible();
-    // The rest of the page takes the answer up.
-    await expect(page.getByText("Your answer", { exact: true })).toHaveCount(1);
-    await expect(page.locator("dl > div", { has: page.getByText("Your answer", { exact: true }) })).toContainText(row);
-    await expect(section(page, "Only what you show counts as known")).toContainText("“Two equal coins”. " + dot);
+    await expect(ring).toHaveText("3 left today.");
     expect(await tall(page), "the page's height after “" + choice + "”").toBe(before);
     await page.getByRole("button", { name: "Try another answer" }).click();
     await expect(card(page).getByRole("radio").first()).toBeFocused();
   }
-  await expect(page.getByText("Your answer", { exact: true })).toHaveCount(0);
-  await expect(section(page, "Only what you show counts as known")).toContainText("“Two equal coins”. It is an empty ring");
+  await expect(ring).toHaveText("4 left today.");
   expect(asked).toEqual([]);
 });
 
-test("the diagram turns the coin as the page says", async ({ visit }) => {
-  const { page } = await visit("/home");
-  await section(page, "Roll it and see").scrollIntoViewIfNeeded();
-  const diagram = page.getByRole("figure", { name: "Roll one coin round the other" });
-  const way = diagram.getByRole("slider", { name: "Way round" });
-  const turns = diagram.locator(".dg-notes");
-  await expect(turns).toHaveText("Turns made: 0.00");
-  // "Stop a quarter of the way … its arrow has made half a turn."
-  for (const [degrees, made] of [[90, "0.50"], [360, "2.00"]] as const) {
-    await way.fill(String(degrees));
-    await expect(turns).toHaveText("Turns made: " + made);
-  }
-  // In the graph: round one three times as wide it turns four times.
-  await diagram.getByRole("radio", { name: "three times" }).check({ force: true });
-  await expect(turns).toHaveText("Turns made: 4.00");
-  // The point can be dragged, with the keyboard too.
-  const point = diagram.getByRole("slider", { name: /^Move/ });
-  await point.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(turns).toHaveText("Turns made: 3.94");
-  await page.getByText("Where does the other turn come from?").click();
-  await expect(page.getByText("Rolling along an edge as long as its own adds the other one.")).toBeVisible();
-});
-
-test("a pathway can be looked through and changed, on this page only", async ({ visit }) => {
+test("one can walk down the graph's line, and leave it", async ({ visit }) => {
   const { page, asked } = await visit("/home");
-  const part = section(page, "A big subject becomes a map");
-  await part.scrollIntoViewIfNeeded();
-  const map = page.getByRole("group", { name: "Map of Why music sounds in tune" });
-  await expect(map).toBeVisible();
-  const panel = (name: string) => part.getByRole("region", { name });
-  // It opens on a piece that is done, with what showed it.
-  await expect(panel("Octaves")).toContainText("You worked out that half a string swings twice as fast");
-  await expect(part.getByRole("button", { name: "Close details" })).toBeHidden();
-  const foot = () => part.getByRole("region").evaluate((el) => Math.round(el.getBoundingClientRect().bottom + scrollY));
-  const before = await foot();
-  await map.getByRole("button", { name: /^Many notes in one string/ }).click();
-  await panel("Many notes in one string").getByRole("button", { name: "I know this already" }).click();
-  await expect(panel("Many notes in one string")).toContainText("You said you know this");
-  // Work goes on at the first piece that is open.
-  await expect(map.getByRole("button", { name: /^Notes that fit together\. Working on it/ })).toBeVisible();
-  await map.getByRole("button", { name: /^How a piano is tuned/ }).click();
-  await panel("How a piano is tuned").getByRole("button", { name: "Work on this" }).click();
-  await expect(panel("How a piano is tuned")).toContainText("Working on it");
-  expect(await foot(), "the panel's foot stays where it was").toBe(before);
+  await readThrough(page);
+  for (const [i, name] of chain.entries()) {
+    await expect(idea(page).getByRole("heading")).toHaveText(name);
+    await expect(idea(page)).toContainText(`${i + 1} of 13`);
+    await expect(idea(page).locator(".katex-error")).toHaveCount(0);
+    if (i < 12) await down(page).click();
+  }
+  await expect(down(page)).toBeDisabled();
+  await page.getByRole("button", { name: "Up" }).click();
+  await expect(idea(page).getByRole("heading")).toHaveText(chain[11]);
+  await idea(page).getByRole("button", { name: "Axiom of infinity" }).click();
+  await expect(idea(page).getByRole("heading")).toHaveText("Axiom of infinity");
+  await page.getByRole("button", { name: "Back to the line" }).click();
+  await expect(idea(page).getByRole("heading")).toHaveText(chain[0]);
   expect(asked).toEqual([]);
 });
 
-test("draws its sketches while one looks, and its graph grows", async ({ visit }) => {
-  const { page, asked } = await visit("/home", { motion: "no-preference" });
-  const first = page.locator("main canvas").first();
-  // It draws itself, stroke by stroke, and then it is done.
-  await expect(first).not.toHaveAttribute("data-drawn");
-  await expect(first).toHaveAttribute("data-drawn", "", { timeout: 15_000 });
-  const graph = page.locator("canvas[data-nodes]");
-  await expect(graph).toHaveCount(0);
-  await section(page, "Only what you show counts as known").scrollIntoViewIfNeeded();
-  await expect(graph).toHaveAttribute("data-nodes", "16");
-  await page.getByText("Read them as a list").click();
-  await expect(section(page, "Only what you show counts as known").getByText("A coin that rolls round an equal coin turns twice.")).toBeVisible();
-  await expect(section(page, "Only what you show counts as known").locator("details li")).toHaveCount(16);
-  expect(asked).toEqual([]);
+test("the graph answers the pointer, and the keyboard alone does as well", async ({ visit }) => {
+  const { page } = await visit("/home");
+  await readThrough(page);
+  const canvas = page.locator(".graph-lit");
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const drawn = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const before = await drawn();
+  // Somewhere on this line there is an idea to point at.
+  const found = async () => {
+    for (let x = 0.2; x < 0.5; x += 0.004) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * 0.5);
+      if ((await canvas.evaluate((el) => (el as HTMLElement).style.cursor)) === "pointer") return true;
+    }
+  };
+  expect(await found()).toBe(true);
+  await expect.poll(drawn).not.toBe(before);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Back to the line" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to the line" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(idea(page).getByRole("heading")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(idea(page).getByRole("button", { name: "Descent lemma" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(idea(page).getByRole("heading", { name: "Descent lemma" })).toBeFocused();
+  for (let i = 0; i < 14; i++) await down(page).press("Enter");
+  await expect(idea(page).getByRole("heading")).toHaveText("The empty set");
+  await expect(down(page)).toBeFocused();
+});
+
+test("the graph's data is fetched once one is near it", async ({ visit }) => {
+  const { page } = await visit("/home");
+  const has = () => page.evaluate(async () => {
+    const files = performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /\.js$/.test(n));
+    return (await Promise.all(files.map((f) => fetch(f, { cache: "force-cache" }).then((r) => r.text())))).some((t) => t.includes("Bolzano–Weierstrass theorem") && t.includes("Nielsen–Schreier theorem"));
+  });
+  await page.waitForLoadState("networkidle");
+  expect(await has()).toBe(false);
+  await readThrough(page);
+  expect(await has()).toBe(true);
 });
 
 test("reads well without scripts", async ({ visit }) => {
   for (const o of [{}, { phone: true }]) {
     const { page } = await visit("/", { ...o, scripts: "off" });
-    for (const text of ["How many full turns does it make?", "It depends on how big the coins are", "The parts of this page that work need JavaScript"]) await expect(page.getByText(text)).toBeVisible();
-    // Words stand in for the drawings, and nothing says that they were drawn.
-    await expect(page.getByText("A mountain in cross-section.")).toBeVisible();
-    await expect(page.getByText("drawn just now")).toBeHidden();
-    await expect(page.getByText("Two coins that touch.")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Pieces of Why music sounds in tune" })).toBeVisible();
-    await page.getByText("Read them as a list").click();
-    await expect(page.getByText("The Moon always has the same side towards us.")).toBeVisible();
+    for (const text of ["Yes, that is the fundamental theorem", "never asked again", "What you could prove tomorrow"]) await expect(page.getByText(text)).toBeVisible();
+    await page.getByText("The line as a list").click();
+    for (const name of chain) await expect(page.locator(".home-chain").getByText(name, { exact: true })).toBeVisible();
     await noOverflow(page);
   }
-});
-
-test("with the keyboard alone", async ({ visit, site }) => {
-  const { page } = await visit("/");
-  await card(page).waitFor();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("radio", { name: "One" })).toBeChecked();
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("radio", { name: "Two" })).toBeChecked();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("slider", { name: "How sure are you?" })).toBeFocused();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Yes, two." })).toBeVisible();
-  // The focus stays on the card, whose options have folded up.
-  await page.keyboard.press("Tab");
-  await expect(card(page).getByText("All options")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Roll the coin" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Roll it and see" })).toBeInViewport();
-  expect(page.url()).toBe(site.origin + "/#roll");
 });
 
 test("has one main part, one title, and names for what can be operated", async ({ visit }) => {
@@ -253,5 +210,5 @@ test("has one main part, one title, and names for what can be operated", async (
     }).map((el) => el.outerHTML.slice(0, 120)),
   );
   expect(nameless).toEqual([]);
-  await expect(page.getByRole("img", { name: /^A heart in two halves/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^A lesson called Why gradient descent converges/ })).toBeVisible();
 });

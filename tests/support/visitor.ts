@@ -74,13 +74,7 @@ export async function answer(page: Page, path: "/auth/code" | "/auth/social" | "
 
 /** Goes down the home page as someone reading it would, until all of it is there. */
 export async function readThrough(page: Page) {
+  for (const part of await page.locator("main > section").all()) await part.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.locator("[data-question-card]").waitFor();
-  for (const part of await page.locator("main h2, main [role=img], .home-room").all()) await part.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  // The six sketches and the one at the top.
-  for (const part of await page.locator("main [role=img].relative").all()) {
-    await part.scrollIntoViewIfNeeded();
-    await part.locator("canvas[data-drawn]").waitFor({ timeout: 15_000 });
-  }
-  await page.locator(".dg-stage svg").waitFor();
-  await page.locator(".pw-map svg").first().waitFor();
+  await page.getByRole("group", { name: "The chosen idea" }).waitFor();
 }

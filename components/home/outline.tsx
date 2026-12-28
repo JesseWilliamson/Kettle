@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { inner, Letter, letter, shell } from "@/components/questions/parts";
 import { Button } from "@/components/ui/button";
 import { question } from "./lesson";
+import { Tex } from "./tex";
 import "@/components/questions/question-card.css";
 
 export const Outline = () => (
@@ -11,7 +12,9 @@ export const Outline = () => (
     <div className={inner}>
       <div className="question-md text-[15.5px] leading-[1.55] font-[550] tracking-[-0.008em] text-pretty wrap-anywhere @max-[460px]/card:text-[15px]">
         {question.question.split("\n\n").map((p) => (
-          <p key={p}>{p}</p>
+          <p key={p}>
+            <Tex>{p}</Tex>
+          </p>
         ))}
       </div>
       <ul className="mt-4 grid gap-2">
@@ -48,6 +51,8 @@ const Option = ({ mark, text, unknown }: { mark: string; text: string; unknown?:
     )}
   >
     <Letter className={cn(unknown && "border-dashed")}>{mark}</Letter>
-    <span className="min-w-0 flex-1">{text}</span>
+    <span className="min-w-0 flex-1">
+      <Tex>{text}</Tex>
+    </span>
   </li>
 );

@@ -1,50 +1,256 @@
-/* A link from the reply at the top goes down the page in one movement. */
-html:has(#roll) {
-  scroll-behavior: smooth;
+/* The home page. Sizes grow with the window up to 1832 px. */
+.home {
+  --side: clamp(20px, 4.4vw, 96px);
+  --text: clamp(16.5px, 0.42vw + 11.6px, 20px);
+  --h2: clamp(31px, 1.55vw + 19px, 56px);
+  --apart: clamp(88px, 9.4vw, 190px);
+  overflow-x: clip;
+}
+.home-wide {
+  width: 100%;
+  max-width: 1832px;
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+.home h1,
+.home h2 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.home h1 {
+  font-size: clamp(38px, 2.65vw + 17px, 80px);
+  line-height: 1.03;
+  letter-spacing: -0.028em;
+}
+.home h2 {
+  font-size: var(--h2);
+  line-height: 1.08;
+}
+.home-text {
+  display: grid;
+  gap: 1em;
+  max-width: 34em;
+  font-size: var(--text);
+  line-height: 1.62;
+  text-wrap: pretty;
 }
 
-/* What is fetched later lies over a box of the height it will have, so that
-   nothing below it moves. tests/browser/home.spec.ts checks that it is right. */
-.home-room {
-  container-type: inline-size;
-  display: grid;
+/* The app, in a lesson. Its picture follows the theme. */
+.home-app {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: clamp(12px, 1.1vw, 18px);
+  box-shadow: var(--shadow-soft);
 }
-.home-room > * {
-  grid-area: 1 / 1;
-  min-width: 0;
+.home-app img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-/* The diagram's head, a drawing as tall as DiagramCard lets it be, and its controls. */
-.home-room > i.diagram {
-  --head: 46px;
-  --panel: 136px;
-  height: calc(14px + var(--head) + min(420px, max(240px, 95cqw - 2px), 62vh) + var(--panel));
+:root[data-theme="light"] .home-app .dark-only,
+:root:not([data-theme="light"]) .home-app .light-only {
+  display: none;
 }
-@media (pointer: coarse) {
-  .home-room > i.diagram {
-    --head: 57px;
-    --panel: 148px;
+
+/* The graph: the whole width, with what the chosen idea says in the corner that it leaves free. */
+.graph-plate {
+  position: relative;
+  height: calc((min(100vw, 1832px) - 2 * var(--side)) * 0.607);
+}
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.graph-lit {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.graph-idea {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: clamp(280px, 26.5%, 420px);
+}
+.graph-says,
+.graph-why {
+  margin-top: 0.75em;
+  font-size: clamp(14.5px, 0.25vw + 11.2px, 17px);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.graph-why {
+  margin-top: 0.4em;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.graph-says .tex-own,
+.graph-why .tex-own,
+.home-chain .tex-own {
+  display: block;
+  margin-block: 0.7em;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.graph-says .katex-display {
+  font-size: 0.95em;
+}
+.graph-says .katex-display,
+.graph-why .katex-display,
+.home-chain .katex-display {
+  margin: 0;
+  text-align: left;
+}
+.graph-says .katex-display > .katex,
+.graph-why .katex-display > .katex,
+.home-chain .katex-display > .katex {
+  text-align: left;
+}
+.graph-row {
+  margin-top: 1em;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.graph-link {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 3px;
+}
+.graph-link:hover {
+  text-decoration-color: currentColor;
+}
+@media (max-width: 1099px) {
+  .graph-plate {
+    height: auto;
+  }
+  .graph-canvas {
+    height: calc((100vw - 2 * var(--side)) * 0.607);
+  }
+  .graph-idea {
+    position: static;
+    width: auto;
+    max-width: 34em;
+    min-height: 330px;
+    margin-top: 28px;
   }
 }
-@container (max-width: 450px) {
-  .home-room > i.diagram {
-    --panel: 182px;
+/* On a phone the chain keeps its height, and the graph runs off both sides. */
+@media (max-width: 639px) {
+  .graph-canvas {
+    width: calc(100% + 2 * var(--side));
+    height: 560px;
+    margin-inline: calc(-1 * var(--side));
+    touch-action: pan-y;
   }
 }
-@container (max-width: 380px) {
-  .home-room > i.diagram {
-    --panel: 207px;
+
+.home-chain li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 2.6em;
+}
+.home-chain li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* How an idea fades. The lines are stretched to the room there is, the words aren't. */
+.forgetting {
+  padding: 14px 0 34px 52px;
+}
+.forgetting-plot {
+  position: relative;
+  height: clamp(260px, 25vw, 440px);
+}
+.forgetting-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.forgetting-plot svg > * {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.forgetting-once {
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+.forgetting-kept {
+  stroke: var(--brand);
+  stroke-width: 2.25;
+}
+.forgetting-asked {
+  stroke: var(--brand);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.forgetting-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.forgetting-plot > span {
+  position: absolute;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.forgetting-plot > .forgetting-chance {
+  right: calc(100% + 12px);
+  translate: 0 -50%;
+}
+.forgetting-plot > .forgetting-day {
+  top: calc(100% + 14px);
+  translate: -50% 0;
+}
+.forgetting-plot > .forgetting-label {
+  right: 0;
+  margin-top: 11px;
+  padding-left: 6px;
+  background: var(--background);
+  font-size: 14px;
+  color: var(--foreground);
+}
+.forgetting-plot > .forgetting-label.text-faint {
+  color: var(--muted-foreground);
+}
+/* It draws itself once, when it is first seen. */
+@media (prefers-reduced-motion: no-preference) {
+  .forgetting[data-wait] :is(.forgetting-lines, .forgetting-dot, .forgetting-label) {
+    opacity: 0;
+  }
+  .forgetting[data-seen] .forgetting-lines {
+    animation: forgetting-draw 2.4s cubic-bezier(0.4, 0, 0.4, 1) backwards;
+  }
+  .forgetting[data-seen] :is(.forgetting-dot, .forgetting-label) {
+    animation: forgetting-show 0.35s var(--when, 2.2s) backwards;
   }
 }
-@container (max-width: 300px) {
-  .home-room > i.diagram {
-    --panel: 247px;
+@keyframes forgetting-draw {
+  from {
+    clip-path: inset(-10px 100% -10px -10px);
+  }
+  to {
+    clip-path: inset(-10px);
   }
 }
-/* The map at its own size, or as wide as there is room. */
-.home-room > i.map,
-.home-room [aria-busy="true"] {
-  max-height: min(565px, 127.25cqw - 7.6px);
-}
-.home-room > i.map {
-  height: 565px;
+@keyframes forgetting-show {
+  from {
+    opacity: 0;
+  }
 }

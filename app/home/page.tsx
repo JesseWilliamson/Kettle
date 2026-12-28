@@ -11,5 +11,7 @@ export const viewport = frontViewport;
 export default async function Page() {
   const request = await headers();
   const who = await authenticate(request);
-  return <Home nonce={request.get("x-nonce") ?? undefined} account={"refused" in who ? undefined : who.account} />;
+  // On a dev server everybody is signed in. There it is shown as visitors get it.
+  const account = "refused" in who || process.env.NODE_ENV === "development" ? undefined : who.account;
+  return <Home nonce={request.get("x-nonce") ?? undefined} account={account} />;
 }

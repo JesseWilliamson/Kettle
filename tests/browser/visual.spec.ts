@@ -802,8 +802,9 @@ for (const { look, phone, theme } of looks) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await expect(page).toHaveScreenshot(`home-${look}.png`);
     for (const [name, title] of [
-      ["sketches", "Some things are quicker to draw"],
-      ["map", "A big subject becomes a map"],
+      ["notes", "Your notes know more analysis than you do"],
+      ["graph", "Everything rests on something"],
+      ["memory", "You will forget it, so it asks again"],
     ]) {
       const part = page.locator("section", { has: page.getByRole("heading", { name: title }) });
       const { height } = (await part.boundingBox())!;

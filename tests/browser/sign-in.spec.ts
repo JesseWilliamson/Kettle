@@ -205,6 +205,6 @@ test("its title, and what a shared link shows", async ({ visit }) => {
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", /\/auth\/login$/);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "Sign in · Learnbetter");
   await page.getByRole("link", { name: "What is Learnbetter?" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("An AI teacher that asks before it explains");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("An AI teacher that finds the lemma you are missing");
   await expect(page).toHaveURL(/\/home$/);
 });

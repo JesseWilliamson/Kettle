@@ -20,7 +20,7 @@ const parts = (others: boolean) => [
       ? "Where your messages go depends on the model. With Claude it is Anthropic. With Kimi or GPT it is OpenRouter, which passes them on to a company that runs the model. Learnbetter asks for one that doesn’t collect them."
       : "Your messages go to Anthropic, the maker of Claude, which answers them.") +
       " The chat so far goes along each time, with what is on the whiteboard and the calculator beside it, unless you leave that out. Parts of your notes and graph can too." +
-      (others ? " Claude always makes the interactive pages, and puts formulas into words when a reply is read aloud." : ""),
+      (others ? " Claude always puts formulas into words when a reply is read aloud." : ""),
   ],
   [
     "Your graph and your notes",

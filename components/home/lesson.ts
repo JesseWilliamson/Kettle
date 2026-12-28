@@ -1,39 +1,42 @@
-// The question at the top of the home page and the diagram that answers it.
-import type { Question } from "@/lib/schema/chat";
+// The question on the home page and the replies to it. They were written
+// beforehand: the page asks nothing of the server, and says so.
+import { create } from "zustand";
+import type { Answer, Question } from "@/lib/schema/chat";
+
+/** What the visitor answered. The day's ring further down counts it. */
+export const useLesson = create<{ answer?: Answer }>()(() => ({}));
 
 export const question = {
-  id: "q_home00000001",
+  id: "q_home00000002",
   kind: "choice",
-  question:
-    "Two equal coins lie flat on a table, edge to edge. You roll one all the way round the other, without slipping, until it is back where it started.\n\nHow many full turns does it make?",
-  options: ["Half a turn", "One", "Two", "It depends on how big the coins are"],
+  question: "$F$ is differentiable on $[a,b]$, and $F'$ is bounded.\n\nIs $\\int_a^b F'(x)\\,dx = F(b)-F(a)$, as a Riemann integral?",
+  options: ["Yes, that is the fundamental theorem", "Only if $F'$ is continuous", "Only if $F'$ is Riemann integrable"],
   confidence: true,
 } satisfies Question;
-/** Which option is right. */
-export const RIGHT = 2;
+const RIGHT = 2;
 
-/** `R` is how many times as wide the inner coin is. Both always fit in the same
-    circle, so that the drawing fills its frame. */
-export const rolling = {
-  title: "Roll one coin round the other",
-  alt: "Two coins that touch. The outer one can be dragged round the inner one and rolls as it goes, with an arrow on it that shows how far it has turned. The parts of the two edges that have touched are marked.",
-  controls: [
-    { name: "a", label: "Way round", min: 0, max: 360, step: 5, value: 0, unit: "°", play: true },
-    { name: "k", label: "Inner coin", options: ["equal", "twice as wide", "three times"], value: 0 },
-  ],
-  values: [
-    { name: "R", expr: "k + 1" },
-    { name: "s", expr: "3/(R + 2)" },
-    { name: "t", expr: "(R + 1)*a" },
-  ],
-  points: [{ name: "C", at: ["(R + 1)*s*sin(a*deg)", "(R + 1)*s*cos(a*deg)"], drag: ["a"] }],
-  shapes: [
-    { type: "circle", center: [0, 0], r: "(R + 1)*s", color: "muted", dashed: true },
-    { type: "circle", center: [0, 0], r: "R*s", fill: true },
-    { type: "circle", center: "C", r: "s", color: "accent", fill: true },
-    { type: "arc", center: [0, 0], r: "R*s", from: "(90 - a)*deg", to: "90*deg", color: "amber", show: "a > 0" },
-    { type: "arc", center: "C", r: "s", from: "(-90 - t)*deg", to: "(-90 - a)*deg", color: "amber", show: "a > 0" },
-    { type: "line", arrow: true, color: "accent", points: ["C", ["C.x + 0.82*s*sin(t*deg)", "C.y + 0.82*s*cos(t*deg)"]] },
-  ],
-  notes: ["Turns made: {{t/360|2}}"],
-};
+/** What a teacher would say, by the rules in lib/server/teacher.ts: first whether it is right. */
+export function reply({ choice, confidence = 0 }: Answer): string[] {
+  const sure = confidence >= 70;
+  if (choice === "unknown")
+    return [
+      "Then start with what you do know. Cut $[a,b]$ into pieces and write $F(b)-F(a)$ as the sum of the changes over them.",
+      "What does the mean value theorem say about one piece? And what would you then need, for those sums to settle on a number?",
+    ];
+  if (choice === RIGHT)
+    return sure
+      ? ["Yes. And it can fail: Volterra built an $F$ with a bounded derivative that has no Riemann integral.", "So, a harder one. Would the Lebesgue integral save the statement?"]
+      : [
+          `Yes, and you were only ${confidence} % sure, so here is why you can trust it. On each piece of a partition, the mean value theorem gives $F(x_i)-F(x_{i-1})=F'(c_i)(x_i-x_{i-1})$.`,
+          "Add them up: $F(b)-F(a)$ is a Riemann sum of $F'$, however fine the partition. If $F'$ is integrable, those sums can only go to its integral.",
+        ];
+  if (choice === 1)
+    return [
+      `Not quite${sure ? `, and you were ${confidence} % sure` : ""}. Continuity is enough, but it isn’t needed. Take $F(x)=x^2\\sin(1/x)$ with $F(0)=0$, on $[0,1]$. Its derivative jumps about near $0$, and the formula still holds.`,
+      "Go through the proof and look for the place where you use continuity. What do you use there?",
+    ];
+  return [
+    `Not quite${sure ? `, and you were ${confidence} % sure, so this one is worth taking apart` : `. You were ${confidence} % sure, and right to have doubts`}. The theorem has a second hypothesis: $F'$ has to be integrable. Being a bounded derivative doesn’t make it so. Volterra found one that isn’t, in 1881.`,
+    "Where does the proof use it? Cut $[a,b]$ into pieces, and use the mean value theorem on each.",
+  ];
+}
