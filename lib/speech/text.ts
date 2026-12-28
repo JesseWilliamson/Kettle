@@ -41,10 +41,13 @@ function syllable(word: string): string {
   const letters = open.replace(TONES, "").normalize("NFC").replace(/^([hklmstv])y$/u, "$1i").replace(/^qui$/u, "quy");
   return letters + (open.match(TONES) ?? []).join("");
 }
+/** Two ways to say thank you, both in common use: cám ơn, cảm ơn. As `syllable` leaves them. */
+const [CAM, ON, THANKS] = ["cam\u0301", "ơn", "cam\u0309"];
+const THANKED = new RegExp(`(?<![\\p{L}\\p{M}])${CAM}(?=\\s+${ON}(?![\\p{L}\\p{M}]))`, "gu");
 /** The same for every way of writing the same word. Only for comparing. */
 export function fold(lang: string, text: string): string {
   const low = text.normalize("NFC").toLocaleLowerCase(lang).replace(/[’‘ʼ`´]/g, "'");
-  if (lang === "vi") return low.replace(/[\p{L}\p{M}]+/gu, syllable);
+  if (lang === "vi") return low.replace(/[\p{L}\p{M}]+/gu, syllable).replace(THANKED, THANKS);
   return lang === "ar" || lang === "he" ? low.replace(POINTS, "") : low;
 }
 
@@ -64,8 +67,9 @@ export type Token = {
   /** A number, a name or an elided little word (l’, j’), which nobody has to know. */
   free?: true;
 };
-/** Inside a sentence a capital means a name, but not in German, where every noun has one. */
-const isName = (lang: string, word: string) => lang !== "de" && /^\p{Lu}/u.test(word) && word !== "I";
+/** Inside a sentence a capital means a name. Not in German, where every noun has one, and
+    in Vietnamese it may be Đức, Germany: there the meaning tells (`namesIn` in word-check.ts). */
+const isName = (lang: string, word: string) => lang !== "de" && lang !== "vi" && /^\p{Lu}/u.test(word) && word !== "I";
 
 export function tokens(lang: string, text: string): Token[] {
   const out: Token[] = [];
@@ -88,6 +92,7 @@ export function tokens(lang: string, text: string): Token[] {
     add(word, at, /^\p{N}+(?:[.,:]\p{N}+)*$/u.test(word) || (!begins && !elided && isName(lang, word)));
     begins = false;
   }
+  if (lang === "vi") out.forEach((t, i) => t.norm === CAM && out[i + 1]?.norm === ON && (t.norm = THANKS));
   return out;
 }
 

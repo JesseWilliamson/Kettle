@@ -293,8 +293,8 @@ export function lessonFeature({ voices, words, now = minute }: {
           // Nobody sees the example of a good answer, only which words to use.
           const problem = wordsProblem(doc, lang, hidden.write?.task === "own" ? "" : sentence, part.new, { loose: looseFor(doc, learner.level), meaning });
           if (!problem) return;
-          // Which words, to see where the check is wrong about one. What has a capital may be somebody's name.
-          console.log("words refused", lang, JSON.stringify({ unmet: problem.unmet.length, words: problem.unmet.filter((w) => !/\p{Lu}/u.test(w)).slice(0, 8), fresh: problem.fresh }));
+          // How often it happens, and nothing of what was said.
+          console.log("words refused", lang, JSON.stringify({ unmet: problem.unmet.length, fresh: problem.fresh }));
           return problem.text + NOT_SHOWN;
         })(),
       );

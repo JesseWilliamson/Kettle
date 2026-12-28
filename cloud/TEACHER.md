@@ -336,10 +336,9 @@ a `checked` event before Claude begins, and `words` says how the words stand.
 
 **When the list can't be read**, the lesson goes on without it.
 
-**In the log**: `words refused` with the language and the words that were unknown, to see
-where the check is wrong about one, but none with a capital, which may be a name. `lesson`
-with each question: its task, how often it went back, how many new words, and what
-`last_answer` said. Never a sentence or an answer.
+**In the log**: `words refused` with the language and how many words were unknown, and
+`lesson` with each question: its task, how often it went back, how many new words, and what
+`last_answer` said. Never a word, a sentence or an answer.
 
 **Limits.** A sentence can be wrong, and only Claude can notice; the page shows theirs
 beside its own without a verdict where the app can't tell. Forms of Korean, Indonesian and

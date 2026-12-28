@@ -218,7 +218,7 @@ describe("a sentence with words they haven’t met", () => {
     expect(result.content).toMatch(/^They haven't met: sữa\. Do one of these: .*Words they have met: uống, tôi\. The question was not shown to the user\./);
     expect(kinds(events)).toEqual(["question"]);
     expect(l.card().shown).toBe("I drink tea.");
-    expect(logged).toEqual(['words refused vi {"unmet":1,"words":["sữa"],"fresh":0}', 'lesson vi {"task":"translate","sentBack":1,"fresh":0,"went":"none"}']);
+    expect(logged).toEqual(['words refused vi {"unmet":1,"fresh":0}', 'lesson vi {"task":"translate","sentBack":1,"fresh":0,"went":"none"}']);
     await l.answer({ text: "Tôi uống trà" });
     expect(l.read()).toContain("Your last sentence had words they haven't met: trà. Explain them, or leave them out from now on.");
   });

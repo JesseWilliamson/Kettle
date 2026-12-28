@@ -9,8 +9,9 @@ import { isLanguage, languageName, languages, languagesNamed } from "../speech/l
 import { unmarked } from "../speech/marks";
 import { fold, placesIn, tokens } from "../speech/text";
 import type { StoredMessage } from "./chats";
-import { compare, compareMeaning } from "./compare";
+import { compare, compareMeaning, isMeant } from "./compare";
 import { Invalid } from "./errors";
+import { withOrWithout } from "./pronouns";
 import { voiceHost } from "./site";
 import type { LastAnswer } from "./word-evidence";
 import { entry, type New } from "./words";
@@ -197,16 +198,40 @@ function withGaps(lang: string, sentence: string, gaps: string[], instead: (i: n
   return places.sort((a, b) => b.at - a.at).reduce((s, { at, end, text }) => s.slice(0, at) + text + s.slice(end), sentence);
 }
 
-/** The page sends the whole sentence with their words in it. Whoever writes only the missing ones means the same. */
+/** What they wrote at each gap, if it is the whole sentence. Its other words are printed
+    on the card, so it doesn't matter how they wrote those. */
+function atTheGaps(lang: string, printed: string[], wrote: string): string[] | undefined {
+  const theirs = tokens(lang, wrote);
+  const parts = printed.map((text) => tokens(lang, text));
+  if (!parts.some((part) => part.length)) return;
+  const words: string[] = [];
+  let from = 0;
+  for (const [i, part] of parts.entries()) {
+    const stands = (at: number) => at + part.length <= theirs.length && part.every((right, k) => isMeant(lang, theirs[at + k], right));
+    const isLast = i === parts.length - 1;
+    // The first part begins the sentence, the last one ends it, and each gap has a word at least.
+    let at = !i ? 0 : isLast ? theirs.length - part.length : from + 1;
+    while (i && !isLast && at < theirs.length && !stands(at)) at++;
+    if ((i && at <= from) || !stands(at)) return;
+    if (i) words.push(wrote.slice(theirs[from].at, theirs[at - 1].end));
+    from = at + part.length;
+  }
+  return words;
+}
+/** The page sends the whole sentence with their words in it. Whoever writes only the
+    missing ones, or the whole sentence where only a word is missing, means the same. */
 function filledIn({ language, sentence, gaps }: WriteKey, wrote: string): string {
   if (!gaps) return wrote;
+  const fill = (words: string[]) => withGaps(language, sentence, gaps, (i) => words[i]);
+  const printed = withGaps(language, sentence, gaps, () => GAP).split(GAP);
+  const sent = new RegExp(`^${printed.map((text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("([^]+?)")}$`).exec(wrote)?.slice(1) ?? [];
+  const whole = [...sent, wrote].map((text) => atTheGaps(language, printed, text)).find(Boolean);
+  if (whole) return fill(whole);
   const theirs = gaps.length > 1 ? wrote.split(/\s*[,;/\n…]\s*/).filter(Boolean) : [wrote];
-  if (theirs.length !== gaps.length) return wrote;
   const norms = (text: string) => tokens(language, text).map((t) => t.norm);
-  const [has, shown] = [norms(wrote), norms(withGaps(language, sentence, gaps, () => " "))];
-  const isWhole = shown.length > 0 && shown.every((norm) => has.includes(norm));
+  const [has, shown] = [norms(wrote), norms(printed.join(" "))];
   const isShort = has.length <= gaps.flatMap(norms).length || !shown.some((norm) => has.includes(norm));
-  return !isWhole && isShort ? withGaps(language, sentence, gaps, (i) => theirs[i]) : wrote;
+  return theirs.length === gaps.length && isShort ? fill(theirs) : wrote;
 }
 
 /** The question a call to the tool asks. Throws Invalid, which tells the teacher what to do instead. */
@@ -297,13 +322,18 @@ export function withFresh<Q extends Question>(question: Q, fresh: New[]): Q {
 
 // What came back --------------------------------------------------------------------
 
-const phraseOf = ({ language, sentence, meaning }: WriteKey): Phrase => ({ lang: language, text: sentence, meaning });
 const readsMeaning = (task: WriteTask) => task === "understand" || task === "listen";
 /** Their answer, compared. `alone`: a drawing came with it, which can be all of it. */
 export function checkWritten({ id, task }: WriteQuestion, key: WriteKey | undefined, answer: Record<string, any>, alone: boolean): Answer {
   const out: Answer = { questionId: id };
-  const right = key && (readsMeaning(task) ? key.meaning : key.sentence);
-  const checked = (check: Omit<Checked, "right" | "phrase"> & { right?: string }) => (key ? { ...out, check: { right: right!, ...check, phrase: phraseOf(key) } } : out);
+  const checked = (check: Omit<Checked, "right" | "phrase"> & { right?: string }): Answer => {
+    if (!key) return out;
+    const { language, sentence, meaning } = key;
+    const right = check.right ?? (readsMeaning(task) ? meaning : sentence);
+    // What is played is what is shown as right, unless that is a meaning.
+    const phrase: Phrase = { lang: language, text: readsMeaning(task) ? sentence : right, meaning };
+    return { ...out, check: { ...check, right, phrase } };
+  };
   if (answer.pass === "later") {
     if (task !== "listen" && task !== "dictation") throw new Invalid("There is nothing to listen to.");
     return { ...out, pass: "later" };
@@ -324,7 +354,10 @@ export function checkWritten({ id, task }: WriteQuestion, key: WriteKey | undefi
   if (!text) return checked({ how: "hand" });
   // The longest there can be is compared in full, and nothing after it could be right.
   const within = text.slice(0, 2 * MOST.text);
-  return checked(readsMeaning(task) ? compareMeaning(key.meaning, within) : compare(key.language, [key.sentence, ...(key.also ?? [])], within));
+  if (readsMeaning(task)) return checked(compareMeaning(key.meaning, within));
+  const right = [key.sentence, ...(key.also ?? [])];
+  const others = task === "translate" ? right.flatMap((text) => withOrWithout(key.language, text, within, key.meaning)) : [];
+  return checked(compare(key.language, [...right, ...others], within));
 }
 /** The answer as the chat's history has it. */
 export const writtenSummary = ({ text, pass }: Answer): string => (pass === "show" ? "Asked to see the answer" : pass ? "Can’t listen now" : text || "Written by hand");
@@ -365,7 +398,7 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     } Only you can read it. First copy into last_answer.wrote what stands there, letter by letter and mark by mark, with its mistakes, not as it should be. Then compare. ${JUDGE}${wrote}`;
   if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${wrote}`;
   const { check } = answer;
-  const other = check && !readsMeaning(task) && check.right !== sentence ? ", one of your other answers" : "";
+  const other = !check || readsMeaning(task) || check.right === sentence ? "" : key.also?.includes(check.right) ? ", one of your other answers" : ", only with a subject pronoun more or less than yours, which is fine here";
   switch (check?.how) {
     case "right":
       return `${about}, and it is right${other}. ${COUNTED} A word of praise at most, then the next task.${wrote}`;
@@ -381,7 +414,7 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     default:
       if (task === "dictation" || task === "copy") return `${about}. It isn't ${right}: ${check ? slips(check) : "the app couldn't compare it"}. They see both side by side, without a verdict. ${JUDGE}${wrote}`;
       return `${about}. ${
-        readsMeaning(task) ? `They should say what ${right} means. You gave ${quoted(meaning)}, and theirs is worded differently.` : `It isn't an answer you gave: yours was ${right}.`
+        readsMeaning(task) ? `They should say what ${right} means. You gave ${quoted(meaning)}, and theirs is worded differently.` : `It isn't an answer you gave: yours was ${quoted(check?.right ?? sentence)}.`
       } It may still be right. The app can't tell: they see yours beside theirs, without a verdict. ${JUDGE}${wrote}`;
   }
 }

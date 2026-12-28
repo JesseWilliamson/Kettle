@@ -15,9 +15,11 @@ describe("what a sentence is made of", () => {
   it.each([
     // The longest entry wins, and neighbours that nobody knows are named together.
     ["vi", "Tôi uống cà phê sữa đá.", vi, "tôi, uống, cà phê", "sữa đá"],
-    // A capital inside a sentence is a name. At its beginning nobody can tell.
-    ["vi", "Xin chào, tôi là Anna.", vi, "xin chào, tôi, là", ""],
-    ["vi", "Minh đi Hà Nội.", vi, "đi", "Minh"],
+    // A capital inside a sentence is a name. At its beginning nobody can tell. In
+    // Vietnamese it may be Đức, Germany, which is a word to learn like any other.
+    ["es", "Yo hablo con Ana.", es, "yo, hablar, con", ""],
+    ["es", "Ana habla con yo.", es, "hablar~, con, yo", "Ana"],
+    ["vi", "Tôi là người Đức.", vi, "tôi, là", "người Đức"],
     // The tone may stand on either vowel.
     ["vi", "Tôi khỏe.", vi, "tôi, khoẻ", ""],
     // Numbers in figures are free, and in Vietnamese nothing counts by likeness.
@@ -45,7 +47,8 @@ describe("what a sentence is made of", () => {
     expect(found.map((f) => [f.key, f.sure])).toEqual([["năm", false], ["năm (year)", false], ["giờ", true]]);
   });
   it("a word that they know is that word, also where it looks like a name", () => {
-    expect(made("vi", "Chào Chị Lan", items("chào", "chị"))).toEqual({ of: "chào, chị", unknown: "" });
+    expect(made("vi", "Chào Chị Lan", items("chào", "chị", "lan"))).toEqual({ of: "chào, chị, lan", unknown: "" });
+    expect(made("es", "Hola Rosa", items("hola", "rosa"))).toEqual({ of: "hola, rosa", unknown: "" });
   });
   it("some of the words can come from elsewhere", () => {
     const known = items("tôi", "uống");
@@ -69,9 +72,9 @@ it("takes a sentence apart", () => {
 });
 
 it("the same word is the same however it is written", () => {
-  for (const [lang, a, b] of [["vi", "Hòa", "hoà"], ["vi", "lý", "lí"], ["vi", "Mỹ", "mĩ"], ["vi", "cà phê".normalize("NFD"), "Cà phê"], ["fr", "c’est", "C'est"], ["ar", "قَهْوَة", "قهوة"], ["he", "שָׁלוֹם", "שלום"], ["tr", "ISI", "ısı"]] as const)
+  for (const [lang, a, b] of [["vi", "Hòa", "hoà"], ["vi", "lý", "lí"], ["vi", "Mỹ", "mĩ"], ["vi", "Cám ơn", "cảm ơn"], ["vi", "cà phê".normalize("NFD"), "Cà phê"], ["fr", "c’est", "C'est"], ["ar", "قَهْوَة", "قهوة"], ["he", "שָׁלוֹם", "שלום"], ["tr", "ISI", "ısı"]] as const)
     expect(fold(lang, a), a).toBe(fold(lang, b));
-  for (const [lang, a, b] of [["vi", "sữa", "sửa"], ["vi", "la", "là"], ["vi", "da", "đa"], ["es", "el", "él"]] as const) expect(fold(lang, a)).not.toBe(fold(lang, b));
+  for (const [lang, a, b] of [["vi", "sữa", "sửa"], ["vi", "la", "là"], ["vi", "da", "đa"], ["vi", "cám", "cảm"], ["es", "el", "él"]] as const) expect(fold(lang, a)).not.toBe(fold(lang, b));
 });
 
 it("finds where words stand", () => {
