@@ -126,7 +126,9 @@ folder needs.
 
 Under a word are its sounds as tiles, and for Vietnamese and Mandarin its tone. A
 press plays one by itself and opens a card: its sign, how to make it, what English
-has near it, what it's mixed up with, and a word that has it.
+has near it, what it's mixed up with, and a word that has it. They are there after a
+recording with their scores, and before one behind the button "Sounds", which asks
+the server for the sounds of the phrase as judging does.
 
 | Where | What |
 | --- | --- |
@@ -136,6 +138,7 @@ has near it, what it's mixed up with, and a word that has it.
 | `lib/speech/hum.ts`, `pitch.ts` | The hum, and the pitch of one's own recording |
 | `lib/speech/sounds/inventory.json` | Every sound that came up in some 400 sentences of each language, and how often. The tests go through it |
 | `components/speech/sounds.tsx`, `sound-card.tsx` | Tiles and card, with a chart for vowels and a curve for tones |
+| `components/speech/sounds-before.tsx` | The tiles before anybody has spoken |
 
 ### What is heard
 
@@ -145,7 +148,9 @@ has near it, what it's mixed up with, and a word that has it.
 - **A hum** for a tone, and for the way from one vowel to another. It is made from
   numbers and follows the drawn curve exactly. The card says that it isn't a voice.
 - **A word** for what can't stand alone, such as a k that stays closed, in the
-  voice chosen for the language. Without such a voice nothing plays.
+  voice chosen for the language. Without such a voice nothing plays. Before a
+  recording it's said by itself: cutting it out of the phrase needs what judges, and
+  nobody should wait for 60 MB who only looks.
 
 None of the recordings is of somebody speaking Vietnamese or any other language:
 they are the general sounds of the signs. The example word is what shows how a

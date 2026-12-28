@@ -163,7 +163,7 @@ export const wake = (lang: string): Promise<void> => ready(lang).catch(() => {})
 // Phrases and recordings ---------------------------------------------------------
 const targets = new Map<string, Promise<Target>>();
 /** The sounds of a phrase, asked for once: nobody says one only once. */
-function targetOf(phrase: Phrase, accent?: string) {
+export function targetOf(phrase: Phrase, accent?: string) {
   const key = JSON.stringify([phrase.lang, accent, phrase.text]);
   let target = targets.get(key);
   if (!target) {
