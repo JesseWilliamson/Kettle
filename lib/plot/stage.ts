@@ -10,7 +10,7 @@ import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph, traced } from "./near";
 import type { Pad } from "./pad";
 import type { Span } from "./state";
-import { further, wheeled } from "./wheel";
+import { NOTCH, wheelOf } from "./wheel";
 import { across, down, kept, logsOf, numberAt, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
 
 /** A place on the plot that is read off. */
@@ -18,7 +18,7 @@ type Mark = { x: number; y: number; row: string; color: string; /** Followed alo
 export type Readout = { X: number; Y: number; text: string };
 
 /** How near counts as on it, for a mouse and for a finger. */
-const NEAR = { point: [13, 24], spot: [10, 22], line: [8, 18] };
+const NEAR = { point: [13, 24], spot: [10, 22], line: [8, 18], /** Of 0, 0, for the wheel. */ zero: 50 };
 const STEP = 1.3;
 
 export const place = (x: number, y: number) => `(${written(x, 5)}, ${written(y, 5)})`;
@@ -122,12 +122,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     else halt();
     paint();
   }
-  function ease(by: number, X: number, Y: number, wheel = false) {
+  function ease(by: number, X: number, Y: number) {
     pad.stay();
     if (still.matches) return look(zoomed(now(), X, Y, by));
     [vx, vy] = [0, 0];
-    const left = zooming?.by ?? 1;
-    zooming = { by: wheel ? further(left, by) : left * by, X, Y };
+    zooming = { by: (zooming?.by ?? 1) * by, X, Y };
     go();
   }
   /** Any key or press ends it, wherever it is. More of the same zoom adds to what is left of it. */
@@ -357,12 +356,25 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const isLoose = (free: ReadonlySet<string>, { row, shape }: Layer) => free.has(row) || (shape.column !== undefined && free.has(`${row} ${shape.column}`));
   const cursor = () => void (canvas.style.cursor = !doing ? "" : doing.do === "pan" ? (doing.moved ? (doing.stretch ? (doing.only === "x" ? "ew-resize" : "ns-resize") : "grabbing") : "") : doing.do === "drag" ? "grabbing" : "pointer");
   const leave = () => void (passing && put());
+  const turned = wheelOf(NOTCH.flat);
+  /** At once, and all of it: whoever turns the wheel sees where to stop. */
   function wheel(e: WheelEvent) {
     e.preventDefault();
     if (doing) return;
-    const { X, Y } = at(e);
-    const { by, pinch } = wheeled(e);
-    ease(by, X, Y, !pinch);
+    const { by } = turned(e);
+    if (by === 1) return;
+    halt();
+    pad.stay();
+    const s = now();
+    const { X, Y } = middleOf(s, at(e), by);
+    look(zoomed(s, X, Y, by));
+  }
+  /** What stays where it is: the place under the pointer. Whoever goes nearer beside 0, 0 means that. */
+  function middleOf(s: Shown, p: Point, by: number): Point {
+    const zero = { X: across(s, 0), Y: down(s, 0) };
+    // An axis of powers has no 0.
+    const near = by < 1 && !logs().x && !logs().y && Math.abs(p.X - zero.X) < NEAR.zero && Math.abs(p.Y - zero.Y) < NEAR.zero;
+    return near ? zero : p;
   }
 
   function zoom(by: number) {

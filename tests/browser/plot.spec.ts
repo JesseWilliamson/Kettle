@@ -332,7 +332,38 @@ test("in 3D it turns about 0, 0, 0, whatever the axes hold, and goes on turning 
   await turns("without the list");
 });
 
-test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays where it is", async ({ open }) => {
+test("a notch of the wheel is a sixteenth, at once, and what it zooms at stays in its place", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(0,0)");
+  await plot.shows(DARK.accent);
+  const box = (await plot.canvas.boundingBox())!;
+  /** Turns the wheel so many pixels beside the point, which is there after two frames and doesn't go on. */
+  const turn = async (side: number, up: number, notches: number, step: number) => {
+    const from = await plot.dot();
+    await page.mouse.move(from.x + side, from.y - up);
+    for (let i = 0; i < notches; i++) {
+      await page.mouse.wheel(0, step);
+      await page.waitForTimeout(30);
+    }
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const at = await plot.dot();
+    await page.mouse.move(box.x + box.width / 2, box.y + 4);
+    await page.waitForTimeout(150);
+    const rest = await plot.dot();
+    expect(Math.hypot(rest.x - at.x, rest.y - at.y), "nothing goes on").toBeLessThan(0.5);
+    return [at.x - from.x, from.y - at.y];
+  };
+  const about = (all: number[]) => all.map((v) => expect.closeTo(v, 0));
+  // The point goes away from the pointer: 60 pixels by a sixteenth. A Mac's slowest notch is as much as any.
+  for (const step of [-120, -4.000244140625]) expect(await turn(60, 60, 1, step)).toEqual(about([-60 / 16, -60 / 16]));
+  expect(await turn(60, 0, 1, 100)).toEqual(about([60 / 17, 0]));
+  // Near 0, 0 that stays, but only on the way in.
+  expect(await turn(30, 30, 5, -120)).toEqual(about([0, 0]));
+  const out = await turn(48, 0, 2, 120);
+  expect(out[0]).toBeGreaterThan(4);
+});
+
+test("the wheel zooms a tenth a notch in 3D, about 0, 0, 0, which stays where it is", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(0,0,0)");
   const axes = page.getByRole("dialog", { name: "Axes" });
@@ -351,8 +382,7 @@ test("the wheel zooms a tenth a notch, and in 3D about 0, 0, 0, which stays wher
   const wide = async () => (await end("x to")) - (await end("x from"));
   const before = await wide();
   await notches(1, 1);
-  await page.waitForTimeout(700);
-  expect((await wide()) / before).toBeCloseTo(1.1, 2);
+  expect((await wide()) / before).toBeCloseTo(17 / 16, 4);
   await plot.button("Plot in 3D").click();
   await expect(plot.surface.getByText("Drag to turn it", { exact: false })).toBeAttached({ timeout: 20_000 });
   await plot.menu("Axes in detail…");

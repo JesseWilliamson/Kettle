@@ -14,8 +14,7 @@ function drawn(latex: string) {
   engine.read({ rows, space: false, settings: SETTINGS });
   const { x, y, px, py } = viewOf(s);
   const view = { x: [x[0] - 5, x[1] + 5] as [number, number], y: [y[0] - 5, y[1] + 5] as [number, number], px, py };
-  const made = engine.flat("a", view);
-  return layersOf({ rows }, () => ({ drawn: "drawn" in made ? made.drawn : (made as never), view }))[0];
+  return layersOf({ rows }, (id) => ({ drawn: engine.flat(id, view), view }))[0];
 }
 /** Where the dot is with the pointer so many pixels beside a place, right and down. */
 const dot = (latex: string, [x, y]: [number, number], dx: number, dy: number) => {
