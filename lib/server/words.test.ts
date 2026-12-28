@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { WordsChange } from "@/lib/schema/words";
 import { fakeS3 } from "./fakes";
-import { createWords, entry, finderOf, grade, introduce, known, lastSeen, NO_WORDS, plan, said, statusOf, unknown, viewOf, wordsModel, type New, type WordsDoc } from "./words";
+import { createWords, entry, finderOf, grade, introduce, knewBefore, known, lastSeen, NO_WORDS, plan, said, statusOf, unknown, viewOf, wordsModel, type New, type WordsDoc } from "./words";
 
 const model = await wordsModel();
 const START = 29_800_000;
@@ -78,6 +78,18 @@ describe("what they knew before", () => {
   });
 });
 
+it("what the teacher says they knew is a word that isn’t there yet", () => {
+  const words = known(introduce(NO_WORDS, "vi", ["cô", "khỏe", "không", "xin chào"].map((word) => ({ word, meaning: "x" })), START, model), "vi", ["trà"], "use", START, model);
+  const next = (lines: string[], lang = "vi", from = words) => knewBefore(from, lang, lines, "use", START + 5, model);
+  // From a lesson: a word taught two minutes ago became known, and a sentence became a word.
+  expect(next(["xin chào = hello", "cô khỏe không? = Are you well, auntie?"]).words).toEqual(words.words);
+  expect(next(["Trà = tea"]).words.trà, "the meaning it lacked").toEqual({ ...words.words.trà, m: "tea" });
+  expect(Object.keys(next(["sữa = milk", "chúc mừng năm mới = happy new year", "Tôi là Anna. = I am Anna", "tôi uống cà phê sữa đá = I drink iced milk coffee"]).words).slice(5)).toEqual(["sữa", "chúc mừng năm mới"]);
+  // Not made up of two words for sure, only like them.
+  const es = introduce(NO_WORDS, "es", [{ word: "bueno", meaning: "good" }, { word: "la noche", meaning: "night" }], START, model);
+  expect(next(["buenas noches = good night"], "es", es).words["buenas noches"]).toMatchObject({ o: 1, m: "good night" });
+});
+
 describe("answers", () => {
   const doc = introduce(NO_WORDS, "vi", [word("uống", "to drink"), word("nước", "water")], START, model);
   it("who can use a word understands it, and not finding it says nothing about that", () => {
@@ -95,14 +107,14 @@ describe("answers", () => {
     expect(slip.words["nước"]).toEqual({ ...doc.words["nước"], n: "wrote nuớc" });
     expect(grade(slip, right("nước"), undefined, START + 6, model).words["nước"]).toEqual(doc.words["nước"]);
   });
-  it("a word is new until it was understood three times, and known when it lasts for weeks", () => {
+  it("a word is new until it was right once, and known when it lasts for weeks", () => {
     let now = doc;
     const seen: string[] = [];
     for (const day of [0.01, 0.02, 0.03, 1, 4, 13, 45]) {
       now = grade(now, right("uống"), "use", START + Math.round(day * DAY), model);
       seen.push(status(now, "uống"));
     }
-    expect(seen.slice(0, 4)).toEqual(["new", "new", "learning", "learning"]);
+    expect([status(doc, "uống"), ...seen.slice(0, 4)]).toEqual(["new", "learning", "learning", "learning", "learning"]);
     expect(seen.at(-1)).toBe("known");
     expect(plan(now, START + 46 * DAY, model).due).toEqual(["nước"]);
   });

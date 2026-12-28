@@ -39,7 +39,7 @@ export const literal = (pattern: string) => pattern.split(BETWEEN).map((part) =>
 
 export type Problem = {
   text: string;
-  /** For the log: the words, and how many new ones it had. */
+  /** The words themselves, which never go into a log, and how many new ones it had. */
   unmet: string[];
   fresh: number;
 };
