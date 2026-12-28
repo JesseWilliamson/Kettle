@@ -222,8 +222,8 @@ compared with 21 recordings of native speakers, of which only 5 are from the nor
 Speaking practice is off until `speech_sounds = true` in `terraform.tfvars`
 ([terraform](terraform/README.md)). First pack the Python, with uv and zip
 installed: `npm run package:sounds`. It becomes a function of its own, without an
-address and without access to anything; results are kept for 90 days without a
-name. The whole costs a few cents a month.
+address and without access to anything; results are kept for 90 days, for each
+account by itself, under a key that gives neither away. The whole costs a few cents a month.
 
 Your own model isn't used online: its files would need a place there, and the
 app their address (`lib/server/speech-files.ts`, `speechHosts` in `lib/server/site.ts`).
