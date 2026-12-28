@@ -1,7 +1,9 @@
-// What the lessons in a language go by, and the words somebody has met of it, in Settings → Languages.
-import type { Page } from "@playwright/test";
-import { expect, noOverflow, type Opened, type OpenOptions, test } from "../support/app";
+// What the lessons in a language go by, and the words somebody has met of it, in
+// Settings → Languages. And the line in the chat that leads there.
+import { expect, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
+import { iso } from "../support/account";
 import { learner, speaking } from "../support/ear";
+import { learningEvent } from "../support/writing";
 
 type Open = (options?: OpenOptions) => Promise<Opened>;
 const change = "/v2/voice/learning";
@@ -204,4 +206,34 @@ test("the settings of a lesson fit on a phone", async ({ open }) => {
   await expect(list.getByRole("listitem").first()).toContainText("Known");
   await page.setViewportSize({ width: 320, height: 640 });
   await noOverflow(page);
+});
+
+test("a reply says that a language was saved, and leads to its settings", async ({ open }) => {
+  const { page, ui, db } = await open({ live: true, at: "/c/c_PrimeSeed001", ...speaking() });
+  db.learning = [];
+  await ui.message.fill("I want to learn Vietnamese");
+  await ui.send.click();
+  db.learning = [{ lang: "vi", accent: "Hanoi" }];
+  const news = page.getByRole("list", { name: "Your languages" });
+  await stream(page, { type: "chat", id: "c_PrimeSeed001", title: "Vietnamese" }, learningEvent("saved"), { type: "text", text: "Good. What do you want it for?" });
+  await expect(news, "nothing moves while the reply arrives").toHaveCount(0);
+  await stream(page, { type: "done", messageId: "m_new1", usd: 0.01 }, null);
+  await expect(news.getByRole("listitem")).toHaveText(["Vietnamese (Hanoi) is in your languages now.Choose its voice"]);
+  await news.getByRole("link", { name: "Choose its voice" }).click();
+  await page.getByRole("region", { name: "Vietnamese", exact: true }).waitFor();
+  await page.goBack();
+  await expect(news).toHaveCount(1);
+});
+
+test("what an old reply says about a language is only there while it is true", async ({ open }) => {
+  const db = learner();
+  const said = (id: string, learning: object[]) => ({ id, role: "assistant", at: iso(), text: "Fine.", learning });
+  db.chats[0].messages.push(...([said("m_n1", [{ lang: "vi", did: "changed", accent: "Hanoi" }, { lang: "es", did: "saved" }]), said("m_n2", [{ lang: "fr", did: "declined" }, { lang: "vi", did: "stopped" }]), said("m_n3", [{ lang: "de", did: "stopped" }])] as any[]));
+  const { page } = await open({ at: "/c/c_PrimeSeed001", ...speaking(), db });
+  // They learn Vietnamese, and nothing else.
+  await expect(page.getByRole("list", { name: "Your languages" }).getByRole("listitem")).toHaveText([
+    "Vietnamese (Hanoi) is changed in your languages.See its settings",
+    "You won’t be offered French lessons again.Your languages",
+    "German isn’t in your languages any more. Your words are kept.Your languages",
+  ]);
 });

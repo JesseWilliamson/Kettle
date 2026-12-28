@@ -14,11 +14,11 @@ import type { Phrase, Reading } from "@/lib/schema/speech";
 import { canJudge, wake } from "@/lib/speech/ear";
 import { languageName } from "@/lib/speech/languages";
 import { loadLearning, useLearning } from "@/lib/speech/learning";
-import { playTake, playWord, stopPlaying, usePlaying, useSpeaks, wordKey } from "@/lib/speech/player";
+import { ownWordKey, playOwnWord, playWord, stopPlaying, usePlaying, useSpeaks, wordKey } from "@/lib/speech/player";
 import { type Practice, type PracticeTrouble, usePractice } from "@/lib/speech/practice";
 import { percent, SHORT, tonesOpen, verdict } from "@/lib/speech/scores";
 import { dirOf, ListenButton, ScoreDetails, sizeOf, SoundIcon, Sounds, voiceTrouble, Words } from "./parts";
-import { partOf, RecordingLine } from "./recording";
+import { RecordingLine } from "./recording";
 
 export type SayCardProps = {
   phrase: Phrase;
@@ -94,7 +94,6 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
     practice.start();
     button.current?.focus({ preventScroll: true });
   };
-  const part = partOf(practice);
   const size = sizeOf(phrase.text);
   const word = reading?.words[practice.word];
   const said = reading && verdict(phrase.lang, reading, practice.before);
@@ -182,7 +181,7 @@ export function SayView({ practice, phrase, onSend, onLater, onClose, disabled, 
             {word.omitted ? (
               <div className="text-[13px] leading-normal text-muted-foreground">It wasn’t heard in your recording, so there’s nothing to judge. Say it with the rest of the phrase.</div>
             ) : (
-              <Sounds word={word} from={part.from} />
+              <Sounds phrase={phrase} words={reading.words} index={practice.word} take={take} />
             )}
             {!word.omitted && tonesOpen(phrase.lang, reading) && <div className="mt-2 text-[12.5px] leading-normal text-faint">The tone isn’t judged.{speaks && " Compare yours with the voice."}</div>}
           </div>
@@ -280,9 +279,8 @@ function Getting({ ear, judging }: { ear: Practice["ear"]; judging: boolean }) {
 function WordSounds({ practice, speaks, onFail }: { practice: Practice; speaks: boolean; onFail: (why: string | undefined) => void }) {
   const { phrase, reading, take, word: index } = practice;
   const word = reading!.words[index];
-  const own = "own word " + phrase.text + " " + index;
   const voiceAt = usePlaying(wordKey(phrase, index));
-  const ownAt = usePlaying(own);
+  const ownAt = usePlaying(ownWordKey(phrase, index));
   const button = "h-8 rounded-md px-2 text-[13px] font-[550] hover:bg-accent hover:no-underline pointer-coarse:h-11";
   return (
     <div className="flex items-center gap-1">
@@ -300,7 +298,7 @@ function WordSounds({ practice, speaks, onFail }: { practice: Practice; speaks: 
         </Button>
       )}
       {take && !word.omitted && (
-        <Button type="button" variant="link" className={button} aria-label="Play your word" onClick={() => void playTake(own, take, { from: Math.max(0, word.start - 0.15), to: Math.min(take.seconds, word.end + 0.15) }, true).catch(() => {})}>
+        <Button type="button" variant="link" className={button} aria-label="Play your word" onClick={() => void playOwnWord(phrase, index, take, word).catch(() => {})}>
           <SoundIcon at={ownAt} icon={User} /> Yours
         </Button>
       )}

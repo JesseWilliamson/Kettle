@@ -15,8 +15,8 @@ export const SHELVES = { chats: "From your chats", sketch: "Sketches", boxes: "B
 export const PAGES = { instructions: "Instructions", tools: "Tools", limits: "Limits" } as const;
 export type Shelf = keyof typeof SHELVES;
 export type Page = keyof typeof PAGES;
-/** "issues" is every drawing with something to look at. */
-export type Place = { at: Shelf | Page | "issues"; id?: string };
+/** "issues" is every drawing with something to look at, "sounds" the speech sounds to listen to. */
+export type Place = { at: Shelf | Page | "issues" | "sounds"; id?: string };
 
 export const shelfOf = (d: LabDrawing): Shelf => (d.chat ? "chats" : d.kind);
 export const isPage = (at: Place["at"]): at is Page => Object.hasOwn(PAGES, at);
@@ -28,7 +28,7 @@ export function usePlace(): Place | undefined {
   const path = usePathname();
   return useMemo(() => {
     const [, , at, id] = path.split("/");
-    return at === "issues" || Object.hasOwn(SHELVES, at ?? "") || Object.hasOwn(PAGES, at ?? "") ? { at: at as Place["at"], ...(id ? { id: decodeURIComponent(id) } : {}) } : undefined;
+    return at === "issues" || at === "sounds" || Object.hasOwn(SHELVES, at ?? "") || Object.hasOwn(PAGES, at ?? "") ? { at: at as Place["at"], ...(id ? { id: decodeURIComponent(id) } : {}) } : undefined;
   }, [path]);
 }
 

@@ -48,6 +48,11 @@ export function learningOf(lang: string): Learning {
   const accent = chosen?.accent ?? firstAccent(lang);
   return { ...(chosen ?? { lang }), ...(accent && { accent }) };
 }
+/** One of them, null when it isn't, and undefined until that is known. */
+export function useLearningOf(lang: string): Learning | null | undefined {
+  useEffect(() => void loadLearning().catch(() => {}), []);
+  return store((s) => s.learning && (s.learning.find((l) => l.lang === lang) ?? null));
+}
 /** Whether it is one of them, as far as that is known by now. */
 export const isLearning = (lang: string): boolean => !!store.getState().learning?.some((l) => l.lang === lang);
 /** Tells when any of it changes. */
