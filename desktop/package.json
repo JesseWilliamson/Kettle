@@ -14,7 +14,7 @@
     "build": "node build.mjs",
     "start": "electron .",
     "package": "node build.mjs && electron-builder --publish never",
-    "test": "tests/headless.sh node --test tests/app.test.mjs && KEYCHAIN=1 tests/headless.sh node --test tests/app.test.mjs"
+    "test": "tests/headless.sh node --test --test-concurrency=1 tests/*.test.mjs && KEYCHAIN=1 tests/headless.sh node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "devDependencies": {
     "electron": "45.7.0",

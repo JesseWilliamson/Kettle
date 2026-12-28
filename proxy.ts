@@ -69,6 +69,14 @@ function fromWindow(headers: Headers) {
   return !!process.env.LEARNBETTER_WINDOW && timingSafeEqual(given, secret);
 }
 
+/** The desktop app signed in to an account: the page's requests go on to its site
+    (lib/server/desktop/pass.ts), except those about the app itself, and for the
+    ticket to its own /chat. */
+function passesOn(path: string) {
+  const { learnbetterLink } = globalThis as { learnbetterLink?: { session?: object } };
+  return !!learnbetterLink?.session && /^\/v[12]\//.test(path) && !path.startsWith("/v2/desktop/") && path !== "/v2/ai";
+}
+
 export function proxy(request: NextRequest) {
   if (process.env.DESKTOP_SITE === "1" && !fromWindow(request.headers)) return refuse(403, { error: "This is Learnbetter’s own server. Use its window." });
   const { pathname: path, search } = request.nextUrl;
@@ -119,7 +127,9 @@ export function proxy(request: NextRequest) {
   const forwarded = new Headers(headers);
   forwarded.set("content-security-policy", policy);
   forwarded.set("x-nonce", nonce);
-  const response = NextResponse.next({ request: { headers: forwarded } });
+  const on = process.env.DESKTOP_SITE === "1" && passesOn(path) ? request.nextUrl.clone() : undefined;
+  if (on) on.pathname = "/v2/desktop/site" + path;
+  const response = on ? NextResponse.rewrite(on, { request: { headers: forwarded } }) : NextResponse.next({ request: { headers: forwarded } });
   for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
   response.headers.set("content-security-policy", policy);
   return response;

@@ -25,10 +25,12 @@ export const chatOrigin = () => (process.env.CHAT_URL ? new URL(process.env.CHAT
 /** The one page interactive pages open in, on a domain of its own
     (cloud/INTERACTIVE-PRODUCTION.md). Without it there are no such pages. */
 export const interactiveUrl = () => (process.env.INTERACTIVE_URL ? new URL(process.env.INTERACTIVE_URL).href : "");
+/** In the desktop app, signed in to an account: what its site has (desktop/link.ts). */
+const linked = () => (process.env.DESKTOP_SITE === "1" ? (globalThis as { learnbetterLink?: { has?: { voice: boolean; models: boolean } } }).learnbetterLink?.has : undefined);
 /** Whether there is a key for a service, here or in AWS (secret.ts reads it). */
 const hasKey = (name: string) => !!(process.env[name + "_API_KEY"] || process.env[name + "_SECRET_ARN"]);
 /** Where the page sends speech and gets it (elevenlabs.ts), or "" without a key. */
-export const voiceHost = () => (hasKey("ELEVENLABS") ? "wss://api.elevenlabs.io" : "");
+export const voiceHost = () => (hasKey("ELEVENLABS") || linked()?.voice ? "wss://api.elevenlabs.io" : "");
 /** Whether chats can use models that aren't Claude (openrouter.ts). Not in trials
     on the person's Claude plan, which must never bill anything. */
-export const otherModels = () => hasKey("OPENROUTER") && process.env.LOCAL_CLAUDE !== "1";
+export const otherModels = () => (hasKey("OPENROUTER") && process.env.LOCAL_CLAUDE !== "1") || !!linked()?.models;

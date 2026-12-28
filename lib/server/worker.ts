@@ -1,6 +1,6 @@
 import { explainExtraction } from "./extract";
 import { JobKind, type Job } from "@/lib/schema/graph";
-import { services } from "./services";
+import { services, type Services } from "./services";
 
 // Extraction jobs (cloud/GRAPH.md), invoked asynchronously with { account, job }
 // by the API, the chat function and itself: a long note or chat continues in a
@@ -9,13 +9,15 @@ import { services } from "./services";
 const RESERVE_MS = 4 * 60 * 1000;
 type WorkerEvent = { account?: string; job?: Job };
 type Context = { getRemainingTimeInMillis?: () => number };
-export async function worker(event?: WorkerEvent, context?: Context) {
+export const worker = (event?: WorkerEvent, context?: Context) => work(services(), event, context);
+/** With the services the job was made with, where a process can have others by the time it runs (desktop/). */
+export async function work(its: Services, event?: WorkerEvent, context?: Context) {
   const { account, job } = event || {};
   if (!account || !/^[a-f0-9]{64}$/.test(account) || typeof job?.id !== "string" || !JobKind.safeParse(job.kind).success) {
     console.error("worker: invalid event");
     return { ok: false };
   }
-  const { graph, chats, notes, extraction, reader, checker, checks, memory, groups, enqueue, startJob, startSorting } = services();
+  const { graph, chats, notes, extraction, reader, checker, checks, memory, groups, enqueue, startJob, startSorting } = its;
   const checkFacts = async (account: string, id: string) => {
     if ((await checks.settings(account)).facts) await startJob(account, "check", id, { reuse: true });
   };

@@ -50,6 +50,7 @@ async function prompt({ sessionId, prompt }) {
   if (wants("WHO ARE YOU")) say(JSON.stringify({ session: session.params, options: session.options, child, env: Object.keys(process.env), cwd: process.cwd(), prompt }));
   if (wants("LOOK")) {
     say("Let me look.");
+    if (wants("SLOWLY")) await new Promise((r) => setTimeout(r, 700));
     say(" Found: " + said(await use("search_graph", { query: "primes" })));
   }
   if (wants("BOTH")) {

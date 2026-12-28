@@ -46,7 +46,7 @@ beforeEach(async () => {
     ];
     response.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
   };
-  host = { folder, version: "1", keychain: { secure: true, name: "Test" }, keys: {}, keep: async (keys) => void kept.push(keys) };
+  host = { folder, version: "1", keychain: { secure: true, name: "Test" }, keys: {}, keep: async (keys) => void kept.push(keys), site: "http://127.0.0.1:9", open: () => {}, front: () => {} };
   open();
 });
 afterEach(async () => {
@@ -187,6 +187,38 @@ describe("who works in the background", () => {
   });
   test("stops altogether when nothing is connected", async () => {
     await expect(say(desk.work, "claude-haiku-5-5")).rejects.toBeInstanceOf(LimitReached);
+  });
+});
+
+describe("next to the models of an account", () => {
+  test("a key's are told apart by whose they are, and answer as before", async () => {
+    await desk.connect({ kind: "anthropic", key: KEY });
+    const { id } = (await desk.state()).connections[0];
+    const mine = `own:${id}/claude-opus-5-6`;
+    expect(desk.menu()).toMatchObject({ own: [] });
+    desk.signedIn({ models: false });
+    const { offered, here, own } = await desk.state();
+    expect(offered).toEqual([...offered.filter((m) => m.startsWith("claude-")), ...here]);
+    expect(here).toContain(mine);
+    expect(here.every((m) => m.startsWith("own:"))).toBe(true);
+    expect(own.find((m) => m.id === mine)).toMatchObject({ name: "Opus 5.6", maker: "Your Anthropic key", price: "known", sees: true });
+    // What it can fall back on goes along as for the account's own Claude.
+    await say(desk.chat, mine);
+    expect(sent.at(-1)).toMatchObject({ key: "Bearer " + KEY, body: { model: "claude-opus-5-6" } });
+    expect(sent.at(-1)!.body.fallbacks).toBeTruthy();
+    // It is billed, also by that name.
+    expect(desk.unpaid(mine)).toBe(false);
+    desk.set({ background: mine });
+    expect((await desk.state()).background).toMatchObject({ choice: mine, costs: true });
+    desk.signedIn(undefined);
+    expect(await desk.state()).toMatchObject({ own: [], background: { choice: "claude-opus-5-6" } });
+  });
+  test("all of the account's are there where it has them", async () => {
+    desk.signedIn({ models: true });
+    expect(desk.menu().offered).toContain("openai/gpt-6-luna");
+    desk.signedIn({ models: false });
+    expect(desk.menu().offered).not.toContain("openai/gpt-6-luna");
+    expect((await desk.state()).here).toEqual([]);
   });
 });
 

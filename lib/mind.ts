@@ -1,7 +1,7 @@
 // Which model answers and how hard it thinks, as last chosen on this device. It
 // holds for every chat, from the next message on.
 import { useSyncExternalStore } from "react";
-import { connectedModels, otherModels, preferences } from "./account";
+import { onComputer, otherModels, preferences } from "./account";
 import { CLAUDE_MIND, DEFAULT_MIND, effortFor, isClaude, isEffort, isModel, MODELS, setOwnModels, type Mind, type OwnModel } from "./schema/models";
 
 const key = "learnbetter:mind";
@@ -21,21 +21,19 @@ function load(): Mind {
 }
 let current: Mind | undefined;
 const listeners = new Set<() => void>();
-/** In the app on one's own computer: only what is connected there (lib/desktop.ts). */
+/** In the app on one's own computer: what is connected there, after what the account has (lib/desktop.ts). */
 export function offer(ids: string[], own: OwnModel[]) {
   setOwnModels(own);
   const all: typeof offered = [...MODELS, ...own];
   offered = ids.flatMap((id) => all.find((m) => m.id === id) ?? []);
-  const first = offered.find((m) => m.id === CLAUDE_MIND.model) ?? offered[0];
-  usual = first ? fit({ model: first.id, effort: CLAUDE_MIND.effort }) : CLAUDE_MIND;
+  const wanted = otherModels ? DEFAULT_MIND : CLAUDE_MIND;
+  const first = offered.find((m) => m.id === wanted.model) ?? offered[0];
+  usual = first ? fit({ model: first.id, effort: wanted.effort }) : CLAUDE_MIND;
   current = undefined;
   listeners.forEach((l) => l());
 }
 
-if (connectedModels) {
-  const { offered: ids, own } = JSON.parse(connectedModels);
-  offer(ids, own);
-}
+if (onComputer) offer(onComputer.offered, onComputer.own);
 
 export const currentMind = () => (current ??= load());
 export function setMind(patch: Partial<Mind>) {

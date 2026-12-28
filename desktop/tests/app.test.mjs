@@ -1,72 +1,24 @@
 // The whole program: Electron, the built server, and the window. Models are a
 // scripted agent and a service of the test's own, so nothing leaves the
 // computer. Run it with npm test, which gives it a screen and a bus of its own
-// (headless.sh), once without a keychain and once with one. APP starts a packed
-// app instead of this folder.
+// (headless.sh), once without a keychain and once with one.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { unzipSync, zipSync } from "fflate";
-import { _electron } from "playwright-core";
+import { choose, close, connectAgent, end, everyFile, family, keychain, open, say, settings } from "./program.mjs";
 
-const here = import.meta.dirname;
-const keychain = !!process.env.KEYCHAIN;
-const agent = `"${process.execPath}" "${join(here, "../../tests/support/acp-agent.mjs")}"`;
 const KEY = "sk-secret-0123456789";
 let folder, app, page, origin, service, address;
 const keysSeen = [];
-
-async function start() {
-  const packed = process.env.APP || undefined;
-  app = await _electron.launch({
-    // Playwright would switch it off.
-    chromiumSandbox: true,
-    executablePath: packed ?? createRequire(import.meta.url)("electron"),
-    args: [...(packed ? [] : [join(here, "..")]), "--ozone-platform=wayland"],
-    env: { ...process.env, LEARNBETTER_FOLDER: folder, ANTHROPIC_API_KEY: "sk-from-the-shell", OPENROUTER_API_KEY: "sk-from-the-shell" },
-  });
-  page = await app.firstWindow();
-  page.setDefaultTimeout(20_000);
-  await page.getByRole("navigation").getByText("New chat", { exact: true }).waitFor();
-  origin = new URL(page.url()).origin;
-}
-/** Everything the app started, and what that started. */
-function family(of = app.process().pid) {
-  const all = execFileSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l) ?? []);
-  const under = (pid) => all.filter(([, , parent]) => Number(parent) === pid).flatMap(([, child, , args]) => [{ pid: Number(child), args }, ...under(Number(child))]);
-  return under(of);
-}
-const alive = ({ pid }) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
-async function stop() {
-  const started = family();
-  assert.ok(started.length > 3, "It has processes of its own");
-  await app.close();
+const start = async () => void ({ app, page, origin } = await open(folder));
+const stop = async () => {
+  await close(app);
   app = undefined;
-  for (let i = 0; started.some(alive) && i < 60; i++) await new Promise((r) => setTimeout(r, 100));
-  assert.deepEqual(started.filter(alive), []);
-}
-const everyFile = () => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => readFileSync(join(f.parentPath, f.name), "latin1")).join("\n");
-const settings = async (name) => {
-  await page.getByRole("button", { name: /account menu/ }).click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
-  await page.getByRole("link", { name, exact: true }).click();
-};
-const say = async (text) => {
-  await page.getByRole("navigation").getByText("New chat", { exact: true }).click();
-  await page.getByRole("textbox", { name: /message/i }).fill(text);
-  await page.keyboard.press("Enter");
 };
 
 before(async () => {
@@ -82,10 +34,7 @@ before(async () => {
   await start();
 });
 after(async () => {
-  // One that didn't start waits for somebody to read why.
-  const left = app ? family() : [];
-  await Promise.race([app?.close().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
-  for (const { pid } of left.filter(alive)) process.kill(pid, "SIGKILL");
+  await end(app);
   service?.close();
   rmSync(folder, { recursive: true, force: true });
 });
@@ -93,16 +42,8 @@ after(async () => {
 test("begins with choosing a model, and connects an agent that answers with the app's tools", async () => {
   await page.getByRole("heading", { name: "Choose who teaches you" }).waitFor();
   await page.getByRole("link", { name: "Connect a model" }).first().click();
-  await page.getByRole("button", { name: "Connect Another agent" }).click();
-  const box = page.getByRole("dialog");
-  await box.getByText("has your rights on this computer").waitFor();
-  await box.getByLabel("Name").fill("Scripted");
-  await box.getByLabel("Command").fill(agent);
-  await box.getByRole("button", { name: "Test" }).click();
-  await box.getByText("Scripted answered (1.2.3).").waitFor();
-  await box.getByRole("button", { name: "Connect", exact: true }).click();
-  await box.waitFor({ state: "hidden" });
-  await say("LOOK");
+  await connectAgent(page);
+  await say(page, "LOOK");
   await page.getByText("Let me look.").waitFor();
   await page.getByText(/Found: /).waitFor();
   await page.getByText("Small · included in your plan").waitFor();
@@ -116,7 +57,7 @@ test("nobody but the window reaches the server", async () => {
     }
   // Not even a page in the same window with another address gets the secret along.
   // The page is locked in: no system calls but the few it needs.
-  const renderer = family().find(({ args }) => args.includes("--type=renderer"));
+  const renderer = family(app).find(({ args }) => args.includes("--type=renderer"));
   assert.match(readFileSync(`/proc/${renderer.pid}/status`, "utf8"), /^Seccomp:\s+2$/m);
   const seen = await page.evaluate(async () => {
     const frame = document.createElement("iframe");
@@ -128,7 +69,7 @@ test("nobody but the window reaches the server", async () => {
 });
 
 test("a key is asked about without a keychain, locked away, used and shown to nobody", async () => {
-  await settings("Models");
+  await settings(page, "Models");
   await page.getByRole("button", { name: "Connect Another service" }).click();
   const box = page.getByRole("dialog");
   await box.getByLabel("Name").fill("Home");
@@ -147,7 +88,7 @@ test("a key is asked about without a keychain, locked away, used and shown to no
   assert.equal(kept.weak, !keychain);
   assert.equal(Buffer.from(kept.locked, "base64").subarray(0, 3).toString(), keychain ? "v11" : "v10");
   assert.equal(statSync(join(folder, "keys.json")).mode & 0o777, 0o600);
-  assert.ok(!everyFile().includes(KEY));
+  assert.ok(!everyFile(folder).includes(KEY));
   assert.ok(!(await page.content()).includes(KEY));
   const state = await page.evaluate(async () => (await fetch("/v2/desktop/state", { method: "POST", headers: { "x-slate-account": document.querySelector("meta[name=learnbetter-account]").content, "content-type": "application/json" }, body: "{}" })).text());
   assert.ok(state.includes("Home") && !state.includes(KEY));
@@ -160,20 +101,17 @@ test("ends with all it started, and is as it was the next time", async () => {
   await start();
   assert.equal(await page.getByRole("heading", { name: "Choose who teaches you" }).count(), 0);
   await page.getByRole("navigation").getByText("LOOK").first().waitFor();
-  await page.getByRole("button", { name: /^Model:/ }).click();
-  await page.getByRole("button", { name: /^Change model/ }).click();
-  await page.getByRole("group", { name: "Select model" }).getByRole("button", { name: /^small/ }).click();
-  await page.keyboard.press("Escape");
-  await say("Hi there");
+  await choose(page, /^small/);
+  await say(page, "Hi there");
   await page.getByText("Hello from the service.").waitFor();
   await page.getByText("small · free").waitFor();
   assert.ok(keysSeen.length && keysSeen.every((k) => k === "Bearer " + KEY));
 });
 
 test("goes out as one file and comes back", async () => {
-  await settings("This computer");
+  await settings(page, "This computer");
   await page.getByText(folder).waitFor();
-  await page.getByText("There is no account and no sync").waitFor();
+  await page.getByText("Everything you write is kept on this computer.").waitFor();
   const file = join(folder, "export.zip");
   // The system asks where to save it; here nobody is there to say.
   const saved = app.evaluate(({ session }, to) => new Promise((done) => session.fromPartition("persist:learnbetter").once("will-download", (_, item) => (item.setSavePath(to), item.once("done", (_, state) => done([state, item.getFilename()]))))), file);
@@ -215,12 +153,9 @@ test("ends with an agent at work", async () => {
   // The page was kept from leaving, which the test's own browser doesn't get over.
   await stop();
   await start();
-  await page.getByRole("button", { name: /^Model:/ }).click();
-  await page.getByRole("button", { name: /^Change model/ }).click();
-  await page.getByRole("group", { name: "Select model" }).getByRole("button", { name: /^Large/ }).click();
-  await page.keyboard.press("Escape");
-  await say("LOOK WAIT");
+  await choose(page, /^Large/);
+  await say(page, "LOOK WAIT");
   await page.getByText(/Found: /).waitFor();
-  assert.ok(family().some(({ args }) => args.includes("acp-agent.mjs")));
+  assert.ok(family(app).some(({ args }) => args.includes("acp-agent.mjs")));
   await stop();
 });

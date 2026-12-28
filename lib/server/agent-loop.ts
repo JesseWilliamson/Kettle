@@ -18,7 +18,7 @@ export type Run = { account: string; signal?: AbortSignal; room: boolean; cap?: 
 // A refused request is retried on a model chosen by refusal category. Haiku has
 // no such fallback, and refuses to be asked for one.
 const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
-const fallback = (model: string) => (model.startsWith("claude-haiku") ? {} : FALLBACK);
+export const fallback = (model: string) => (model.startsWith("claude-haiku") ? {} : FALLBACK);
 
 export const isObject = (v: unknown): v is Record<string, any> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 

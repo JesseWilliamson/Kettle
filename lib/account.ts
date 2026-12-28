@@ -1,5 +1,7 @@
 // The account this page was opened for. The server puts it in the page
 // (app/(app)/[[...view]]/page.tsx) after checking the sign-in.
+import type { OnComputer } from "./schema/desktop";
+
 const meta = (name: string) =>
   typeof document === "undefined"
     ? ""
@@ -14,8 +16,10 @@ export const chatAvailable = meta("chat") === "1";
 export const voiceHost = meta("voice");
 /** Whether other models than Claude are connected. */
 export const otherModels = meta("models") === "1";
-/** In the app on one's own computer: the models connected there, as JSON. */
-export const connectedModels = meta("desktop");
+/** In the app on one's own computer: the models connected there, and the account it is signed in to. */
+export const onComputer: OnComputer | undefined = process.env.DESKTOP_SITE === "1" && meta("desktop") ? JSON.parse(meta("desktop")) : undefined;
+/** What the page shows is on this computer alone, and in no account. */
+export const isLocal = !!onComputer && !onComputer.link;
 /** Where interactive pages open, or "" where there are none. */
 export const interactiveUrl = meta("interactive");
 

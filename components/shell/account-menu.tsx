@@ -16,8 +16,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useSidebar } from "@/components/ui/sidebar";
 import { ViewLink } from "@/components/view-link";
-import { accountName } from "@/lib/account";
+import { accountName, isLocal } from "@/lib/account";
 import { failure } from "@/lib/api";
+import { offered, useMind } from "@/lib/mind";
+import { firstSection } from "@/lib/route-path";
+import { ownModel } from "@/lib/schema/models";
 import type { Usage } from "@/lib/schema/usage";
 import { signOut } from "@/lib/session";
 import { useApp } from "@/lib/store";
@@ -107,23 +110,46 @@ function AccountMenu({ children, ...place }: { children: ReactNode; side: "top" 
             {usage && <small className="ml-auto text-xs text-muted-foreground tabular-nums">{spent(usage)}</small>}
           </ViewLink>
         </DropdownMenuItem>
-        {process.env.DESKTOP_SITE !== "1" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => void signOut().catch((e) => toast(failure(e), { tone: "error" }))}
-            >
-              <LogOut /> Sign out
-            </DropdownMenuItem>
-          </>
-        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => void signOut().catch((e) => toast(failure(e), { tone: "error" }))}
+        >
+          <LogOut /> Sign out
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
+/** In the desktop app nobody needs an account, so what is about one is in
+    Settings, and this is the way there. */
+const onComputer = process.env.DESKTOP_SITE === "1";
+/** Whether there is money to count: the account's, or that of a key of one's own. */
+function useMoney() {
+  useMind();
+  return !isLocal || offered.some((m) => (ownModel(m.id)?.price ?? "known") === "known");
+}
+function SettingsRow() {
+  const { closeDrawer } = useSidebar();
+  const money = useMoney();
+  return (
+    <div className="flex items-center gap-0.5">
+      <ViewLink
+        to={{ view: "settings", section: firstSection }}
+        onClick={closeDrawer}
+        className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] font-medium hover:bg-sidebar-accent max-sm:h-11"
+      >
+        <Settings className="size-[17px] flex-none text-muted-foreground" aria-hidden="true" />
+        Settings
+      </ViewLink>
+      {money && <UsageRing />}
+    </div>
+  );
+}
+
 /** The bottom of the sidebar. */
 export function AccountRow() {
+  if (onComputer) return <SettingsRow />;
   return (
     <div className="flex items-center gap-0.5">
       <AccountMenu side="top" align="start">
@@ -240,6 +266,17 @@ function UsageRing() {
 
 /** The same menu in a view's header while the sidebar is hidden. */
 export function AccountButton() {
+  if (onComputer)
+    return (
+      <Button asChild variant="ghost" size="icon">
+        <ViewLink to={{ view: "settings", section: firstSection }} aria-label="Settings" title="Settings">
+          <Settings />
+        </ViewLink>
+      </Button>
+    );
+  return <AvatarButton />;
+}
+function AvatarButton() {
   const usage = useApp((s) => s.usage);
   const label = accountName + ", account menu" + (usage ? ". Usage: " + summary(usage) : "");
   return (

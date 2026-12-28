@@ -16,6 +16,12 @@ export function leadsTo(url, origin) {
   if (at === origin) return "inside";
   return (protocol === "https:" || protocol === "http:" || protocol === "mailto:") && !username ? "browser" : "nowhere";
 }
+/** The origin of a server on this computer, or nothing for any other address. */
+export function nearby(url) {
+  if (!url || !URL.canParse(url)) return;
+  const { protocol, hostname, origin } = new URL(url);
+  return protocol === "http:" && (hostname === "127.0.0.1" || hostname === "localhost") ? origin : undefined;
+}
 /** The microphone and copying, for the app's own page. Nothing else, and nobody else. */
 export function permitted(permission, asking, origin, media = []) {
   if (!URL.canParse(asking) || new URL(asking).origin !== origin) return false;

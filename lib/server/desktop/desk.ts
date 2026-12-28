@@ -6,16 +6,18 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { NO_KEYCHAIN, type AgentKind, type Connection, type ConnectedModel, type Desktop } from "@/lib/schema/desktop";
-import { EFFORTS, isClaude, isModel, modelName, MODELS, ownModel, setOwnModels, type Effort, type ModelId, type OwnModel } from "@/lib/schema/models";
+import type { AgentKind, Connection, ConnectedModel, Desktop } from "@/lib/schema/desktop";
+import { EFFORTS, effortsOf, isClaude, isModel, modelName, MODELS, ownModel, setOwnModels, type Effort, type ModelId, type OwnModel } from "@/lib/schema/models";
+import { fallback } from "../agent-loop";
 import type { Clients } from "../clients";
-import { Conflict, Invalid } from "../errors";
+import { Invalid } from "../errors";
 import { openRouter, withOtherModels } from "../openrouter";
 import { cost, type ModelUsage } from "../usage";
 import { agentName, fetchAdapter, KINDS, launchOf, offers } from "./agents";
 import { createAgent, type AgentClient } from "./agent";
 import { answering, NotReady, type Params } from "./answer";
 import { host } from "./host";
+import { createKeyring, type Keyring } from "./keys";
 import { addressOf, isNear, isOpenAI, modelsAt, openAi, priceOf, type Service } from "./openai";
 import { createToolServer } from "./tool-server";
 
@@ -39,7 +41,7 @@ type Tested = { connection: Omit<Kept, "id">; key?: string; note?: string };
 const words = (value: unknown, most: number) => (typeof value === "string" ? value.trim().slice(0, most) : "");
 const ownId = (connection: string, model: string): OwnModel["id"] => `own:${connection}/${model}`;
 
-export function createDesk(places = PLACES) {
+export function createDesk(places = PLACES, keys: Keyring = createKeyring()) {
   const at = host();
   const file = join(at.folder, "connections.json");
   let doc: Doc = { version: 1, connections: [], background: "auto", budgetUsd: 20 };
@@ -52,9 +54,8 @@ export function createDesk(places = PLACES) {
       renameSync(file, file + ".unreadable");
     }
   }
-  /** Keys the person didn't want stored. They are gone when the app ends. */
-  const passing = new Set<string>();
-  const keys = { ...at.keys };
+  /** Signed in to an account: which models its site has. */
+  let site: { models: boolean } | undefined;
   const tools = createToolServer();
   const agents = new Map<string, AgentClient>();
 
@@ -67,9 +68,13 @@ export function createDesk(places = PLACES) {
   const of = (id: string) => doc.connections.find((c) => c.id === id);
   const has = (kind: Kept["kind"]) => doc.connections.find((c) => c.kind === kind);
 
+  /** The models that a key for Anthropic or OpenRouter reaches. */
+  const reached = (kind: "anthropic" | "openrouter") => MODELS.filter((m) => isClaude(m.id) === (kind === "anthropic"));
   function own(): OwnModel[] {
     return doc.connections.flatMap((c): OwnModel[] => {
-      if (c.kind !== "openai" && c.kind !== "agent") return [];
+      // The account has models of the same names, so these are told apart by whose they are.
+      if (c.kind === "anthropic" || c.kind === "openrouter")
+        return site ? reached(c.kind).map((m) => ({ id: ownId(c.id, m.id), name: m.name, maker: `Your ${c.name} key`, efforts: effortsOf(m.id).map((e) => e.id), sees: true, price: "known" })) : [];
       return c.models.map((m) => ({
         id: ownId(c.id, m.id),
         name: m.name,
@@ -80,16 +85,25 @@ export function createDesk(places = PLACES) {
       }));
     });
   }
+  /** What is connected here, by the names everything in here goes by. */
   const offered = (): ModelId[] => [
-    ...own().map((m) => m.id),
-    ...(has("openrouter") ? MODELS.filter((m) => !isClaude(m.id)).map((m) => m.id) : []),
-    ...(has("anthropic") ? MODELS.filter((m) => isClaude(m.id)).map((m) => m.id) : []),
+    ...own().map((m) => m.id).filter((id) => plain(id) === id),
+    ...(["openrouter", "anthropic"] as const).flatMap((kind) => (has(kind) ? reached(kind).map((m) => m.id) : [])),
   ];
+  /** A model that a key reaches goes by its maker's name in here, and in an account by whose key it is. */
+  function plain(id: string): string {
+    const [, connection, model] = /^own:([^/]+)\/(.+)$/s.exec(id) ?? [];
+    const kind = connection && of(connection)?.kind;
+    return kind === "anthropic" || kind === "openrouter" ? model : id;
+  }
+  const shown = (id: ModelId): ModelId => (site && !id.startsWith("own:") ? ownId(has(isClaude(id) ? "anthropic" : "openrouter")!.id, id) : id);
+  /** What the model menu shows: the account's models, then those connected here. */
+  const menu = () => ({ offered: [...(site ? MODELS.filter((m) => site!.models || isClaude(m.id)).map((m) => m.id) : []), ...offered().map(shown)], own: own() });
   setOwnModels(own());
 
   // Clients, made when first needed. A key is looked up for each request.
   const keyOf = (id: string) => {
-    const key = keys[id];
+    const key = keys.get(id);
     if (!key) throw new NotReady(`The key for ${of(id)?.name ?? "this model"} isn’t here any more. Add it again in Settings, under Models.`);
     return key;
   };
@@ -99,7 +113,7 @@ export function createDesk(places = PLACES) {
     headers.set("authorization", "Bearer " + keyOf(id));
     return fetch(url, { ...init, headers });
   } });
-  const service = (c: Extract<Kept, { kind: "openai" }>): Service => ({ name: c.name, url: c.url, key: keys[c.id], sees: c.sees });
+  const service = (c: Extract<Kept, { kind: "openai" }>): Service => ({ name: c.name, url: c.url, key: keys.get(c.id), sees: c.sees });
   function agent(id: string): AgentClient {
     let made = agents.get(id);
     if (!made) {
@@ -166,14 +180,14 @@ export function createDesk(places = PLACES) {
   }
   const unpaid = (model?: string) => {
     // What isn't offered was asked for by the work in the background.
-    const chosen = model !== undefined && offered().some((id) => id === model);
-    const price = ownModel(chosen ? model : worker(model ?? "claude-sonnet-5-6"))?.price;
+    const chosen = model !== undefined && offered().some((id) => id === plain(model));
+    const price = ownModel(chosen ? plain(model) : worker(model ?? "claude-sonnet-5-6"))?.price;
     return price !== undefined && price !== "known";
   };
 
   const pass = (choose: (model: string) => string): Clients["ai"] => {
     const stream = (params: any, options: any) => {
-      const model = choose(params.model);
+      const model = plain(choose(params.model));
       let to;
       try {
         to = reach(model);
@@ -182,8 +196,10 @@ export function createDesk(places = PLACES) {
       }
       if (model === params.model) return to.ai.beta.messages.stream(params, options);
       // What only Claude's own service has is left out for others.
-      const { fallbacks, betas, ...rest } = params;
-      const answer = to.ai.beta.messages.stream({ ...(isClaude(model) ? params : rest), model } as Params, options);
+      const { fallbacks, betas, session_id, ...rest } = params;
+      const asked = { ...(fallbacks && { fallbacks }), ...(betas && { betas }) };
+      const only = !isClaude(model) ? { ...(session_id && { session_id }) } : isClaude(params.model) ? asked : fallback(model);
+      const answer = to.ai.beta.messages.stream({ ...rest, ...only, model } as Params, options);
       // It is written down under the name of the model that was asked for, so what it cost goes with it.
       const final = answer.finalMessage.bind(answer);
       answer.finalMessage = async () => {
@@ -203,7 +219,7 @@ export function createDesk(places = PLACES) {
     const kind = known?.kind ?? input.kind;
     const typed = words(input.key, 1000) || undefined;
     if (typed && !/^[!-~]+$/.test(typed)) throw new Invalid("A key has no spaces or special characters. Copy it again.");
-    const key = typed ?? (known ? keys[known.id] : undefined);
+    const key = typed ?? (known ? keys.get(known.id) : undefined);
     if (kind === "anthropic") {
       if (!key) throw new Invalid("Paste your key first.");
       await new Anthropic({ apiKey: key, authToken: null, baseURL: places.anthropic }).models.list({ limit: 1 }, { maxRetries: 0, timeout: 15_000 }).catch((e) => {
@@ -258,27 +274,10 @@ export function createDesk(places = PLACES) {
     throw new Invalid("There is nothing like that to connect.");
   }
 
-  /** Stores a key before anything is said to be connected. `store`: "keychain", "weak" or "session". */
-  async function keep(id: string, key: string, store: unknown) {
-    if (store !== "session" && !at.keychain.secure && store !== "weak") throw new Conflict(NO_KEYCHAIN);
-    const before = keys[id];
-    keys[id] = key;
-    if (store === "session") passing.add(id);
-    else passing.delete(id);
-    try {
-      await at.keep(lasting(), store === "weak");
-    } catch (e: any) {
-      if (before === undefined) delete keys[id];
-      else keys[id] = before;
-      console.error("keys", e?.name);
-      throw new Invalid("The key couldn’t be stored, so nothing was changed.");
-    }
-  }
-  const lasting = () => Object.fromEntries(Object.entries(keys).filter(([id]) => !passing.has(id)));
-
   return {
     /** Answers chats with the model that was chosen. */
-    chat: pass((model) => {
+    chat: pass((asked) => {
+      const model = plain(asked);
       // Remembered for the work in the background, once it is one that is there.
       if (model !== doc.last && offered().some((id) => id === model)) {
         doc = { ...doc, last: model };
@@ -295,16 +294,21 @@ export function createDesk(places = PLACES) {
     },
     connected: () => doc.connections.length > 0,
     /** What the page has to know from its first moment. */
-    menu: () => ({ offered: offered(), own: own() }),
-    async state(): Promise<Desktop> {
+    menu,
+    /** An account's models join those connected here, or leave again. */
+    signedIn(models: { models: boolean } | undefined) {
+      site = models;
+      setOwnModels(own());
+    },
+    async state(): Promise<Omit<Desktop, "spentUsd">> {
       const now = worker("claude-sonnet-5-6");
       return {
-        connections: doc.connections.map((c) => ({ ...c, key: !keys[c.id] ? "none" : passing.has(c.id) ? "session" : "kept" }) as Connection),
+        connections: doc.connections.map((c) => ({ ...c, key: !keys.get(c.id) ? "none" : keys.passes(c.id) ? "session" : "kept" }) as Connection),
         agents: await offers(at.folder),
-        offered: offered(),
-        own: own(),
+        ...menu(),
+        here: offered().map(shown),
         background: {
-          choice: doc.background === "auto" || !isModel(doc.background) ? "auto" : doc.background,
+          choice: doc.background === "auto" || !isModel(doc.background) ? "auto" : offered().includes(doc.background) ? shown(doc.background) : doc.background,
           now: !doc.connections.length ? "nothing yet" : now === "claude-sonnet-5-6" && doc.background === "auto" ? "Claude Haiku and Sonnet" : (modelName(now) ?? "nothing yet") + (ownModel(now) ? ` (${ownModel(now)!.maker})` : ""),
           costs: !!doc.connections.length && !covered(now),
         },
@@ -326,7 +330,7 @@ export function createDesk(places = PLACES) {
       const { connection, key } = await look(input, known);
       if (connection.kind === "openai" && !(connection as Extract<Kept, { kind: "openai" }>).models.length) throw new Invalid("Choose at least one model.");
       const id = known?.id ?? "k_" + randomBytes(4).toString("hex");
-      if (key && key !== keys[id]) await keep(id, key, input.store);
+      if (key && key !== keys.get(id)) await keys.keep(id, key, input.store);
       const made = { ...connection, id } as Kept;
       doc = { ...doc, connections: known ? doc.connections.map((c) => (c.id === id ? made : c)) : [...doc.connections, made] };
       await agents.get(id)?.close();
@@ -340,10 +344,7 @@ export function createDesk(places = PLACES) {
       save();
       await agents.get(gone.id)?.close();
       agents.delete(gone.id);
-      if (keys[gone.id] === undefined) return;
-      delete keys[gone.id];
-      passing.delete(gone.id);
-      await at.keep(lasting(), false);
+      await keys.forget(gone.id);
     },
     adapter: async (agent: unknown) => {
       if (!KINDS.includes(agent as (typeof KINDS)[number])) throw new Invalid("There is no such agent.");
@@ -352,9 +353,10 @@ export function createDesk(places = PLACES) {
       });
     },
     set({ background, budgetUsd }: Record<string, unknown>) {
-      if (background !== undefined && background !== "auto" && !(isModel(background) && offered().includes(background))) throw new Invalid("That model isn’t connected.");
+      const chosen = typeof background === "string" ? plain(background) : background;
+      if (chosen !== undefined && chosen !== "auto" && !(isModel(chosen) && offered().includes(chosen))) throw new Invalid("That model isn’t connected.");
       if (budgetUsd !== undefined && !(typeof budgetUsd === "number" && budgetUsd >= 0 && budgetUsd <= 10_000)) throw new Invalid("Give an amount in dollars, up to 10,000.");
-      doc = { ...doc, ...(background !== undefined ? { background: background as string } : {}), ...(budgetUsd !== undefined ? { budgetUsd: budgetUsd as number } : {}) };
+      doc = { ...doc, ...(chosen !== undefined ? { background: chosen as string } : {}), ...(budgetUsd !== undefined ? { budgetUsd: budgetUsd as number } : {}) };
       save();
     },
     /** Ends every agent. */

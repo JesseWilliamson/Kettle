@@ -18,19 +18,23 @@ import { join, resolve } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import Anthropic from "@anthropic-ai/sdk";
 import { fakeS3, fakeSign, fakeVectors, storageRequest } from "./fakes";
-import { sha256 } from "./auth";
-import type { Clients } from "./clients";
+import { sha256, type Account } from "./auth";
+import type { Clients, Storage } from "./clients";
 import { mermaids, sketches } from "@/lib/sketch/examples";
 import { EMBED_HTML, EMBED_PATH, embedHeaders } from "./interactive/embed";
+import { only } from "./desktop/only";
 import { LOADER_HTML, LOADER_PATH, loaderHeaders } from "./interactive/loader";
 import { localClaude, signedInWithPlan } from "./local-claude";
-import { useClients } from "./services";
+import { useClients, type Services } from "./services";
 import { hold, onlyHere } from "./own-computer";
-import { worker } from "./worker";
+import { work } from "./worker";
 
 type Bucket = ReturnType<typeof fakeS3>;
+type Vectors = ReturnType<typeof fakeVectors>;
+/** The data on this computer. `s3`: the same as `bucket`, for writing through. `who`: the account of the site that the desktop app is signed in to meanwhile. */
+type Dev = { bucket: Bucket; vectors: Vectors; s3: Storage; save: (now?: boolean) => void; who?: Account };
 // Survives hot reloads: the data is only read from disk once.
-const held = globalThis as { learnbetterDev?: { bucket: Bucket; vectors: ReturnType<typeof fakeVectors>; save: (now?: boolean) => void } };
+const held = globalThis as { learnbetterDev?: Dev };
 
 function claude() {
   const local = process.env.LOCAL_CLAUDE === "1";
@@ -192,6 +196,24 @@ export const dataFolder = () => resolve(/*turbopackIgnore: true*/ process.env.LE
 
 /** Everything here, for an export (desktop/archive.ts). */
 export const everything = () => held.learnbetterDev!;
+/** The account that the data on this computer belongs to. */
+export const HERE = sha256("fillament-dev");
+
+/** Services whose work in the background runs in this process, one job after
+    another, as the worker function would take them. */
+export function useClientsHere(clients: Omit<Partial<Clients>, "enqueue">, before: () => Promise<unknown> = async () => {}): Services {
+  let jobs: Promise<unknown> = Promise.resolve();
+  const its: Services = useClients({
+    ...clients,
+    enqueue: async (account, job, extra = {}) => {
+      jobs = jobs
+        .then(before)
+        .then(() => work(its, { account, job, ...extra }))
+        .catch((e) => console.error("worker", e));
+    },
+  });
+  return its;
+}
 /** `desktop`: the app of its own (lib/server/desktop/start.ts) brings the models. */
 export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" | "searches">) {
   if (held.learnbetterDev) return;
@@ -205,7 +227,6 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
     process.exit(1);
   }
   const origin = "http://localhost:" + (process.env.PORT || 3000);
-  const account = sha256("fillament-dev");
   Object.assign(process.env, {
     VAULT_BUCKET: "kettle-dev",
     VECTOR_BUCKET: "kettle-test-vectors",
@@ -214,7 +235,7 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
     AWS_SECRET_ACCESS_KEY: "dev",
     AWS_EC2_METADATA_DISABLED: "true",
     AI_SECRET: randomBytes(32).toString("hex"),
-    ALLOWED_ACCOUNTS: sha256("dev@localhost") + ":" + account,
+    ALLOWED_ACCOUNTS: sha256("dev@localhost") + ":" + HERE,
     APP_ORIGIN: origin,
     CHAT_URL: origin + "/chat",
   });
@@ -246,7 +267,10 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
     writeFileSync(temp, serialize({ objects: bucket.objects, indexes: vectors.indexes }));
     renameSync(temp, file);
   };
-  held.learnbetterDev = { bucket, vectors, save };
+  // The desktop app may be signed in to an account meanwhile, whose data never ends up here.
+  const kept = <T extends { send: (command: any) => Promise<any> }>(client: T): T => (desktop ? only(watched(client), HERE) : watched(client));
+  const s3 = kept(bucket) as unknown as Storage;
+  held.learnbetterDev = { bucket, vectors, s3, save };
   setInterval(() => save(), 1000).unref();
   process.on("exit", () => {
     save();
@@ -254,15 +278,7 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
   });
 
   const { ai, connect, isConnected } = desktop ? { ai: desktop.ai, connect: async () => {}, isConnected: () => true } : claude();
-  let jobs: Promise<unknown> = Promise.resolve();
-  const enqueue: Clients["enqueue"] = async (account, job, extra = {}) => {
-    // One after another, as the worker function would take them.
-    jobs = jobs
-      .then(connect)
-      .then(() => worker({ account, job, ...extra }))
-      .catch((e) => console.error("worker", e));
-  };
-  useClients({ s3: watched(bucket) as any, vectors: watched(vectors) as any, sign: fakeSign(origin + "/s3"), enqueue, ...(desktop ?? { ai, verify: verifyPage }) });
+  const its = useClientsHere({ s3, vectors: kept(vectors) as any, sign: fakeSign(origin + "/s3"), ...(desktop ?? { ai, verify: verifyPage }) }, connect);
   await connect();
   if (!isConnected())
     console.log(
@@ -270,6 +286,7 @@ export async function startDev(desktop?: Pick<Clients, "ai" | "chat" | "unpaid" 
         ? "Claude: not connected. Run `claude` and sign in to your plan with /login."
         : "Claude: not connected. Run `ant auth login`, or set ANTHROPIC_API_KEY and restart.",
     );
+  return its;
 }
 
 /** Signed storage URLs point here in local dev. */

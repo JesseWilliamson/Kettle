@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { AudioLines, Blocks, Gauge, Laptop, NotebookPen, Palette, PlugZap, UserRound } from "lucide-react";
 import { Page } from "@/components/page";
 import { ViewLink } from "@/components/view-link";
+import { isLocal } from "@/lib/account";
 import type { Section } from "@/lib/route";
 import { AccountPanel } from "./account-panel";
 import { AgentAccess } from "./agent-access";
@@ -12,26 +13,28 @@ import { NoteSettings } from "./note-settings";
 import { UsageMeters } from "./usage-meters";
 import { VoiceSettings } from "./voice-settings";
 
-// The app on one's own computer has models of its own and no account. Next to
-// it no other program reaches the server, so there is no access to give either.
-const onComputer = process.env.DESKTOP_SITE === "1";
-const ofComputer = onComputer
-  ? [
-      { id: "models" as const, label: "Models", Icon: Blocks, Panel: dynamic(() => import("@/components/desktop/models")) },
-      { id: "computer" as const, label: "This computer", Icon: Laptop, Panel: dynamic(() => import("@/components/desktop/computer")) },
-    ]
-  : [];
+// The app on one's own computer has models of its own, and an account only for
+// those who want one. Next to it no other program reaches the server, so
+// without an account there is no access to give either.
+const ofComputer =
+  process.env.DESKTOP_SITE === "1"
+    ? [
+        { id: "models" as const, label: "Models", Icon: Blocks, Panel: dynamic(() => import("@/components/desktop/models")) },
+        { id: "computer" as const, label: "This computer", Icon: Laptop, Panel: dynamic(() => import("@/components/desktop/computer")) },
+        { id: "account" as const, label: "Account", Icon: UserRound, Panel: dynamic(() => import("@/components/desktop/account")) },
+      ]
+    : [];
 
 const all = [
   ...ofComputer,
-  { id: "account", label: "Account", Icon: UserRound, Panel: AccountPanel },
+  ...(process.env.DESKTOP_SITE === "1" ? [] : [{ id: "account" as const, label: "Account", Icon: UserRound, Panel: AccountPanel }]),
   { id: "usage", label: "Usage & limits", Icon: Gauge, Panel: UsageMeters },
   { id: "notes", label: "Notes", Icon: NotebookPen, Panel: NoteSettings },
   { id: "voice", label: "Voice", Icon: AudioLines, Panel: VoiceSettings },
   { id: "agents", label: "Agent access", Icon: PlugZap, Panel: AgentAccess },
   { id: "appearance", label: "Appearance", Icon: Palette, Panel: Appearance },
 ] satisfies { id: Section; [key: string]: unknown }[];
-const sections = all.filter(({ id }) => !onComputer || (id !== "account" && id !== "agents"));
+const sections = all.filter(({ id }) => !isLocal || id !== "agents");
 
 export default function SettingsView({ section }: { section: Section }) {
   const { id: current, label, Panel } = sections.find((s) => s.id === section) ?? sections[0];

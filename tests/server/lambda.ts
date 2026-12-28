@@ -21,16 +21,28 @@ export { accountKey } from "../../lib/server/vault";
 export { worker } from "../../lib/server/worker";
 
 const routes = import.meta.glob("../../app/**/route.ts");
+/** The route file for a path, with what its folder names in brackets stand for. */
+function routeFor(path: string) {
+  for (const file of Object.keys(routes)) {
+    const names: string[] = [];
+    const folder = file.slice("../../app".length, -"/route.ts".length).replace(/\[(\.\.\.)?(\w+)\]/g, (_, rest, name) => (names.push(rest ? "..." + name : name), rest ? "(.+)" : "([^/]+)"));
+    const found = new RegExp("^" + folder + "$").exec(path);
+    // A folder that has the very name comes first.
+    if (found && !(names.length && routes["../../app" + path + "/route.ts"]))
+      return { load: routes[file], params: Object.fromEntries(names.map((name, i) => (name.startsWith("...") ? [name.slice(3), found[i + 1].split("/")] : [name, found[i + 1]]))) };
+  }
+}
 
 /** A request to the app, without a network or a running server. */
 export async function fetchApp(request: Request): Promise<Response> {
   const early = proxy(new NextRequest(request.clone(), { duplex: "half" } as any));
-  if (early.headers.get("x-middleware-next") !== "1") return early;
-  const path = new URL(request.url).pathname;
-  const load = routes["../../app" + path + "/route.ts"];
-  if (load) {
-    const route = ((await load()) as any)[request.method];
-    return route ? route(request) : new Response("{}", { status: 405 });
+  const elsewhere = early.headers.get("x-middleware-rewrite");
+  if (early.headers.get("x-middleware-next") !== "1" && !elsewhere) return early;
+  const path = new URL(elsewhere ?? request.url).pathname;
+  const found = routeFor(path);
+  if (found) {
+    const route = ((await found.load()) as any)[request.method];
+    return route ? route(request, { params: Promise.resolve(found.params) }) : new Response("{}", { status: 405 });
   }
   if (!existsSync(join(import.meta.dirname, "../../app", path === "/" ? "(app)" : path)))
     return new Response("{}", { status: 404 });

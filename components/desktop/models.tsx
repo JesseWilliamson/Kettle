@@ -6,10 +6,12 @@ import { toast } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Problem } from "@/components/settings/panel";
+import { isLocal } from "@/lib/account";
 import { failure } from "@/lib/api";
 import { about, change, costs, loadDesktop, tryConnection, useDesktop } from "@/lib/desktop";
 import type { AgentOffer, Connection, Desktop } from "@/lib/schema/desktop";
 import { modelName } from "@/lib/schema/models";
+import { money } from "@/lib/usage";
 import { Connect, SERVICES, type Kind } from "./connect";
 
 const hint = "text-[13px] text-pretty text-muted-foreground";
@@ -41,7 +43,7 @@ export default function Models() {
   return (
     <>
       <p className={hint + " mb-3.5 max-w-[64ch]"}>
-        Connect the models that teach you. You can have several and choose between them in the message box.{" "}
+        {isLocal ? "Connect the models that teach you. You can have several and choose between them in the message box." : "Your account’s models are in the message box already. Those you connect here are there too, work in the chats of your account, and stay on this computer."}{" "}
         {keychain.secure ? `Keys are locked in this computer’s keychain (${keychain.name}) and never shown again.` : "This computer has no keychain that Learnbetter can use, so you are asked before a key is stored."}
       </p>
       {connections.length ? (
@@ -93,11 +95,11 @@ export default function Models() {
 }
 
 const standing = (a: AgentOffer) => (!a.installed ? "Not found on this computer. Install it and sign in there first." : a.adapter && !a.adapter.ready ? `On this computer. It needs a small program between the two (${a.adapter.size}).` : "On this computer.");
-function sight({ own, offered }: Desktop) {
+function sight({ own, here }: Desktop) {
   const blind = own.filter((m) => m.sees === false).map((m) => m.name);
-  if (!offered.length) return "depends on the model.";
+  if (!here.length) return "depends on the model.";
   if (!blind.length) return "all your models can.";
-  return blind.length === offered.length ? "none of your models can. They are told that there is a picture." : `not ${blind.join(", ")}, which are told that there is a picture. Your others can.`;
+  return blind.length === here.length ? "none of your models can. They are told that there is a picture." : `not ${blind.join(", ")}, which are told that there is a picture. Your others can.`;
 }
 
 function Choice({ Icon, name, about, action, run }: { Icon: typeof Cpu; name: string; about: string; action?: string; run: () => void }) {
@@ -177,7 +179,7 @@ function Connected({ c, own, edit }: { c: Connection; own: Desktop["own"]; edit:
 
 /** The work in the background, and the limit of the keys. */
 function Work({ desktop }: { desktop: Desktop }) {
-  const { background, offered, own, budgetUsd } = desktop;
+  const { background, here, own, budgetUsd, spentUsd } = desktop;
   const [budget, setBudget] = useState(String(budgetUsd));
   const id = useId();
   const amount = budget.trim() === "" ? NaN : Number(budget);
@@ -188,7 +190,7 @@ function Work({ desktop }: { desktop: Desktop }) {
         <div className="flex flex-wrap items-center justify-between gap-3 px-[18px] py-4">
           <label htmlFor={id + "w"} className="min-w-[220px] flex-1">
             <span className="font-[550]">Who does it</span>
-            <span className={hint + " mt-0.5 block"}>Reading your notes, keeping the graph and checking facts. Now: {background.now}, {background.costs ? "which costs money each time" : "at no extra cost"}. Chosen for you, it is the model you last chatted with, or another that costs nothing extra; a key only when there is nothing else.</span>
+            <span className={hint + " mt-0.5 block"}>{isLocal ? "Reading your notes, keeping the graph and checking facts." : "What follows from chats with models connected here, such as keeping the graph. The rest your account does itself."} Now: {background.now}, {background.costs ? "which costs money each time" : "at no extra cost"}. Chosen for you, it is the model you last chatted with, or another that costs nothing extra; a key only when there is nothing else.</span>
           </label>
           <select
             id={id + "w"}
@@ -197,7 +199,7 @@ function Work({ desktop }: { desktop: Desktop }) {
             onChange={(e) => void change("set", { background: e.target.value }).catch((e) => say(e, "Couldn’t save that."))}
           >
             <option value="auto">Choose for me</option>
-            {offered.map((m) => (
+            {here.map((m) => (
               <option key={m} value={m}>
                 {modelName(m)} · {["plan", "free"].includes(own.find((o) => o.id === m)?.price ?? "") ? "no extra cost" : "costs money"}
               </option>
@@ -216,7 +218,7 @@ function Work({ desktop }: { desktop: Desktop }) {
         >
           <label htmlFor={id + "b"} className="min-w-[220px] flex-1">
             <span className="font-[550]">Monthly limit for your keys, in dollars</span>
-            <span className={hint + " mt-0.5 block"}>By Learnbetter’s own count. Services whose prices it doesn’t know, agents and models on this computer aren’t in it. Set a limit with the service too.</span>
+            <span className={hint + " mt-0.5 block"}>{money(spentUsd)} this month, by Learnbetter’s own count. Services whose prices it doesn’t know, agents and models on this computer aren’t in it. Set a limit with the service too.</span>
           </label>
           <span className="flex gap-2">
             <Input id={id + "b"} className="w-24" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />

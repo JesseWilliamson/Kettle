@@ -10,6 +10,8 @@
 /** "models" and "computer" are only in the desktop app. */
 export const sections = ["account", "models", "computer", "usage", "notes", "voice", "agents", "appearance"] as const;
 export type Section = (typeof sections)[number];
+/** Where Settings opens. In the desktop app the models matter most, and nobody needs an account. */
+export const firstSection: Section = process.env.DESKTOP_SITE === "1" ? "models" : "account";
 export const tabs = ["notes", "chats"] as const;
 /** What the Library shows; everything without one. */
 export type Tab = (typeof tabs)[number];
@@ -51,7 +53,7 @@ export function parse(path: string): Route | null {
     case "sources":
       return a ? { view: "note", noteId: part(a) } : { view: "library" };
     case "settings":
-      return { view: "settings", section: sections.find((s) => s === a) ?? "account" };
+      return { view: "settings", section: sections.find((s) => s === a) ?? firstSection };
     default:
       return null;
   }

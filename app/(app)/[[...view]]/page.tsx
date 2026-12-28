@@ -27,7 +27,7 @@ export default async function Page({ params }: PageProps<"/[[...view]]">) {
     if (who.refused === 503) throw Error("Sign-in is unavailable.");
     redirect("/auth/login");
   }
-  const desktop = process.env.DESKTOP_SITE === "1" ? (await import("@/lib/server/desktop/start")).desk().menu() : undefined;
+  const desktop = process.env.DESKTOP_SITE === "1" ? await (await import("@/lib/server/desktop/start")).onComputer() : undefined;
   return (
     <>
       {desktop && <meta name="learnbetter-desktop" content={JSON.stringify(desktop)} />}

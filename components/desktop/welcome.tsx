@@ -18,7 +18,7 @@ export default function Welcome({ leave }: { leave: () => void }) {
           <p className="mb-3 text-[15px] leading-[1.6] text-pretty">
             Learnbetter needs an AI model to talk with. Use a key of your own, a model that runs on this computer, or an agent you already have, such as Claude Code or Codex.
           </p>
-          <p className="mb-6 text-[15px] leading-[1.6] text-pretty text-muted-foreground">Your chats, notes and graph are kept on this computer. There is no account.</p>
+          <p className="mb-6 text-[15px] leading-[1.6] text-pretty text-muted-foreground">Your chats, notes and graph are kept on this computer.</p>
           <div className="flex flex-wrap gap-2.5">
             <Button asChild>
               <ViewLink to={{ view: "settings", section: "models" }}>Connect a model</ViewLink>

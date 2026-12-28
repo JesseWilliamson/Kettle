@@ -8,6 +8,14 @@ export type Host = {
   keys: Record<string, string>;
   /** Has exactly these stored. `weak`: also without a keychain, as the person agreed. */
   keep: (keys: Record<string, string>, weak: boolean) => Promise<void>;
+  /** The one site whose accounts the app can sign in to: https://learnbetter.dev. */
+  site: string;
+  /** Only for tests: what stands in for AWS, on this computer. */
+  storage?: string;
+  /** Opens a page of the site in the system's browser. */
+  open: (url: string) => void;
+  /** Brings the window to the front, when the browser is done. */
+  front: () => void;
 };
 const held = globalThis as { learnbetterHost?: Host };
 export function host(): Host {

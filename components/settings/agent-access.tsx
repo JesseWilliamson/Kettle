@@ -3,6 +3,7 @@ import { Copy, KeyRound, Trash2 } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { onComputer } from "@/lib/account";
 import { api, failure, type Agent } from "@/lib/api";
 import { Panel, PanelButton, Problem } from "./panel";
 
@@ -18,7 +19,7 @@ export function AgentAccess() {
   const [revoking, setRevoking] = useState<Agent>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const url = location.origin + "/mcp";
+  const url = (onComputer?.link?.site ?? location.origin) + "/mcp";
   useEffect(() => {
     api.agents().then(setAgents, (e) => setError(failure(e)));
   }, []);

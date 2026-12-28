@@ -104,10 +104,13 @@ export type Account = {
 /** On one's own computer there is no sign-in. LOCAL_SITE is fixed when building
     (next.config.ts), so what is deployed doesn't have this; and it counts only
     once dev.ts has seen that nobody else can reach the server. */
-const devAccount = (): Account | undefined =>
-  process.env.LOCAL_SITE === "1" && (globalThis as { learnbetterDev?: unknown }).learnbetterDev
-    ? { account: sha256("fillament-dev"), email: "dev@localhost", ...(process.env.DESKTOP_SITE === "1" ? { name: process.env.LEARNBETTER_PERSON } : {}), cookies: [] }
-    : undefined;
+const devAccount = (): Account | undefined => {
+  if (process.env.LOCAL_SITE === "1") {
+    const { learnbetterDev: dev } = globalThis as { learnbetterDev?: { who?: Account } };
+    // The desktop app can be signed in to an account on the site (desktop/link.ts).
+    if (dev) return dev.who ?? { account: sha256("fillament-dev"), email: "dev@localhost", ...(process.env.DESKTOP_SITE === "1" ? { name: process.env.LEARNBETTER_PERSON } : {}), cookies: [] };
+  }
+};
 
 /** Whether a mailbox is still on the list, and with the same account. */
 export const mayUse = ({ account, email }: { account: string; email: string }) => listed(email.trim().toLowerCase()) === account;

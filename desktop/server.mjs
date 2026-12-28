@@ -20,7 +20,7 @@ const fail = (e) => {
   setTimeout(() => process.exit(1), 100);
 };
 
-async function start({ app, folder, port, pagesPort, secret, keys, keychain, version, person }) {
+async function start({ app, folder, port, pagesPort, secret, keys, keychain, version, person, site, storage }) {
   // What the person's shell has set isn't meant for this program. A key there is never used, let alone billed, unseen.
   for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|OPENAI_|OPENROUTER_|ELEVENLABS_|AWS_|NEON_|SITE_|LOCAL_|LEARNBETTER_|AI_|CHAT_ONLY$|NODE_OPTIONS$)/.test(name)) delete process.env[name];
   Object.assign(process.env, {
@@ -31,6 +31,10 @@ async function start({ app, folder, port, pagesPort, secret, keys, keychain, ver
     LEARNBETTER_DEV_DATA: folder,
     LEARNBETTER_WINDOW: secret,
     LEARNBETTER_PERSON: person,
+    // Nor are the AWS accounts that the person's own programs use.
+    AWS_CONFIG_FILE: join(folder, "none"),
+    AWS_SHARED_CREDENTIALS_FILE: join(folder, "none"),
+    AWS_EC2_METADATA_DISABLED: "true",
   });
   globalThis.learnbetterHost = {
     folder,
@@ -43,6 +47,10 @@ async function start({ app, folder, port, pagesPort, secret, keys, keychain, ver
         waiting.set(id, (error) => (error ? failed(Error(error)) : done()));
         main.postMessage({ type: "keep", id, keys, weak });
       }),
+    site,
+    storage,
+    open: (url) => main.postMessage({ type: "open", url }),
+    front: () => main.postMessage({ type: "front" }),
   };
   const server = join(app, "server.js");
   if (!existsSync(server)) throw Error("The app isn’t built. Run npm run build in desktop/.");

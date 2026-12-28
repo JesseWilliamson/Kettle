@@ -2,12 +2,18 @@
 
 import { CircleAlert } from "lucide-react";
 import { ViewLink } from "@/components/view-link";
+import { isLocal } from "@/lib/account";
+import { useMind } from "@/lib/mind";
+import { ownModel } from "@/lib/schema/models";
 import { useApp } from "@/lib/store";
 import { limitReached } from "@/lib/usage";
 
 /** By the composer, only while a limit keeps messages from being answered. */
 export function LimitNotice({ className }: { className?: string }) {
-  const reason = useApp((s) => limitReached(s.usage));
+  const { model } = useMind();
+  const limit = useApp((s) => limitReached(s.usage));
+  // A model connected on one's own computer isn't paid from the account's budget.
+  const reason = isLocal || !ownModel(model) ? limit : undefined;
   return (
     <div role="status" className={className}>
       {reason && (

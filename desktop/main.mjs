@@ -10,7 +10,7 @@ import { createServer } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { openKeys } from "./keys.mjs";
-import { HEADER, leadsTo, permitted, trusted } from "./window.mjs";
+import { HEADER, leadsTo, nearby, permitted, trusted } from "./window.mjs";
 
 app.setName("Learnbetter");
 // One deeper than usual: the old app, started since it was renamed, would take
@@ -23,11 +23,21 @@ app.commandLine.appendSwitch("host-resolver-rules", "MAP localhost 127.0.0.1");
 app.enableSandbox();
 
 const built = app.isPackaged ? join(process.resourcesPath, "server") : join(import.meta.dirname, "build/server");
+// The one site whose accounts the app can sign in to. The tests have one of
+// their own, which can only be on this computer, as can what stands in for AWS.
+const site = nearby(process.env.LEARNBETTER_SITE) ?? "https://learnbetter.dev";
+const storage = nearby(process.env.LEARNBETTER_STORAGE);
 let window;
 let server;
 let quitting = false;
 let origin;
 
+/** Brings the window back, from wherever the person is. */
+function front() {
+  if (window?.isMinimized()) window.restore();
+  window?.show();
+  window?.focus();
+}
 const free = (port) =>
   new Promise((done) => {
     const probe = createServer().once("error", () => done(0));
@@ -70,10 +80,14 @@ async function start() {
           () => server?.postMessage({ type: "kept", id: message.id }),
           (e) => server?.postMessage({ type: "kept", id: message.id, error: e.message }),
         );
+      // Signing in is in the browser, and the server may open nothing but the site there.
+      else if (message.type === "open") {
+        if (URL.canParse(message.url) && new URL(message.url).origin === site) void shell.openExternal(message.url);
+      } else if (message.type === "front") front();
     });
     void (async () => {
       const [keychain, known] = [await keys.keychain(), await keys.read()];
-      server?.postMessage({ type: "start", app: built, folder, port, pagesPort, secret, keys: known, keychain, version: app.getVersion(), person: userInfo().username });
+      server?.postMessage({ type: "start", app: built, folder, port, pagesPort, secret, keys: known, keychain, version: app.getVersion(), person: userInfo().username, site, storage });
     })().catch(failed);
   });
 
@@ -128,10 +142,7 @@ app.on("web-contents-created", (_, contents) => {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
-  });
+  app.on("second-instance", front);
   app.on("window-all-closed", () => app.quit());
   // The server saves what is new and ends the agents, and then the app ends.
   app.on("before-quit", (event) => {

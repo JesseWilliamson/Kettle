@@ -47,6 +47,8 @@ const NoteView = dynamic(load.note, { loading: Coming });
 const SettingsView = dynamic(load.settings, { loading: Coming });
 /** Only the app on one's own computer begins with choosing a model. */
 const Welcome = process.env.DESKTOP_SITE === "1" ? dynamic(() => import("@/components/desktop/welcome"), { loading: Coming }) : undefined;
+/** There an account is something extra: without it the app goes on. */
+const Trouble = process.env.DESKTOP_SITE === "1" ? dynamic(() => import("@/components/desktop/trouble")) : undefined;
 const PdfDialogs = dynamic(() => import("@/components/library/pdf-dialogs"));
 
 const sidebarKey = "learnbetter:sidebar";
@@ -91,7 +93,7 @@ export default function App() {
         tabIndex={-1}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none [&>section]:min-h-0 [&>section]:flex-1"
       >
-        <SignedOutBanner />
+        {Trouble ? <Trouble /> : <SignedOutBanner />}
         <CurrentView />
       </main>
       <Peek />
@@ -99,7 +101,7 @@ export default function App() {
       <VoiceAnnouncer />
       <AtWorkAnnouncer />
       <PdfQuestions />
-      <SessionLock />
+      {!Trouble && <SessionLock />}
     </SidebarProvider>
   );
 }

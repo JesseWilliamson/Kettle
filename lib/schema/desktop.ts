@@ -33,8 +33,10 @@ export type AgentOffer = {
 export type Desktop = {
   connections: Connection[];
   agents: AgentOffer[];
-  /** What the model menu shows, in this order. */
+  /** What the model menu shows, in this order: with an account, its models come first. */
   offered: ModelId[];
+  /** Those of them that are connected here. */
+  here: ModelId[];
   own: OwnModel[];
   /** Who does the work in the background: chosen, or found by itself. `costs`: each request is billed, or may be. */
   background: { choice: ModelId | "auto"; now: string; costs: boolean };
@@ -42,12 +44,21 @@ export type Desktop = {
   searches: boolean;
   /** The most that the keys may cost in a month (USD), by our own count. */
   budgetUsd: number;
+  /** What they have cost this month, counted here and nowhere else. */
+  spentUsd: number;
   /** Whether the system has a keychain for keys, and what it is called. */
   keychain: { secure: boolean; name: string };
   /** Where everything is. */
   folder: string;
   version: string;
 };
+
+/** The account the app is signed in to. "unreachable": its site can't be asked now. "ended": it has to be signed in to again. */
+export type Linked = { state: "in" | "unreachable" | "ended"; name: string; email: string; site: string };
+/** What the page knows from its first moment. */
+export type OnComputer = Pick<Desktop, "offered" | "own"> & { link?: Linked };
+/** How far signing in is. */
+export type SigningIn = { state: "none" | "waiting" | "connected" } | { state: "failed"; error: string };
 
 /** Said when a key can't be stored safely, so that the page can ask. */
 export const NO_KEYCHAIN = "no-keychain";

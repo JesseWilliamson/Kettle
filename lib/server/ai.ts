@@ -614,7 +614,7 @@ export function createAi({
       });
     } catch (e: any) {
       console.error("chat save", e?.name, e?.message);
-      error ??= "This reply could not be saved.";
+      error ??= e instanceof LimitReached ? e.message : "This reply could not be saved.";
     }
     if (error) emit({ type: "error", message: error });
     emit({ type: "done", messageId: saved?.id ?? null, usd, model });

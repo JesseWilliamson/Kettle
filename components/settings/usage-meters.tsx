@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, failure, type Usage } from "@/lib/api";
 import { setApp, useApp } from "@/lib/store";
-import { otherModels } from "@/lib/account";
+import { isLocal, onComputer, otherModels } from "@/lib/account";
 import { money, resetDay } from "@/lib/usage";
 import "./meter.css";
 import { Panel, Problem } from "./panel";
@@ -29,8 +29,6 @@ const voiceUse = ({ usd, seconds, characters }: Usage["voice"]) =>
   ]
     .filter(Boolean)
     .join(" · ");
-
-const onComputer = process.env.DESKTOP_SITE === "1";
 
 type MeterProps = { name: string; used: number; limit: number; text: string; detail?: string; part?: string | false };
 function Meter({ name, used, limit, text, detail, part }: MeterProps) {
@@ -84,7 +82,7 @@ export function UsageMeters() {
               }
               part={usage.voice.usd > 0 && "Of this, voice: " + voiceUse(usage.voice)}
             />
-            {!onComputer && (
+            {!isLocal && (
               <>
                 <Meter
                   name="AI requests today"
@@ -107,7 +105,7 @@ export function UsageMeters() {
               limit={usage.storage.limitBytes}
               text={size(usage.storage.bytes) + " of " + size(usage.storage.limitBytes)}
             />
-            {!onComputer && (
+            {!isLocal && (
               <>
                 <Meter
                   name="Files"
@@ -125,7 +123,7 @@ export function UsageMeters() {
             )}
             <div className="mt-1 flex items-start gap-2 text-[13px] text-muted-foreground">
               <p>
-                {onComputer ? "Agents and models on this computer aren’t counted in money. " : ""}AI spend is estimated
+                {isLocal ? "Agents and models on this computer aren’t counted in money. " : ""}AI spend is estimated
                 at list prices, from token counts and from how much voice was used. It includes reading your files and
                 answers for your graph. When the budget is used up, chat stops and your browser takes over voice until
                 it resets.
@@ -151,7 +149,8 @@ export function UsageMeters() {
         )}
       </Panel>
       <p className="mx-1 mt-3.5 max-w-[64ch] text-[13px] leading-[1.55] text-muted-foreground">
-        {onComputer
+        {onComputer && !isLocal && "This is what your account uses. What the models you connected on this computer cost is counted apart, in Models, and what they are sent goes to them. "}
+        {isLocal
           ? "This limit is for your own keys, and you set it in Models. What you write, the chat so far and what a reply draws on go to the model that answers: to the service whose key you gave, to the agent you connected and the company behind it, or nowhere if the model runs on this computer."
           : otherModels
             ? "Replies come from the AI model chosen in the message box. Your messages and drawings, the chat so far, and any propositions or notes a reply draws on are sent to Anthropic for a Claude model. For the others they go through OpenRouter to a company that runs the model and doesn’t train on them. Your graph, notes, interactive pages and imported files are always handled by Claude, at Anthropic."

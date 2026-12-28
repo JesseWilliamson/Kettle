@@ -399,5 +399,6 @@ export type Services = ReturnType<typeof build>;
 const held = globalThis as { learnbetterServices?: Services };
 export const services = () => (held.learnbetterServices ??= build(productionClients()));
 /** Tests and local dev bring their own clients. */
-export const useClients = (clients: Partial<Clients>) =>
-  (held.learnbetterServices = build({ ...productionClients(), ...clients }));
+export const useClients = (clients: Partial<Clients>) => useServices(build({ ...productionClients(), ...clients }));
+/** The desktop app has two: of the data on the computer, and of the account it is signed in to. */
+export const useServices = (services: Services) => (held.learnbetterServices = services);
