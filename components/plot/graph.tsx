@@ -60,7 +60,9 @@ function set(el: HTMLElement, at: Readout | undefined, within: Sides, taken: Box
   const before = at.X + 12 + w > within.right;
   const below = at.Y - h - 10 < within.top || (!!at.rises?.[before ? 0 : 1] && at.Y + 14 + h < within.bottom);
   const side = (before: boolean, below: boolean): Box => ({ x: before ? at.X - 12 - w : at.X + 12, y: below ? at.Y + 14 : at.Y - h - 10, w, h });
-  const sides = [side(before, below), side(before, !below), side(!before, below), side(!before, !below)];
+  const beside = [side(before, below), side(before, !below), side(!before, below), side(!before, !below)];
+  // Between two that are close there may be room only beyond them.
+  const sides = [...beside, ...beside.map((b) => ({ ...b, y: b.y + (b.y > at.Y ? h + 2 : -h - 2) }))];
   const inside = ({ x, y }: Box) => x >= within.left && x + w <= within.right && y >= within.top && y + h <= within.bottom;
   const box = sides.find((b) => inside(b) && !taken.some((t) => meet(b, t))) ?? sides[0];
   const under = buttons.find((b) => meet(box, b));

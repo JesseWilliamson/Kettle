@@ -56,6 +56,13 @@ export function plotting(page: Page, { paused = false } = {}) {
       const to = await plot.at(x, y);
       await page.mouse.move(to.x, to.y, { steps });
     },
+    /** Goes to a place worth knowing until it is told: that is worked out once its curve is in hand. */
+    finds: (x: number, y: number, text: string) =>
+      expect(async () => {
+        await plot.move(x + 0.05, y);
+        await plot.move(x, y);
+        await expect(plot.readout).toHaveText(text, { timeout: 300 });
+      }).toPass(),
     async click(x: number, y: number) {
       const at = await plot.at(x, y);
       await page.mouse.click(at.x, at.y);

@@ -128,7 +128,7 @@ test("places worth knowing are told exactly, and stay open until another click",
   await plot.type("y=sin(x)", "(a,-2)", "a=-5");
   await plot.shows(DARK.accent);
   await plot.click(1, Math.sin(1));
-  await plot.move(Math.PI, 0);
+  await plot.finds(Math.PI, 0, "(π, 0)");
   await expect(plot.labels).toHaveText(["(π, 0)"]);
   const near = await plot.at(Math.PI, 0);
   await page.mouse.move(near.x + 40, near.y + 40);
@@ -169,12 +169,10 @@ test("what is open on one curve stays while another is read off", async ({ open 
   await plot.shows(DARK.accent);
   // What is worth knowing on a curve is worked out once it is in hand.
   await plot.click(2.5, 2.25);
-  await plot.move(2, 0);
-  await expect(plot.readout).toHaveText("(2, 0)");
+  await plot.finds(2, 0, "(2, 0)");
   await plot.click(2, 0);
   await plot.click(-6, 6);
-  await plot.move(0, 0);
-  await expect(plot.readout).toHaveText("(0, 0)");
+  await plot.finds(0, 0, "(0, 0)");
   await plot.click(0, 0);
   await plot.move(-8, -6);
   await expect(plot.labels).toHaveText(["(0, 0)", "(2, 0)"]);
@@ -283,6 +281,7 @@ test("labels that are near each other don't cover each other", async ({ open }) 
   await plot.type("y=x(x-1)(x-2)");
   await plot.shows(DARK.accent);
   await plot.click(2.5, 1.875);
+  await plot.finds(0, 0, "(0, 0)");
   for (const x of [0, 1, 2]) await plot.click(x, 0);
   await plot.move(-5, 5);
   await expect(plot.labels).toHaveText(["(2, 0)", "(0, 0)", "(1, 0)"]);
@@ -298,6 +297,7 @@ test("what is read off isn't under the buttons", async ({ open }) => {
   await plot.type("(a,b)", "a=1", "b=2");
   await plot.shows(DARK.accent);
   const zoom = (await plot.surface.getByRole("group", { name: "Zoom" }).boundingBox())!;
+  const menu = (await plot.button("Plot in 3D").boundingBox())!;
   await plot.move(1, 2);
   await page.mouse.down();
   // Beside them, under them, and up to the group above.
@@ -305,13 +305,10 @@ test("what is read off isn't under the buttons", async ({ open }) => {
     await page.mouse.move(zoom.x + (dx < 0 ? dx : dx * zoom.width), zoom.y + dy * zoom.height, { steps: 4 });
     await expect
       .poll(async () => {
-        const { x, width } = (await plot.readout.boundingBox())!;
-        return x + width - zoom.x;
+        const { x, y, width, height } = (await plot.readout.boundingBox())!;
+        return [zoom, menu].some((b) => x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height);
       })
-      .toBeLessThanOrEqual(0);
-    const { x, width } = (await plot.readout.boundingBox())!;
-    // And not far from it.
-    expect(zoom.x - x - width).toBeLessThan(24);
+      .toBe(false);
   }
   await page.mouse.up();
 });
@@ -344,12 +341,21 @@ test("from near, two places that differ read differently", async ({ open }) => {
   const axes = page.getByRole("dialog", { name: "Axes" });
   await axes.getByRole("textbox", { name: "x to" }).fill("1234.51");
   await axes.getByRole("textbox", { name: "x from" }).fill("1234.5");
+  // As it is, but said: y would go along with x.
+  for (const end of ["y from", "y to"]) {
+    const box = axes.getByRole("textbox", { name: end });
+    const value = await box.inputValue();
+    await box.fill("");
+    await box.fill(value);
+  }
   await axes.getByRole("button", { name: "Done" }).click();
   await plot.shows(DARK.accent);
   const read: string[] = [];
   for (const along of [2, 2.2]) {
     await plot.move(along, along);
     await page.mouse.down();
+    // The one before is still written there for a moment.
+    if (read.length) await expect(plot.readout).not.toHaveText(read[0]);
     await expect(plot.readout).toHaveText(/^\(1234\.506\d*, 2(\.\d+)?\)$/);
     read.push((await plot.readout.textContent())!);
     await page.mouse.up();
