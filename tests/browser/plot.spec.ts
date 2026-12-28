@@ -66,6 +66,41 @@ test("a letter without a value becomes a slider, which moves the curve and plays
   expect((await plot.rows())[1]).toBe(stopped);
 });
 
+test("a point that is taken stops the slider that moves it, and stays with the hand", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,2)", "a=1");
+  await plot.shows(DARK.accent);
+  await plot.row(1).getByRole("button", { name: "Play" }).click();
+  await expect.poll(async () => (await plot.rows())[1]).not.toBe("a=1");
+  // It comes to a finger's width of the pointer sooner or later.
+  await expect(async () => {
+    await plot.move(Number((await plot.rows())[1]!.slice(2)) + 0.1, 2);
+    await page.mouse.down();
+    await expect(plot.row(1).getByRole("button", { name: "Play" })).toBeVisible({ timeout: 200 }).finally(() => page.mouse.up());
+  }).toPass();
+  const stopped = (await plot.rows())[1];
+  await plot.wait(300);
+  expect((await plot.rows())[1]).toBe(stopped);
+});
+
+test("a slider goes out to a value beyond its ends, which a touch doesn't lose", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("a=25");
+  const slider = plot.surface.getByRole("slider", { name: "a" });
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  await page.mouse.move(x + width - 8, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 4, y + height / 2);
+  expect(await plot.rows()).toEqual(["a=25"]);
+  await page.mouse.move(x + width - 28, y + height / 2);
+  await page.mouse.up();
+  const value = Number((await plot.rows())[0]!.slice(2));
+  expect(value).toBeGreaterThan(15);
+  expect(value).toBeLessThan(25);
+  await expect(plot.row(0).getByRole("button", { name: "To 25" })).toBeVisible();
+});
+
 test("drag points, trace a curve and read off where curves meet", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(2,3)", "(a,-2)", "a=1", "y=x^2-4");
