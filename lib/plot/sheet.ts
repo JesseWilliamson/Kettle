@@ -44,7 +44,7 @@ export type Solid =
 
 /** How a point is dragged: each of its numbers is written in its row, goes with a slider (is it, unless `line` says how it follows from it), is written there but stays, or can't be moved. */
 export type Moves = { name?: string; by: ("number" | { slider: string; line?: Line } | { stays: number | string } | "no")[] };
-export const lineOf = (by: Moves["by"][number] | undefined): Line => (typeof by === "object" && "line" in by && by.line) || [1, 0];
+export const sliderLine = (by: Moves["by"][number] | undefined): Line => (typeof by === "object" && "line" in by && by.line) || [1, 0];
 export const canMove = (by: Moves["by"][number] | undefined) => by === "number" || (typeof by === "object" && "slider" in by);
 /** What a row turned out to be, for its place in the list. */
 export type Reading = {

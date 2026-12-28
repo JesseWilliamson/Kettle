@@ -5,7 +5,7 @@ import { createStore } from "zustand";
 import { blockOf, folderOf, insert, listed, moved, step, type Place } from "./folders";
 import { latexOf, snapped } from "./numbers";
 import { nameLatex } from "./read";
-import { lineOf, type Reading } from "./sheet";
+import { sliderLine, type Reading } from "./sheet";
 import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLIDER, START_BOX, type Axis, type AxisName, type Column, type Folder, type Maths, type Picture, type Plot, type Row, type Slider, type Table } from "./state";
 import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
@@ -441,7 +441,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
           }
           const by = moves.by.findIndex((m) => typeof m === "object" && "slider" in m && get().readings[row.id]?.name === m.slider && get().readings[row.id]?.slider !== undefined);
           if (by < 0) return row;
-          const [times, plus] = lineOf(moves.by[by]);
+          const [times, plus] = sliderLine(moves.by[by]);
           return { ...row, latex: `${nameLatex(get().readings[row.id].name!)}=${latexOf(allowed((to[by] - plus) / times, row.slider))}` };
         }),
       }), "drag " + id);

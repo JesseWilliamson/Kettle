@@ -4,7 +4,7 @@
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
 import { partOfPi, readOff, roundestOn, type Line } from "./numbers";
-import { canMove, lineOf } from "./sheet";
+import { canMove, sliderLine } from "./sheet";
 import { holds, layersOf, paintPlot, type Layer } from "./paint";
 import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph, traced, type Near } from "./near";
@@ -266,7 +266,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (!near) return;
     const { shape, row, look } = on_;
     const spot = spots().find((p) => Math.hypot((p.x - near.x) / s.px, (p.y - near.y) / s.py) < 5 && onLine(on_, p.x, p.y, s));
-    if (spot) return put({ ...spot, row, color: look.color, on: on_ });
+    if (spot) return put({ ...spot, row, color: look.color, on: on_, spot: true });
     if (shape.as !== "line" || !shape.graph) return put({ x: snap(near.x, "x", s.px / 4), y: snap(near.y, "y", s.py / 4), row, color: look.color, on: on_ });
     // Half a pixel along the graph is less than that along the axis where it is steep.
     const [dx, dy] = near.way.map((d) => Math.abs(d) / Math.hypot(...near.way));
@@ -294,7 +294,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const [spot] = spots().filter((p) => along(p) > 1e-6 && along(p) <= 1.25 && onLine(on_, p.x, p.y, s)).sort((a, b) => along(a) - along(b));
     if (!spot) return readAt(on_, snap(to, up ? "y" : "x", (up ? s.py : s.px) / 2));
     version++;
-    put({ ...spot, row, color: look.color, on: on_ });
+    put({ ...spot, row, color: look.color, on: on_, spot: true });
   }
   const onLine = (layer: Layer, x: number, y: number, s: Shown) => !!nearLine([layer], s, across(s, x), down(s, y), 2);
 
@@ -425,7 +425,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const free = freeIn(row, cell?.[0]);
       if (!free.some(Boolean)) return;
       // Along an axis that the pointer hasn't gone, the number stays as it was typed.
-      const [lineX, lineY] = [0, 1].map((i) => lineOf(cell ? undefined : store.getState().readings[row]?.moves?.by[i]));
+      const [lineX, lineY] = [0, 1].map((i) => sliderLine(cell ? undefined : store.getState().readings[row]?.moves?.by[i]));
       const to = { x: free[0] && p.X !== doing.from.X ? snap(x, "x", s.px, lineX) : doing.x, y: free[1] && p.Y !== doing.from.Y ? snap(y, "y", s.py, lineY) : doing.y };
       const [atX, atY] = [numberAt(logs().x, to.x), numberAt(logs().y, to.y)];
       if (cell) pad.dragCell(row, ...cell, atX, atY);
