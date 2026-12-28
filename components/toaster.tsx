@@ -22,8 +22,8 @@ export const toast = (message: string, { tone, action, ms }: ToastOptions = {}) 
       <div
         role={tone === "error" ? "alert" : "status"}
         className={cn(
-          "mx-auto flex min-h-10 w-max max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-[12px] bg-foreground py-1 pr-1 pl-3.5 text-[13.5px] font-medium text-background shadow-pop [&_:focus-visible]:outline-current",
-          tone === "error" && "bg-destructive text-white",
+          "mx-auto flex min-h-10 w-max max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-[12px] border border-input bg-popover py-1 pr-1 pl-3.5 text-[13.5px] font-medium text-popover-foreground shadow-pop [&_:focus-visible]:outline-current",
+          tone === "error" && "border-transparent bg-destructive text-white",
         )}
       >
         <span className="py-1.5">{message}</span>

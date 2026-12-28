@@ -77,7 +77,7 @@ export default function App() {
       }}
     >
       <a
-        className="fixed top-2 left-2 z-200 -translate-y-[160%] rounded-lg bg-foreground px-3.5 py-2 font-semibold text-background focus:translate-y-0"
+        className="fixed top-2 left-2 z-200 -translate-y-[160%] rounded-lg border border-input bg-popover px-3.5 py-2 font-semibold text-popover-foreground focus:translate-y-0"
         href="#main"
         onClick={(e) => {
           e.preventDefault();

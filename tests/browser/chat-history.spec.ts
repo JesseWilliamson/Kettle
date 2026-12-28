@@ -1,5 +1,19 @@
 import { at, expect, test } from "../support/app";
 
+for (const theme of [undefined, "light"] as const)
+  test(`a message at the bottom of the page is ${theme ?? "dark by default"}, like the page`, async ({ open }) => {
+    const { page, ui } = await open({ clock: "flow", theme });
+    await ui.section("Chats").getByRole("button", { name: "Options for Prime numbers" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const message = page.getByRole("status").filter({ hasText: "Chat deleted." });
+    await expect(message).toHaveCSS("background-color", theme ? "rgb(255, 255, 255)" : "rgb(40, 40, 40)");
+    await expect(message).toHaveCSS("color", theme ? "rgb(29, 29, 31)" : "rgb(230, 230, 230)");
+    if (process.env.LOOK) {
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${process.env.LOOK}/toast-${theme ?? "dark"}.png` });
+    }
+  });
+
 test("chats can be renamed and deleted from the history", async ({ open }) => {
   const { page, ui, db } = await open({ clock: "flow" });
   const nav = ui.section("Chats");

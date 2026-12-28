@@ -149,7 +149,7 @@ export function Year({ answers: times, closed, now = Date.now() }: { answers: nu
           </p>
         )}
         {day && (
-          <div ref={tip} className="pointer-events-none absolute top-0 left-0 z-10 rounded-md bg-foreground px-2.5 py-1 text-[12.5px] leading-snug whitespace-nowrap text-background tabular-nums" aria-hidden="true">
+          <div ref={tip} className="pointer-events-none absolute top-0 left-0 z-10 rounded-md border border-input bg-popover px-2.5 py-1 text-[12.5px] leading-snug whitespace-nowrap text-popover-foreground tabular-nums shadow-soft" aria-hidden="true">
             <strong className="font-semibold">{answers(day.count)}</strong> · {date.format(at(day.date))}
             {done.has(day.date) && " · review done"}
           </div>

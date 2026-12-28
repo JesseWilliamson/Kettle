@@ -211,6 +211,7 @@ test.describe("the year on the start page", () => {
     const figures = page.locator("[aria-hidden=true]", { hasText: /^(\d+|No) answers?/ });
     await day(page, /^3 answers on Friday 25/).hover();
     await expect(figures).toHaveText("3 answers · Friday 25 December · review done");
+    await expect(figures, "dark, like the page").toHaveCSS("background-color", "rgb(40, 40, 40)");
     await ui.message.hover();
     await expect(figures).toHaveCount(0);
 
