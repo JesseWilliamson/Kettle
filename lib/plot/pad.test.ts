@@ -77,15 +77,48 @@ test("where the person looks is a step of its own, and undoing a formula leaves 
   const on = Array.from({ length: 5 }, () => (pad.redo(), seen()));
   expect(on).toEqual([["y=2x", -10], ["y=2x", -8], ["y=2x", -5], ["y=2x", -2], ["y=3x", -2]]);
 });
-test("a click that shook the paper is no step", () => {
-  const { pad, id } = make("y=x");
-  pad.setLatex(id(0), "y=2x");
+/** Lets a slider that plays go on by one frame. */
+const frame = async (latexes: () => string[], i = 0) => {
+  const was = latexes()[i];
+  await vi.waitFor(() => expect(latexes()[i]).not.toBe(was));
+};
+test("what is done while a slider plays is one step, not one for every frame", async () => {
+  const { pad, latexes, read, id } = make("a=1", "b=2", "y=1");
+  await read();
+  pad.setLatex(id(2), "y=2");
+  pad.play(id(0));
+  await frame(latexes);
+  for (let i = 1; i <= 8; i++) {
+    pad.slide(id(1), 2 + i);
+    await frame(latexes);
+  }
+  pad.play(id(0), false);
   pad.undo();
-  const { view } = pad.store.getState().plot;
-  pad.look({ view: { ...START, x: [-9.9, 10.1] } }, "hand 1");
-  pad.unlook("hand 1");
-  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
-  expect(pad.store.getState().plot.view).toBe(view);
+  expect(latexes()[1]).toBe("b=2");
+  pad.undo();
+  expect(latexes()).toEqual(["a=1", "b=2", "y=2"]);
+  pad.undo();
+  expect(latexes()).toEqual(["a=1", "b=2", "y=1"]);
+  expect(pad.store.getState().canUndo).toBe(false);
+});
+test("a finger that scrolls the list over a slider leaves it alone, also while another plays", async () => {
+  const { pad, latexes, read, id } = make("a=1", "b=2");
+  await read();
+  pad.play(id(0));
+  await frame(latexes);
+  pad.slide(id(1), 7);
+  await frame(latexes);
+  pad.unslide(id(1));
+  expect(latexes()[1]).toBe("b=2");
+});
+test("another number typed gives a slider its own ends back", async () => {
+  const { pad, read, id } = make("a=1000");
+  await read();
+  pad.slide(id(0), 990);
+  await read();
+  expect(pad.store.getState().reach[id(0)]).toMatchObject({ max: 1000 });
+  pad.setLatex(id(0), "a=2");
+  expect(pad.store.getState().reach).toEqual({});
 });
 test("moving the paper while a slider plays is one step beside its own", async () => {
   const { pad, latexes, read, id } = make("a=0");

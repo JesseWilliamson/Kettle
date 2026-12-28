@@ -163,15 +163,18 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     shut = m;
     put();
   }
+  /** The row that was taken here. What is in hand can come from the list too, and Delete on the paper isn't meant for that. */
+  let taken: string | undefined;
   /** In hand, with its row in sight. */
   function take(row: string) {
+    taken = row;
     pad.lead(row);
     pad.reveal?.(row);
   }
   /** Nothing is read off any more, and nothing is in hand. */
   function clear() {
     opened = [];
-    left = undefined;
+    left = taken = undefined;
     put();
     pad.lead(undefined);
   }
@@ -235,7 +238,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Pace = Point & { time: number; vx: number; vy: number; far: number };
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
+    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number; axes: Axes }
     | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; waits: boolean; /** What is read off meanwhile: not of a picture. */ mark?: Mark }
     | { do: "trace"; on: Layer }
@@ -245,7 +248,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   let touched = false;
   /** Where the mouse is on the canvas. */
   let pointer: Point | undefined;
-  /** What moves less than this is a click. What `waits` does nothing until then, and all else goes with the first pixel: a finger is never quite still, and something that a click is for shouldn't shake. */
+  /** What moves less than this is a click. The paper and what `waits` do nothing until then, and all else goes with the first pixel: a finger is never quite still, something that a click is for shouldn't shake, and paper that a click moved would be a step to undo and news for the teacher. */
   const CLICK = 4;
   const at = (e: { clientX: number; clientY: number }): Point => {
     const box = canvas.getBoundingClientRect();
@@ -358,7 +361,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     hand = `hand ${++hands}`;
     const s = now();
     const touch = (touched = e.pointerType !== "mouse");
-    const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
+    const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), ...more });
     if (e.shiftKey) {
       pan({ stretch: axesAt(s, covered, p) });
       return cursor();
@@ -412,8 +415,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing.do === "pan") {
       const [dx, dy] = [p.X - doing.X, p.Y - doing.Y];
       const far = Math.hypot(dx, dy) >= CLICK;
-      if (!doing.moved && !far && doing.waits) return;
-      if (!doing.moved && far) {
+      if (!doing.moved) {
+        if (!far) return;
         doing.moved = true;
         cursor();
       }
@@ -446,11 +449,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing?.do === "pinch" && down_.size) {
       // The finger that is left goes on moving it.
       const [p] = down_.values();
-      doing = { do: "pan", from: now(), ...p, moved: true, waits: true, pace: pace(p, e) };
+      doing = { do: "pan", from: now(), ...p, moved: true, pace: pace(p, e) };
       return;
     }
-    // A click that shook a little leaves the paper where it was, to the last digit: at home it is still at home, and there is nothing to undo.
-    if (doing?.do === "pan" && !doing.moved) pad.unlook(hand);
     if (doing?.do === "pan" && !doing.moved && !doing.stretch && e.type === "pointerup") {
       if (doing.click) pad.act(doing.click, "click");
       else clear();
@@ -562,7 +563,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     else if (e.key === "-") zoom(STEP);
     else if (e.key === "0" || e.key === "Home") pad.home();
     else if (e.key === "Escape" && (mark || opened.length || lead)) clear();
-    else if ((e.key === "Backspace" || e.key === "Delete") && lead) pad.remove(lead);
+    else if ((e.key === "Backspace" || e.key === "Delete") && lead && lead === taken) pad.remove(lead);
     else return;
     e.preventDefault();
     e.stopPropagation();

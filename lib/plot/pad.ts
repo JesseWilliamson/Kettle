@@ -88,8 +88,12 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   function change(next: Change | ((plot: Plot) => Change), merge?: string) {
     const { plot } = get();
     const made = seenAs(plot, { ...plot, ...(typeof next === "function" ? next(plot) : next) });
-    if (!merge || merging?.key !== merge) moving = undefined;
-    merging = keep(stepOf(plot), merging, merge);
+    // A slider that plays goes along with what a hand does meanwhile. By turns, every frame would be a step of its own.
+    const along = merge === "play" && !!merging && merging.key !== merge && (inHand(merging.key) || performance.now() - merging.at < TOGETHER_MS);
+    if (!along) {
+      if (!merge || merging?.key !== merge) moving = undefined;
+      merging = keep(stepOf(plot), merging, merge);
+    }
     set({ plot: made, ...steps() });
     on.changed();
   }
@@ -106,7 +110,7 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   }
   /** Takes back what is still going on, as if it had never been. */
   function forget(key: string) {
-    const going = [merging, moving].find((g) => g?.key === key);
+    const going = merging?.key === key ? merging : undefined;
     const step = going && history.back.pop();
     if (!step) return;
     history.on = going.on;
@@ -238,8 +242,11 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   }
   function play(id: string, on = !get().playing.has(id)) {
     const playing = new Set(get().playing);
-    if (on) playing.add(id);
-    else playing.delete(id);
+    if (on) {
+      playing.add(id);
+      // What was typed just before is a step of its own.
+      merging = undefined;
+    } else playing.delete(id);
     ways.delete(id);
     set({ playing });
     cancelAnimationFrame(frame);
@@ -275,7 +282,6 @@ export function createPad(initial: Plot, on: { /** The person changed something.
       look(...next);
     },
     /** The view as it was before something that is still going on: a click that shook. */
-    unlook: forget,
     glide: (to: Plot["view"]) => glide(to),
     home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120, "home")),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
@@ -310,7 +316,12 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
     find,
     patch,
-    setLatex: (id: string, latex: string) => patch<Maths>(id, { latex }, "type " + id),
+    setLatex(id: string, latex: string) {
+      // Another number typed: how far the slider had to reach for the last one is over.
+      const { [id]: reached, ...reach } = get().reach;
+      if (reached) set({ reach });
+      patch<Maths>(id, { latex }, "type " + id);
+    },
     slide(id: string, value: number) {
       const { name, slider } = get().readings[id] ?? {};
       const row = find(id);

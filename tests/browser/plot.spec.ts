@@ -193,6 +193,12 @@ test("a curve that was clicked goes with Delete, and Undo brings it back", async
   await plot.click(-8, -6);
   await page.keyboard.press("Delete");
   expect(await plot.rows()).toHaveLength(2);
+  // A row that is in hand from the list wasn't clicked here, and dragging the paper changes nothing about that.
+  await plot.row(1).locator("math-field").click();
+  await plot.drag([-8, -6], [-7, -6]);
+  await page.keyboard.press("Backspace");
+  expect(await plot.rows()).toEqual(["y=x^2-4", "y=-x"]);
+  await plot.button("Undo").click();
   for (const key of ["Delete", "Backspace"]) {
     await plot.click(2.5, 2.25);
     await page.keyboard.press(key);
