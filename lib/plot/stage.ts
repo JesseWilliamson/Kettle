@@ -56,7 +56,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
 
   const plot = () => store.getState().plot;
   const now = (): Shown => shown(plot().view, size, covered);
-  const look = (next: Shown) => pad.look({ view: kept(next, covered) });
+  /** `as` is what goes on with it: all of that is one step to undo. */
+  const look = (next: Shown, as: string) => pad.look({ view: kept(next, covered) }, as);
+  /** What a hand does from the first finger to the last, and what goes on by itself after it. */
+  let hand = "hand 0";
+  let hands = 0;
   const logs = () => logsOf(plot().settings);
   /** On a number that reads well, or where the slider that it goes with has one. */
   const snap = (u: number, axis: "x" | "y", pixel: number, line?: Line) => roundestOn(logs()[axis], u, pixel, line);
@@ -191,6 +195,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const dt = last ? framesSince(last, time) : 1;
     last = time;
     let next = now();
+    const as = zooming ? "zoom" : hand;
     const on = coast(vx, vy, dt);
     ({ vx, vy } = on);
     next = panned(next, on.dx, on.dy);
@@ -203,7 +208,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       next = nearer;
     }
     own = true;
-    look(next);
+    look(next, as);
     own = false;
     if (zooming || coasts(vx, vy)) go();
     else halt();
@@ -211,7 +216,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   }
   function ease(by: number, X: number, Y: number) {
     pad.stay();
-    if (still.matches) return look(zoomed(now(), X, Y, by));
+    if (still.matches) return look(zoomed(now(), X, Y, by), "zoom");
     [vx, vy] = [0, 0];
     zooming = { by: (zooming?.by ?? 1) * by, X, Y };
     go();
@@ -230,7 +235,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Pace = Point & { time: number; vx: number; vy: number; far: number };
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; /** As it is kept, to go back to. */ view: Plot["view"]; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
+    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; /** With Shift: scaled instead, by what was taken. */ stretch?: Axes; /** The row whose action a click here does. */ click?: string }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number; axes: Axes }
     | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; waits: boolean; /** What is read off meanwhile: not of a picture. */ mark?: Mark }
     | { do: "trace"; on: Layer }
@@ -350,9 +355,10 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       return put();
     }
     if (down_.size > 2) return;
+    hand = `hand ${++hands}`;
     const s = now();
     const touch = (touched = e.pointerType !== "mouse");
-    const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
+    const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
     if (e.shiftKey) {
       pan({ stretch: axesAt(s, covered, p) });
       return cursor();
@@ -400,8 +406,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const { from, axes } = doing;
       const by = doing.apart / Math.max(12, apart(axes, a, b));
       // Fingers on one axis leave the other as it is.
-      if (axes !== "both") return look(panned(zoomed(from, doing.X, doing.Y, by, axes), axes === "x" ? X - doing.X : 0, axes === "y" ? Y - doing.Y : 0));
-      return look(panned(zoomed(from, doing.X, doing.Y, by), X - doing.X, Y - doing.Y));
+      if (axes !== "both") return look(panned(zoomed(from, doing.X, doing.Y, by, axes), axes === "x" ? X - doing.X : 0, axes === "y" ? Y - doing.Y : 0), hand);
+      return look(panned(zoomed(from, doing.X, doing.Y, by), X - doing.X, Y - doing.Y), hand);
     }
     if (doing.do === "pan") {
       const [dx, dy] = [p.X - doing.X, p.Y - doing.Y];
@@ -411,11 +417,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
         doing.moved = true;
         cursor();
       }
-      if (doing.stretch) return look(stretched(doing.from, covered, doing.stretch, [doing.X, doing.Y], [p.X, p.Y]));
+      if (doing.stretch) return look(stretched(doing.from, covered, doing.stretch, [doing.X, doing.Y], [p.X, p.Y]), hand);
       const { pace: was } = doing;
       const [bx, by, ms] = [p.X - was.X, p.Y - was.Y, e.timeStamp - was.time];
       doing.pace = { ...p, time: e.timeStamp, vx: speedOf(was.vx, bx, ms), vy: speedOf(was.vy, by, ms), far: was.far + Math.hypot(bx, by) };
-      return look(panned(doing.from, dx, dy));
+      return look(panned(doing.from, dx, dy), hand);
     }
     if (doing.do === "trace") return follow(doing.on, p.X, p.Y);
     if (doing.do === "drag") {
@@ -440,11 +446,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing?.do === "pinch" && down_.size) {
       // The finger that is left goes on moving it.
       const [p] = down_.values();
-      doing = { do: "pan", from: now(), view: plot().view, ...p, moved: true, waits: true, pace: pace(p, e) };
+      doing = { do: "pan", from: now(), ...p, moved: true, waits: true, pace: pace(p, e) };
       return;
     }
-    // A click that shook a little leaves the paper where it was, to the last digit: at home it is still at home.
-    if (doing?.do === "pan" && !doing.moved && doing.view !== plot().view) pad.look({ view: doing.view });
+    // A click that shook a little leaves the paper where it was, to the last digit: at home it is still at home, and there is nothing to undo.
+    if (doing?.do === "pan" && !doing.moved) pad.unlook(hand);
     if (doing?.do === "pan" && !doing.moved && !doing.stretch && e.type === "pointerup") {
       if (doing.click) pad.act(doing.click, "click");
       else clear();
@@ -530,7 +536,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     pad.stay();
     const s = now();
     const { X, Y } = middleOf(s, at(e), by);
-    look(zoomed(s, X, Y, by));
+    const next = zoomed(s, X, Y, by);
+    if (next !== s) look(next, "wheel");
   }
   /** What stays where it is: the place under the pointer. Whoever goes nearer beside 0, 0 means that. */
   function middleOf(s: Shown, p: Point, by: number): Point {
@@ -550,7 +557,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const followed = mark?.on ? mark : left;
     const { lead } = store.getState();
     if (arrow?.[0] && followed) stroll(followed, -arrow[0] * (e.shiftKey ? 20 : 4));
-    else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40));
+    else if (arrow) look(panned(now(), arrow[0] * 40, arrow[1] * 40), "arrows");
     else if (e.key === "+" || e.key === "=") zoom(1 / STEP);
     else if (e.key === "-") zoom(STEP);
     else if (e.key === "0" || e.key === "Home") pad.home();
@@ -604,7 +611,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     fit(x: Span, y?: Span) {
       const [w, h] = [size.w - covered.left - covered.right, size.h - covered.top - covered.bottom];
       const seen = kept(now(), covered);
-      pad.look({ view: y ? { x, y, ratio: (y[1] - y[0]) / h / ((x[1] - x[0]) / w) } : { x, y: seen.y, ratio: 1 } });
+      pad.look({ view: y ? { x, y, ratio: (y[1] - y[0]) / h / ((x[1] - x[0]) / w) } : { x, y: seen.y, ratio: 1 } }, "fit");
     },
     close() {
       halt();

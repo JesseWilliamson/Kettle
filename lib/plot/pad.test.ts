@@ -61,7 +61,49 @@ test("typing in one row is one step to undo, and another row another", () => {
   pad.redo();
   expect(latexes()).toEqual(["y=x", "y=2"]);
 });
-test("where somebody looks isn't a step, and stays through undo", () => {
+test("where the person looks is a step of its own, and undoing a formula leaves it", () => {
+  const { pad, latexes, id, changed } = make("y=x");
+  const at = (left: number) => ({ view: { ...START, x: [left, left + 20] as [number, number] } });
+  const left = () => pad.store.getState().plot.view.x[0];
+  pad.setLatex(id(0), "y=2x");
+  // A drag, another, and a turn of the wheel in three parts.
+  for (const [x, as] of [[-9, "hand 1"], [-8, "hand 1"], [-5, "hand 2"], [-4, "wheel"], [-3, "wheel"], [-2, "wheel"]] as const) pad.look(at(x), as);
+  pad.setLatex(id(0), "y=3x");
+  expect(changed).toHaveBeenCalledTimes(8);
+  const seen = () => [latexes()[0], left()];
+  const back = Array.from({ length: 5 }, () => (pad.undo(), seen()));
+  expect(back).toEqual([["y=2x", -2], ["y=2x", -5], ["y=2x", -8], ["y=2x", -10], ["y=x", -10]]);
+  expect(pad.store.getState().canUndo).toBe(false);
+  const on = Array.from({ length: 5 }, () => (pad.redo(), seen()));
+  expect(on).toEqual([["y=2x", -10], ["y=2x", -8], ["y=2x", -5], ["y=2x", -2], ["y=3x", -2]]);
+});
+test("a click that shook the paper is no step", () => {
+  const { pad, id } = make("y=x");
+  pad.setLatex(id(0), "y=2x");
+  pad.undo();
+  const { view } = pad.store.getState().plot;
+  pad.look({ view: { ...START, x: [-9.9, 10.1] } }, "hand 1");
+  pad.unlook("hand 1");
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  expect(pad.store.getState().plot.view).toBe(view);
+});
+test("moving the paper while a slider plays is one step beside its own", async () => {
+  const { pad, latexes, read, id } = make("a=0");
+  await read();
+  pad.play(id(0));
+  for (let i = 1; i <= 5; i++) {
+    const was = latexes()[0];
+    await vi.waitFor(() => expect(latexes()[0]).not.toBe(was));
+    pad.look({ view: { ...START, x: [-10 + i, 10 + i] } }, "hand 1");
+  }
+  pad.undo();
+  expect(pad.store.getState().plot.view).toEqual(START);
+  expect(latexes()).not.toEqual(["a=0"]);
+  pad.undo();
+  expect(latexes()).toEqual(["a=0"]);
+  expect(pad.store.getState().canUndo).toBe(false);
+});
+test("a view that the person didn't move is no step, and stays through undo", () => {
   const { pad, id, changed } = make("y=x");
   pad.setLatex(id(0), "y=2x");
   pad.look({ view: { ...START, x: [0, 5] } });

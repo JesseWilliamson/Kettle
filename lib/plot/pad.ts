@@ -10,8 +10,12 @@ import { emptyPlot, isEmpty, isEmptyRow, maths, newId, nextColor, readPlot, SLID
 import { between, homeOf, logsOf, numberAt, rescaled } from "./view";
 import { Work } from "./work";
 
-/** What Undo goes back to: not where somebody looked. */
-type Step = Pick<Plot, "rows" | "settings" | "space">;
+/** What a change is made of. */
+type Change = Partial<Pick<Plot, "rows" | "settings" | "space">>;
+/** What Undo goes back to: what was written, or else where the person looked. Neither takes the other with it. */
+type Step = Change | Pick<Plot, "view">;
+/** What goes on as one step, and what could be done again before it. */
+type Going = { key: string; at: number; on: Step[] };
 type History = { back: Step[]; on: Step[] };
 /** Where the caret is to go: in a formula, or a cell of a table. `n` makes each time a new one. */
 export type Focus = { id: string; at: "start" | "end" | "all"; cell?: [column: number, row: number]; n: number };
@@ -38,6 +42,9 @@ const MOST_STEPS = 200;
 /** Typing and dragging become one step as long as they go on. */
 const TOGETHER_MS = 1200;
 const stepOf = ({ rows, settings, space }: Plot): Step => ({ rows, settings, space });
+/** What a hand holds goes on for as long as it does. */
+const inHand = (key: string) => key.startsWith("hand");
+const alike = (a: Plot["view"], b: Plot["view"]) => a.x[0] === b.x[0] && a.x[1] === b.x[1] && a.y[0] === b.y[0] && a.y[1] === b.y[1] && a.ratio === b.ratio;
 /** There is always a row to type in. */
 const withRow = (plot: Plot): Plot => (plot.rows.length ? plot : { ...plot, rows: [maths("")] });
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -61,35 +68,49 @@ export function createPad(initial: Plot, on: { /** The person changed something.
   });
 
   const history: History = { back: [], on: [] };
-  let merging: { key: string; at: number; /** What could be done again before it. */ on: Step[] } | undefined;
+  let merging: Going | undefined;
+  /** The same for the view, which can be moved while a slider plays. */
+  let moving: Going | undefined;
   let count = 0;
   const steps = () => ({ canUndo: history.back.length > 0, canRedo: history.on.length > 0 });
 
+  /** Keeps how it was, unless this goes on with what was being done. */
+  function keep(step: Step, was: Going | undefined, key?: string): Going | undefined {
+    const now = performance.now();
+    const { on } = history;
+    history.on = [];
+    if (key && was?.key === key && (inHand(key) || now - was.at < TOGETHER_MS)) return { ...was, at: now };
+    history.back.push(step);
+    if (history.back.length > MOST_STEPS) history.back.shift();
+    return key ? { key, at: now, on } : undefined;
+  }
   /** What the person does. Changes with the same `merge` that follow each other are one step. */
-  function change(next: Partial<Step> | ((plot: Plot) => Partial<Step>), merge?: string) {
+  function change(next: Change | ((plot: Plot) => Change), merge?: string) {
     const { plot } = get();
     const made = seenAs(plot, { ...plot, ...(typeof next === "function" ? next(plot) : next) });
-    const now = performance.now();
-    if (!(merge && merging?.key === merge && now - merging.at < TOGETHER_MS)) {
-      history.back.push(stepOf(plot));
-      if (history.back.length > MOST_STEPS) history.back.shift();
-      merging = merge ? { key: merge, at: now, on: history.on } : undefined;
-    } else merging!.at = now;
-    history.on = [];
+    if (!merge || merging?.key !== merge) moving = undefined;
+    merging = keep(stepOf(plot), merging, merge);
     set({ plot: made, ...steps() });
     on.changed();
   }
-  /** Moves the view, which is no step to undo. */
-  function look(next: Partial<Pick<Plot, "view" | "box">>) {
-    set({ plot: { ...get().plot, ...next } });
+  /** Moves the view. That is a step to undo, as in Desmos, if the person does it: `as` says what goes on with it. */
+  function look(next: Partial<Pick<Plot, "view" | "box">>, as?: string) {
+    const { plot } = get();
+    if (as && next.view && !alike(next.view, plot.view)) {
+      moving = keep({ view: plot.view }, moving, as);
+      // What is typed after it is a step of its own, and a slider that plays still the same.
+      if (merging?.key !== "play") merging = undefined;
+    }
+    set({ plot: { ...plot, ...next }, ...steps() });
     on.changed();
   }
   /** Takes back what is still going on, as if it had never been. */
   function forget(key: string) {
-    const step = merging?.key === key && history.back.pop();
+    const going = [merging, moving].find((g) => g?.key === key);
+    const step = going && history.back.pop();
     if (!step) return;
-    history.on = merging!.on;
-    merging = undefined;
+    history.on = going.on;
+    merging = moving = undefined;
     set({ plot: seenAs(get().plot, { ...get().plot, ...step }), ...steps() });
     on.changed();
   }
@@ -97,10 +118,12 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     const step = history[from].pop();
     if (!step) return;
     pause();
-    history[to].push(stepOf(get().plot));
-    merging = undefined;
-    const { lead } = get();
-    set({ plot: withRow(seenAs(get().plot, { ...get().plot, ...step })), lead: step.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
+    const { plot, lead } = get();
+    if ("view" in step) cancelAnimationFrame(gliding);
+    history[to].push("view" in step ? { view: plot.view } : stepOf(plot));
+    merging = moving = undefined;
+    const next = withRow(seenAs(plot, { ...plot, ...step }));
+    set({ plot: next, lead: next.rows.some((r) => r.id === lead) ? lead : undefined, ...steps() });
     on.changed();
   }
 
@@ -228,16 +251,16 @@ export function createPad(initial: Plot, on: { /** The person changed something.
 
   // Moving the view by itself -----------------------------------------------------------
   let gliding = 0;
-  function glide(to: Plot["view"], ms = 220): void {
+  function glide(to: Plot["view"], ms = 220, as?: string): void {
     made.halt?.();
     cancelAnimationFrame(gliding);
-    if (still.matches) return look({ view: to });
+    if (still.matches) return look({ view: to }, as);
     const from = get().plot.view;
     let began: number | undefined;
     const go = (now: number) => {
       began ??= now;
       const t = Math.min(1, (now - began) / ms);
-      look({ view: between(from, to, 1 - (1 - t) ** 3) });
+      look({ view: between(from, to, 1 - (1 - t) ** 3) }, as);
       if (t < 1) gliding = requestAnimationFrame(go);
     };
     gliding = requestAnimationFrame(go);
@@ -247,12 +270,14 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     store,
     work,
     change,
-    look(next: Parameters<typeof look>[0]) {
+    look(...next: Parameters<typeof look>) {
       cancelAnimationFrame(gliding);
-      look(next);
+      look(...next);
     },
-    glide,
-    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120)),
+    /** The view as it was before something that is still going on: a click that shook. */
+    unlook: forget,
+    glide: (to: Plot["view"]) => glide(to),
+    home: () => (get().plot.space ? look({ box: START_BOX }) : glide(homeOf(get().plot.settings), 120, "home")),
     /** Shows more, above 1, or less about the middle. The canvas says how, as it knows what is covered. */
     zoom: undefined as ((by: number) => void) | undefined,
     /** Stops what the canvas is still doing after it was let go. */
@@ -264,14 +289,14 @@ export function createPad(initial: Plot, on: { /** The person changed something.
     undo: () => travel("back", "on"),
     redo: () => travel("on", "back"),
     /** What follows is a step of its own. */
-    settle: () => void (merging = undefined),
+    settle: () => void (merging = moving = undefined),
     /** Another plot, from outside: nothing the person did. */
     show(plot?: Plot) {
       pause();
       cancelAnimationFrame(gliding);
       history.back = [];
       history.on = [];
-      merging = undefined;
+      merging = moving = undefined;
       set({ plot: withRow(plot ? readPlot(plot) : emptyPlot()), lead: undefined, focus: undefined, reach: {}, ...steps() });
     },
     clear() {

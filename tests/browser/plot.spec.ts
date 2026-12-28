@@ -817,6 +817,48 @@ test("zoom, move, the axes in detail and the way back", async ({ open }) => {
   await plot.menu("Polar grid");
 });
 
+test("each drag of the paper and each turn of the wheel is a step to undo, and a click isn't", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x");
+  await plot.shows(DARK.accent);
+  const home = plot.button("Back to the start view");
+  const near = async (x: number) => expect.poll(async () => (await plot.ends()).x[0]).toBeCloseTo(x, 1);
+  const undo = () => plot.canvas.press("Control+z");
+  await plot.drag([-6, 4], [-4, 4]);
+  await near(-12);
+  await plot.drag([-6, 4], [-3, 4]);
+  await near(-15);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+  await undo();
+  await near(-15);
+  await undo();
+  await near(-12);
+  // The button does the same.
+  await plot.button("Undo").click();
+  await expect(home).toBeDisabled();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  // A press that shakes by a pixel or two leaves neither a trace nor a step.
+  const { x, y } = await plot.at(-6, 4);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y + 1);
+  await page.mouse.up();
+  await expect(home).toBeDisabled();
+  await expect(plot.button("Redo")).toBeEnabled();
+  await undo();
+  expect(await plot.rows()).not.toEqual(["y=x"]);
+  await plot.button("Redo").click();
+  await plot.button("Redo").click();
+  await near(-12);
+  // Nor does undoing a formula move the view.
+  await plot.row(0).locator("math-field").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("+1");
+  await plot.button("Undo").click();
+  expect(await plot.rows()).toEqual(["y=x"]);
+  await near(-12);
+});
+
 test("axes in parts of π and in powers of ten, with the same numbers in view", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("y=x^2");
