@@ -142,6 +142,15 @@ test("a point that is dragged keeps to the ends and the steps of its slider", as
   expect(drag(-2.3, 3.3)).toEqual(["a=0", "b=3"]);
   expect(drag(1.2345, -9)).toEqual(["a=1.2345", "b=-2"]);
 });
+test("a point whose number follows from a slider is dragged by that one", async () => {
+  const { pad, latexes, read, id } = make("(3-2a,b+1)", "a=1", "b=1");
+  await read();
+  const drag = (x: number, y: number) => (pad.drag(id(0), x, y), latexes().slice(1));
+  expect(drag(-2, 4.2)).toEqual(["a=2.5", "b=3.2"]);
+  pad.setSlider(id(1), { min: 0, max: 4 });
+  expect(drag(5, 0)).toEqual(["a=0", "b=-1"]);
+  expect(latexes()[0]).toBe("(3-2a,b+1)");
+});
 test("sliders are added below the row that needs them", async () => {
   const { pad, latexes, read, id } = make("y=mx+b", "y=x");
   await read();

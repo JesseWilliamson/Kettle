@@ -3,8 +3,8 @@
 // has changed.
 import { coast, coasts, easedZoom, flick, framesSince, HELD_MS, SHORT, speedOf } from "@/lib/coast";
 import { onPaint } from "@/lib/draw/palette";
-import { partOfPi, readOff, roundestOn } from "./numbers";
-import { canMove } from "./sheet";
+import { partOfPi, readOff, roundestOn, type Line } from "./numbers";
+import { canMove, lineOf } from "./sheet";
 import { holds, layersOf, paintPlot, type Layer } from "./paint";
 import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph, traced, type Near } from "./near";
@@ -58,8 +58,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   const now = (): Shown => shown(plot().view, size, covered);
   const look = (next: Shown) => pad.look({ view: kept(next, covered) });
   const logs = () => logsOf(plot().settings);
-  /** On a number that reads well. */
-  const snap = (u: number, axis: "x" | "y", pixel: number) => roundestOn(logs()[axis], u, pixel);
+  /** On a number that reads well, or where the slider that it goes with has one. */
+  const snap = (u: number, axis: "x" | "y", pixel: number, line?: Line) => roundestOn(logs()[axis], u, pixel, line);
   /** The numbers at a place, which is in powers on an axis of powers. */
   function said({ x, y, spot }: Mark, s: Shown) {
     const number = (log: boolean, u: number, pixel: number) => {
@@ -425,7 +425,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const free = freeIn(row, cell?.[0]);
       if (!free.some(Boolean)) return;
       // Along an axis that the pointer hasn't gone, the number stays as it was typed.
-      const to = { x: free[0] && p.X !== doing.from.X ? snap(x, "x", s.px) : doing.x, y: free[1] && p.Y !== doing.from.Y ? snap(y, "y", s.py) : doing.y };
+      const [lineX, lineY] = [0, 1].map((i) => lineOf(cell ? undefined : store.getState().readings[row]?.moves?.by[i]));
+      const to = { x: free[0] && p.X !== doing.from.X ? snap(x, "x", s.px, lineX) : doing.x, y: free[1] && p.Y !== doing.from.Y ? snap(y, "y", s.py, lineY) : doing.y };
       const [atX, atY] = [numberAt(logs().x, to.x), numberAt(logs().y, to.y)];
       if (cell) pad.dragCell(row, ...cell, atX, atY);
       else pad.drag(row, atX, atY);
