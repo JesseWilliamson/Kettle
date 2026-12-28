@@ -22,6 +22,7 @@ import { ReadAloud } from "@/components/voice/read-aloud";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { SentFiles } from "./attachments";
 import { AddedToGraph } from "./added";
+import { LanguageNews } from "./language-news";
 import { Markdown } from "./markdown";
 import { Sources } from "./sources";
 import { LookingUp, shimmer, Steps } from "./steps";
@@ -192,6 +193,7 @@ export function Message({
       )}
       {children}
       {/* Last, because it can come while a question above it is being answered. */}
+      {!streaming && !!message.learning && <LanguageNews news={message.learning} />}
       {!streaming && <AddedToGraph message={message} session={session} />}
       {!streaming && (
         <div className={footer}>
