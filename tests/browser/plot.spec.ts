@@ -414,41 +414,70 @@ test("the wheel zooms a tenth a notch in 3D, about 0, 0, 0, which stays where it
   await stays("and out again");
 });
 
-test("the plot coasts after a quick drag and glides to another zoom, until something else is done", async ({ open }) => {
+test("the plot goes with the mouse from the first pixel and stays where it is let go", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("(-2,0)");
-  const across = async () => (await plot.dot()).x;
   await expect.poll(async () => (await plot.dot()).share).toBeGreaterThan(0);
-  const swipe = async () => {
-    await plot.move(4, 4);
-    await page.mouse.down();
-    await plot.move(6, 4, 5);
-    await page.mouse.up();
-  };
+  const { x: at, y } = await plot.at(4, 4);
+  const across = async () => (await plot.dot()).x;
+  const before = await across();
+  await page.mouse.move(at, y);
+  await page.mouse.down();
+  await page.mouse.move(at + 1, y);
+  await expect.poll(across).toBeCloseTo(before + 1, 1);
+  await page.mouse.move(at + 3, y);
+  await expect.poll(across).toBeCloseTo(before + 3, 1);
+  // So little is a click, which leaves it where it was.
+  await page.mouse.up();
+  await expect.poll(across).toBeCloseTo(before, 1);
+  await expect(plot.button("Back to the start view")).toBeDisabled();
+  await page.mouse.move(at, y);
+  await page.mouse.down();
+  await page.mouse.move(at + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(across).toBeCloseTo(before + 60, 1);
+  await page.waitForTimeout(300);
+  expect(await across(), "nothing goes on").toBeCloseTo(before + 60, 1);
+  await plot.button("Back to the start view").click();
+  await page.waitForTimeout(400);
+  // It gets to its zoom in steps, and two presses that follow each other count both.
+  const { x: near } = await plot.at(-2 * 1.3 ** 2, 0);
+  await plot.button("Zoom in").dblclick();
+  await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
+});
+
+test("with a finger the plot goes on after a flick, until something else is done", async ({ open }) => {
+  const { page, plot } = await start(open, { phone: true });
+  await plot.keypad.getByRole("button", { name: "Hide the keys" }).tap();
+  const { x: start } = await plot.at(0, 0);
+  /** Where 0 is on the screen: the axis is as dark as a line gets, from the top to the bottom. */
+  const across = () =>
+    plot.canvas.evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 20, canvas.width, 1);
+      const light = Array.from({ length: canvas.width }, (_, i) => data[4 * i] + data[4 * i + 1] + data[4 * i + 2]);
+      const paper = [...light].sort((a, b) => a - b)[Math.floor(light.length / 2)];
+      const far = light.map((l) => Math.abs(l - paper));
+      return canvas.getBoundingClientRect().x + (far.indexOf(Math.max(...far)) * canvas.clientWidth) / canvas.width;
+    });
+  await expect.poll(async () => Math.abs((await across()) - start)).toBeLessThan(2);
+  const swipe = () => plot.fingers([[[-6, 4], [-2, 4]]]);
+  const { x: released } = await plot.at(4, 0);
   await swipe();
-  // Where the drag alone takes it: by the time a picture is taken it may have come to rest.
-  const { x: released } = await plot.at(0, 0);
   await page.waitForTimeout(900);
   const rest = await across();
   expect(rest, "it goes on the same way").toBeGreaterThan(released + 5);
   await page.waitForTimeout(150);
   expect(await across(), "and comes to rest").toBe(rest);
-  await plot.button("Back to the start view").click();
+  await plot.button("Back to the start view").tap();
   await page.waitForTimeout(400);
-  for (const stop of [() => page.mouse.down(), () => page.keyboard.press("Shift")]) {
-    await swipe();
-    await stop();
-    const there = await across();
-    await page.waitForTimeout(250);
-    expect(await across(), "a press or a key ends it").toBe(there);
-    await page.mouse.up();
-    await plot.button("Back to the start view").click();
-    await page.waitForTimeout(400);
-  }
-  // It gets to its zoom in steps, and two presses that follow each other count both.
-  const { x: near } = await plot.at(-2 * 1.3 ** 2, 0);
-  await plot.button("Zoom in").dblclick();
-  await expect.poll(async () => Math.abs((await across()) - near)).toBeLessThan(1);
+  await swipe();
+  await page.keyboard.press("Shift");
+  const there = await across();
+  await page.waitForTimeout(250);
+  expect(await across(), "a key ends it").toBe(there);
+  await plot.button("Back to the start view").tap();
+  await page.waitForTimeout(400);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await swipe();
   const last = await across();

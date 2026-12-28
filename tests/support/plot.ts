@@ -60,6 +60,15 @@ export function plotting(page: Page, { paused = false } = {}) {
       await plot.move(...to, 8);
       await page.mouse.up();
     },
+    /** One finger or two on the canvas, through places on the plot. Without `up` they stay on it. */
+    async fingers(ways: [from: [number, number], to: [number, number]][], { steps = 5, up = true } = {}) {
+      const cdp = await page.context().newCDPSession(page);
+      const ends = await Promise.all(ways.map(async ([a, b]) => [await plot.at(...a), await plot.at(...b)]));
+      const send = (type: string, share?: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: share === undefined ? [] : ends.map(([a, b], id) => ({ id, x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share })) } as never);
+      await send("touchStart", 0);
+      for (let s = 1; s <= steps; s++) await send("touchMove", s / steps);
+      if (up) await send("touchEnd");
+    },
     /** The colours on the canvas that aren't its paper or its grid, as "#rrggbb", most of them first. */
     colors: () =>
       plot.canvas.evaluate((el) => {

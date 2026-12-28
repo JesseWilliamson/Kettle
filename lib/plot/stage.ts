@@ -9,7 +9,7 @@ import { holds, layersOf, paintPlot, type Layer } from "./paint";
 import { onPicture } from "./pictures";
 import { nearLine, nearPoint, onGraph, traced } from "./near";
 import type { Pad } from "./pad";
-import type { Span } from "./state";
+import type { Plot, Span } from "./state";
 import { NOTCH, wheelOf } from "./wheel";
 import { across, down, kept, logsOf, numberAt, panned, shown, unitsAt, viewOf, zoomed, type Shown, type Sides, type Size } from "./view";
 
@@ -143,12 +143,14 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   type Pace = Point & { time: number; vx: number; vy: number; far: number };
   const pace = (p: Point, e: Event): Pace => ({ ...p, time: e.timeStamp, vx: 0, vy: 0, far: 0 });
   type Doing =
-    | { do: "pan"; from: Shown; X: number; Y: number; moved: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean; /** The row whose action a click here does. */ click?: string }
+    | { do: "pan"; from: Shown; /** As it is kept, to go back to. */ view: Plot["view"]; X: number; Y: number; moved: boolean; waits: boolean; pace: Pace; only?: "x" | "y"; stretch?: boolean; /** The row whose action a click here does. */ click?: string }
     | { do: "pinch"; from: Shown; X: number; Y: number; apart: number }
-    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; picture?: boolean }
+    | { do: "drag"; row: string; dx: number; dy: number; x: number; y: number; /** Of a table: its column and line. */ cell?: [column: number, line: number]; from: Point; moved?: boolean; waits: boolean; picture?: boolean }
     | { do: "trace"; on: Layer }
     | { do: "hold" };
   let doing: Doing | undefined;
+  /** What moves less than this is a click. What `waits` does nothing until then, and all else goes with the first pixel: a finger is never quite still, and something that a click is for shouldn't shake. */
+  const CLICK = 4;
   const at = (e: { clientX: number; clientY: number }): Point => {
     const box = canvas.getBoundingClientRect();
     return { X: e.clientX - box.left, Y: e.clientY - box.top };
@@ -234,23 +236,23 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     if (down_.size > 2) return;
     const s = now();
-    const pan = () => void (doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), stretch: e.shiftKey });
-    if (e.shiftKey) return pan();
     const touch = e.pointerType !== "mouse";
+    const pan = (more: { stretch?: boolean; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
+    if (e.shiftKey) return pan({ stretch: true });
     const { point, spot, fixed, line } = under(p, touch);
     const click = point ? undefined : clicks(p, touch);
     const picture = point || click ? undefined : pictured(p);
-    if (click) doing = { do: "pan", from: s, ...p, moved: false, pace: pace(p, e), click };
+    if (click) pan({ click });
     else if (picture && !spot && !fixed && !line && picture.shape.as === "picture") {
       const [[x0, y0], [x1, y1]] = picture.shape.at;
       const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
-      doing = { do: "drag", row: picture.row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, picture: true };
+      doing = { do: "drag", row: picture.row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, waits: true, picture: true };
       pad.settle();
     } else if (point) {
       const { x, y, row, layer } = point;
       const { column } = layer.shape;
       const line = column === undefined ? undefined : store.getState().readings[row]?.lines?.[column]?.[point.point ?? 0];
-      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, ...(line === undefined ? {} : { cell: [column!, line] }) };
+      doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, waits: touch || !!store.getState().readings[row]?.click, ...(line === undefined ? {} : { cell: [column!, line] }) };
       pad.settle();
       pad.lead(row);
       put({ x, y, row, color: layer.look.color });
@@ -283,8 +285,9 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     if (doing.do === "pan") {
       const [dx, dy] = [p.X - doing.X, p.Y - doing.Y];
-      if (!doing.moved && Math.hypot(dx, dy) < 4) return;
-      if (!doing.moved) {
+      const far = Math.hypot(dx, dy) >= CLICK;
+      if (!doing.moved && !far && (doing.waits || doing.stretch)) return;
+      if (!doing.moved && far) {
         doing.moved = true;
         doing.only = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
         cursor();
@@ -304,13 +307,13 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing.do === "drag") {
       const s = now();
       const { cell, row } = doing;
-      // A press that hardly moves is a click.
-      if (!doing.moved && Math.hypot(p.X - doing.from.X, p.Y - doing.from.Y) < 4) return;
+      if (!doing.moved && doing.waits && Math.hypot(p.X - doing.from.X, p.Y - doing.from.Y) < CLICK) return;
       doing.moved = true;
       const [x, y] = unitsAt(s, p.X + doing.dx, p.Y + doing.dy);
       const free = cell ? pad.freeIn(row, cell[0]) : (store.getState().readings[row]?.moves?.by.map(canMove) ?? []);
       if (!free.some(Boolean)) return;
-      const to = { x: free[0] ? snap(x, "x", s.px) : doing.x, y: free[1] ? snap(y, "y", s.py) : doing.y };
+      // Along an axis that the pointer hasn't gone, the number stays as it was typed.
+      const to = { x: free[0] && p.X !== doing.from.X ? snap(x, "x", s.px) : doing.x, y: free[1] && p.Y !== doing.from.Y ? snap(y, "y", s.py) : doing.y };
       const [atX, atY] = [numberAt(logs().x, to.x), numberAt(logs().y, to.y)];
       if (cell) pad.dragCell(row, ...cell, atX, atY);
       else pad.drag(row, atX, atY);
@@ -322,19 +325,22 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     if (doing?.do === "pinch" && down_.size) {
       // The finger that is left goes on moving it.
       const [p] = down_.values();
-      doing = { do: "pan", from: now(), ...p, moved: true, pace: pace(p, e) };
+      doing = { do: "pan", from: now(), view: plot().view, ...p, moved: true, waits: true, pace: pace(p, e) };
       return;
     }
+    // A click that shook a little leaves the paper where it was, to the last digit: at home it is still at home.
+    if (doing?.do === "pan" && !doing.moved && doing.view !== plot().view) pad.look({ view: doing.view });
     if (doing?.do === "pan" && !doing.moved && e.type === "pointerup") {
       put();
       if (doing.click) pad.act(doing.click, "click");
       else pad.lead(undefined);
     }
     if (doing?.do === "drag" && !doing.moved && e.type === "pointerup" && store.getState().readings[doing.row]?.click) pad.act(doing.row, "click");
-    if (doing?.do === "pan" && doing.moved && !doing.stretch && e.type === "pointerup" && !still.matches) {
+    // With a mouse it stays where it is let go. A finger that flicks it means more than that.
+    if (doing?.do === "pan" && doing.moved && !doing.stretch && e.type === "pointerup" && e.pointerType !== "mouse" && !still.matches) {
       const { time, far, ...speed } = doing.pace;
       if (far >= SHORT && e.timeStamp - time < HELD_MS) {
-        ({ vx, vy } = flick(speed.vx, speed.vy, e.pointerType !== "mouse", size.w, size.h));
+        ({ vx, vy } = flick(speed.vx, speed.vy, true, size.w, size.h));
         if (coasts(vx, vy)) go();
       }
     }
