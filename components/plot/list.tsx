@@ -42,6 +42,10 @@ export function List() {
   const alone = rows.length === 1 && rows[0].kind === "maths" && isEmptyRow(rows[0]);
   const last = rows.at(-1)!;
   const shown = useMemo(() => listed(rows), [rows]);
+  useEffect(() => {
+    pad.reveal = (id) => [...root.current!.children].find((c) => c instanceof HTMLElement && c.dataset.row === id)?.scrollIntoView({ block: "nearest" });
+    return () => void (pad.reveal = undefined);
+  }, [pad]);
   const number = useMemo(() => new Map(rows.map((r, i) => [r.id, i + 1])), [rows]);
 
   /** Moves a row, or a folder with what is in it, by what is at its left. A press that goes nowhere is a click there. */

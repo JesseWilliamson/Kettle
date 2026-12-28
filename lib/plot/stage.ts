@@ -26,7 +26,7 @@ type Mark = {
   /** Worth knowing, and exact: parts of π are written as such. */
   spot?: boolean;
 };
-export type Readout = { X: number; Y: number; text: string };
+export type Readout = { X: number; Y: number; text: string; /** Whether the line it is on goes up at its left and at its right: there is room below it then. */ rises?: [left: boolean, right: boolean] };
 
 /** How near counts as on it, for a mouse and for a finger. */
 const NEAR = { point: [13, 24], spot: [13, 24], line: [8, 18], /** Of 0, 0, for the wheel. */ zero: 50 };
@@ -80,6 +80,20 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const at = shape?.as === "points" ? shape.at[n] : undefined;
     return at && { ...m, x: at[0], y: at[1] };
   }
+  /** On which side of a place the line is above it, about as far away as a label reaches. */
+  function rises(m: Mark, s: Shown): Readout["rises"] {
+    // Below is where the hand is.
+    if (m.point || touched) return;
+    const line = nearLine(layers, s, across(s, m.x), down(s, m.y), 4, m.row);
+    if (!line) return;
+    const { shape } = line.layer;
+    if (shape.as === "line" && shape.graph?.across === "x") {
+      const above = (side: number) => (onGraph(line.layer, m.x + side * 30 * s.px)?.y ?? m.y) > m.y + 2 * s.py;
+      return [above(-1), above(1)];
+    }
+    const [dx, dy] = line.way;
+    return [dx * dy > 0, dx * dy < 0];
+  }
   /** Whether both are at the same point of a row, or else at the same place. */
   function alike(a: Mark, b: Mark) {
     if (a.point && b.point) return a.row === b.row && a.point.n === b.point.n && a.point.column === b.point.column;
@@ -102,7 +116,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     const s = now();
     context.setTransform(scale, 0, 0, scale, 0, 0);
     paintPlot(context, { shown: s, covered, settings, layers, lead, spots: spots(), marks: marks.filter((m) => !m.point), loose: loose(), held: held?.point && { row: held.row, ...held.point }, edged: true });
-    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m, s) })).filter(({ X, Y }) => Number.isFinite(X + Y));
+    const read = (all: readonly Mark[]) => all.map((m): Readout => ({ X: across(s, m.x), Y: down(s, m.y), text: said(m, s), rises: rises(m, s) })).filter(({ X, Y }) => Number.isFinite(X + Y));
     const last = marks.findLast((m) => latest && alike(m, latest));
     on.read(read(last ? [last] : [])[0], read(marks.filter((m) => m !== last)));
   }
@@ -144,6 +158,11 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     opened = opened.filter((o) => !alike(o, m));
     shut = m;
     put();
+  }
+  /** In hand, with its row in sight. */
+  function take(row: string) {
+    pad.lead(row);
+    pad.reveal?.(row);
   }
   /** Nothing is read off any more, and nothing is in hand. */
   function clear() {
@@ -217,6 +236,8 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     | { do: "trace"; on: Layer }
     | { do: "hold"; from: Point; /** It was open: a click closes it. */ open?: Mark };
   let doing: Doing | undefined;
+  /** The last press was that of a finger. */
+  let touched = false;
   /** Where the mouse is on the canvas. */
   let pointer: Point | undefined;
   /** What moves less than this is a click. What `waits` does nothing until then, and all else goes with the first pixel: a finger is never quite still, and something that a click is for shouldn't shake. */
@@ -329,7 +350,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     }
     if (down_.size > 2) return;
     const s = now();
-    const touch = e.pointerType !== "mouse";
+    const touch = (touched = e.pointerType !== "mouse");
     const pan = (more: { stretch?: Axes; click?: string } = {}) => void (doing = { do: "pan", from: s, view: plot().view, ...p, moved: false, waits: touch || !!more.click, pace: pace(p, e), ...more });
     if (e.shiftKey) {
       pan({ stretch: axesAt(s, covered, p) });
@@ -350,16 +371,16 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
       const line = column === undefined ? undefined : store.getState().readings[row]?.lines?.[column]?.[point.point ?? 0];
       doing = { do: "drag", row, dx: across(s, x) - p.X, dy: down(s, y) - p.Y, x, y, from: p, waits: touch || !!store.getState().readings[row]?.click, mark: markOf(point), ...(line === undefined ? {} : { cell: [column!, line] }) };
       pad.settle();
-      pad.lead(row);
+      take(row);
       put(markOf(point), !touch);
       hold(markOf(point));
     } else if (known) {
       doing = { do: "hold", from: p, open: isOpen(known) ? known : undefined };
-      pad.lead(known.row);
+      take(known.row);
       openAt(known);
     } else if (line) {
       doing = { do: "trace", on: line.layer };
-      pad.lead(line.row);
+      take(line.row);
       follow(line.layer, p.X, p.Y);
     } else pan();
     cursor();

@@ -22,11 +22,12 @@ function useReadout() {
   const more = useRef<HTMLDivElement>(null);
   const write = (covered: Sides) => (last?: Readout, others: readonly Readout[] = []) => {
     if (!label.current || !more.current) return;
-    const { clientWidth: most } = label.current.parentElement!;
-    set(label.current, last, covered, most);
+    const { clientWidth, clientHeight } = label.current.parentElement!;
+    const [top, right, bottom] = [covered.top + 4, clientWidth - 8, clientHeight - covered.bottom - 4];
+    set(label.current, last, top, right, bottom);
     // They move with every frame, so React has no part in them.
     for (let i = more.current.childElementCount; i < others.length; i++) more.current.append(Object.assign(document.createElement("div"), { role: "note", className: LABEL + " z-1" }));
-    [...more.current.children].forEach((el, i) => set(el as HTMLElement, others[i], covered, most));
+    [...more.current.children].forEach((el, i) => set(el as HTMLElement, others[i], top, right, bottom));
   };
   const element = (
     <>
@@ -36,15 +37,18 @@ function useReadout() {
   );
   return { write, element };
 }
-function set(el: HTMLElement, at: Readout | undefined, covered: Sides, most: number) {
+/** Beside its place and off the line, between these edges. */
+function set(el: HTMLElement, at: Readout | undefined, top: number, right: number, bottom: number) {
   el.hidden = !at;
   if (!at) return;
   if (el.textContent !== at.text) el.textContent = at.text;
   const { offsetWidth: w, offsetHeight: h } = el;
-  const beside = at.X + 12 + w > most - 8 ? at.X - 12 - w : at.X + 12;
+  const before = at.X + 12 + w > right;
+  const beside = before ? at.X - 12 - w : at.X + 12;
   // Out of sight together with its place, where a screen reader still finds it.
   const x = at.X < 0 ? beside : Math.max(8, beside);
-  const y = at.Y - h - 10 < covered.top + 4 ? at.Y + 14 : at.Y - h - 10;
+  const below = at.Y - h - 10 < top || (at.rises?.[before ? 0 : 1] && at.Y + 14 + h < bottom);
+  const y = below ? at.Y + 14 : at.Y - h - 10;
   el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
 }
 

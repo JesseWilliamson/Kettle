@@ -201,6 +201,26 @@ test("a point that can be moved fills under the pointer, and the cursor says whi
   await expect(plot.labels).toHaveCount(0);
 });
 
+test("what is read off keeps off the curve, whose row comes into sight", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("y=x", "y=2-x", "a=1", "b=1", "c=1", "d=1", "k=1", "m=1", "n=1");
+  await plot.shows(DARK.red);
+  await expect(plot.row(0)).not.toBeInViewport();
+  /** Whether it is below the place that is pressed. */
+  const below = async (x: number, y: number) => {
+    await plot.move(x, y);
+    await page.mouse.down();
+    await expect(plot.readout).toHaveText(`(${x}, ${y})`.replace("-", "−"));
+    const [label, at] = [(await plot.readout.boundingBox())!, await plot.at(x, y)];
+    await page.mouse.up();
+    return label.y > at.y;
+  };
+  expect(await below(4, 4), "where it rises").toBe(true);
+  await expect(plot.row(0)).toBeInViewport({ ratio: 1 });
+  expect(await below(-2, 4), "where it falls").toBe(false);
+  await expect(plot.row(1)).toBeInViewport({ ratio: 1 });
+});
+
 test("from near, two places that differ read differently", async ({ open }) => {
   const { page, plot } = await start(open);
   // It goes from corner to corner once x runs over a hundredth.
