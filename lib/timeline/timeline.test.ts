@@ -59,9 +59,16 @@ test("the board: what is new, moved, rewritten and gone, with what it was", () =
   watch.know(ink);
   expect(watch.see([...ink, { ...text, text: "", originalText: "" }], 5), "an empty box is nothing yet").toEqual([]);
   expect(watch.see([...ink, text], 6)).toEqual([{ at: 6, on: "board", do: "add", ids: ["t"] }]);
-  expect(watch.see([...ink, { ...text, x: 9, version: 2 }], 7)).toEqual([{ at: 7, on: "board", do: "move", ids: ["t"] }]);
+  expect(watch.see([...ink, { ...text, x: 9, version: 2 }], 7)).toEqual([{ at: 7, on: "board", do: "move", ids: ["t"], place: [0, 200] }]);
   expect(watch.see([...ink, { ...text, x: 9, version: 3, text: "new", originalText: "new" }], 8)).toEqual([{ at: 8, on: "board", do: "change", ids: ["t"], was: "“old”" }]);
   expect(watch.see([{ ...ink[0], isDeleted: true, version: 2 }], 9)).toEqual([{ at: 9, on: "board", do: "remove", ids: [...ink.map((e) => e.id), "t"], was: "handwriting, “new”" }]);
+});
+
+test("somebody who looks around for a while leaves the last few places", () => {
+  note(key, { at: 1000, on: "plot", do: "add", ids: ["r"] });
+  for (let i = 1; i <= 50; i++) note(key, { at: i * 5000, on: "plot", do: "change", ids: ["view"], was: "x " + i, now: "x " + (i + 1) }, true);
+  const { changes } = takeTimeline(key).timeline!;
+  expect(changes!.map((c) => c.now)).toEqual([undefined, ...[44, 45, 46, 47, 48, 49, 50, 51].map((i) => "x " + i)]);
 });
 
 test("an action that runs changes two rows by turns, which is two changes", () => {
@@ -78,14 +85,15 @@ test("a picture on the calculator is told by its name, never by its data", () =>
   expect(JSON.stringify(told)).not.toContain("base64");
 });
 
-test("the calculator: rows, and not what it shows of them", () => {
+test("the calculator: rows, and what it shows of them once there are some", () => {
   const plot = emptyPlot();
   const row = maths("y=x^2");
   const one = { ...plot, rows: [...plot.rows, row] };
   expect(plotChanges(plot, one, 1)).toEqual([{ at: 1, on: "plot", do: "add", ids: [row.id] }]);
-  expect(plotChanges(one, { ...one, view: { ...one.view, x: [0, 1] } }, 2)).toEqual([]);
+  expect(plotChanges(plot, { ...plot, view: { ...one.view, x: [0, 1] } }, 2)).toEqual([]);
+  expect(plotChanges(one, { ...one, view: { ...one.view, x: [0, 1] } }, 2)).toEqual([{ at: 2, on: "plot", do: "change", ids: ["view"], was: "x −10 to 10, y −10 to 10", now: "x 0 to 1, y −10 to 10" }]);
   const two = { ...one, rows: [...plot.rows, { ...row, latex: "y=x^3" }] };
-  expect(plotChanges(one, two, 3)).toEqual([{ at: 3, on: "plot", do: "change", ids: [row.id], was: "$y=x^2$" }]);
+  expect(plotChanges(one, two, 3)).toEqual([{ at: 3, on: "plot", do: "change", ids: [row.id], was: "$y=x^2$", now: "$y=x^3$" }]);
   expect(plotChanges(two, { ...two, rows: [{ ...row, latex: "" }] }, 4)).toEqual([{ at: 4, on: "plot", do: "remove", ids: [row.id], was: "$y=x^3$" }]);
   expect(plotChanges(two, plot, 5)).toEqual([{ at: 5, on: "plot", do: "remove", ids: [row.id], was: "$y=x^3$" }]);
   // What is gone with a change; typing the rest of a formula takes nothing away.

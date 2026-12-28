@@ -53,12 +53,12 @@ export function describeMoments(input: Input): Block[] {
     if (words.length) out.push(text(quote("said", words.map((w) => w.text).join(" "))));
   };
   let last: string | undefined;
-  moments.forEach(({ at, on, lost, part, image }, i) => {
+  moments.forEach(({ at, on, lost, moved, part, image }, i) => {
     speak(at);
     const here = placed && part ? place(part) : "";
     const where = on === "plot" ? "the calculator" : here && here === last ? "the same part of the whiteboard" : `the whiteboard${here && " " + here}`;
     if (on === "board") last = here;
-    out.push(text(`${clock(at)} Picture ${i + 1}, ${where}${lost ? ", just before they erased or changed something in it" : ""}:`), { type: "image", source: { type: "base64", media_type: "image/png", data: image } });
+    out.push(text(`${clock(at)} Picture ${i + 1}, ${where}${lost ? ", just before they erased or changed something in it" : moved ? `, just before they moved ${on === "plot" ? "the view" : "something in it"}` : ""}:`), { type: "image", source: { type: "base64", media_type: "image/png", data: image } });
   });
   speak();
   return [...out, text("End of the pictures. How it looks now is in the message before them, which is the one to answer.")];

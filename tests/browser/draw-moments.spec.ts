@@ -132,6 +132,61 @@ test("the calculator, as it was", async ({ open }) => {
   expect(db.turns[0].moments[0]).not.toHaveProperty("part");
 });
 
+test("a slider on its way up: how it was before, and where it stopped", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const plot = plotting(page);
+  await plot.open();
+  await plot.type("y=x^2-4x+c", "c=1");
+  const slider = page.getByRole("slider", { name: "c" });
+  await slider.waitFor();
+  await voice(page).mic.click();
+  await voice(page).finish.waitFor();
+  await page.waitForTimeout(1500);
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const go = (from: number, to: number) => page.mouse.move(x + 8 + ((to + 10) / 20) * (width - 16), y + height / 2, { steps: Math.round((to - from) * 10) });
+  await go(1, 1);
+  await page.mouse.down();
+  await go(1, 4);
+  await say(page, "now it touches the axis");
+  await page.waitForTimeout(1500);
+  await go(4, 8);
+  await page.mouse.up();
+  await voice(page).finish.click();
+  await expect(ui.message).toHaveValue("now it touches the axis");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  const { timeline, moments } = db.turns[0];
+  // A pixel is about a tenth, so where it stopped isn't always the same to the digit.
+  const ways = timeline.changes.filter((c: any) => c.do === "change").map((c: any) => [c.was, c.now].map((text) => Math.round(Number(/^\$c=(.*)\$$/.exec(text)?.[1]))));
+  expect(ways).toEqual([[1, 4], [4, 8]]);
+  expect(moments.filter((m: any) => m.on === "plot" && m.lost)).toHaveLength(2);
+});
+
+test("what was dragged somewhere else is shown where it was", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.block();
+  await page.waitForTimeout(1500);
+  await voice(page).mic.click();
+  await voice(page).finish.waitFor();
+  await pad.tool("Select").click();
+  // By its left side.
+  await pad.stroke([[0.35, 0.51], [0.15, 0.51]], 12);
+  await page.waitForTimeout(500);
+  await say(page, "does it still balance here");
+  await voice(page).finish.click();
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  const { timeline, moments } = db.turns[0];
+  expect(timeline.changes.map((c: any) => [c.do, c.ids.length, !!c.place])).toEqual([["add", 2, false], ["move", 1, true]]);
+  const [before, ...more] = moments.filter((m: any) => m.moved);
+  expect(more).toEqual([]);
+  const left = timeline.changes[1].place[0];
+  expect(Math.min(...(await ink(page, before))), "it stands where it was").toBeGreaterThan(left - 10);
+  expect(before.part[0], "and there is room for where it went").toBeLessThan(left - 60);
+});
+
 for (const [name, prepare] of Object.entries({
   "it is off": (db: any) => (db.moments = "off"),
   "nobody knows whether it is": (db: any) => (db.fail["/v2/moments"] = { status: 500, error: "Try again." }),

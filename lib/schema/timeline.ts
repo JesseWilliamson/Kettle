@@ -13,14 +13,19 @@ export const Change = z.object({
   on: z.enum(["board", "plot"]),
   /** "read": what a small model made of the handwriting that came until then. */
   do: z.enum(["add", "change", "move", "remove", "point", "read"]),
-  /** Elements of the board or rows of the calculator. */
+  /** Elements of the board or rows of the calculator, or VIEW or SETTINGS. */
   ids: z.array(id).max(400),
   /** What it was before it changed or went, or what was read. */
   was: z.string().max(400).optional(),
-  /** Where the pointer was, in the units of the board or the calculator. */
+  /** What it had become when the change ended, on the calculator. */
+  now: z.string().max(400).optional(),
+  /** Where the pointer was, or a thing before it was moved, in the units of the board or the calculator. */
   place: z.tuple([z.number(), z.number()]).optional(),
 });
 export type Change = z.infer<typeof Change>;
+/** What of the calculator isn't a row: the part it shows, and degrees, axes and the like. */
+export const VIEW = "view";
+export const SETTINGS = "settings";
 /** A word, or a few, and when it began. */
 export const Word = z.object({ text: z.string().max(200), at: At });
 export type Word = z.infer<typeof Word>;

@@ -7,6 +7,7 @@ import { around, grown, meets, type Box } from "@/lib/draw/place";
 import { isEmpty } from "@/lib/plot/state";
 import { MOST_SIDE, type Level } from "@/lib/schema/moments";
 import type { Word } from "@/lib/schema/timeline";
+import { plotChanges, rowsGone } from "./plot";
 import { REST_MS, thingsOn, type Look, type State } from "./states";
 
 /** The calculator takes a third of a second for one in 3D. */
@@ -26,6 +27,12 @@ export function between(a: Look, b: Look): string[] {
 /** When each sentence began: after a full stop, or after silence. */
 export const sentences = (said: readonly Word[]) => said.filter((w, i) => !i || /[.?!]$/.test(said[i - 1].text) || w.at - said[i - 1].at > 1_400).map((w) => w.at);
 
+/** It only got one thing more, or a formula was gone on with. A slider that moved is another plot. */
+function grew(a: State, b: State): boolean {
+  if (a.lost || a.moved || between(a, b).length > 1) return false;
+  return !a.plot || !b.plot || !rowsGone(a.plot, b.plot, plotChanges(a.plot, b.plot)).length;
+}
+
 type Found = { state: State; worth: number; value?: number };
 /**
  * The states to show, in order. The newest of each pad isn't among them, as it
@@ -41,15 +48,15 @@ export function choose(states: readonly State[], said: readonly Word[], level: L
     if (!now) continue;
     let last = own[0].at;
     const list = own.slice(0, -1).flatMap((state): Found[] => {
-      const { scene, plot, at, till, lost, seen } = state;
+      const { scene, plot, at, till, lost, moved, seen } = state;
       // The calculator would have to load what it needs for 3D.
       if (seen || !(scene?.length || (plot && !isEmpty(plot))) || (plot?.space && !now.plot?.space)) return [];
-      const worth = (lost ? 4 : 0) + (begins.some((t) => t >= at && t < till) ? 2 : 0) + (till - at >= REST_MS ? 1 : 0) + (till - last >= level.every ? 1 : 0);
+      const worth = (lost ? 4 : moved ? 2 : 0) + (begins.some((t) => t >= at && t < till) ? 2 : 0) + (till - at >= REST_MS ? 1 : 0) + (till - last >= level.every ? 1 : 0);
       if (worth) last = till;
       return worth ? [{ state, worth }] : [];
     });
     // Of two that hardly differ, the later one has all of the earlier, unless something was lost.
-    for (let i = list.length - 1; i >= 0; i--) if (!list[i].state.lost && between(list[i].state, list[i + 1]?.state ?? now).length < 2) list.splice(i, 1);
+    for (let i = list.length - 1; i >= 0; i--) if (grew(list[i].state, list[i + 1]?.state ?? now)) list.splice(i, 1);
     found.push(...list);
   }
   found.sort((a, b) => a.state.till - b.state.till);
@@ -114,7 +121,7 @@ export function shots(chosen: readonly State[], states: readonly State[], level:
   const worked = board.map((state, i) => {
     const before = board[i - 1] ?? own[0];
     const after = own[own.indexOf(state) + 1];
-    return new Set([...between(before, state), ...(state.lost && after ? between(state, after) : [])]);
+    return new Set([...between(before, state), ...((state.lost || state.moved) && after ? between(state, after) : [])]);
   });
   const ids = new Set(worked.flatMap((w) => [...w]));
   // Laid out once with every version of everything, since that takes a while on a full board.

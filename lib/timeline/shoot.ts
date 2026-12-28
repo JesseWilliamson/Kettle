@@ -89,12 +89,12 @@ export async function takeMoments(key: string, said: readonly Word[], out: Out =
   if (!list.every(ready)) await Promise.race([makeAll(list, 0), sleep(WAIT_MS)]);
   round++;
   let room = MOST_IMAGES;
-  const moments = list.flatMap(({ state: { on, till, lost, picture } }): Moment[] => {
+  const moments = list.flatMap(({ state: { on, till, lost, moved, picture } }): Moment[] => {
     // One of the same state that shows less is better than none.
     if (!picture || picture.image.length > Math.min(room, MOST_IMAGE)) return [];
     room -= picture.image.length;
     const { part, image } = picture;
-    return [{ at: Math.round(till), on, ...(lost ? { lost } : {}), ...(part ? { part: [part.x, part.y, part.w, part.h] as const } : {}), image }];
+    return [{ at: Math.round(till), on, ...(lost ? { lost } : moved ? { moved } : {}), ...(part ? { part: [part.x, part.y, part.w, part.h] as const } : {}), image }];
   });
   return moments.length ? moments : undefined;
 }
