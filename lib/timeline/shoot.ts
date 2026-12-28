@@ -2,9 +2,10 @@
 // whiteboard and the calculator meanwhile (states.ts), as moments.ts chooses them.
 // They are made one at a time, while the pen is up and the page has nothing else to
 // do, so that nothing stutters. A message hardly waits for them: what isn't ready
-// stays away.
+// stays away. A slider is held while somebody talks about it, and a picture between two
+// of its steps isn't noticed, so on the calculator only 3D waits until it is let go.
 import { api } from "@/lib/api";
-import { handsOff } from "@/lib/draw/hands";
+import { atCalculator, handsOff } from "@/lib/draw/hands";
 import { base64 } from "@/lib/draw/pack";
 import { smallPng } from "@/lib/draw/small-png";
 import { LEVELS, MOST_IMAGE, MOST_IMAGES, type Fidelity, type Moment } from "@/lib/schema/moments";
@@ -71,7 +72,8 @@ async function makeAll(list: readonly Shot[], lifted: number) {
   for (const shot of [...list].sort((a, b) => Number(!!b.state.lost) - Number(!!a.state.lost))) {
     if (ready(shot)) continue;
     await idle();
-    while (mine === round && handsOff() < (shot.state.plot?.space ? SOLID_MS : lifted)) await sleep(50);
+    const solid = shot.state.plot?.space;
+    while (mine === round && (solid || !atCalculator()) && handsOff() < (solid ? SOLID_MS : lifted)) await sleep(50);
     if (mine !== round) return;
     await make(shot);
   }
@@ -89,12 +91,12 @@ export async function takeMoments(key: string, said: readonly Word[], out: Out =
   if (!list.every(ready)) await Promise.race([makeAll(list, 0), sleep(WAIT_MS)]);
   round++;
   let room = MOST_IMAGES;
-  const moments = list.flatMap(({ state: { on, till, lost, picture } }): Moment[] => {
+  const moments = list.flatMap(({ state: { on, till, lost, moved, picture } }): Moment[] => {
     // One of the same state that shows less is better than none.
     if (!picture || picture.image.length > Math.min(room, MOST_IMAGE)) return [];
     room -= picture.image.length;
     const { part, image } = picture;
-    return [{ at: Math.round(till), on, ...(lost ? { lost } : {}), ...(part ? { part: [part.x, part.y, part.w, part.h] as const } : {}), image }];
+    return [{ at: Math.round(till), on, ...(lost ? { lost } : moved ? { moved } : {}), ...(part ? { part: [part.x, part.y, part.w, part.h] as const } : {}), image }];
   });
   return moments.length ? moments : undefined;
 }

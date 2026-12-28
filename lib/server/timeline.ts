@@ -4,7 +4,7 @@
 // page notes the changes (lib/timeline); names are those of the lists that the
 // teacher gets (whiteboard.ts, calculator.ts). See cloud/TEACHER.md.
 import { itemsOf, nameOf, Thing } from "@/lib/draw/board";
-import { Timeline, type Change, type Word } from "@/lib/schema/timeline";
+import { SETTINGS, Timeline, VIEW, type Change, type Word } from "@/lib/schema/timeline";
 import { written } from "@/lib/plot/numbers";
 import type { ChatFeature } from "./ai";
 import { Invalid } from "./errors";
@@ -21,6 +21,7 @@ A <timeline> with a message lists what the user did on the whiteboard and the gr
 
 - Use it to know what "this", "here" and "that one" mean: what they drew, changed or had the pointer on while they said it. The pointer may also just have rested there, so it only counts together with the words.
 - The order shows how they worked: what they wrote first, where they stopped, what they took back. Mention it only when it helps them.
+- A slider has a line for each way it went, "changed row 2 from $c=1$ to $c=4$", so where one ends it stopped for a moment or turned back.
 - "read by an assistant as" is how a small model read their handwriting just then. It can be wrong. The picture decides: check there before you say that something is right or wrong, and ask when the picture leaves it open. "couldn't be read" means the same.
 - After words that were said there may be pictures of the whiteboard and the calculator from while they worked, in order, each after what they had said by then. They show what stood there at that moment, so some of it may be gone or different now. Use them to understand what they meant and how they got there. What is there now is in the newest picture and the lists, and only there do names and places for use_whiteboard and use_calculator count.
 - What they erased or corrected themselves is no mistake to correct. Bring it up only when it helps them, for instance because a first idea shows what they are unsure about, and then say that it was there before: "you first had + 2 there".
@@ -63,7 +64,8 @@ function namesOf(input: Input) {
       });
       return names.join(", ");
     },
-    plot: (ids: readonly string[]) => ids.flatMap((id) => (rows.includes(id) ? [`row ${rows.indexOf(id) + 1}`] : [])).join(", "),
+    plot: (ids: readonly string[]) => ids.flatMap((id) => (rows.includes(id) ? [`row ${rows.indexOf(id) + 1}`] : id === VIEW ? ["the view"] : id === SETTINGS ? ["the settings"] : [])).join(", "),
+    framed: !!frame,
     typed: (ids: readonly string[]) => ids.every((id) => items[place.get(id)?.i ?? -1]?.kind === "text"),
     pixels: ([x, y]: readonly [number, number]) => (frame ? ` at (${Math.round((x - frame[0]) * frame[2])}, ${Math.round((y - frame[1]) * frame[2])})` : ""),
   };
@@ -73,14 +75,14 @@ function namesOf(input: Input) {
 function line(c: Change, names: ReturnType<typeof namesOf>): string | undefined {
   const board = c.on === "board";
   const what = board ? names.board(c.ids) : names.plot(c.ids);
-  const was = c.was ? ` (it was ${c.was})` : "";
+  const was = c.was ? (c.now ? ` from ${c.was} to ${c.now}` : ` (it was ${c.was})`) : "";
   switch (c.do) {
     case "add":
       return what ? `${board ? (names.typed(c.ids) ? "typed" : "drew") : "added"} ${what}` : `${board ? "drew" : "added"} something that is gone now`;
     case "change":
       return what ? `changed ${what}${was}` : undefined;
     case "move":
-      return what ? `moved ${what}` : undefined;
+      return what ? `moved ${what}${c.place && names.framed ? ", which was" + names.pixels(c.place) : ""}` : undefined;
     case "remove":
       return `deleted ${c.was ?? "something"}${board ? "" : " from the calculator"}`;
     case "point":
@@ -117,7 +119,7 @@ function linesOf({ changes = [], said = [] }: Timeline, input: Input) {
   const lines: { at: number; to?: number; text: string }[] = [];
   let words: Word[] = [];
   const speak = () => {
-    if (words.length) lines.push({ at: words[0].at, text: `said “${words.map((w) => w.text).join(" ")}”` });
+    if (words.length) lines.push({ at: words[0].at, to: words.at(-1)!.at, text: `said “${words.map((w) => w.text).join(" ")}”` });
     words = [];
   };
   const rest = [...said];

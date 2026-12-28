@@ -41,6 +41,8 @@ export const Moment = z.object({
   on: z.enum(["board", "plot"]),
   /** The next change took away or altered something in it. */
   lost: z.literal(true).optional(),
+  /** Or else it moved something in it, or the calculator's view. */
+  moved: z.literal(true).optional(),
   /** What it shows of the whiteboard, in the board's own units: x, y, width and height. */
   part: z.tuple([n, n, n.positive(), n.positive()]).optional(),
   /** A PNG in base64. */

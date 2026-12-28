@@ -34,6 +34,22 @@ test("words stand between what was done while they were said", () => {
   ]);
 });
 
+test("where a slider went, what the calculator showed, and from where a thing was moved", () => {
+  const change = (at: number, id: string, was: string, now: string): Change => ({ at: T + at, to: T + at + 2000, on: "plot", do: "change", ids: [id], was, now });
+  const lines = told({
+    changes: [change(0, "r2", "$c=1$", "$c=4$"), change(3000, "view", "x −10 to 10, y −8 to 8", "x −20 to 20, y −16 to 16"), change(6000, "settings", "radians", "degrees"), board(9000, "move", one.map((e) => e.id), { place: [116, 46] })],
+    said: say(0, "it goes up and up and now it touches the axis"),
+  });
+  expect(lines).toEqual([
+    "0:00 said “it”",
+    "0:00–0:02 changed row 2 from $c=1$ to $c=4$",
+    "0:00–0:03 said “goes up and up and now it touches the axis”",
+    "0:03–0:05 changed the view from x −10 to 10, y −8 to 8 to x −20 to 20, y −16 to 16",
+    "0:06–0:08 changed the settings from radians to degrees",
+    "0:09 moved b1, which was at (100, 50)",
+  ]);
+});
+
 test("strokes of one line are one, what is gone is named, and a reading that isn't sure says so", () => {
   const ids = two.map((e) => e.id);
   const lines = told({ changes: [...ids.map((id, i) => board(i * 1500, "add", [id])), board(20_000, "remove", ["x"], { was: "handwriting" }), board(20_000, "read", ["x"])] });

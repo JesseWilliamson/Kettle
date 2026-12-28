@@ -9,12 +9,12 @@ import { prepareMoments, setFidelity, takeMoments } from "./shoot";
 import { forgetStates, looksLike, showsAnother, stepped } from "./states";
 
 /** What is painted, how long that takes, and for how long the pen has been up. */
-const t = vi.hoisted(() => ({ painted: [] as string[], takes: 5, size: 3, off: 10_000, level: "usual" }));
+const t = vi.hoisted(() => ({ painted: [] as string[], takes: 5, size: 3, off: 10_000, plot: false, level: "usual" }));
 const paint = (what: string) => new Promise((done) => (t.painted.push(what), setTimeout(done, t.takes)));
 vi.mock("@/lib/draw/render", () => ({ paintPart: (scene: Mark[]) => paint("board of " + scene.length) }));
 vi.mock("@/lib/plot/render", () => ({ paintAlone: () => paint("plot") }));
 vi.mock("@/lib/draw/small-png", () => ({ smallPng: async () => new Uint8Array(t.size) }));
-vi.mock("@/lib/draw/hands", () => ({ handsOff: () => t.off }));
+vi.mock("@/lib/draw/hands", () => ({ handsOff: () => t.off, atCalculator: () => t.plot }));
 vi.mock("@/lib/api", () => ({ api: { moments: async () => ({ level: t.level }) } }));
 
 const key = "c_1/message";
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: T });
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("requestIdleCallback", (run: () => void) => setTimeout(run, 1));
-  Object.assign(t, { painted: [], takes: 5, size: 3, off: 10_000 });
+  Object.assign(t, { painted: [], takes: 5, size: 3, off: 10_000, plot: false });
   setFidelity("usual");
 });
 afterEach(() => {
@@ -94,6 +94,24 @@ test("nothing is painted while the pen is down, or between two strokes of a word
   prepareMoments(key, said);
   await vi.advanceTimersByTimeAsync(500);
   expect(t.painted.length).toBeGreaterThan(0);
+});
+
+test("on the calculator the slider may still be held, except in 3D", async () => {
+  const at = (latex: string, space = false) => ({ plot: { ...emptyPlot(), space, rows: [{ ...maths(latex), id: "r" }] } });
+  for (const space of [false, true]) {
+    Object.assign(t, { painted: [], off: -1, plot: true });
+    showsAnother(key, "plot", at("c=1", space));
+    stepped(key, "plot", at("c=2", space), { at: T + 4000, to: T + 4000, gone: ["r"] });
+    prepareMoments(key, said);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.painted).toEqual(space ? [] : ["plot"]);
+    expect(await taken(251)).toEqual(space ? undefined : [expect.objectContaining({ on: "plot", lost: true })]);
+  }
+  // On the whiteboard the pen goes first, whatever the picture shows.
+  Object.assign(t, { painted: [], plot: false });
+  showsAnother(key, "plot", at("c=1"));
+  stepped(key, "plot", at("c=2"), { at: T + 4000, to: T + 4000, gone: ["r"] });
+  expect(await taken(251)).toBeUndefined();
 });
 
 test("nothing is painted without words, when it is off, or while nobody knows whether it is", async () => {

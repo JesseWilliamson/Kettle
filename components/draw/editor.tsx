@@ -198,7 +198,8 @@ function keeper(draft: PadDraft | undefined, key: () => string, onHint: (hint: s
     const [at, to] = [begun, Date.now()];
     begun = 0;
     const changes = watch.see(scene(), at);
-    if (changes.length) stepped(key(), "board", { scene: scene() }, { at, to, gone: changes.flatMap((c) => (c.do === "remove" || c.do === "change" ? c.ids : [])) });
+    const idsOf = (...kinds: string[]) => changes.flatMap((c) => (kinds.includes(c.do) ? c.ids : []));
+    if (changes.length) stepped(key(), "board", { scene: scene() }, { at, to, gone: idsOf("remove", "change"), moved: idsOf("move") });
     for (const change of changes) {
       note(key(), { ...change, to });
       mayRead(key(), change, scene());

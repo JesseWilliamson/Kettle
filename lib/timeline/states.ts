@@ -8,7 +8,7 @@ import type { Box } from "@/lib/draw/place";
 import type { Plot } from "@/lib/plot/state";
 
 /** What was there so long has stood. Less is a slip of the pen, or the next letter. */
-const STOOD_MS = 1_000;
+export const STOOD_MS = 1_000;
 /** Nobody can have looked at less. */
 const SEEN_MS = 250;
 /** Somebody stopped to think or to talk. */
@@ -23,15 +23,17 @@ export type State = Look & {
   /** When it had come to look like this, and when the next change began. */
   at: number;
   till: number;
-  /** That change took away or altered something that had stood. */
+  /** That change took away or altered something that had stood, and wasn't part of taking back what went just before. */
   lost?: boolean;
+  /** Or else it moved something that had stood, or the calculator's view. */
+  moved?: boolean;
   /** The teacher has it already: it went with a message. */
   seen?: boolean;
   /** The last picture that was made of it. */
   picture?: { part?: Box; scale: number; image: string };
 };
-/** A change: when it began and ended, what is no longer there as it was, and what was altered without losing anything. */
-export type Step = { at: number; to: number; gone: readonly string[]; altered?: readonly string[] };
+/** A change: when it began and ended, what is no longer there as it was, what only moved, and what was altered without losing anything. */
+export type Step = { at: number; to: number; gone: readonly string[]; moved?: readonly string[]; altered?: readonly string[] };
 
 export const thingsOn = ({ scene, plot }: Look): readonly { id: string }[] => scene ?? plot?.rows ?? [];
 /** The same elements as before where nothing changed, and copies of the others, as the engine changes its own in place. */
@@ -51,6 +53,8 @@ export function createStates(on: Pad) {
   let states: State[] = [];
   /** Since when each thing is there as it is. */
   const since = new Map<string, number>();
+  /** The last step took something back. */
+  let taking = false;
 
   function begin(look: Look, seen = false, at = Date.now()) {
     states = [{ on, at, till: Infinity, ...shared(look), ...(seen ? { seen } : {}) }];
@@ -63,17 +67,24 @@ export function createStates(on: Pad) {
     if (last) states[states.length - 1] = { ...last, ...shared(look, last), picture: undefined };
     else begin(look, seen);
   }
-  function step(look: Look, { at, to, gone, altered = [] }: Step) {
+  function step(look: Look, { at, to, gone, moved = [], altered = [] }: Step) {
     const last = states.at(-1);
     if (!last) return begin(look, false, to);
+    const stood = (ids: readonly string[]) => ids.some((id) => at - (since.get(id) ?? 0) >= STOOD_MS);
+    const takes = stood(gone);
     last.till = at;
-    last.lost = gone.some((id) => at - (since.get(id) ?? 0) >= STOOD_MS);
+    // Undo pressed ten times is one act, and what counts is how it was before the first.
+    last.lost = takes && !(taking && at - last.at < STOOD_MS);
+    last.moved = !takes && stood(moved);
+    taking = takes;
     for (const { id } of thingsOn(look)) if (!since.has(id)) since.set(id, to);
     // Anew from now on: else each step of a slider would count, and each letter of a formula.
-    for (const id of [...gone, ...altered]) since.set(id, to);
+    for (const id of [...gone, ...moved, ...altered]) since.set(id, to);
     const next = shared(look, last);
-    if (at - last.at < SEEN_MS && !last.lost && states.length > 1) states.pop();
-    states.push({ on, at: to, till: Infinity, ...next });
+    const glimpse = at - last.at < SEEN_MS && !last.lost && !last.moved && states.length > 1;
+    if (glimpse) states.pop();
+    // While a slider is dragged one stays every quarter of a second, for what is said meanwhile.
+    states.push({ on, at: glimpse && on === "plot" ? last.at : to, till: Infinity, ...next });
     if (states.length <= MOST_STATES) return;
     const least = states.findIndex((s, i) => i && !s.lost && s.till - s.at < REST_MS);
     states.splice(least < 0 ? 1 : least, 1);

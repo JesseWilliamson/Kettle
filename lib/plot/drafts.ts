@@ -2,6 +2,7 @@
 // and beside them. A plot isn't used up by sending it, since people go on
 // exploring: it stays on the pad, marked as sent, and goes again once it has changed.
 import { preferences } from "@/lib/account";
+import { VIEW } from "@/lib/schema/timeline";
 import { note } from "@/lib/timeline/log";
 import { plotChanges, rowsGone } from "@/lib/timeline/plot";
 import { looksLike, showsAnother, stepped } from "@/lib/timeline/states";
@@ -59,8 +60,10 @@ export const plots = {
     const byTeacher = teaching?.key === key && performance.now() < teaching.until;
     const was = before?.plot ?? draft?.plot;
     const changes = byTeacher ? [] : plotChanges(was, plot);
-    changes.forEach((change) => note(key, change));
-    if (changes.length) stepped(key, "plot", { plot }, { at: changes[0].at, to: changes[0].at, gone: rowsGone(was, plot, changes), altered: changes.flatMap((c) => c.ids) });
+    const gone = rowsGone(was, plot, changes);
+    const altered = changes.flatMap((c) => c.ids);
+    changes.forEach((change) => note(key, change, change.ids[0] === VIEW || gone.includes(change.ids[0])));
+    if (changes.length) stepped(key, "plot", { plot }, { at: changes[0].at, to: changes[0].at, gone, altered, moved: altered.filter((id) => id === VIEW) });
     else looksLike(key, "plot", { plot });
     const now = before ?? { key, plot };
     now.plot = plot;

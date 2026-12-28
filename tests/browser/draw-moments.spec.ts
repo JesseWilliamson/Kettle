@@ -132,6 +132,84 @@ test("the calculator, as it was", async ({ open }) => {
   expect(db.turns[0].moments[0]).not.toHaveProperty("part");
 });
 
+/** The calculator with a slider for `c`, and its handle from one number to another. */
+async function sliding(page: Page) {
+  const plot = plotting(page);
+  await plot.open();
+  await plot.type("y=x^2-4x+c", "c=1");
+  const slider = page.getByRole("slider", { name: "c" });
+  await slider.waitFor();
+  await page.waitForTimeout(1500);
+  return async (from: number, to: number) => {
+    const { x, y, width, height } = (await slider.boundingBox())!;
+    await page.mouse.move(x + 8 + ((to + 10) / 20) * (width - 16), y + height / 2, { steps: Math.round((to - from) * 10) || 1 });
+  };
+}
+
+test("a slider that is held while they talk is shown where it stopped, though it goes on", async ({ open }) => {
+  const { page, db } = await listening(open);
+  const go = await sliding(page);
+  await go(1, 1);
+  await page.mouse.down();
+  await go(1, 4);
+  await say(page, "now it touches the axis");
+  await page.waitForTimeout(1200);
+  for (let to = 4; !db.turns.length && to < 200; to++) {
+    await go(4, 6 + (to % 3));
+    await page.waitForTimeout(100);
+  }
+  await page.mouse.up();
+  expect(db.turns[0].moments.filter((m: any) => m.on === "plot" && m.lost)).toHaveLength(2);
+});
+
+test("a slider on its way up: how it was before, and where it stopped", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const go = await sliding(page);
+  await voice(page).mic.click();
+  await voice(page).finish.waitFor();
+  await go(1, 1);
+  await page.mouse.down();
+  await go(1, 4);
+  await say(page, "now it touches the axis");
+  await page.waitForTimeout(1500);
+  await go(4, 8);
+  await page.mouse.up();
+  await voice(page).finish.click();
+  await expect(ui.message).toHaveValue("now it touches the axis");
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  const { timeline, moments } = db.turns[0];
+  // A pixel is about a tenth, so where it stopped isn't always the same to the digit.
+  const ways = timeline.changes.filter((c: any) => c.do === "change").map((c: any) => [c.was, c.now].map((text) => Math.round(Number(/^\$c=(.*)\$$/.exec(text)?.[1]))));
+  expect(ways).toEqual([[1, 4], [4, 8]]);
+  expect(moments.filter((m: any) => m.on === "plot" && m.lost)).toHaveLength(2);
+});
+
+test("what was dragged somewhere else is shown where it was", async ({ open }) => {
+  const { page, ui, db } = await open(start);
+  const pad = drawing(page);
+  await pad.ready();
+  await pad.block();
+  await page.waitForTimeout(1500);
+  await voice(page).mic.click();
+  await voice(page).finish.waitFor();
+  await pad.tool("Select").click();
+  // By its left side.
+  await pad.stroke([[0.35, 0.51], [0.15, 0.51]], 12);
+  await page.waitForTimeout(500);
+  await say(page, "does it still balance here");
+  await voice(page).finish.click();
+  await ui.message.press("Enter");
+  await expect.poll(() => db.turns.length).toBe(1);
+  const { timeline, moments } = db.turns[0];
+  expect(timeline.changes.map((c: any) => [c.do, c.ids.length, !!c.place])).toEqual([["add", 2, false], ["move", 1, true]]);
+  const [before, ...more] = moments.filter((m: any) => m.moved);
+  expect(more).toEqual([]);
+  const left = timeline.changes[1].place[0];
+  expect(Math.min(...(await ink(page, before))), "it stands where it was").toBeGreaterThan(left - 10);
+  expect(before.part[0], "and there is room for where it went").toBeLessThan(left - 60);
+});
+
 for (const [name, prepare] of Object.entries({
   "it is off": (db: any) => (db.moments = "off"),
   "nobody knows whether it is": (db: any) => (db.fail["/v2/moments"] = { status: 500, error: "Try again." }),
@@ -360,11 +438,11 @@ test("how much goes along is chosen with the keyboard, and stays", async ({ open
   const right = () => page.keyboard.press("ArrowRight", { delay: 50 });
   await right();
   await expect(level("Detailed")).toBeChecked();
-  await page.getByText("Up to 16 sharper pictures with a message").waitFor();
+  await page.getByText("Up to 16 pictures with a message").waitFor();
   await expect.poll(() => db.moments).toBe("detailed");
   await right();
   await expect(level("Off")).toBeChecked();
-  await page.getByText("The teacher sees only the finished whiteboard and calculator.").waitFor();
+  await page.getByText("No pictures. A short list of what you changed, and when, still goes to the teacher.").waitFor();
   await expect.poll(() => db.moments).toBe("off");
   db.fail["/v2/moments"] = { status: 503, error: "Try again in a moment." };
   await level("A few").click();

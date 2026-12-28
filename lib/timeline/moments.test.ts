@@ -103,6 +103,71 @@ test("a long time at work stays within the limits, and what was taken back wins"
   }
 });
 
+test("what Settings says that a minute of work and a full board cost is what they cost", () => {
+  for (const [lines, wrong, most] of [[8, 4, { few: 500, usual: 1100, detailed: 1900 }], [25, 3, { few: 1200, usual: 3100, detailed: 11_000 }]] as const) {
+    const work = atWork();
+    const said: ReturnType<typeof work.say> = [];
+    for (let i = 0; i < lines; i++) {
+      said.push(...work.say("So this one has to be equal to that."));
+      const [x, y] = [60 + Math.floor(i / 8) * 420, 100 + (i % 8) * 85];
+      for (const stroke of handwritten("3x + 5 = ", x, y)) work.write([stroke]), work.wait(150);
+      const last = work.write(handwritten("14", x + 210, y));
+      work.wait(2200);
+      if (i % wrong !== 1) continue;
+      said.push(...work.say("No, wait."));
+      work.erase(last);
+      work.wait(500);
+      work.write(handwritten("19", x + 210, y));
+      work.wait(2000);
+    }
+    for (const level of levels) {
+      const list = shots(choose(work.states.all(), said, LEVELS[level]), work.states.all(), LEVELS[level]);
+      const tokens = cost(list).reduce((a, b) => a + b);
+      // The words between the pictures are the rest: 200 to 600.
+      expect(tokens, level).toBeLessThan(most[level]);
+      expect(tokens, level).toBeGreaterThan(most[level] / 2 - 50);
+    }
+  }
+});
+
+test("undo pressed again and again is one act, and shows how it was before", () => {
+  const work = atWork(handwritten("3x + 5 = 14", 0, 0));
+  const strokes = work.write(handwritten("3x = 9", 0, 90));
+  work.wait(2500);
+  const begun = work.now();
+  for (const stroke of [...strokes].reverse()) {
+    work.erase([stroke]);
+    work.wait(150);
+  }
+  work.wait(2000);
+  const again = work.now();
+  work.erase(work.states.all().at(-1)!.scene!.slice(0, 1));
+  work.wait(2000);
+  expect(work.states.all().filter((s) => s.lost).map((s) => s.till), "and later on another one").toEqual([begun, again]);
+  for (const level of levels) {
+    const list = choose(work.states.all(), [], LEVELS[level]);
+    expect(list.map((s) => s.till), level).toEqual([begun, again]);
+    expect(has(list[0], strokes)).toBe(true);
+  }
+});
+
+test("what was dragged or nudged is shown where it was, once, and gives way to what was erased", () => {
+  const box = (x: number, version: number) => ({ ...shape("rectangle", x, 150, 80, 60), id: "box", version });
+  const states = createStates("board");
+  states.begin({ scene: [box(60, 1)] }, false, 0);
+  // One drag is one step, and arrow keys are many.
+  for (let i = 1; i <= 8; i++) states.step({ scene: [box(60 + i * 40, 1 + i)] }, { at: 5000 + i * 200, to: 5100 + i * 200, gone: [], moved: ["box"] });
+  states.step({ scene: [box(700, 20)] }, { at: 12_000, to: 13_000, gone: [], moved: ["box"] });
+  for (const level of levels) {
+    const list = choose(states.all(), [], LEVELS[level]);
+    expect(list.map((s) => [s.scene![0].x, s.moved]), level).toEqual([[60, true], [380, true]]);
+    const [first] = shots(list, states.all(), LEVELS[level]);
+    expect(holds(first.part!, { x: 60, y: 150, w: 720, h: 60 } as never), "with where it went").toBe(true);
+  }
+  states.step({ scene: [] }, { at: 20_000, to: 20_000, gone: ["box"] });
+  expect(choose(states.all(), [], { ...LEVELS.few, most: 1 }).map((s) => s.scene![0].x)).toEqual([700]);
+});
+
 test("far apart on a large board, each place has its own part", () => {
   const work = atWork();
   for (const [x, y] of [[0, 0], [0, 90], [6000, 4000], [6000, 4090]]) {
@@ -236,7 +301,13 @@ test("the calculator: a slider is one step, and shows how it was before", () => 
   const curve = row("y=ax^2");
   const first = plotOf([curve, row("a=1", "a")]);
   states.begin({ plot: first }, false, 0);
-  for (let i = 1; i <= 180; i++) states.step({ plot: plotOf([curve, row("a=" + (1 + i / 60), "a")]) }, { at: 5000 + i * 16, to: 5000 + i * 16, gone: ["a"] });
+  let was = first;
+  for (let i = 1; i <= 180; i++) {
+    const [now, at] = [plotOf([curve, row("a=" + (1 + i / 60), "a")]), 5000 + i * 16];
+    const changes = plotChanges(was, now, at);
+    states.step({ plot: now }, { at, to: at, gone: rowsGone(was, now, changes), altered: ["a"] });
+    was = now;
+  }
   expect(choose(states.all(), [], LEVELS.usual).map((s) => s.plot)).toEqual([first]);
 });
 

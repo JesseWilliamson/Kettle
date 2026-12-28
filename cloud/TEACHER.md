@@ -565,7 +565,13 @@ The teacher works on the same pad, with one tool, `use_whiteboard`
 
 What the person changes on the whiteboard and the calculator is noted in the page as
 it happens (`lib/timeline`): when, what, in which order, and what it was before.
-Strokes that follow each other are one change. It is only in memory, so it is lost
+Strokes that follow each other are one change, and so are deletions within a second, such
+as undo pressed ten times. A slider or formula says what it was and what it became: "changed
+row 2 from $c=1$ to $c=4$". When it stood for a second it stopped there, and the next move is
+a line of its own; so is the way back of a slider that turns, up to three times on end. The
+part of the calculator that is shown and its settings (degrees, axes, grid, 3D) are told the
+same way, and of a thing that was moved, where it was. What was said has the time of its first
+and its last word. All of it is only in memory, so it is lost
 when the page is reloaded before a message is sent. It goes with the next message as `timeline`,
 and `lib/server/timeline.ts` makes at most 60 lines of it, with the names of the
 lists. That text is stored with the message and deleted with the chat. A pad that
@@ -590,10 +596,13 @@ is left out isn't told of.
   shared, so a state costs next to nothing. When they have probably finished, or their
   dictated words stand in the box, it chooses
   the states to show (`moments.ts`): what they took back or altered after it had stood for a
-  second, as it was just before, then what was there when a sentence began and where they
-  stopped, never two alike and never the newest. A picture has only the part that was
+  second, as it was just before, then the same for what they moved and for another view of the
+  calculator, then what was there when a sentence began and where they
+  stopped, never two alike and never the newest. Changes less than a second apart are one act,
+  with a picture from before the first. While a slider is dragged a state stays every quarter
+  of a second, so there is one for what is said meanwhile. A picture has only the part that was
   worked on, in a size in which the writing can be read (`shots`). They are painted one at a
-  time while the pen is up (`shoot.ts`), and a message waits 250 ms for them at most: what
+  time while the pen is up (`shoot.ts`), on the calculator also while a slider is held, and a message waits 250 ms for them at most: what
   isn't ready stays away. The turn's `moments` has them, and `lib/server/moments.ts` puts them
   behind the message, on the clock of the list, between the words said before and after.
   They are for that reply: not stored, and not sent again, so what matters later the
@@ -604,7 +613,10 @@ is left out isn't told of.
   list prices of 28 December 2026 $0.002, $0.006 or $0.03 with Kimi, the usual model where
   OpenRouter is connected, and $0.005, $0.02 or $0.06 with Claude Opus. This counts a token for
   28 × 28 pixels, as Claude does; other makers may count pictures differently. Tried
-  with none of them yet: there was no key.
+  with none of them yet: there was no key. The figures in Settings are measured with simulated
+  handwriting, with the words between the pictures: about 450, 1,100 and 1,900 tokens for a
+  minute of work, and 1,200, 3,100 and 10,800 for a board that was filled in three. "Off" sends no
+  pictures, but the list stays.
 - **A small model reads handwriting** (`lib/timeline/reader.ts`, `lib/server/handwriting.ts`):
   only freehand, only in a voice conversation, 1.5 s after the pen stopped, one at a time. It
   gets the part of the board that has changed, before and after, and what it said last.

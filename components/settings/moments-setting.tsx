@@ -12,11 +12,13 @@ const levels: [Fidelity, string][] = [
   ["usual", "Normal"],
   ["detailed", "Detailed"],
 ];
+/** Measured with simulated handwriting: a minute of work, and a board that was filled in three. lib/timeline/moments.test.ts holds them to it. */
+const costs = (minute: string, full: string) => `A minute of work adds about ${minute} tokens, a full whiteboard about ${full}.`;
 const means: Record<Fidelity, string> = {
-  off: "The teacher sees only the finished whiteboard and calculator.",
-  few: `Up to ${LEVELS.few.most} small pictures with a message, mostly of what you erased or changed.`,
-  usual: `Up to ${LEVELS.usual.most} small pictures with a message: what you erased or changed, your steps, and what was there when you began a sentence.`,
-  detailed: `Up to ${LEVELS.detailed.most} sharper pictures with a message, one every few seconds while you work.`,
+  off: "No pictures. A short list of what you changed, and when, still goes to the teacher.",
+  few: `Up to ${LEVELS.few.most} small pictures with a message, first of what you erased or changed. ${costs("500", "1,200")}`,
+  usual: `Up to ${LEVELS.usual.most} small pictures with a message: what you erased or changed, your steps, and what was there when you began a sentence. ${costs("1,100", "3,100")}`,
+  detailed: `Up to ${LEVELS.detailed.most} pictures with a message, one every few seconds while you work. Those of the calculator and of a full whiteboard are sharper. ${costs("1,900", "11,000")}`,
 };
 
 /** How much the teacher sees of what stood on the whiteboard and the calculator before something was said. */

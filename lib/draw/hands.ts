@@ -25,6 +25,8 @@ export function touched(pressed = false) {
 export const handsOn = () => down || performance.now() - last < BUSY_MS;
 /** For how long, in milliseconds. Less than nothing while the pen is down. */
 export const handsOff = () => (down ? -1 : performance.now() - last);
+/** The calculator is what they have their hands on, not the whiteboard. */
+export const atCalculator = () => panelNow().open && panelNow().tool === "plot";
 
 export type Offer = {
   key: string;
