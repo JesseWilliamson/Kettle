@@ -369,6 +369,28 @@ do the words go out (`say`), because the browser has to speak them. The answer h
 `check` (`Checked` in `lib/schema/words.ts`): the difference, word by word. It is sent as
 a `checked` event before Claude begins, and `words` says how the words stand.
 
+**On the page** the card is `components/questions/write-question.tsx`, and what came of
+it `written.tsx`. What these do is in `lib/speech`:
+
+- `forgotten.ts`: Claude often puts a phrase in bold or in quotation marks instead of
+  marking it. Such text is a phrase all the same when every word of it is on their list or
+  comes with the card under the reply, in a language that they learn and the replies
+  around it teach (`taughtAt` in `lesson.ts`). An English word must never become one. A
+  word that is also English (`ENGLISH` there: once, son, pan) needs the marks of its
+  language, other words beside it, or to be new on that very card.
+- The line under a phrase is solid while it is new or has a word they haven't met, else
+  dotted. Pressing it says how well they know it, and they can correct that.
+- `letters.ts`: the keys under the field. A number after a letter does the same (`e6` is
+  ê, as in VNI; in other languages the first, second … form), and a tone moves to where it
+  belongs as the word grows.
+- `by-itself.ts`: new words and what is to be listened to say themselves once. After "Can't
+  listen now" nothing does for an hour, or until they press something to hear it, answer
+  by ear or aloud, or start a conversation (`hush.ts`).
+- `unsent.ts`: what isn't sent yet is kept in the browser, for twelve cards. When a message
+  closed the card, it still shows it, to be moved into the message box.
+- `word-lines.ts`: reads pasted words, one a line, with their meaning after a dash, a colon,
+  a tab or in brackets.
+
 **When the list can't be read**, the lesson goes on without it.
 
 **In the log**: `words refused` with the language and how many words were unknown, and

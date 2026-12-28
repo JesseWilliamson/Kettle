@@ -274,6 +274,29 @@ test("a phrase that the teacher forgot to mark does what a marked one does", asy
   await expect(about, "nobody has said what the sentence means").toContainText("Vietnamese");
 });
 
+test("a new word has a solid line, and its popover says how well it is known", async ({ open }) => {
+  const db = knows(milk[0], { ...milk[2], status: "new" });
+  const text = '[uống](say:vi "to drink"), [sữa](say:vi "milk"), [phở](say:vi "noodle soup") and [uống sữa](say:vi "to drink milk")';
+  const { page, about } = await teach(open, { text, db });
+  const word = (name: string) => page.getByRole("button", { name, exact: true });
+  const line = (name: string) => word(name).evaluate((el) => getComputedStyle(el).textDecorationStyle);
+  await expect.poll(() => line("uống")).toBe("solid");
+  expect(await Promise.all(["sữa", "phở", "uống sữa"].map(line)), "one they learn, one they haven’t met, and a sentence of their words").toEqual(["dotted", "solid", "dotted"]);
+  await word("uống").click();
+  await expect(about.getByRole("status")).toHaveText("New word");
+  await about.getByRole("button", { name: "I know this" }).click();
+  await expect(about.getByRole("status")).toHaveText("You know this");
+  expect(db.words.vi.find((w: any) => w.word === "uống").status).toBe("known");
+  expect(await line("uống")).toBe("dotted");
+  await about.getByRole("button", { name: "I don’t know this yet" }).click();
+  await expect(about.getByRole("button", { name: "I know this" })).toBeVisible();
+  await word("sữa").click();
+  await expect(about.getByRole("status")).toHaveText("You’re learning this");
+  await word("phở").click();
+  await expect(about).toContainText("noodle soup");
+  await expect(about.getByRole("status"), "it is no word of their list").toHaveCount(0);
+});
+
 test("stressed words are left alone where no language is taught, and in one they don’t learn", async ({ open }) => {
   const db = knows(...milk);
   const reply = (id: string, text: string) => ({ id, role: "assistant", at: iso(), text });

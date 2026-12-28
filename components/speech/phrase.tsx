@@ -5,18 +5,23 @@
 // rendered Markdown (lib/markdown.ts), so they are found by their attributes and
 // kept by their place among the same words, which stays what it is while more of
 // the reply arrives, and when others in it turn out to be phrases as well.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Mic } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { shell } from "@/components/questions/parts";
+import { toast } from "@/components/toaster";
+import { failure } from "@/lib/api";
 import { GUEST } from "@/lib/morph";
 import type { Phrase } from "@/lib/schema/speech";
 import { canJudge } from "@/lib/speech/ear";
 import { languageName } from "@/lib/speech/languages";
+import { useLearnt } from "@/lib/speech/learning";
 import { phraseKey, playPhrase, usePlaying, useSpeaks } from "@/lib/speech/player";
+import { isEntry } from "@/lib/speech/text";
+import { changeWords, useWords } from "@/lib/speech/words";
 import { dirOf, ListenButton, voiceTrouble } from "./parts";
 import { SayCard } from "./say-card";
 import "./speech.css";
@@ -156,6 +161,7 @@ function About({ phrase, trouble, onTrouble, onPractise }: { phrase: Phrase; tro
   return (
     <div className="grid gap-2">
       <div className="px-1.5 pt-0.5 text-[14px] leading-normal wrap-anywhere">{phrase.meaning || <span className="text-muted-foreground">{languageName(phrase.lang)}</span>}</div>
+      <Met phrase={phrase} />
       {(trouble || !speaks) && <div className="px-1.5 text-[12.5px] leading-normal text-muted-foreground">{!speaks ? `This browser has no voice for ${languageName(phrase.lang)}.` : trouble}</div>}
       <div className="flex gap-1.5">
         {speaks && (
@@ -169,6 +175,30 @@ function About({ phrase, trouble, onTrouble, onPractise }: { phrase: Phrase; tro
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+const STATUS = { new: "New word", learning: "You’re learning this", known: "You know this" };
+/** How well they know a phrase that is a word of their list, which they can correct. */
+function Met({ phrase: { lang, text } }: { phrase: Phrase }) {
+  const learnt = useLearnt(lang);
+  const list = useWords(learnt || undefined)?.words;
+  const entry = useMemo(() => list?.find((w) => !w.kind && [w.word, ...(w.forms ?? [])].some((one) => isEntry(lang, text, one))), [list, lang, text]);
+  const [saving, setSaving] = useState(false);
+  if (!entry) return null;
+  const known = entry.status === "known";
+  const change = async () => {
+    setSaving(true);
+    await changeWords(lang, known ? { unknown: entry.word } : { known: entry.word }).catch((e) => toast("Couldn’t save that. " + failure(e), { tone: "error" }));
+    setSaving(false);
+  };
+  return (
+    <div className="flex items-center justify-between gap-x-5 px-1.5 text-[12.5px] leading-normal text-muted-foreground">
+      <span role="status">{STATUS[entry.status]}</span>
+      <Button type="button" variant="link" size="text" className="text-[12.5px] pointer-coarse:min-h-10" disabled={saving} onClick={() => void change()}>
+        {known ? "I don’t know this yet" : "I know this"}
+      </Button>
     </div>
   );
 }

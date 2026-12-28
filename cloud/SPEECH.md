@@ -7,7 +7,7 @@ browser keeps them. The sounds a phrase should have are worked out on the server
 in Python (`cloud/sounds`). `npm run dev:account` starts that by itself; it needs
 [uv](https://docs.astral.sh/uv/), and the first time it fetches Python's packages.
 
-A phrase can be practised where a reply teaches it, by its dotted underline, and on
+A phrase can be practised where a reply teaches it, by its underline, and on
 a card when the teacher asks for one (`components/speech`). What the teacher does
 with the result is in [TEACHER.md](TEACHER.md), "Saying a phrase". The languages, the accent
 of each and the voice that says its phrases are chosen in **Settings → Languages**
