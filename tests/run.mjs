@@ -30,6 +30,11 @@ const areas = {
     tests: ["speech", "write"],
     pictures: ["saying a phrase", "phrases in a reply"],
   },
+  language: {
+    files: /^(components\/(questions\/(write-question|written|by-hand|letters)|speech\/new-words|settings\/(language-settings|lesson-settings|word-list|add-words))|lib\/(speech\/(words|word-lines|word-check|letters|text|by-itself|learning)|schema\/words|server\/(words|word-check|word-evidence|writing|compare|lesson-feature|lesson-notes)))/,
+    tests: ["write", "words"],
+    pictures: ["writing in a language", "new words", "the words of a language"],
+  },
   draw: {
     files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting|moments)|public\/excalidraw)/,
     tests: ["draw", "draw-maths", "draw-moments", "draw-teacher", "draw-timeline"],

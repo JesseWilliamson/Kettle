@@ -13,6 +13,8 @@ import { voiceLanguage, type LearningChange } from "@/lib/schema/voice";
 import { accentsOf, languageName, languages } from "@/lib/speech/languages";
 import { changeLearning, loadLearning, useLearning } from "@/lib/speech/learning";
 import { stopSample } from "@/lib/voice/sample";
+import { wordsOf } from "@/lib/speech/words";
+import { LessonSettings } from "./lesson-settings";
 import { PanelButton, Problem, Segments, SettingRow } from "./panel";
 import { VoicePicker } from "./voice-picker";
 import { VoiceRow } from "./voice-row";
@@ -84,7 +86,7 @@ export function LanguageSettings() {
     if (!(await change({ drop: before.lang }))) return;
     setOpen((now) => (now === before.lang ? undefined : now));
     add.current?.focus();
-    toast(languageName(before.lang) + " removed.", { action: { label: "Undo", run: () => void change({ set: before }) } });
+    toast(languageName(before.lang) + " removed." + (wordsOf(before.lang).length ? " Your words are kept if you come back." : ""), { action: { label: "Undo", run: () => void change({ set: before }) } });
   }
 
   if (!ready)
@@ -159,7 +161,7 @@ export function LanguageSettings() {
 
 /** One language: a card of rows, each something to set for it. */
 function Language({
-  learning: { lang, accent, voice },
+  learning,
   voices,
   open,
   onOpen,
@@ -179,6 +181,7 @@ function Language({
   onVoice: (voice: VoiceChoice) => Promise<void>;
   onDrop: () => void;
 }) {
+  const { lang, accent, voice } = learning;
   const id = useId();
   const name = languageName(lang);
   const accents = accentsOf(lang);
@@ -252,6 +255,7 @@ function Language({
           <VoicePicker key={accent} settings={voices} chosen={voice} onSettings={onVoices} onUse={onVoice} language={voiceLanguage(lang)} accent={spoken?.find[0]} example={spoken?.said} />
         </div>
       )}
+      <LessonSettings learning={learning} />
     </Card>
   );
 }
