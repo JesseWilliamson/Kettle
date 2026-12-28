@@ -25,6 +25,8 @@ const VERDICTS: Record<How, { says: string; icon: LucideIcon; look: string }> = 
   hand: { says: "Compare", icon: ArrowDownUp, look: "text-muted-foreground" },
   shown: { says: "Here it is", icon: Eye, look: "text-muted-foreground" },
 };
+/** What the right one is called beside theirs, where there is only one. */
+const RIGHT: Partial<Record<Write["task"], string>> = { copy: "In print", listen: "What you heard", dictation: "What you heard" };
 const text = "text-[17.5px] leading-[1.5] tracking-[-0.005em] @max-[460px]/card:text-[17px]";
 const label = "text-[12.5px] leading-[1.45] font-[550] text-muted-foreground";
 
@@ -110,12 +112,12 @@ export function Written({
           <div className="mt-1.5">{right}</div>
         ) : (
           <div className="mt-1.5 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-5 gap-y-1 @max-[460px]/card:grid-cols-1 @max-[460px]/card:gap-y-0">
-            <div className={label}>You wrote</div>
+            <div className={cn(label, !wrote && "self-start pt-2.5 @max-[460px]/card:pt-0")}>You wrote</div>
             <div>
               {wrote}
               {drawn}
             </div>
-            <div className={cn(label, "@max-[460px]/card:mt-1.5")}>{check.how === "order" ? "In order" : "One right answer"}</div>
+            <div className={cn(label, "@max-[460px]/card:mt-1.5")}>{check.how === "order" ? "In order" : (RIGHT[task] ?? "One right answer")}</div>
             {right}
           </div>
         )}
@@ -130,30 +132,29 @@ function Right({ check: { phrase, right }, task }: { check: Checked; task: Write
   const [silent, setSilent] = useState<string>();
   if (task === "understand") return <div className={cn(text, "font-semibold")}>{right}</div>;
   return (
-    <div className="flex items-start gap-2">
-      <div className="min-w-0">
-        <div className={cn(text, "font-semibold")}>
+    <div className="min-w-0">
+      <div className="flex items-start gap-2">
+        <div className={cn(text, "min-w-0 font-semibold")}>
           <PhraseMark phrase={phrase} />
         </div>
-        {/* What to translate was the meaning. */}
-        {phrase.meaning && task !== "translate" && <div className="text-[14px] leading-normal text-muted-foreground">{phrase.meaning}</div>}
-        {silent && (
-          <div role="status" className="text-[13px] leading-normal text-muted-foreground">
-            {silent}
-          </div>
+        {speaks && (
+          <ListenButton
+            phrase={phrase}
+            onFail={setSilent}
+            className="relative -my-0.5 size-[30px] border-0 bg-secondary p-0 hover:not-disabled:bg-accent pointer-coarse:size-[34px] pointer-coarse:after:absolute pointer-coarse:after:-inset-[5px] [&_svg]:size-[15px]"
+          />
         )}
       </div>
-      {speaks && (
-        <ListenButton
-          phrase={phrase}
-          onFail={setSilent}
-          className="relative -my-0.5 size-[30px] border-0 bg-secondary p-0 hover:not-disabled:bg-accent pointer-coarse:size-[34px] pointer-coarse:after:absolute pointer-coarse:after:-inset-[5px] [&_svg]:size-[15px]"
-        />
+      {/* What to translate was the meaning. */}
+      {phrase.meaning && task !== "translate" && <div className="text-[14px] leading-normal text-muted-foreground">{phrase.meaning}</div>}
+      {silent && (
+        <div role="status" className="text-[13px] leading-normal text-muted-foreground">
+          {silent}
+        </div>
       )}
     </div>
   );
 }
-
 /** Chinese, Japanese and Thai have no spaces, and their parts are characters. */
 const UNSPACED = /^(zh|ja|th)$/;
 /** Their words, with a line under each wrong one and what belongs there above it. */

@@ -4,14 +4,20 @@
 // field, and Enter checks it. A lesson has dozens of these, so the next one takes the
 // focus by itself. Once it is sent, written.tsx shows what came of it.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { CornerDownLeft, Keyboard, PenLine } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { dirOf, ListenButton } from "@/components/speech/parts";
+import { dirOf, ListenButton, SoundIcon, voiceTrouble } from "@/components/speech/parts";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { GAP } from "@/lib/schema/words";
+import { goesAlong, leaveOut, takeDrawing, usePad } from "@/lib/draw/pads";
+import { openPad, panelNow } from "@/lib/draw/panel";
 import type { Along } from "@/lib/plot/drafts";
-import { useSpeaks } from "@/lib/speech/player";
+import { sayByItself, wasSaid } from "@/lib/speech/by-itself";
+import { languageName } from "@/lib/speech/languages";
+import { playQuestion, questionKey, stopPlaying, usePlaying, useSpeaks } from "@/lib/speech/player";
 import { forgetUnsent, keepUnsent, unsentOf } from "@/lib/speech/unsent";
+import { ByHand, usedSheet } from "./by-hand";
 import { inner, layOutAnew, QuestionText, shell } from "./parts";
 import { Written } from "./written";
 
@@ -26,16 +32,28 @@ export type WriteQuestionProps = {
   disabled?: boolean;
   /** They wrote in the chat instead. */
   skipped?: boolean;
+  /** They said in this chat that they can't listen now: nothing is said by itself. */
+  hushed?: boolean;
   onSubmit(answer: Answer, along: Along): void;
 };
 /** The longest answer the server compares, in characters. */
 const MOST = 1000;
 const onTouch = () => matchMedia("(pointer: coarse)").matches;
-/** The same on every card, unlike a phrase to say: in a lesson the eye should know where to look. */
-const sizeOf = (text: string) =>
-  text.length > 70
-    ? "text-[17px] leading-[1.5] font-[550] @max-[460px]/card:text-[16.5px]"
-    : "text-[21px] leading-[1.4] font-[600] tracking-[-0.012em] @max-[460px]/card:text-[19px]";
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** What is read: the same size on every card, unlike a phrase to say, so that the eye
+    knows where to look. A word to copy is as large as a model has to be. */
+const sizeOf = (text: string, copied = false) =>
+  copied && text.length <= 12
+    ? /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Devanagari}\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text)
+      ? "text-[52px] leading-[1.3] font-[450]"
+      : "text-[38px] leading-[1.25] font-[550] tracking-[-0.015em]"
+    : text.length > 70
+      ? "text-[17px] leading-[1.5] font-[550] @max-[460px]/card:text-[16.5px]"
+      : "text-[21px] leading-[1.4] font-[600] tracking-[-0.012em] @max-[460px]/card:text-[19px]";
+const heading = "text-[13px] leading-[1.45] font-semibold tracking-normal text-muted-foreground @max-[460px]/card:text-[13px]";
+const toHear = (task: Write["task"]) => task === "listen" || task === "dictation";
+const quietButton = "h-[38px] px-2.5 text-[13px] font-[550] text-muted-foreground pointer-coarse:h-11";
 
 /** Nobody is busy elsewhere: the message box has the focus whenever nothing else does. */
 function idle() {
@@ -46,18 +64,27 @@ function idle() {
   return !!at.closest("[data-question-card]") && !(at instanceof HTMLInputElement);
 }
 
-export function WriteQuestion({ question, answered, drawing, disabled = false, skipped = false, onSubmit }: WriteQuestionProps) {
+export function WriteQuestion({ question, padKey, chatId, answered, drawing, disabled = false, skipped = false, hushed = false, onSubmit }: WriteQuestionProps) {
+  const { task, lang, shown } = question;
   const id = useId();
-  const pieces = question.task === "gap" ? (question.shown ?? "").split(GAP) : [];
+  const pieces = task === "gap" ? (shown ?? "").split(GAP) : [];
   const [texts, setTexts] = useState(() => unsentOf(question.id) ?? Array.from({ length: Math.max(1, pieces.length - 1) }, () => ""));
+  const [byHand, setByHand] = useState(question.by === "hand" && !texts[0]);
   const [nudge, setNudge] = useState("");
   const [silent, setSilent] = useState<string>();
   const root = useRef<HTMLElement>(null);
   const fields = useRef<(HTMLInputElement | HTMLTextAreaElement | null)[]>([]);
+  const board = useRef<HTMLButtonElement>(null);
   const lastSent = useRef(0);
   const refocus = useRef(false);
-  const speaks = useSpeaks(question.lang);
+  const speaks = useSpeaks(lang);
+  const pad = usePad(padKey);
+  const drawn = goesAlong(pad);
   const over = !!answered || skipped;
+  const hears = toHear(task);
+  /** Without a voice there is nothing to listen to. The page has its words only where the browser has to say them. */
+  const mute = hears && !!question.say && !speaks;
+  const several = task === "own";
 
   const write = (at: number, text: string) => {
     const next = texts.map((t, i) => (i === at ? text : t));
@@ -73,16 +100,29 @@ export function WriteQuestion({ question, answered, drawing, disabled = false, s
   useEffect(() => {
     lastSent.current = 0;
   }, [answered, disabled]);
+  // Who begins to draw now answers by hand, unless there are words already.
+  const drew = useRef<boolean>(undefined);
+  useEffect(() => {
+    if (!pad.ready) return;
+    if (drawn && drew.current === false && !over && question.by !== "keyboard" && !texts[0]) setByHand(true);
+    if (drawn) setNudge("");
+    drew.current = drawn;
+  }, [pad.ready, drawn]);
 
   useLayoutEffect(() => {
-    if (!disabled) fields.current.forEach(layOutAnew);
-  }, [disabled]);
+    if (!disabled) fields.current.forEach((field) => field && layOutAnew(field));
+  }, [disabled, byHand]);
+  const focus = () => (byHand ? board.current : fields.current[0])?.focus({ preventScroll: true });
   // After the message box, which takes the focus when a chat opens.
   useEffect(() => {
     if (disabled || over || onTouch()) return;
-    const soon = requestAnimationFrame(() => idle() && fields.current[0]?.focus({ preventScroll: true }));
+    const soon = requestAnimationFrame(() => idle() && focus());
     return () => cancelAnimationFrame(soon);
   }, [disabled, over]);
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (chosen.current && !byHand) focus();
+  }, [byHand]);
   // After sending, keep keyboard focus on the card as it collapses.
   useLayoutEffect(() => {
     if (!over || !refocus.current) return;
@@ -91,23 +131,52 @@ export function WriteQuestion({ question, answered, drawing, disabled = false, s
     if (!focused || focused === document.body || root.current?.contains(focused)) root.current?.focus({ preventScroll: true });
   }, [over]);
 
+  const listen = async (inTurn = false) => {
+    setSilent(undefined);
+    await playQuestion(chatId!, question, inTurn).catch((e) => setSilent(voiceTrouble(e)));
+  };
+  // The question is a sound, so it asks itself.
+  useEffect(() => {
+    if (!hears || mute || hushed || disabled || over || !chatId) return;
+    return sayByItself(question.id, lang, () => listen(true));
+  }, [mute, disabled, over, chatId]);
+
   const empty = texts.findIndex((t) => !t.trim());
-  const several = question.task === "own";
+  const ready = byHand ? drawn : empty < 0;
+  /** Nothing is written yet: what they need is to hear it once more. */
+  const enterListens = hears && !byHand && !ready && !!chatId;
   const send = (answer: Omit<Answer, "questionId">, along: Along = {}) => {
-    if (disabled || over || Date.now() - lastSent.current < 1000) return;
     lastSent.current = Date.now();
     refocus.current = true;
+    stopPlaying();
     onSubmit({ questionId: question.id, ...answer }, along);
   };
-  const check = () => {
-    if (disabled || over) return;
-    if (empty >= 0) {
-      setNudge(pieces.length > 2 ? "Fill every gap first." : "Write something first.");
-      fields.current[empty]?.focus();
+  const waits = () => disabled || over || Date.now() - lastSent.current < 1000;
+  const check = async () => {
+    if (waits()) return;
+    if (!ready) {
+      setNudge(byHand ? "Write it on the whiteboard first." : pieces.length > 2 ? "Fill every gap first." : "Write something first.");
+      if (!byHand) fields.current[empty]?.focus();
       return;
     }
-    const text = pieces.length ? pieces.map((piece, i) => piece + (texts[i]?.trim() ?? "")).join("") : texts[0].trim();
-    send({ text });
+    lastSent.current = Date.now();
+    if (!byHand) return send({ text: pieces.length ? pieces.map((piece, i) => piece + (texts[i]?.trim() ?? "")).join("") : texts[0].trim() });
+    // With its last strokes in.
+    const drawn = await takeDrawing(padKey);
+    if (!drawn) return;
+    usedSheet(drawn);
+    send({}, { drawn });
+  };
+  const pass = (why: Answer["pass"]) => !waits() && send({ pass: why });
+  const swap = () => {
+    chosen.current = true;
+    setNudge("");
+    setByHand(!byHand);
+    if (byHand) return;
+    if (pad.out) leaveOut(padKey, false);
+    // Beside the chat it may be there already.
+    const { open, tool } = panelNow();
+    if (!open || tool !== "draw") openPad("draw");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
@@ -115,7 +184,11 @@ export function WriteQuestion({ question, answered, drawing, disabled = false, s
     // Sentences of their own have several lines.
     if (several && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    check();
+    if (enterListens) {
+      wasSaid(question.id);
+      return void listen();
+    }
+    void check();
   };
 
   if (over) return <Written question={question} answer={answered} waiting={disabled} drawing={drawing} root={root} />;
@@ -123,10 +196,14 @@ export function WriteQuestion({ question, answered, drawing, disabled = false, s
   const headingId = id + "heading";
   const shownId = id + "shown";
   const quiet = disabled && "opacity-50";
-  const { shown } = question;
-  /** What goes into the field: an answer in their own language, or in the one they learn. */
-  const lang = question.task === "understand" || question.task === "listen" ? undefined : question.lang;
-  const bare = { lang, dir: "auto", autoCorrect: "off", autoCapitalize: "off", autoComplete: "off", spellCheck: false, enterKeyHint: several ? undefined : ("done" as const) };
+  /** Asked what something means, they answer in their own language. */
+  const own = task === "understand" || task === "listen";
+  const field = { lang: own ? undefined : lang, dir: "auto", autoCorrect: "off", autoCapitalize: "off", autoComplete: "off", spellCheck: false, enterKeyHint: several ? undefined : ("done" as const) };
+  const later = (
+    <Button type="button" variant={mute ? "default" : "ghost"} className={mute ? "h-[38px] px-[18px] font-semibold pointer-coarse:h-11" : cn(quietButton, "-mr-2.5")} onClick={() => pass("later")}>
+      Can’t listen now
+    </Button>
+  );
   return (
     <form
       ref={root as RefObject<HTMLFormElement | null>}
@@ -136,100 +213,170 @@ export function WriteQuestion({ question, answered, drawing, disabled = false, s
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        check();
+        void check();
       }}
       onKeyDown={onKeyDown}
     >
       <fieldset className={inner} disabled={disabled}>
-        <QuestionText id={headingId} text={question.question} className={cn(!several && "text-[13px] leading-[1.45] font-semibold tracking-normal text-muted-foreground @max-[460px]/card:text-[13px]")} />
-        {pieces.length > 0 ? (
-          <div lang={lang} dir={dirOf(question.lang)} className={cn(sizeOf(shown!), "mt-2 text-pretty wrap-anywhere", quiet)} id={shownId}>
-            {pieces.map((piece, i) => (
-              <span key={i}>
-                {piece}
-                {i < pieces.length - 1 && (
-                  <input
-                    ref={(el) => void (fields.current[i] = el)}
-                    {...bare}
-                    className="mx-0.5 field-sizing-content min-w-[3.2em] max-w-full rounded-lg border border-input pointer-coarse:py-1 bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] px-2 py-0.5 text-center outline-none transition-[border-color,box-shadow] duration-120 focus-visible:border-brand focus-visible:shadow-[0_0_0_1px_var(--brand)]"
-                    aria-label={pieces.length > 2 ? `Gap ${i + 1} of ${pieces.length - 1}` : "The missing word"}
-                    aria-describedby={question.meaning && id + "meaning"}
-                    maxLength={100}
-                    value={texts[i]}
-                    onChange={(e) => write(i, e.target.value)}
-                  />
-                )}
-              </span>
-            ))}
+        <QuestionText id={headingId} text={question.question} className={cn(!several && heading)} />
+        {mute ? (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[14px] leading-normal text-muted-foreground">This browser has no voice for {languageName(lang)}, so there’s nothing to listen to.</p>
+            <div className="ml-auto">{later}</div>
           </div>
         ) : (
-          shown && (
-            <div className="mt-1.5 flex items-start gap-3">
-              <div id={shownId} lang={question.task === "translate" ? undefined : question.lang} dir="auto" className={cn(sizeOf(shown), "min-w-0 flex-1 text-start text-pretty wrap-anywhere")}>
-                {shown}
+          <>
+            {hears && (
+              <div className={cn("mt-2.5 flex items-center justify-between gap-3", quiet)}>
+                <Hear id={question.id} disabled={!chatId} enter={enterListens} onListen={() => (wasSaid(question.id), void listen())} />
+                {later}
               </div>
-              {question.task === "understand" && speaks && (
-                <ListenButton phrase={{ lang: question.lang, text: shown }} onFail={setSilent} className="-my-1 @max-[460px]/card:size-10 @max-[460px]/card:p-0 pointer-coarse:-my-2 @max-[460px]/card:pointer-coarse:size-11">
-                  <span className="@max-[460px]/card:hidden">Listen</span>
-                </ListenButton>
-              )}
-            </div>
-          )
-        )}
-        {question.meaning && (
-          <div id={id + "meaning"} className="mt-1.5 text-[14px] leading-normal text-muted-foreground">
-            {question.meaning}
-          </div>
-        )}
-        {!pieces.length && (
-          <div
-            className={cn(
-              "mt-3.5 rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] px-3.5 py-2.5 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
-              quiet,
             )}
-          >
-            <textarea
-              ref={(el) => void (fields.current[0] = el)}
-              {...bare}
-              rows={1}
-              className="block max-h-[40dvh] w-full resize-none field-sizing-content text-[18px] leading-[1.5] outline-none placeholder:text-faint"
-              aria-label="Your answer"
-              aria-required
-              aria-describedby={headingId + (shown ? " " + shownId : "")}
-              maxLength={MOST}
-              value={texts[0]}
-              onChange={(e) => write(0, several ? e.target.value : e.target.value.replace(/\n/g, " "))}
-            />
-          </div>
-        )}
-        {silent && (
-          <p className="mt-2 text-[13px] leading-normal text-muted-foreground" role="status">
-            {silent}
-          </p>
-        )}
-        <div className="mt-3.5 flex items-center gap-2">
-          <div className="mr-auto min-w-0 text-xs leading-[1.4]">
-            <p className="font-[550] text-warn" role="status">
-              {nudge}
-            </p>
-            {!nudge && (
-              <p className={cn("text-faint @max-[460px]/card:hidden pointer-coarse:hidden [&_kbd]:font-sans [&_kbd]:text-xs [&_kbd]:text-muted-foreground", disabled && "invisible")}>
-                <kbd>Enter</kbd> to check
+            {pieces.length > 0 ? (
+              <div id={shownId} lang={lang} dir={dirOf(lang)} className={cn(sizeOf(shown!), "mt-2 text-pretty wrap-anywhere", quiet)}>
+                {pieces.map((piece, i) => (
+                  <span key={i}>
+                    {piece}
+                    {i < pieces.length - 1 && (
+                      <input
+                        ref={(el) => void (fields.current[i] = el)}
+                        {...field}
+                        className="mx-0.5 field-sizing-content min-w-[3.2em] max-w-full rounded-lg border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] px-2 py-0.5 text-center outline-none transition-[border-color,box-shadow] duration-120 focus-visible:border-brand focus-visible:shadow-[0_0_0_1px_var(--brand)] pointer-coarse:py-1"
+                        aria-label={pieces.length > 2 ? `Gap ${i + 1} of ${pieces.length - 1}` : "The missing word"}
+                        aria-describedby={question.meaning && id + "meaning"}
+                        maxLength={100}
+                        value={texts[i]}
+                        onChange={(e) => write(i, e.target.value)}
+                      />
+                    )}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              shown && (
+                <div className={cn("mt-1.5 flex items-start gap-3", quiet)}>
+                  <div id={shownId} lang={task === "translate" ? undefined : lang} dir="auto" className={cn(sizeOf(shown, task === "copy"), "min-w-0 flex-1 text-start text-pretty wrap-anywhere")}>
+                    {shown}
+                  </div>
+                  {task !== "translate" && speaks && (
+                    <ListenButton phrase={{ lang, text: shown }} onFail={setSilent} className="-my-1 @max-[460px]/card:size-10 @max-[460px]/card:p-0 pointer-coarse:-my-2 @max-[460px]/card:pointer-coarse:size-11">
+                      <span className="@max-[460px]/card:hidden">Listen</span>
+                    </ListenButton>
+                  )}
+                </div>
+              )
+            )}
+            {question.meaning && (
+              <div id={id + "meaning"} className={cn("mt-1.5 text-[14px] leading-normal text-muted-foreground", quiet)}>
+                {question.meaning}
+              </div>
+            )}
+            {silent && (
+              <p className="mt-2 text-[13px] leading-normal text-muted-foreground" role="status">
+                {silent}
               </p>
             )}
-          </div>
-          <Button type="button" variant="ghost" className="h-[38px] text-muted-foreground pointer-coarse:h-11" onClick={() => send({ pass: "show" })}>
-            Show me
-          </Button>
-          <Button
-            type="submit"
-            className="h-[38px] border-0 px-[18px] font-semibold transition-[background-color,color,scale] active:not-aria-disabled:scale-97 disabled:bg-input disabled:text-faint disabled:opacity-100 aria-disabled:cursor-default aria-disabled:bg-input! aria-disabled:text-faint pointer-coarse:h-11 pointer-coarse:px-[22px]"
-            aria-disabled={empty >= 0 || undefined}
-          >
-            Check
-          </Button>
-        </div>
+            {byHand ? (
+              <ByHand padKey={padKey} ref={board} disabled={disabled} />
+            ) : (
+              !pieces.length && (
+                <div
+                  className={cn(
+                    "mt-3.5 rounded-xl border border-input bg-[color-mix(in_srgb,var(--background)_70%,var(--raised))] px-3.5 py-2.5 transition-[border-color,box-shadow] duration-120 has-[textarea:focus-visible]:border-brand has-[textarea:focus-visible]:shadow-[0_0_0_1px_var(--brand)]",
+                    quiet,
+                  )}
+                >
+                  <textarea
+                    ref={(el) => void (fields.current[0] = el)}
+                    {...field}
+                    rows={several ? 3 : 1}
+                    className={cn("block max-h-[40dvh] w-full resize-none field-sizing-content text-[18px] leading-[1.5] outline-none placeholder:text-faint", several && "min-h-[3lh]")}
+                    aria-label="Your answer"
+                    aria-required
+                    aria-describedby={headingId + (shown ? " " + shownId : "")}
+                    placeholder={task === "copy" ? "Type it here" : "In " + (own ? "English" : languageName(lang))}
+                    maxLength={MOST}
+                    value={texts[0]}
+                    onChange={(e) => write(0, several ? e.target.value : e.target.value.replace(/\n/g, " "))}
+                  />
+                </div>
+              )
+            )}
+            <div className="mt-3.5 flex items-center gap-1.5">
+              <div className="mr-auto min-w-0">
+                <p className="text-xs leading-[1.4] font-[550] text-warn" role="status">
+                  {nudge}
+                </p>
+                {!nudge && question.by !== "keyboard" && (
+                  <Button type="button" variant="ghost" className={cn(quietButton, "-ml-2.5")} onClick={swap}>
+                    {byHand ? <Keyboard aria-hidden="true" /> : <PenLine aria-hidden="true" />}
+                    <span className="@max-[340px]/card:sr-only">{byHand ? "Type instead" : "Write by hand"}</span>
+                  </Button>
+                )}
+              </div>
+              {task !== "own" && task !== "copy" && (
+                <Button type="button" variant="ghost" className="h-[38px] text-muted-foreground pointer-coarse:h-11 @max-[460px]/card:px-2.5" onClick={() => pass("show")}>
+                  Show answer
+                </Button>
+              )}
+              <Button
+                type="submit"
+                className="h-[38px] border-0 px-[18px] font-semibold transition-[background-color,color,scale] active:not-aria-disabled:scale-97 disabled:bg-input disabled:text-faint disabled:opacity-100 aria-disabled:cursor-default aria-disabled:bg-input! aria-disabled:text-faint pointer-coarse:h-11 pointer-coarse:px-[22px]"
+                aria-disabled={!ready || undefined}
+              >
+                Check
+                {!byHand && !enterListens && <Enter ctrl={several} />}
+              </Button>
+            </div>
+          </>
+        )}
       </fieldset>
     </form>
+  );
+}
+
+/** What the Enter key does, on the button that does the same. */
+const Enter = ({ ctrl }: { ctrl?: boolean }) => (
+  <span aria-hidden="true" className="-mr-1 flex items-center gap-0.5 text-[12px] font-medium opacity-55 pointer-coarse:hidden">
+    {ctrl && (onMac() ? "⌘" : "Ctrl")}
+    <CornerDownLeft className="size-3.5" />
+  </span>
+);
+
+/** Plays what the question is about, or stops it. */
+function Hear({ id, disabled, enter, onListen }: { id: string; disabled?: boolean; enter: boolean; onListen: () => void }) {
+  const at = usePlaying(questionKey(id));
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      title={at ? "Stop" : "Listen"}
+      className="h-11 rounded-full bg-transparent pr-5 pl-4 text-[15px] font-semibold hover:not-disabled:bg-accent [&_svg:not([class*='size-'])]:size-5"
+      onClick={() => (at ? stopPlaying() : onListen())}
+    >
+      <SoundIcon at={at} className="size-5" /> Listen {enter && <Enter />}
+    </Button>
+  );
+}
+
+/** What a card asks, over the whiteboard on a phone, which covers the card. */
+export function WriteTask({ question, chatId }: { question: Write; chatId?: string | null }) {
+  const { task, shown, lang, meaning } = question;
+  if (task === "own") return <QuestionText text={question.question} />;
+  return (
+    <div>
+      <QuestionText text={question.question} className={cn(heading, "leading-[1.3]!")} />
+      {toHear(task) ? (
+        <Button type="button" variant="link" size="text" className="text-[14px]" onClick={() => void playQuestion(chatId!, question).catch(() => {})}>
+          Listen
+        </Button>
+      ) : (
+        <div lang={task === "translate" ? undefined : lang} dir="auto" className="text-start text-[17px] leading-[1.4] font-semibold">
+          {shown?.replaceAll(GAP, "…")}
+          {meaning && <span className="text-[14px] font-normal text-muted-foreground"> {meaning}</span>}
+        </div>
+      )}
+    </div>
   );
 }

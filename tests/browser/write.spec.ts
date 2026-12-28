@@ -1,6 +1,8 @@
 // Something to write in a language being learnt: the card of each task, and what
 // the app makes of the answer before the teacher has read it.
 import { expect, go, noOverflow, stream, test } from "../support/app";
+import { drawing } from "../support/draw";
+import { speaking } from "../support/ear";
 import { askToWrite } from "../support/lesson";
 import { ask, seen } from "../support/questions";
 import { checkedEvent, writes } from "../support/writing";
@@ -79,6 +81,153 @@ test("an empty answer isn’t sent, and somebody who is stuck can see it", async
   await expect(summary).toContainText("Tôi uống cà phê sữa.");
   expect(answers()).toEqual([{ questionId: "q_Translate001", pass: "show" }]);
   await expect(summary).toBeFocused();
+});
+
+/** All that is on the page: its text, what assistive technology is told, and what is in its fields. */
+const everything = (page: any) => page.evaluate(() => document.documentElement.outerHTML + [...document.querySelectorAll("input, textarea")].map((field: any) => field.value).join(" "));
+
+test("what is only to be heard is nowhere on the page before the answer", async ({ open }) => {
+  // Nobody has touched the page yet, so the browser wouldn't let it speak by itself.
+  const untouched = ";Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false } })";
+  const { page, db, field, listen, summary } = await askToWrite(open, "dictation", { init: speaking().init + untouched });
+  await expect(field).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(db.said).toEqual([]);
+  await listen.click();
+  await expect.poll(() => db.said).toEqual(["question: q_Dictation001"]);
+  expect(await everything(page)).not.toMatch(/Hôm nay|lovely/);
+  await listen.click();
+  await field.fill("Hôm nay trơi đẹp");
+  await page.keyboard.press("Enter");
+  await expect(summary.getByRole("status")).toHaveText("Right words, look at the marks");
+  await expect(summary).toContainText("Hôm nay trời đẹp.");
+  await expect(summary).toContainText("The weather is lovely today.");
+  // Heard again it comes from this page.
+  expect(db.said).toEqual(["question: q_Dictation001"]);
+});
+
+test("a card to listen to says it by itself, once, and Enter says it again", async ({ open }) => {
+  const { page, ui, db, form, field, question } = await askToWrite(open, "understand", { live: true });
+  await page.keyboard.type("I don't drink water");
+  await page.keyboard.press("Enter");
+  await ui.stop.waitFor();
+  await stream(page, checkedEvent(question, { text: "I don't drink water" }), { type: "question", question: writes.listen });
+  await form.getByText("Listen. What does it mean?").waitFor();
+  // Not before the teacher has finished.
+  expect(db.said).toEqual([]);
+  await stream(page, { type: "done", messageId: "m_listen00001", usd: 0.01 }, null);
+  await expect.poll(() => db.said).toEqual(["question: q_Listening001"]);
+  await expect(field).toBeFocused();
+  await expect(field).not.toHaveAttribute("lang");
+  const stop = form.locator("button[title=Stop]");
+  await expect(stop).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(stop).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  await go(page, "/c/c_PrimeSeed001");
+  await go(page, "/c/c_Pendulum0001");
+  await expect(field).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(stop).toHaveCount(0);
+  expect(db.said).toEqual(["question: q_Listening001"]);
+});
+
+test("somebody who can’t listen now says so, and the next card stays quiet", async ({ open }) => {
+  const { page, ui, db, form, later, summary } = await askToWrite(open, "listen", { live: true });
+  await later.click();
+  await summary.getByText("Not now").waitFor();
+  await ui.stop.waitFor();
+  const before = [...db.said];
+  await stream(page, { type: "text", text: "Then we write." }, { type: "question", question: writes.dictation }, { type: "done", messageId: "m_quiet000001", usd: 0.01 }, null);
+  await form.getByText("Write what you hear").waitFor();
+  await page.waitForTimeout(400);
+  expect(db.said).toEqual(before);
+});
+
+test("where nothing can speak the language, the card says so and lets them go on", async ({ open }) => {
+  const { page, form, field, later, listen, answers } = await askToWrite(open, "dictation", { service: undefined, more: { say: "Hôm nay trời đẹp." } });
+  await form.getByText("This browser has no voice for Vietnamese").waitFor();
+  await expect(field.or(listen)).toHaveCount(0);
+  expect(await everything(page)).not.toContain("Hôm nay");
+  await later.click();
+  await expect.poll(answers).toEqual([{ questionId: "q_Dictation001", pass: "later" }]);
+});
+
+test("a word is copied by hand, and the drawing alone is the answer", async ({ open }) => {
+  const { page, db, form, field, check, summary } = await askToWrite(open, "copy");
+  const pad = drawing(page);
+  await expect(field).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Open the whiteboard" })).toBeFocused();
+  await expect(check).toHaveAttribute("aria-disabled", "true");
+  await check.click({ force: true });
+  await form.getByText("Write it on the whiteboard first.").waitFor();
+  await page.keyboard.press("Shift+Tab");
+  await form.getByRole("button", { name: "Open the whiteboard" }).click();
+  await pad.ready();
+  await pad.block();
+  await form.getByRole("img", { name: "What you wrote by hand" }).waitFor();
+  await check.click();
+  await expect(summary.getByRole("status")).toHaveText("Compare");
+  await expect(summary.getByRole("button", { name: /^Open your drawing/ })).toBeVisible();
+  await expect(summary).toContainText("đường");
+  const { answer, drawing: sent } = db.turns.at(-1);
+  expect(answer).toEqual({ questionId: "q_CopyThis0001" });
+  expect(sent.images).toHaveLength(1);
+});
+
+test("the next answer by hand begins on a clean sheet", async ({ open }) => {
+  const { page, ui, form, check, question } = await askToWrite(open, "copy", { live: true });
+  const pad = drawing(page);
+  await form.getByRole("button", { name: "Open the whiteboard" }).click();
+  await pad.ready();
+  await pad.block();
+  await check.click();
+  await ui.stop.waitFor();
+  await stream(page, checkedEvent(question, {}), { type: "question", question: { ...question, id: "q_CopyNext0001", shown: "sữa" } }, { type: "done", messageId: "m_copy0000001", usd: 0.01 }, null);
+  await expect(form.getByText("sữa")).toBeVisible();
+  await expect(pad.surface.getByText("Sent. Undo brings it back.")).toBeVisible();
+  await expect(check).toHaveAttribute("aria-disabled", "true");
+});
+
+test("writing by hand and back: each way sends only its own", async ({ open }) => {
+  const { page, db, form, field, check, answers } = await askToWrite(open, "translate");
+  const pad = drawing(page);
+  const [byHand, typing] = ["Write by hand", "Type instead"].map((name) => form.getByRole("button", { name }));
+  await field.fill("Tôi uống");
+  await byHand.click();
+  await pad.ready();
+  await expect(field).toHaveCount(0);
+  await pad.block();
+  await form.getByRole("img", { name: "What you wrote by hand" }).waitFor();
+  await typing.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Tôi uống");
+  await check.click();
+  await expect.poll(answers).toEqual([{ questionId: "q_Translate001", text: "Tôi uống" }]);
+  expect(db.turns.at(-1).drawing).toBeUndefined();
+});
+
+test("who begins to draw answers by hand, unless the card is for typing", async ({ open }) => {
+  const { form, field, page } = await askToWrite(open, "dictation", { pad: undefined });
+  const pad = drawing(page);
+  await pad.ready();
+  await expect(field).toBeVisible();
+  await pad.block();
+  await expect(form.getByRole("button", { name: "Type instead" })).toBeVisible();
+  await expect(field).toHaveCount(0);
+});
+
+test("sentences of one’s own have several lines, and the teacher judges them", async ({ open }) => {
+  const { page, field, summary, answers } = await askToWrite(open, "own");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Buổi sáng tôi uống cà phê.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Tôi không uống sữa.");
+  expect(answers()).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await summary.getByText("Answered").waitFor();
+  await expect(summary.getByRole("status")).toHaveCount(0);
+  await expect.poll(answers).toEqual([{ questionId: "q_OwnWords0001", text: "Buổi sáng tôi uống cà phê.\nTôi không uống sữa." }]);
 });
 
 test("what isn’t clearly right or wrong is shown beside a right answer, without a verdict", async ({ open }) => {

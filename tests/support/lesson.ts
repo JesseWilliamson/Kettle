@@ -18,9 +18,9 @@ export async function askToWrite(open: (o?: OpenOptions) => Promise<Opened>, nam
     field: form.getByRole("textbox", { name: "Your answer" }),
     gap: (n?: number) => form.getByRole("textbox", { name: n ? new RegExp(`^Gap ${n} of`) : "The missing word" }),
     check: form.getByRole("button", { name: "Check" }),
-    show: form.getByRole("button", { name: "Show me" }),
+    show: form.getByRole("button", { name: "Show answer" }),
     later: form.getByRole("button", { name: "Can’t listen now" }),
-    listen: form.getByRole("button", { name: "Listen" }),
+    listen: form.getByRole("button", { name: "Listen", exact: true }),
     /** What the page has sent of the last answer. */
     sent: () => page.evaluate(() => null).then(() => asked.answers().at(-1)),
   };

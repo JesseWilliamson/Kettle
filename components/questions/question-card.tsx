@@ -54,6 +54,8 @@ export type QuestionCardProps = {
   /** The user typed a message in the chat instead, which may or may not be an
    *  answer: show the question compactly. */
   skipped?: boolean;
+  /** They said in this chat that they can't listen now. */
+  hushed?: boolean;
   onSubmit(answer: Answer, along: Along): void;
 };
 /** Longest answer or thinking the server accepts, in characters. */

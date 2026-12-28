@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { MessageMap } from "@/components/pathway/chat-pathway";
 import { QuestionText } from "@/components/questions/parts";
 import { QuestionCard } from "@/components/questions/question-card";
+import { WriteTask } from "@/components/questions/write-question";
 import { OverPad } from "@/components/draw/panel";
 import { VoiceNotes } from "@/components/voice/voice-notes";
 import { useSession, type Session } from "@/lib/sessions";
@@ -147,6 +148,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                       waiting={view.files.length}
                       said={next?.spoken}
                       skipped={!!next && !next.answer}
+                      hushed={view.messages.some((m) => m.answer?.pass === "later")}
                       disabled={view.busy}
                       onSubmit={(answer, along) => {
                         const { kind } = m.question!;
@@ -157,7 +159,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                   )}
                   {m.question && !next && (
                     <OverPad>
-                      <QuestionText text={m.question.question} />
+                      {m.question.kind === "write" ? <WriteTask question={m.question} chatId={view.chatId} /> : <QuestionText text={m.question.question} />}
                     </OverPad>
                   )}
                 </Message>
