@@ -15,8 +15,10 @@ export function plotting(page: Page, { paused = false } = {}) {
     row: (n: number) => surface.locator("[data-row]").nth(n),
     /** What a row says is wrong or missing. The field has a status of its own, for screen readers. */
     message: (n: number) => plot.row(n).locator("p[role=status]"),
-    /** What is read off the plot. */
+    /** What was read off the plot last. */
     readout: surface.locator("[data-graph] + [role=status]"),
+    /** All that is read off it: the last one, and then those that are open besides, the oldest first. */
+    labels: surface.locator("[data-graph] + [role=status]:visible, [role=note]:visible"),
     keypad: surface.getByRole("group", { name: "Keys for maths" }),
     button: (name: string) => surface.getByRole("button", { name, exact: true }),
     async open(from = plot.opener.first()) {
@@ -54,11 +56,24 @@ export function plotting(page: Page, { paused = false } = {}) {
       const to = await plot.at(x, y);
       await page.mouse.move(to.x, to.y, { steps });
     },
+    async click(x: number, y: number) {
+      const at = await plot.at(x, y);
+      await page.mouse.click(at.x, at.y);
+    },
     async drag(from: [number, number], to: [number, number]) {
       await plot.move(...from);
       await page.mouse.down();
       await plot.move(...to, 8);
       await page.mouse.up();
+    },
+    /** One finger or two on the canvas, through places on the plot. Without `up` they stay on it. */
+    async fingers(ways: [from: [number, number], to: [number, number]][], { steps = 5, up = true } = {}) {
+      const cdp = await page.context().newCDPSession(page);
+      const ends = await Promise.all(ways.map(async ([a, b]) => [await plot.at(...a), await plot.at(...b)]));
+      const send = (type: string, share?: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: share === undefined ? [] : ends.map(([a, b], id) => ({ id, x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share })) } as never);
+      await send("touchStart", 0);
+      for (let s = 1; s <= steps; s++) await send("touchMove", s / steps);
+      if (up) await send("touchEnd");
     },
     /** The colours on the canvas that aren't its paper or its grid, as "#rrggbb", most of them first. */
     colors: () =>
@@ -114,6 +129,16 @@ export function plotting(page: Page, { paused = false } = {}) {
       await page.mouse.down();
       await page.mouse.move(a!.x + 30 + side, b!.y + (over > from ? b!.height - 4 : 4) + (over > from ? 0 : 40 - 4), { steps: 8 });
       await page.mouse.up();
+    },
+    /** Where the axes end, as "Axes in detail…" says it. */
+    async ends() {
+      await plot.menu("Axes in detail…");
+      const axes = page.getByRole("dialog", { name: "Axes" });
+      const all = await Promise.all(["x from", "x to", "y from", "y to"].map((name) => axes.getByRole("textbox", { name }).inputValue()));
+      await page.keyboard.press("Escape");
+      await expect(axes).toBeHidden();
+      const [left, right, low, high] = all.map((v) => Number(v.replace("−", "-")));
+      return { x: [left, right], y: [low, high] };
     },
     async menu(item: string | RegExp) {
       await plot.button("Menu").click();

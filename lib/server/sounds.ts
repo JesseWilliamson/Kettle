@@ -19,8 +19,9 @@ const RULES = "1";
 
 /** Which sounds come first. The rules for Vietnamese know two: Hanoi's, unless a
     southern accent is asked for. Saigon's are accepted then as well, and the
-    other way round. No other language has a choice. */
-export const orderOf = (lang: string, accent = "") => (lang === "vi" && !/s[aà]i\s?g[oò]n|ho chi minh|hồ chí minh|south|miền nam/i.test(accent) ? "north" : "");
+    other way round. Huế's are far nearer to Saigon's: một ends in [k], trà and sao
+    are curled. No other language has a choice. */
+export const orderOf = (lang: string, accent = "") => (lang === "vi" && !/s[aà]i\s?g[oò]n|ho chi minh|hồ chí minh|south|miền nam|hu[eế]|central|miền trung/i.test(accent) ? "north" : "");
 
 export type SoundsRequest = { text: string; lang: string; accent: string };
 /** What cloud/sounds/sounds.py answers. `missing`: a package it needs for this language. */

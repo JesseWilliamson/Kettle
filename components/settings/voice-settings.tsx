@@ -8,16 +8,18 @@ import { voiceHost } from "@/lib/account";
 import { api, failure, type VoiceSettings as Settings } from "@/lib/api";
 import { stopSample } from "@/lib/voice/sample";
 import { HandwritingSetting } from "./handwriting-setting";
+import { MomentsSetting } from "./moments-setting";
 import { Panel, Problem } from "./panel";
 import { VoicePicker } from "./voice-picker";
 import { VoiceRow } from "./voice-row";
 
-/** Which voice reads in a conversation. */
+/** Which voice reads the replies. */
 export function VoiceSettings() {
   return (
     <>
-      {voiceHost ? <Voices /> : <Panel>In a conversation, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
+      {voiceHost ? <Voices /> : <Panel>In a conversation, and when you press “Read aloud”, your browser’s own voice reads the replies. Which one that is depends on your device.</Panel>}
       <HandwritingSetting />
+      <MomentsSetting />
       <p className="mx-1 mt-6 max-w-[64ch] text-[13px] text-pretty text-muted-foreground">
         Learning a language? Its accent {voiceHost ? "and the voice for its phrases are" : "is"} under{" "}
         <ViewLink to={{ view: "settings", section: "languages" }} className="font-[550] text-brand-ink hover:underline">
@@ -60,7 +62,7 @@ function Voices() {
   const current = voices.find((v) => v.id === chosen);
   return (
     <>
-      <p className="mb-3.5 text-[13px] text-pretty text-muted-foreground">This voice reads the replies when you talk with Learnbetter, on all your devices.</p>
+      <p className="mb-3.5 text-[13px] text-pretty text-muted-foreground">This voice reads the replies when you talk with Learnbetter or press “Read aloud”, on all your devices.</p>
       {current && (
         <Card className="overflow-hidden" aria-label="Your voice">
           <VoiceRow voice={current} large />

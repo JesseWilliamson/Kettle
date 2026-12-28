@@ -24,11 +24,16 @@ export function fakeSpeech(mode = "ok") {
     aborts: 0,
     streams: [],
     asked: 0,
-    /** Everything read aloud, and what was read to its end. */
+    /** The voices this browser has: none, unless a test gives it some. */
+    voices: [],
+    /** Everything read aloud, by which of those, and what was read to its end. */
     said: [],
+    by: [],
     finished: [],
     /** How long a sentence takes to read, in ms. */
     pace: 250,
+    /** Whether one is being read. */
+    speaking: () => false,
     unlocked: false,
     volume: 0,
     /** Someone starts or stops talking into the microphone. */
@@ -150,11 +155,12 @@ export function fakeSpeech(mode = "ok") {
   }
   let speaking;
   const synth = {
-    getVoices: () => [],
+    getVoices: () => log.voices,
     speak(utterance) {
       if (!utterance.volume) return void (log.unlocked = navigator.userActivation.isActive);
       if (speaking) throw new Error("two sentences at once");
       log.said.push(utterance.text);
+      log.by.push(utterance.voice?.name);
       utterance.onstart?.();
       const timer = setTimeout(() => {
         speaking = undefined;
@@ -171,6 +177,7 @@ export function fakeSpeech(mode = "ok") {
       setTimeout(() => utterance.onerror?.({ error: "interrupted" }));
     },
   };
+  log.speaking = () => !!speaking;
   if (mode === "none") {
     delete (window as any).speechSynthesis;
     delete (Window.prototype as any).speechSynthesis;
@@ -193,6 +200,31 @@ export const speechCall = (page, method, ...args) =>
 export const talk = (page, on: boolean) => page.evaluate((on) => window.__speech.talk(on), on);
 /** What has been read aloud, sentence by sentence. */
 export const readAloud = (page): Promise<string[]> => page.evaluate(() => window.__speech.said);
+/** For a page's `init`: writes down every sound that it starts. */
+export const listenIn = `(() => {
+  const { start, stop } = AudioBufferSourceNode.prototype;
+  const all = new WeakMap();
+  window.__played = [];
+  AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, length = undefined) {
+    if (this.context instanceof AudioContext && this.buffer?.length > 1) {
+      const { duration: seconds, sampleRate: rate } = this.buffer;
+      const sound = { rate, seconds, at: Math.max(when, this.context.currentTime), from, length: length ?? seconds - from };
+      window.__played.push(sound);
+      all.set(this, sound);
+    }
+    return length === undefined ? start.call(this, when, from) : start.call(this, when, from, length);
+  };
+  AudioBufferSourceNode.prototype.stop = function (...when) {
+    if (all.has(this)) all.get(this).stopped = true;
+    return stop.apply(this, when);
+  };
+})();`;
+/** Those sounds: where in the page's time each starts, which part of it is played,
+    and whether it was stopped before its end. */
+export const played = (page): Promise<{ rate: number; seconds: number; at: number; from: number; length: number; stopped?: true }[]> => page.evaluate(() => (window as any).__played);
+/** Who is heard, one after the other, when a reply is read: the usual voice, whose
+    sound comes in pieces of 24 kHz, or a phrase's own. */
+export const whoReads = async (page) => (await played(page)).map(({ rate }) => (rate === 24_000 ? "usual" : "phrase")).filter((who, i, all) => who !== all[i - 1] || who === "phrase");
 export const tracks = (page) =>
   page.evaluate(() => window.__speech.streams.flatMap((s) => s.getTracks().map((t) => t.readyState)));
 export const running = (page) => page.evaluate(() => window.__speech.instances.filter((r) => r.running).length);

@@ -1,0 +1,477 @@
+// "Read aloud" under a reply: any of them, by the voice that reads in a
+// conversation. The order of the sentences, and how little is sent ahead to the
+// voice, are tested without a browser in lib/voice/reading.test.ts.
+import type { Page } from "@playwright/test";
+import { seed, silent } from "../support/account";
+import { at, expect, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
+import { reading, voice } from "../support/controls";
+import { learner, teach } from "../support/ear";
+import { elevenService } from "../support/elevenlabs";
+import { ask, pendulum } from "../support/questions";
+import { sketched, withSketches } from "../support/sketch";
+import { listenIn, played, readAloud, running, say, tracks, whoReads } from "../support/speech";
+
+test.skip(process.env.TEST_APP === "old", "Reading any reply aloud is the Next app's.");
+const primes = { at: "/c/c_PrimeSeed001" };
+const FIRST = "A prime has exactly two divisors: one and itself.";
+/** Slows the reading down, so there is time to do something else. */
+const slowly = (page: Page, pace = 60_000) => page.evaluate((pace) => void (window.__speech.pace = pace), pace);
+const finished = (page: Page): Promise<string[]> => page.evaluate(() => window.__speech.finished);
+const isRead = (page: Page, read: boolean, why?: string) => expect.poll(() => page.evaluate(() => window.__speech.speaking()), why).toBe(read);
+
+/** A chat with an old reply that is being read, for as long as it takes. */
+async function whileRead(open: (o?: OpenOptions) => Promise<Opened>, options?: OpenOptions) {
+  const opened = await open({ ...primes, speech: "ok", ...options });
+  const { page, ui } = opened;
+  await slowly(page);
+  const reply = ui.replies.first();
+  const read = () => reading(page).read(reply).click();
+  await read();
+  await reading(page).stop(reply).waitFor();
+  await isRead(page, true);
+  return { ...opened, reply, read };
+}
+
+test("the button under a reply reads all of it, and is itself again at the end", async ({ open }) => {
+  const { page, ui, db } = await open({ ...primes, speech: "ok" });
+  const { read, stop, sounds } = reading(page);
+  const reply = ui.replies.last();
+  await slowly(page, 700);
+  await read(reply).click();
+  await sounds.waitFor();
+  await expect(stop(reply), "the same button keeps the focus").toBeFocused();
+  await expect(read(reply)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__speech.unlocked), "sound is unlocked in the click").toBe(true);
+  await expect(read(reply)).toBeFocused();
+  const all = await readAloud(page);
+  expect(all[0]).toBe(FIRST);
+  expect(all.at(-1)).toMatch(/^and there is no largest prime/);
+  expect(await finished(page), "to the end").toEqual(all);
+  expect(db.turns, "nothing is sent").toEqual([]);
+});
+
+test("pressed again it stops at once, and another reply's button takes over", async ({ open }) => {
+  const { page, ui } = await ask(open, pendulum, { speech: "ok", answer: { choice: 1, confidence: 70 } });
+  const { read, stop } = reading(page);
+  const [earlier, later] = [ui.replies.first(), ui.replies.last()];
+  await slowly(page);
+  await read(later).click();
+  await stop(later).click();
+  await isRead(page, false);
+  await expect(read(later)).toBeVisible();
+  await read(earlier).click();
+  await stop(earlier).waitFor();
+  await read(later).click();
+  await stop(later).waitFor();
+  await expect(read(earlier)).toHaveCount(1);
+  await isRead(page, true);
+  expect(await readAloud(page), "each from its start").toEqual(["Let’s take that further.", "Before I show you the formula, let’s check your intuition.", "Let’s take that further."]);
+  expect(await finished(page)).toEqual([]);
+});
+
+test("a reply that ends with a question reads it with its options", async ({ open }) => {
+  const { page, ui } = await ask(open, pendulum, { speech: "ok" });
+  const { read } = reading(page);
+  await read(ui.replies.last()).click();
+  await expect.poll(() => finished(page)).toHaveLength(7);
+  expect(await finished(page)).toEqual([
+    "Before I show you the formula, let’s check your intuition.",
+    "A pendulum swings with period T.",
+    "If you make its string four times as long, what happens to the period?",
+    "A: It stays the same.",
+    "B: It doubles.",
+    "C: It becomes four times as long.",
+    "Or D: It halves.",
+  ]);
+  await expect(read(ui.replies.last())).toBeVisible();
+});
+
+test("while someone dictates nothing is read, and the other way round", async ({ open }) => {
+  const { page, ui } = await open({ ...primes, speech: "ok" });
+  const { read, stop } = reading(page);
+  const reply = ui.replies.last();
+  const v = voice(page);
+  await slowly(page);
+  await v.mic.click();
+  await expect.poll(() => running(page)).toBe(1);
+  await say(page, "what about two");
+  await read(reply).click();
+  await expect(ui.message, "what was said is written down").toHaveValue(/what about two/i);
+  await stop(reply).waitFor();
+  await isRead(page, true);
+  await expect.poll(() => running(page)).toBe(0);
+  await v.mic.click();
+  await read(reply).waitFor();
+  await isRead(page, false);
+  await expect.poll(() => running(page)).toBe(1);
+  await v.cancel.click();
+  await expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended")).toBe(true);
+});
+
+test("a conversation waits with its microphone closed, and then listens again", async ({ open }) => {
+  const { page, ui, db } = await open({ ...primes, speech: "ok" });
+  const { read, stop } = reading(page);
+  const reply = ui.replies.last();
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await read(reply).click();
+  await v.says("Waiting while a reply is read…").waitFor();
+  await expect(v.stop.locator(v.dots)).toHaveAttribute("data-state", "off");
+  await expect.poll(() => running(page)).toBe(0);
+  await expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "it can't hear the voice").toBe(true);
+  await stop(reply).click();
+  await v.says("Listening…").waitFor();
+  await expect.poll(() => running(page)).toBe(1);
+  expect(db.turns).toEqual([]);
+  await slowly(page, 50);
+  await say(page, "and is two a prime");
+  await expect.poll(() => db.turns.length, { timeout: 10_000 }).toBe(1);
+  expect(db.turns[0]).toMatchObject({ text: "and is two a prime", aloud: "spoken" });
+  // Hung up while it waits: the reply is no longer read either.
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await read(ui.replies.first()).click();
+  await v.says("Waiting while a reply is read…").waitFor();
+  await v.stop.click();
+  await isRead(page, false);
+  await read(ui.replies.first()).click();
+  await isRead(page, true);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await isRead(page, false, "a conversation that begins has the word");
+});
+
+test("while the conversation reads: another reply comes in between, its own is read from the start", async ({ open }) => {
+  const { page, ui } = await open({ ...primes, speech: "ok" });
+  const { read, stop } = reading(page);
+  const v = voice(page);
+  await v.talk.click();
+  await v.says("Listening…").waitFor();
+  await slowly(page);
+  await say(page, "why are there infinitely many");
+  await v.says(/^Speaking…/).waitFor();
+  const [NEW] = await readAloud(page);
+  await read(ui.replies.first()).click();
+  await v.says("Waiting while a reply is read…").waitFor();
+  await isRead(page, true);
+  await stop(ui.replies.first()).click();
+  await v.says(/^Speaking…/).waitFor();
+  expect(await readAloud(page), "it goes on where it was").toEqual([NEW, FIRST, NEW]);
+  await expect(ui.stop, "the reply is all there").toHaveCount(0);
+  await slowly(page, 60);
+  await read(ui.replies.last()).click();
+  await v.says("Listening…").waitFor();
+  const all = (await readAloud(page)).slice(3);
+  expect(all[0]).toBe(NEW);
+  expect(all.length).toBeGreaterThan(2);
+  expect(new Set(all).size, "nothing of it twice").toBe(all.length);
+});
+
+test("leaving the chat, deleting it and writing in it stop the reading", async ({ open }) => {
+  const { page, ui, reply, read } = await whileRead(open);
+  await ui.nav.getByRole("link", { name: /^Graph \d/ }).click();
+  await ui.graph.waitFor();
+  await isRead(page, false);
+  await page.goBack();
+  await reading(page).read(reply).waitFor();
+  await read();
+  await isRead(page, true);
+  await ui.section("Chats").getByRole("link", { name: "Graph theory basics" }).click();
+  await ui.replies.getByText("A set of vertices").waitFor();
+  await isRead(page, false);
+  await reading(page).read(ui.replies.last()).click();
+  await isRead(page, true);
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await isRead(page, false);
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).click();
+  await read();
+  await isRead(page, true);
+  await ui.message.fill("Thanks");
+  await isRead(page, true);
+  await ui.message.press("Enter");
+  await isRead(page, false);
+  await expect(reading(page).pill).toHaveCount(0);
+});
+
+test("another tab and signing out stop it", async ({ open }) => {
+  const { page } = await whileRead(open);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await slowly(other);
+  await reading(other).read(other.getByRole("article", { name: "Reply" })).click();
+  await isRead(other, true);
+  await isRead(page, false, "one voice at a time");
+  await other.evaluate(() => window.dispatchEvent(new Event("learnbetter:signed-out")));
+  await isRead(other, false);
+});
+
+test("Escape stops the reading first, unless something else needs the key", async ({ open }) => {
+  const { page, ui, read } = await whileRead(open, { live: true });
+  await page.keyboard.press("Escape");
+  await isRead(page, false, "with the focus on the button");
+  await ui.message.fill("Tell me more");
+  await ui.message.press("Enter");
+  await stream(page, { type: "text", text: "Two is the only" });
+  await expect(ui.replies).toHaveCount(2);
+  await expect(reading(page).read(ui.replies.last()), "not under a reply that is still being written").toHaveCount(0);
+  await read();
+  await isRead(page, true);
+  await ui.message.fill("@Twin");
+  await page.getByRole("listbox").getByText("Twin primes").first().waitFor();
+  await ui.message.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await isRead(page, true, "that closed the list");
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await isRead(page, true, "and that a menu");
+  await ui.message.focus();
+  await page.keyboard.press("Escape");
+  await isRead(page, false);
+  await expect(ui.stop, "the reply under way goes on").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ui.stop).toHaveCount(0);
+  await expect(reading(page).read(ui.replies.last()), "what there is of it can be read").toBeVisible();
+});
+
+test("there is no button where there is nothing to read, or nothing to read it with", async ({ open }) => {
+  const sketch = withSketches(await sketched("incline"));
+  const { messages } = sketch.db.chats.find((c: any) => sketch.at.endsWith(c.id));
+  messages.at(-1).text = messages.at(-1).text.match(/\[\[s_\w+\]\]/)[0];
+  const { page, ui } = await open({ ...sketch, speech: "ok" });
+  await expect(ui.replies.last().getByRole("button", { name: "Copy reply" })).toBeVisible();
+  await expect(reading(page).read(page.locator("body")), "only a picture").toHaveCount(0);
+  const mute = await open({ ...primes, speech: "none" });
+  await expect(mute.ui.replies.last().getByRole("button", { name: "Copy reply" })).toBeVisible();
+  await expect(reading(mute.page).read(mute.page.locator("body")), "no voice").toHaveCount(0);
+});
+
+test("a voice that can't read says so", async ({ open }) => {
+  const { page, ui } = await open({ ...primes, speech: "ok" });
+  await page.evaluate(() => void (speechSynthesis.speak = (u) => void (u.volume && setTimeout(() => u.onerror?.({ error: "synthesis-failed" } as any)))));
+  await reading(page).read(ui.replies.last()).click();
+  await page.getByRole("status").filter({ hasText: "Your browser can’t read aloud, so replies are only shown." }).waitFor();
+  await expect(reading(page).read(ui.replies.last())).toBeVisible();
+});
+
+test("on a desktop the button of an old reply comes on hover, and stays while it is read", async ({ open }) => {
+  const { page, ui } = await ask(open, pendulum, { speech: "ok", answer: { choice: 1, confidence: 70 } });
+  const { read, stop } = reading(page);
+  const old = ui.replies.first();
+  const row = old.locator("div").filter({ has: page.getByRole("button", { name: "Copy reply" }) }).last();
+  await ui.message.hover();
+  await expect(row).toHaveCSS("opacity", "0");
+  await old.hover();
+  await expect(row).toHaveCSS("opacity", "1");
+  await slowly(page);
+  await read(old).click();
+  await ui.message.hover();
+  await ui.message.focus();
+  await stop(old).waitFor();
+  await page.waitForTimeout(300);
+  await expect(row).toHaveCSS("opacity", "1");
+});
+
+/** This month's budget is used up, so that the browser's voice reads. */
+const spent = (asked = () => {}) => ({
+  service: elevenService(),
+  allowErrors: [/429/],
+  routes: { "/v2/voice": () => (asked(), [429, { error: "The monthly AI budget is used up.", limit: "budget" }]) },
+});
+/** Longer than any window here. */
+const long = Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1} says something about primes, and it takes a line or two of the window to say it.`).join("\n\n");
+const longChat = () => {
+  const db = seed();
+  db.chats[0].messages[1].text = long;
+  return { ...primes, db };
+};
+
+test("while its button is out of sight, a long reply can be stopped above the message box", async ({ open }) => {
+  const { page, ui, reply } = await whileRead(open, longChat());
+  const { pill, stop, read } = reading(page);
+  await expect(pill).toHaveCount(0);
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  await expect(pill).toBeVisible();
+  const down = (await page.getByRole("button", { name: "Scroll to latest message" }).boundingBox())!;
+  const box = (await pill.boundingBox())!;
+  expect(box.y + box.height / 2, "in line with the other button there").toBeCloseTo(down.y + down.height / 2, 0);
+  for (const short of [20, 0]) {
+    await ui.scroller.evaluate((el, short) => (el.scrollTop = el.scrollHeight - el.clientHeight - short), short);
+    await expect(pill, "one is enough").toHaveCount(0);
+    await expect(stop(reply)).toBeInViewport();
+  }
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  await pill.click();
+  await isRead(page, false);
+  await expect(pill).toHaveCount(0);
+  await expect(read(reply)).toHaveCount(1);
+});
+
+for (const width of [320, 390])
+  test("reading on a phone " + width + " px wide", async ({ open }) => {
+    const { page, ui, reply, read } = await whileRead(open, { ...longChat(), ...spent(), phone: true, width });
+    const { pill, stop } = reading(page);
+    await expect(ui.message, "no keyboard").not.toBeFocused();
+    await expect(stop(reply)).toBeInViewport();
+    await noOverflow(page);
+    await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+    await expect(pill).toBeVisible();
+    const box = (await pill.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    const note = (await page.getByRole("status").filter({ hasText: "budget" }).boundingBox())!;
+    const down = (await page.getByRole("button", { name: "Scroll to latest message" }).boundingBox())!;
+    expect(Math.max(box.y + box.height, down.y + down.height), "nothing lies over the note").toBeLessThanOrEqual(note.y);
+    const toEnd = (short: number) => ui.scroller.evaluate((el, short) => (el.scrollTop = el.scrollHeight - el.clientHeight - short), short);
+    await toEnd(0);
+    await expect(pill).toHaveCount(0);
+    await toEnd(note.height - 10);
+    await expect(pill, "the button is behind the note").toBeVisible();
+    // The pad lies over the chat.
+    await page.getByRole("button", { name: "Draw", exact: true }).tap();
+    const over = page.getByRole("region", { name: "Drawing" });
+    await over.getByRole("button", { name: "Stop reading" }).tap();
+    await isRead(page, false);
+    await expect(over.getByRole("button", { name: "Stop reading" })).toHaveCount(0);
+    await over.getByRole("button", { name: "Done" }).tap();
+    await ui.scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await read();
+    await isRead(page, true);
+    // Phones suspend a page that is out of sight.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await isRead(page, false);
+  });
+
+// With ElevenLabs, a scripted one; its protocol is tested in lib/voice/elevenlabs-voice.test.ts.
+const four = () => {
+  const db = seed();
+  db.chats[0].messages[1].text = "The first sentence. The second one. The third one. The fourth one.";
+  return { ...primes, db, speech: "ok" };
+};
+test("the voice chosen in Settings reads, and is sent one sentence ahead", async ({ open }) => {
+  const service = elevenService({ pace: 40 });
+  const { page, ui, db } = await open({ ...four(), service });
+  const { read, stop, sounds } = reading(page);
+  const reply = ui.replies.last();
+  expect(service.state.passes, "nothing is asked for before somebody presses").toBe(0);
+  await read(reply).click();
+  await stop(reply).waitFor();
+  await sounds.waitFor();
+  expect(service.state.read).toEqual([["The first sentence.", "The second one."]]);
+  await stop(reply).click();
+  await expect.poll(() => service.state.open).toBe(0);
+  await page.waitForTimeout(400);
+  expect(service.state.read, "the rest isn't paid for").toEqual([["The first sentence.", "The second one."]]);
+  db.voices.voice = "v_talia";
+  await read(reply).click();
+  await read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read[1]).toEqual(["The first sentence.", "The second one.", "The third one.", "The fourth one."]);
+  expect(service.state.voices).toEqual(["v_adam", "v_talia"]);
+  expect(db.voiceUsed, "what was sent is counted").toEqual({ "id-1": service.state.amounts["id-1"] });
+  expect(service.state).toMatchObject({ passes: 2, open: 0, broken: [] });
+  expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
+});
+
+test("with a limit used up the browser's voice reads, a note says why, and it isn't asked again", async ({ open }) => {
+  let asked = 0;
+  const { page, ui } = await open({ ...four(), ...spent(() => asked++) });
+  const { read } = reading(page);
+  const reply = ui.replies.last();
+  const why = page.getByRole("status").filter({ hasText: "This month’s AI budget is used up, so your browser listens and reads aloud until it resets." });
+  await read(reply).click();
+  await why.waitFor();
+  await expect.poll(() => finished(page)).toEqual(["The first sentence.", "The second one.", "The third one.", "The fourth one."]);
+  await expect(why, "it stays to be read").toBeVisible();
+  const before = asked;
+  await read(reply).click();
+  await expect.poll(() => finished(page)).toHaveLength(8);
+  await expect(why, "said once").toHaveCount(0);
+  expect(asked).toBe(before);
+});
+
+test("without a connection the browser's voice reads", async ({ open }) => {
+  const { page, ui } = await open({ ...four(), service: elevenService(), allowErrors: [/ERR_INTERNET_DISCONNECTED/] });
+  await page.route("**/v2/voice", (route) => route.abort("internetdisconnected"));
+  await reading(page).read(ui.replies.last()).click();
+  await page.getByRole("status").filter({ hasText: "The usual voice isn’t available, so your browser reads aloud for now." }).waitFor();
+  await expect.poll(() => finished(page)).toHaveLength(4);
+});
+
+// In two languages. When each piece is heard, and how little silence there is
+// between them, is tested without a browser in lib/voice/phrases.test.ts.
+const two = 'The word [xin chào](say:vi "hello") means hello. And [tạm biệt](say:vi "goodbye") is goodbye.';
+test("a phrase of the language they learn is said by its own voice, in its place", async ({ open }) => {
+  const service = elevenService({ pace: 40 });
+  const { page, ui, db, phrase, about } = await teach(open, { text: two, service, db: learner(), init: listenIn });
+  const { read, sounds } = reading(page);
+  const reply = ui.replies.last();
+  await read(reply).click();
+  await sounds.waitFor();
+  await read(reply).waitFor({ timeout: 10_000 });
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
+  const all = await played(page);
+  for (const [i, { at }] of all.entries()) if (i) expect(at, "one after the other").toBeGreaterThan(all[i - 1].at + all[i - 1].length - 0.001);
+  expect(service.state).toMatchObject({ read: [["The word", "means hello.", "And", "is goodbye."]], passes: 1, open: 0, broken: [] });
+  expect(db.said).toEqual(["vi: xin chào", "vi: tạm biệt"]);
+  expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
+  // It is the sound that a press on it plays, so there is nothing more to pay for.
+  await phrase("xin chào").click();
+  await about.waitFor();
+  await expect.poll(() => played(page).then((now) => now.length)).toBe(all.length + 1);
+  expect(db.said).toHaveLength(2);
+});
+
+test("stopped in the middle of a phrase it is quiet, and nothing more is asked for", async ({ open }) => {
+  const service = elevenService({ pace: 40 });
+  const { page, ui, db } = await teach(open, { text: two, service, db: learner(), init: listenIn, routes: { "/v2/voice/say": () => [200, silent(20)] } });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await expect.poll(() => whoReads(page), "what follows it is ready").toEqual(["usual", "phrase", "usual"]);
+  await reading(page).stop(reply).click();
+  const { length } = await played(page);
+  expect((await played(page)).slice(-2).map((sound) => sound.stopped)).toEqual([true, true]);
+  await expect.poll(() => service.state.open).toBe(0);
+  await page.waitForTimeout(400);
+  expect(await played(page)).toHaveLength(length);
+  expect(service.state).toMatchObject({ read: [["The word", "means hello."]], broken: [] });
+  expect(db.turns).toEqual([]);
+});
+
+test("a phrase that can't be made is read by the usual voice, and the reading goes on", async ({ open }) => {
+  const service = elevenService({ pace: 20 });
+  const refuse = (_: unknown, { text }: { text: string }) => (text === "xin chào" ? [429, { error: "The monthly AI budget is used up.", limit: "budget" }] : [200, silent(0.25)]);
+  const { page, ui } = await teach(open, { text: two, service, db: learner(), init: listenIn, routes: { "/v2/voice/say": refuse }, allowErrors: [/429/] });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read).toEqual([["The word", "xin chào", "means hello.", "And", "is goodbye."]]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual"]);
+});
+
+test("without the service, the browser says a phrase with a voice of its language", async ({ open }) => {
+  const voices = [{ name: "Karen", lang: "en-AU", localService: true, default: true }, { name: "Linh", lang: "vi-VN", localService: true, default: false }];
+  const { page, ui } = await teach(open, { text: two + ' In French, [salut](say:fr "hi").', service: undefined, db: learner(), init: `window.__speech.voices = ${JSON.stringify(voices)};` });
+  await reading(page).read(ui.replies.last()).click();
+  await expect.poll(() => finished(page)).toEqual(["The word", "xin chào", "means hello.", "And", "tạm biệt", "is goodbye.", "In French, salut."]);
+  expect(await page.evaluate(() => window.__speech.by), "none here speaks French").toEqual(["Karen", "Linh", "Karen", "Karen", "Linh", "Karen", "Karen"]);
+});
+
+test("a small table is read row by row", async ({ open }) => {
+  const text = 'Three greetings:\n\n| Vietnamese | Said | When |\n|---|---|---|\n| [xin chào](say:vi "hello") | /sin˧ tɕaːw˨˩/ | to anyone |\n| [chào](say:vi "hi") | /tɕaːw˨˩/ | among friends |\n\nSay each one twice.';
+  const service = elevenService({ pace: 20 });
+  const { page, ui, db } = await teach(open, { text, service, db: learner(), init: listenIn });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read).toEqual([["Three greetings:", "Vietnamese, Said, When.", "to anyone.", "among friends.", "Say each one twice."]]);
+  expect(db.said).toEqual(["vi: xin chào", "vi: chào"]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
+});

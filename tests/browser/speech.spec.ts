@@ -12,7 +12,7 @@ import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
 import { question, sources } from "../support/lookups";
 import { ask, seen } from "../support/questions";
-import { running, say, talk, tracks } from "../support/speech";
+import { listenIn, played, running, say, talk, tracks } from "../support/speech";
 
 const released = (page: Page) => expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
 

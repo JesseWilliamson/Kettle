@@ -40,6 +40,7 @@ import {
   refuseRound,
   replay,
   withContext,
+  type Hidden,
 } from "./teacher";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
@@ -99,10 +100,12 @@ export type ChatFeature = {
   /** Refuses a bad request (by throwing Invalid) before the reply starts. */
   check?: (input: Record<string, unknown>) => void;
   /** Runs before the person's message is stored: text for Claude to read with
-      it, and fields to store on it. undo() runs if the message is refused. */
+      it, and fields to store on it. undo() runs if the message is refused.
+      `once` is for this reply alone: after the message, not stored and not sent
+      again. In a long chat it is left out where there is no other picture. */
   begin?: (
     turn: Turn,
-  ) => Promise<{ context?: string; message?: Partial<StoredMessage>; undo?: () => Promise<unknown> } | undefined>;
+  ) => Promise<{ context?: string; message?: Partial<StoredMessage>; undo?: () => Promise<unknown>; once?: Block[] } | undefined>;
   /** Runs once the person's answer to a question is stored. The turn goes on if it fails. */
   answered?: (account: string, chat: Pick<StoredChat, "id" | "messages">) => Promise<void>;
   /** Content to place before the text of stored messages, by message id, each
@@ -110,9 +113,19 @@ export type ChatFeature = {
   content?: (account: string, chatId: string, messages: StoredMessage[]) => Promise<Map<string, Block[]>>;
   /** Looks at a question before it is shown: what Claude reads instead when it
       can't be asked. */
-  refuse?: (account: string, question: Question) => Promise<string | undefined>;
-  /** Runs when Claude asks a question: fields to store on the reply. */
-  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>) => Promise<Partial<StoredMessage> | undefined>;
+  refuse?: (account: string, question: Question, asking: Asking) => Promise<string | undefined>;
+  /** Runs when Claude asks a question, before it is shown: fields to store on the
+      reply. With `question`, that one is shown and stored instead. */
+  asked?: (ctx: ToolContext, toolInput: Record<string, unknown>, asking: Asking) => Promise<Partial<StoredMessage> | undefined>;
+};
+/** What else there is to know about a question that Claude asks. */
+export type Asking = {
+  question: Question;
+  hidden: Hidden;
+  /** The chat up to the message that is being answered. */
+  messages: StoredMessage[];
+  /** How many questions of this reply features have refused already. */
+  sentBack: number;
 };
 type Turn = { account: string; chat: StoredChat; input: Record<string, unknown>; emit: (event: ChatEvent) => void };
 type Prepared = { chat: StoredChat | null; person?: Person };
@@ -130,6 +143,12 @@ const maxTokens = (effort: Effort) => (effort === "low" || effort === "medium" ?
 /** Kept for an hour: people think, draw and read for longer than the usual five
     minutes, and writing a long chat again costs many times what keeping it does. */
 const HOUR = { type: "ephemeral", ttl: "1h" } as const;
+/** A chat that is long to write again, in characters: about 15,000 tokens. The cache
+    also goes by whether there are pictures in the messages. Were the ones for one
+    reply the only ones, all that was said would be written anew now, and again with
+    the next turn, which has none. For an hour that costs twice the input rate: $0.24 for
+    2 × 15,000 tokens where a million are $4, and $0.48 where they are $8, the dearest. */
+const LONG_CHARS = 60_000;
 
 // Stable across requests so the prompt cache keeps hitting. Anything that
 // changes per request (the date, attached propositions) goes in the user turn.
@@ -195,7 +214,7 @@ export function checkInput(input: any, features: ChatFeature[] = []) {
 function checkOpenAnswer(chat: StoredChat, answer: any, alone: boolean) {
   const open = pendingQuestion(chat.messages);
   if (!open || open.question.id !== answer?.questionId) throw new Invalid("That question is no longer open.");
-  return { open, answer: checkAnswer(open.question, answer, alone) };
+  return { open, answer: checkAnswer(open.question, answer, alone, open.hidden) };
 }
 
 const blocks = (content: string | Block[]): Block[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
@@ -409,11 +428,13 @@ export function createAi({
     const contexts = [await context(account, attachments)];
     let fields: Partial<StoredMessage> = {};
     const undo: (() => Promise<unknown>)[] = [];
+    const once: Block[] = [];
     for (const feature of features) {
       const added = await feature.begin?.({ account, chat, input, emit });
       if (added?.context) contexts.push(added.context);
       fields = { ...fields, ...added?.message };
       if (added?.undo) undo.push(added.undo);
+      if (added?.once) once.push(...added.once);
     }
     const about = { ...fields, context: contexts.join("\n\n"), ...(attachments.length ? { attachments } : {}) };
     // On its card or by typing, the user is replying to an open question.
@@ -436,6 +457,10 @@ export function createAi({
     }
     // Lets the browser forget the words: from here on they are in the chat.
     if (spoken) emit({ type: "heard" });
+    const check = stored.answer?.check;
+    if (check) emit({ type: "checked", answer: stored.answer! });
+    // What the app has told them needs no words of Claude's before the next question.
+    const told = !!check && check.how !== "other" && check.how !== "hand";
     const past = [...chat.messages, stored];
     if (given)
       for (const feature of features)
@@ -449,6 +474,10 @@ export function createAi({
     // it isn't sent again after this turn, so that is kept for five minutes.
     const latest = messages.at(-1)!;
     latest.content[latest.content.length - 1] = { ...latest.content.at(-1)!, cache_control: HOUR } as Block;
+    // So what is for this reply alone stands behind that, and is kept for the rounds of this turn.
+    const pictured = messages.some((m) => m.content.some((b) => b.type === "image"));
+    if (once.length && (pictured || messages.reduce((n, m) => n + size(m.content), 0) <= LONG_CHARS))
+      latest.content.push(...once.slice(0, -1), { ...once.at(-1)!, cache_control: { type: "ephemeral" } } as Block);
     let spent = 0;
     let beside: Block[] = [];
     const ctx: ToolContext = {
@@ -469,6 +498,7 @@ export function createAi({
     const steps: Step[] = [];
     // What Claude said along with a question that was then refused.
     let refused = "";
+    let sentBack = 0;
     let question: any = null;
     let error: string | null = null;
     try {
@@ -550,17 +580,21 @@ export function createAi({
         }
         // A valid question ends the turn: no tool runs and no tool_result is
         // sent now; the answer (or a typed reply) is the next request's tool_result.
-        let teacher: any = teacherRound(message, { owed: responding && !answer.trim() });
+        let teacher: any = teacherRound(message, { owed: responding && !told && !answer.trim() });
+        const asking = (): Asking => ({ question: teacher.question, hidden: teacher.hidden, messages: past, sentBack });
         for (const feature of teacher?.question ? features : []) {
-          const wrong = await feature.refuse?.(account, teacher.question);
-          if (wrong) teacher = refuseRound(message, wrong);
-          if (wrong) break;
+          const wrong = await feature.refuse?.(account, teacher.question, asking());
+          if (!wrong) continue;
+          teacher = refuseRound(message, wrong);
+          sentBack++;
+          break;
         }
         if (teacher?.question) {
           question = teacher;
           if (teacher.message !== refused && teacher.message.startsWith(said.trimEnd())) speak(teacher.message);
-          const asking = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
-          for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, asking.input as Record<string, unknown>));
+          const call = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
+          for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, call.input as Record<string, unknown>, asking()));
+          teacher.question = ctx.reply.question ?? teacher.question;
           emit({ type: "question", question: publicQuestion(teacher.question) });
           break;
         }

@@ -256,7 +256,7 @@ async function setup() {
     mark: (piece: string, value: "known" | "skipped" | null) => mark(account, id, piece, value),
     start: async (input: any) => start.run(input, ctx) as Promise<string>,
     update: async (input: any) => update.run(input, ctx),
-    asked: async (input: any) => (await feature.asked!(ctx, input))?.piece,
+    asked: async (input: any) => (await feature.asked!(ctx, input, {} as any))?.piece,
     begin: async (jump?: string) => (await feature.begin!({ account, chat: await current(), input: { jump }, emit }))?.context,
   };
 }

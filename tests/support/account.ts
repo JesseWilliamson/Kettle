@@ -5,6 +5,7 @@ import { retag, scan } from "../../lib/editor/scan";
 import { apply } from "../../lib/database/change";
 import { isImported, noteName } from "../../lib/schema/notes";
 import { firstAccent } from "../../lib/speech/languages";
+import { changeWords, checkOf, listOf, metWords } from "./writing";
 import { nothing, opening, review, reviewRoutes } from "./review";
 
 // The mock account behind the browser tests: chats, a small graph about primes,
@@ -188,6 +189,8 @@ export function seed({ empty = false } = {}) {
     checkSettings: { facts: true, web: true, lookups: true },
     /** Whether handwriting is read in conversations, what each look at it finds, and what was asked. */
     handwriting: { on: true, reads: [] as (string | null)[], asked: [] as any[] },
+    /** How many pictures of the whiteboard and the calculator go with what is said. */
+    moments: "usual",
     /** How far today's review is, and what was asked for with /v2/review/start (review.ts). */
     review: empty ? nothing(server.now()) : review(server.now()),
     reviews: [] as any[],
@@ -206,6 +209,8 @@ export function seed({ empty = false } = {}) {
     voiceSamples: [] as string[],
     /** `Learning[]` in lib/schema/speech.ts. */
     learning: [],
+    /** The words met of each language (`WordView[]` in lib/schema/words.ts). */
+    words: { vi: metWords() } as Record<string, any[]>,
     /** The phrases that were said, as `lang: text`. */
     said: [],
     /** How a sentence with maths is said, by how it is written. */
@@ -288,18 +293,19 @@ function learn(db, { set, drop }: any) {
     addVoice(db, set.voice);
     const before = db.learning.find((l) => l.lang === set.lang);
     const accent = set.accent ?? before?.accent ?? firstAccent(set.lang);
-    const next = { ...before, lang: set.lang, accent, voice: set.voice ?? (before?.accent === accent ? before?.voice : undefined) };
+    const next = { ...before, ...set, accent, voice: set.voice ?? (before?.accent === accent ? before?.voice : undefined) };
     db.learning = before ? db.learning.map((l) => (l === before ? next : l)) : [...db.learning, next];
   }
   return { learning: db.learning };
 }
 
-/** Half a second of it. */
-const silence = (() => {
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(8000);
-  return Buffer.concat([Buffer.from("52494646641f000057415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size, Buffer.alloc(8000)]);
-})();
+/** A sound file with nothing to hear in it. */
+export function silent(seconds: number) {
+  const bytes = seconds * 32_000;
+  const size = (n: number) => Buffer.from(Uint32Array.of(n).buffer);
+  return Buffer.concat([Buffer.from("RIFF"), size(36 + bytes), Buffer.from("57415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size(bytes), Buffer.alloc(bytes)]);
+}
+const silence = silent(0.25);
 export const settleVoice = (db, used = []) => used.forEach(({ id, amount }) => (db.voiceUsed[id] ??= amount));
 const usage = (db) => ({
   month: iso().slice(0, 7),
@@ -728,13 +734,15 @@ const routes = {
   ...reviewRoutes,
   "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
   "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
+  "/v2/moments": (db, { level }) => ((db.moments = level ?? db.moments), [200, { level: db.moments }]),
   "/v2/voice/settings": (db, { voice }) => [200, voiceSettings(db, voice)],
   "/v2/voice/remove": (db, { voice }) => ((db.voices.voices = db.voices.voices.filter((v) => v.id !== voice)), [200, voiceSettings(db)]),
   "/v2/voice/library": (db, query) => [200, searchVoices(db, query)],
   "/v2/voice/used": (db, { used }) => (settleVoice(db, used), [200, { ok: true }]),
   "/v2/voice/sample": (db, { voice }) => (db.voiceSamples.push(voice), [200, silence]),
   "/v2/voice/learning": (db, { change = {} }) => [200, learn(db, change)],
-  "/v2/voice/say": (db, { lang, text }) => (db.said.push(lang + ": " + text), [200, silence]),
+  "/v2/voice/say": (db, { lang, text, questionId }) => (db.said.push(questionId ? "question: " + questionId : lang + ": " + text), [200, silence]),
+  "/v2/words": (db, { lang, change }) => (change && changeWords(db, lang, change), [200, listOf(db, lang)]),
   "/v2/speech/sounds": (_db, { text }) => [200, { target: { words: text.split(/\s+/).map((text) => ({ text })) } }],
   "/v2/speech/files": (_db, { lang }) => [200, { model: "/model", language: "/" + lang, judge: "pronunciada 1.6.0 · " + lang }],
   "/v2/voice/maths": (db, { text }) => [200, { said: db.spokenMaths[text] ?? null }],
@@ -895,6 +903,9 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
       { type: "error", message: "The monthly AI budget is used up." },
       { type: "done", messageId: null, usd: 0 },
     ]);
+  // What the server makes of something written comes before the reply.
+  const check = checkOf(chat.messages.at(-1).question, answer);
+  if (check) answer = { ...answer, check };
   chat.messages.push({
     id: "m_u" + ++db.seq,
     role: "user",
@@ -918,6 +929,7 @@ function answerStream(send, db, { chatId, answer, spoken, drawing, files }) {
   });
   return send(200, [
     first,
+    ...(check ? [{ type: "checked", answer }] : []),
     error ? { type: "error", message: error } : { type: "text", text },
     { type: "done", messageId, usd: 0.01 },
   ]);

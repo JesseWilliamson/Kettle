@@ -1,0 +1,319 @@
+// Teaching a language with the words somebody knows (cloud/TEACHER.md, "Teaching a
+// language"). The teacher saves which language they learn, reads with their messages
+// what they know of it, and may only ask for what they have met or what a card
+// introduces. What an answer shows about their words is kept: at once where the app
+// can tell (writing.ts), else as the teacher judges it with its next question.
+import type { Question } from "@/lib/schema/chat";
+import type { Learning, LearningNews } from "@/lib/schema/speech";
+import type { WordView } from "@/lib/schema/words";
+import { accentCalled, accentsOf, isLanguage, languageName, languagesNamed } from "@/lib/speech/languages";
+import { marksIn } from "@/lib/speech/marks";
+import { isOther } from "@/lib/speech/scores";
+import { cover, tokens } from "@/lib/speech/text";
+import type { Asking, ChatFeature, ToolContext } from "./ai";
+import type { StoredMessage } from "./chats";
+import type { Compared } from "./compare";
+import { Invalid } from "./errors";
+import { accentsOffered, declinedNote, elsewhere, languageNote, stillToAsk, toldOf, wordsNote } from "./lesson-notes";
+import { SAY } from "./saying";
+import { checkAnswer, NOT_SHOWN, pendingQuestion, type Hidden } from "./teacher";
+import type { Voices } from "./voices";
+import { looseFor, unmetIn, wordsProblem } from "./word-check";
+import { clearIn, judged, seen, shows, type Asked } from "./word-evidence";
+import { finderOf, grade, introduce, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
+import { codeOf, HEARING, LANGUAGE, TAUGHT, withFresh, WRITE } from "./writing";
+
+export const LEARN = "learn_language";
+
+export const LESSON_PROMPT = `Teaching a language
+
+Only for when the user is learning a language with you. A <language> or <words> note with a message comes from Learnbetter: which language they learn, which words and patterns they know, and which are due. It is for you: don't read it out or comment on it.
+
+Which language
+- When they say that they are learning one or want to, save it at once with ${LEARN}. When they only write to you in one, or ask for the third time how something is said in it, answer, then ask once whether you should teach it, and save what they say, a no as well. A single question about a word or some grammar isn't learning a language: just answer it.
+- At the start ask in one short message how much they know, what they want it for and, where there are accents to choose from, who they want to talk with, because the accent follows from that. Save what they say, and begin: no course outline, no pathway, no tour of the alphabet or the grammar. If they know some of it, give them three to five sentences to understand or translate, each harder than the last, and put the words they clearly knew in knows.
+- When they come back to it, begin with a card made of words that are due.
+
+In a lesson
+- Nearly every reply ends with ${WRITE} or ${SAY}: using the language is how it is learnt, so here you do ask again and again. Say two or three sentences at most before the task. Explain a pattern when the next sentence needs it, with two examples, not before.
+- Build every sentence from words they know, one that a native speaker would say, close to their life and to what they want the language for. Use first what the note says to bring back, then what is due, and make a new sentence each time.
+- Bring in one new word at a time, in new; with a nearly empty list two or three. Take what is common and goes with words they have. What looks, sounds or means nearly the same as another new word of today, or its opposite, waits for another day.
+- They understand a new word first, by eye and by ear, then use it: in the next task or two, a few tasks later, and once more near the end. So go from understand and listen to translate, gap and speaking, then to sentences of their own. Dictation trains the ear and the spelling. Writing by hand is for characters, letters and marks that are new to them.
+- Patterns, such as word order, questions, tense words or classifiers, go in new too, with kind "grammar", one at a time.
+- When today's new words are used up, go over what they know, unless they ask for more.
+
+Their answers
+- The app compares what they type with your answer, shows them the difference at once, and says in the result what it counted. What it can't judge it leaves to you, and says so: other words, handwriting, sentences of their own. Put that judgement in last_answer of your next question too. What a native speaker would accept is right: say so, and show yours as another way.
+- Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again soon, in another sentence.
+
+In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. Listen and dictation play in the voice of the language they learn. What they say instead of typing comes from ${HEARING}.`;
+
+const LEARN_TOOL = {
+  name: LEARN,
+  description:
+    "Save that the user is learning a language, or what changed about it: the accent, how much they know, what they want it for, words they know already. Also save when they don't want to be taught it, and when they stop. They see that it was saved, and can change it under Settings → Languages. Call it on its own, before you ask them anything. Returns the words they know, and what to do next.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      language: LANGUAGE,
+      learning: { type: "string", enum: ["yes", "no", "stop"], description: "yes: they are learning it. no: they don't want you to teach it, so you won't ask again. stop: they are giving it up; their words are kept." },
+      accent: { type: "string", description: "Only when they said which, or whom they want to talk with: Hanoi, Saigon or Huế for Vietnamese, Latin American or European for Spanish." },
+      level: { type: "string", enum: ["new", "some", "good"], description: "What they knew when they began with you. new: next to nothing. some: words and simple sentences. good: enough to get by. Leave it out until you know." },
+      goal: { type: "string", description: "What they want it for, in a few words of theirs: talk with my partner's parents." },
+      knows: { type: "array", items: { type: "string" }, description: 'Words they surely know already, because they said so or have just shown it, each with its meaning: "một = one". At most 100 in one call.' },
+    },
+    required: ["language", "learning"],
+    additionalProperties: false,
+  },
+};
+
+/** A lesson goes on after a reply or two that say nothing in the language. */
+const RECENT = 3;
+/** The note on what they know is given again after this long. */
+const AGAIN = { messages: 60, hours: 12 };
+const NOT_SAVED = (lang: string) =>
+  `It isn't saved that they are learning ${languageName(lang)}, so there is no list of words to check this against. If they said that they are learning it, save that with ${LEARN} and then ask again. Otherwise go on without this tool.${NOT_SHOWN}`;
+
+const SAVED = "Saved. They see that it was, and can change it under Settings → Languages.";
+
+type Lesson = { lang: string; hidden: Hidden };
+/** The question of a lesson that a message asked. */
+function lessonOf(message: StoredMessage | undefined): Lesson | undefined {
+  const { question, hidden } = message ?? {};
+  if (question?.kind === "write") return { lang: question.lang, hidden: (hidden ?? {}) as Hidden };
+  if (question?.kind === "say") return { lang: question.phrase.lang, hidden: (hidden ?? {}) as Hidden };
+}
+/** The languages that a reply taught, or saved something about. */
+const languagesIn = (reply: StoredMessage): string[] => [lessonOf(reply)?.lang ?? [], reply.learning?.map((l) => l.lang) ?? [], marksIn(reply.text).map((p) => p.lang)].flat();
+const askedOf = ({ write }: Hidden): Asked | undefined => write && { ...write, fresh: write.new.map((n) => n.word) };
+
+/** What comparing an answer shows about each word of it. Handwriting can't be compared. */
+const counted = (doc: WordsDoc, lang: string, asked: Asked | undefined, answer: StoredMessage["answer"], model: Model) =>
+  asked && answer?.check && answer.check.how !== "hand" ? seen(doc, lang, asked, answer.check.how === "shown" ? "shown" : (answer.check as Compared), model) : [];
+/** What the app can tell by itself from an answer goes on the list. */
+function withAnswer(doc: WordsDoc, message: StoredMessage, answer: StoredMessage["answer"], at: number, model: Model): WordsDoc {
+  const { lang, hidden } = lessonOf(message)!;
+  if (message.question?.kind === "say") return answer?.reading && !isOther(answer.reading) ? said(doc, clearIn(doc, lang, message.question.phrase.text, answer.reading), at) : doc;
+  const asked = askedOf(hidden);
+  return asked ? grade(doc, counted(doc, lang, asked, answer, model), shows(asked.task), at, model) : doc;
+}
+/** Whether that leaves nothing for the teacher to judge. */
+const isJudged = (answer: StoredMessage["answer"]) => !!answer?.pass || !!answer?.reading || (!!answer?.check && answer.check.how !== "other" && answer.check.how !== "hand");
+
+/** Whether they have just written it themselves, as in "How do I say … right?" */
+function theirOwn(lang: string, sentence: string, message: StoredMessage | undefined): boolean {
+  const theirs = message?.answer ? (message.answer.text ?? "") : (message?.text ?? "");
+  return !!theirs && cover(lang, theirs, [{ key: "it", texts: [sentence] }]).found.some((f) => f.sure && f.to - f.from === tokens(lang, sentence).length);
+}
+
+export function lessonFeature({ voices, words, now = minute }: {
+  voices: Pick<Voices, "lessons" | "learn" | "decline">;
+  words: Pick<Words, "read" | "update">;
+  now?: () => number;
+}): ChatFeature {
+  /** A chat goes on without the list of words, whatever is wrong with it. */
+  const orNothing = <T>(run: Promise<T>): Promise<T | undefined> =>
+    run.catch((e) => {
+      console.error("words", e?.name, e?.message);
+      return undefined;
+    });
+
+  /** The note for one language: all they know, or only what to bring back when the chat has that already. */
+  async function noteOn(account: string, learner: Learning, messages: StoredMessage[], input: Record<string, unknown>): Promise<string> {
+    const { lang, accent, level, pace } = learner;
+    const [stored, model] = await Promise.all([words.read(account, lang), wordsModel()]);
+    const at = now();
+    const last = messages.at(-1);
+    const lesson = lessonOf(last);
+    let doc = stored;
+    if (lesson?.lang === lang && input.answer) {
+      // This answer is stored a moment later. The teacher should read what comes of it now.
+      let answer: StoredMessage["answer"];
+      try {
+        answer = checkAnswer(last!.question!, input.answer, true, lesson.hidden);
+      } catch {}
+      doc = withAnswer(stored, last!, answer, at, model);
+    }
+    const recent = messages.slice(-AGAIN.messages).filter((m) => m.context && Date.now() - Date.parse(m.at) < AGAIN.hours * 60 * 60_000);
+    const told = recent.map((m) => toldOf(m.context!, lang)).findLast(Boolean);
+    if (!told || (accentsOffered(lang) && told.accent !== accent)) return languageNote(learner, doc, at, model);
+    const key = lesson?.lang === lang ? lesson.hidden.write : undefined;
+    const unmet = key && key.task !== "own" ? unmetIn(doc, lang, key.sentence, key.new, key.meaning) : [];
+    return wordsNote(lang, doc, at, model, { pace, unmet: unmet.length > looseFor(doc, level) ? unmet : [] });
+  }
+
+  /** What was said with the next question about the last answer, and the words that the new one brings in. */
+  async function keep(account: string, question: Question, { hidden, messages }: Asking): Promise<{ question: Question; events: { lang: string; words: WordView[] }[] }> {
+    const [before, message] = [messages.at(-2), messages.at(-1)];
+    const { lang } = lessonOf({ question, hidden } as unknown as StoredMessage)!;
+    const { last_answer: last, new: fresh } = hidden.write ?? hidden.lesson!;
+    const lastOne = lessonOf(before);
+    const lastLang = lastOne?.lang ?? lang;
+    const model = await wordsModel();
+    const at = now();
+    const typed = message?.answer ? (message.answer.text ?? "") : (message?.text ?? "");
+    /** The judgement, and what the app counted itself, whose words may stand differently now. */
+    const withJudgement = (doc: WordsDoc): { doc: WordsDoc; keys: string[] } => {
+      const asked = lastOne && askedOf(lastOne.hidden);
+      const mine = counted(doc, lastLang, asked, message?.answer, model);
+      const theirs = isJudged(message?.answer) || (before?.question?.kind === "say" && message?.answer) ? [] : judged(doc, lastLang, asked, typed, last, model);
+      const graded = grade(doc, theirs, asked ? shows(asked.task) : "use", at, model);
+      const next = last.knows ? known(graded, lastLang, last.knows, asked && shows(asked.task) === "understand" ? "understand" : "use", at, model) : graded;
+      const { same } = finderOf(lastLang, next);
+      return { doc: next, keys: [...mine, ...theirs].map((g) => g.key).concat((last.knows ?? []).flatMap((line) => same(line.split(/\s*[=:–—→]\s*|\s+-\s+/, 1)[0]) ?? [])) };
+    };
+    const events: { lang: string; words: WordView[] }[] = [];
+    const tell = (lang: string, doc: WordsDoc, keys: string[]) => {
+      const views = [...new Set(keys)].filter((key) => Object.hasOwn(doc.words, key) && doc.words[key].k !== "name").map((key) => viewOf(doc, key, model));
+      if (views.length) events.push({ lang, words: views });
+    };
+    let changed: string[] = [];
+    if (lastLang !== lang) {
+      const doc = await words.update(account, lastLang, (doc) => {
+        const next = withJudgement(doc);
+        changed = next.keys;
+        return next.doc;
+      });
+      tell(lastLang, doc, changed);
+    }
+    let onCard: New[] = fresh;
+    const doc = await words.update(account, lang, (doc) => {
+      const next = lastLang === lang ? withJudgement(doc) : { doc, keys: [] };
+      const { same } = finderOf(lang, next.doc);
+      // What they have met already isn't new, but another form of it is.
+      onCard = fresh.filter(({ word, as }) => !same(word) || (as && !same(as)));
+      const after = introduce(next.doc, lang, fresh, at, model);
+      const find = finderOf(lang, after);
+      changed = [...next.keys, ...onCard.flatMap((n) => find.same(n.word) ?? [])];
+      return after;
+    });
+    tell(lang, doc, changed);
+    return { question: withFresh(question, onCard), events };
+  }
+
+  /** Saves what they said about a language. Returns what the teacher does next. */
+  async function learn(input: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+    const lang = codeOf(input.language);
+    if (!isLanguage(lang)) throw new Invalid(`There are no cards and no voice for that language here, so it can't be saved. There are for: ${TAUGHT}. Teach it without cards, in your replies.`);
+    const name = languageName(lang);
+    const tell = (did: LearningNews["did"], accent?: string) => {
+      const before = ctx.reply.learning?.find((l) => l.lang === lang);
+      // Saved and then added to, in one reply, is saved.
+      const news: LearningNews = { lang, did: did === "changed" && before?.did === "saved" ? "saved" : did, ...(accent && accentsOffered(lang) && { accent }) };
+      ctx.reply.learning = [...(ctx.reply.learning ?? []).filter((l) => l.lang !== lang), news];
+      ctx.emit({ type: "learning", learning: news });
+    };
+    if (input.learning === "no" || input.learning === "stop") {
+      await voices.decline(ctx.account, lang);
+      tell(input.learning === "no" ? "declined" : "stopped");
+      return input.learning === "no" ? `Saved: they don't want to be taught ${name}. Don't offer it again. Go on with what they wanted.` : `Saved: they have stopped learning ${name}. Their words are kept in case they come back. Say so in a few words, and don't bring it up again.`;
+    }
+    const { learning } = await voices.lessons(ctx.account);
+    const before = learning.find((l) => l.lang === lang);
+    const wish = typeof input.accent === "string" ? input.accent.trim() : "";
+    const accent = wish && accentsOf(lang).length > 1 ? accentCalled(lang, wish) : undefined;
+    if (wish && accentsOffered(lang) && !accent) throw new Invalid(`There is no voice with the accent "${wish.slice(0, 40)}". Call this again with accent as one of: ${accentsOffered(lang)}. Leave it out if they didn't say.`);
+    const level = input.level === "new" || input.level === "some" || input.level === "good" ? input.level : undefined;
+    const goal = typeof input.goal === "string" ? input.goal.toWellFormed().replace(/\s+/g, " ").trim().slice(0, 200) : "";
+    const changes = { ...(accent && accent !== before?.accent && { accent }), ...(level && level !== before?.level && { level }), ...(goal && goal !== before?.goal && { goal }) };
+    const isNews = !before || Object.keys(changes).length > 0;
+    const learner = isNews ? (await voices.learn(ctx.account, { set: { lang, ...changes } })).find((l) => l.lang === lang)! : before;
+    if (isNews) tell(before ? "changed" : "saved", learner.accent);
+    const knows = (Array.isArray(input.knows) ? input.knows : []).filter((line): line is string => typeof line === "string").slice(0, 100);
+    const [model, at] = [await wordsModel(), now()];
+    const doc = await orNothing(knows.length ? words.update(ctx.account, lang, (doc) => known(doc, lang, knows, "use", at, model)) : words.read(ctx.account, lang));
+    const open = stillToAsk(learner);
+    const next = open
+      ? `Now ask them, in one short message: ${open}. Leave out what they have said already. Then save their answer with ${LEARN}, and begin.`
+      : `Go on with the lesson: end this reply with ${WRITE} or ${SAY}.`;
+    return [isNews ? SAVED : "", next, doc ? languageNote(learner, doc, at, model) : ""].filter(Boolean).join("\n\n");
+  }
+
+  return {
+    prompt: LESSON_PROMPT,
+    tools: [
+      {
+        ...LEARN_TOOL,
+        run: learn,
+        label: ({ language, learning }, output) => ({
+          label: learning !== "yes" ? "Saved your choice" : String(output).startsWith(SAVED) ? "Saved to your languages" : "Looked at your words",
+          detail: isLanguage(codeOf(language)) ? languageName(codeOf(language)) : undefined,
+        }),
+      },
+    ],
+    // Nothing of a lesson tests a proposition or is part of a pathway, and `by` says whether they draw.
+    questionTool(tool) {
+      if (tool.name !== WRITE) return tool;
+      const { tests: _tests, sketch: _sketch, piece: _piece, shown: _shown, ...properties } = tool.input_schema.properties;
+      return { ...tool, input_schema: { ...tool.input_schema, properties } };
+    },
+    /** What they know of the language that the chat is about. Others cost one look at what they learn, in a new chat. */
+    async begin({ account, chat, input }) {
+      const { messages } = chat;
+      if (chat.review) return;
+      const text = input.answer == null && typeof input.text === "string" ? input.text : "";
+      const named = languagesNamed(text);
+      const about = new Set([...named, ...messages.filter((m) => m.role === "assistant").slice(-RECENT).flatMap(languagesIn)]);
+      if (messages.length && !about.size) return;
+      const context = await orNothing(
+        voices.lessons(account).then(async ({ learning, declined }) => {
+          const here = learning.filter((l) => about.has(l.lang));
+          const notes = await Promise.all(here.map((l) => orNothing(noteOn(account, l, messages, input))));
+          const no = declined.filter((lang) => named.includes(lang));
+          return [...notes, ...(!messages.length && !here.length && learning.length ? [elsewhere(learning)] : []), ...(no.length ? [declinedNote(no)] : [])].filter(Boolean).join("\n");
+        }),
+      );
+      return context ? { context } : undefined;
+    },
+    async answered(account, { messages }) {
+      const [asked, message] = [messages.at(-2), messages.at(-1)];
+      const lesson = lessonOf(asked);
+      if (!lesson || !message?.answer || (!message.answer.check && !message.answer.reading)) return;
+      if (!(await voices.lessons(account)).learning.some((l) => l.lang === lesson.lang)) return;
+      const [model, at] = [await wordsModel(), now()];
+      await words.update(account, lesson.lang, (doc) => withAnswer(doc, asked!, message.answer, at, model));
+    },
+    /** A sentence with words they haven't met goes back, once in a reply. The next
+        one is shown whatever it has, and the teacher hears of it with their answer. */
+    async refuse(account, question, { hidden, messages, sentBack }) {
+      const lesson = lessonOf({ question, hidden } as unknown as StoredMessage);
+      const part = hidden.write ?? hidden.lesson;
+      if (!lesson || !part || sentBack) return;
+      return orNothing(
+        (async () => {
+          const { lang } = lesson;
+          const learner = (await voices.lessons(account)).learning.find((l) => l.lang === lang);
+          if (!learner) return question.kind === "write" ? NOT_SAVED(lang) : undefined;
+          const [sentence, meaning] = hidden.write ? [hidden.write.sentence, hidden.write.meaning] : question.kind === "say" ? [question.phrase.text, question.phrase.meaning ?? ""] : ["", ""];
+          if (theirOwn(lang, sentence, messages.at(-1))) return;
+          const stored = await words.read(account, lang);
+          // What it says in this very call that they know counts already.
+          const { knows } = part.last_answer;
+          const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? known(stored, lang, knows, "use", now(), await wordsModel()) : stored;
+          // Nobody sees the example of a good answer, only which words to use.
+          const problem = wordsProblem(doc, lang, hidden.write?.task === "own" ? "" : sentence, part.new, { loose: looseFor(doc, learner.level), meaning });
+          if (!problem) return;
+          // Which words, to see where the check is wrong about one. What has a capital may be somebody's name.
+          console.log("words refused", lang, JSON.stringify({ unmet: problem.unmet.length, words: problem.unmet.filter((w) => !/\p{Lu}/u.test(w)).slice(0, 8), fresh: problem.fresh }));
+          return problem.text + NOT_SHOWN;
+        })(),
+      );
+    },
+    async asked(ctx, _input, asking) {
+      const { question, hidden, sentBack } = asking;
+      const lesson = lessonOf({ question, hidden } as unknown as StoredMessage);
+      const part = hidden.write ?? hidden.lesson;
+      if (!lesson || !part) return;
+      const kept = await orNothing(
+        (async () => {
+          const { learning } = await voices.lessons(ctx.account);
+          return learning.some((l) => l.lang === lesson.lang) ? keep(ctx.account, question, asking) : undefined;
+        })(),
+      );
+      // How well the teacher keeps to its part, without anything that was said.
+      console.log("lesson", lesson.lang, JSON.stringify({ task: hidden.write?.task ?? "say", sentBack, fresh: part.new.length, went: part.last_answer.went }));
+      for (const { lang, words } of kept?.events ?? []) ctx.emit({ type: "words", lang, words });
+      return kept && { question: kept.question };
+    },
+  };
+}

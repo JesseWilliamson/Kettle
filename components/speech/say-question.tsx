@@ -10,6 +10,7 @@ import { inner, QuestionText, shell } from "@/components/questions/parts";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { usePractice } from "@/lib/speech/practice";
 import { isOther, percent, SHORT, verdict } from "@/lib/speech/scores";
+import { NewBefore, NewWords, useAppearing } from "./new-words";
 import { ScoreDetails, Sounds, Words } from "./parts";
 import { PhraseMark } from "./phrase";
 import { SayView } from "./say-card";
@@ -21,16 +22,20 @@ export type SayQuestionProps = {
   disabled?: boolean;
   /** They wrote in the chat instead. */
   skipped?: boolean;
+  /** They said in this chat that they can't listen now. */
+  hushed?: boolean;
   onSubmit: (answer: Answer) => void;
 };
 
-export function SayQuestion({ question, answered, disabled, skipped, onSubmit }: SayQuestionProps) {
+export function SayQuestion({ question, answered, disabled, skipped, hushed, onSubmit }: SayQuestionProps) {
   // Kept here: an answer that wasn't taken opens the card again as it was.
   const practice = usePractice(question.phrase);
   const root = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const refocus = useRef(false);
   const over = !!answered || !!skipped;
+  const { fresh } = question;
+  useAppearing({ id: question.id, lang: question.phrase.lang, fresh, when: !hushed && !disabled && !over && practice.stage === "before" });
   useLayoutEffect(() => {
     if (!over) return;
     practice.cancel();
@@ -48,6 +53,7 @@ export function SayQuestion({ question, answered, disabled, skipped, onSubmit }:
     // A result taller than the window starts at its words.
     <KeepsEnd head={head}>
       <section ref={root} role="form" data-question-card aria-label="Question" className={shell}>
+        {!!fresh?.length && <NewWords lang={question.phrase.lang} words={fresh} />}
         <SayView
           practice={practice}
           head={head}
@@ -62,7 +68,7 @@ export function SayQuestion({ question, answered, disabled, skipped, onSubmit }:
   );
 }
 
-function Said({ question: { question, phrase }, answer, root }: { question: SayQuestionProps["question"]; answer?: Answer; root: RefObject<HTMLElement | null> }) {
+function Said({ question: { question, phrase, fresh }, answer, root }: { question: SayQuestionProps["question"]; answer?: Answer; root: RefObject<HTMLElement | null> }) {
   const reading = answer?.reading;
   const [word, choose] = useState<number>();
   const [details, setDetails] = useState(false);
@@ -112,6 +118,7 @@ function Said({ question: { question, phrase }, answer, root }: { question: SayQ
             {reading && <div className="text-[13px] leading-normal text-muted-foreground">{verdict(phrase.lang, reading)}</div>}
           </div>
         )}
+        {!!fresh?.length && <NewBefore lang={phrase.lang} words={fresh} />}
       </div>
     </section>
   );

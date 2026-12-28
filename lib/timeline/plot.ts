@@ -28,3 +28,13 @@ export function plotChanges(before: Plot | undefined, now: Plot, at = Date.now()
   for (const [id, row] of was) if (!there.has(id) && said(row)) add("remove", row, row);
   return out;
 }
+
+/** Rows that no longer show what they did. A formula that was only gone on with still does. */
+export function rowsGone(before: Plot | undefined, now: Plot, changes: readonly Change[]): string[] {
+  const find = (plot: Plot | undefined, id: string) => plot?.rows.find((r) => r.id === id);
+  return changes.flatMap(({ do: kind, ids: [id] }) => {
+    const [old, row] = [find(before, id), find(now, id)];
+    const goneOn = old && row && "latex" in old && "latex" in row && row.latex.startsWith(old.latex);
+    return kind === "remove" || (kind === "change" && !goneOn) ? [id] : [];
+  });
+}

@@ -22,17 +22,22 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice", "conversation"],
-    pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
+    tests: ["question-card", "questions-in-chat", "write", "voice", "conversation", "read-aloud"],
+    pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
   speech: {
-    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech)|(public|cloud)\/sounds)/,
-    tests: ["speech", "speech-sounds"],
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(say|speak|speech|sounds|lesson|writing|word|compare|fsrs)|schema\/(speech|writing|words))|(public|cloud)\/sounds)/,
+    tests: ["speech", "speech-sounds", "write"],
     pictures: ["saying a phrase", "phrases in a reply"],
   },
+  language: {
+    files: /^(components\/(questions\/(write-question|written|by-hand|letters)|speech\/new-words|settings\/(language-settings|lesson-settings|word-list|add-words))|lib\/(speech\/(words|word-lines|word-check|letters|text|by-itself|learning)|schema\/words|server\/(words|word-check|word-evidence|writing|compare|lesson-feature|lesson-notes)))/,
+    tests: ["write", "words"],
+    pictures: ["writing in a language", "new words", "the words of a language"],
+  },
   draw: {
-    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting)|public\/excalidraw)/,
-    tests: ["draw", "draw-maths", "draw-teacher", "draw-timeline"],
+    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting|moments)|public\/excalidraw)/,
+    tests: ["draw", "draw-maths", "draw-moments", "draw-teacher", "draw-timeline"],
     pictures: ["drawing"],
   },
   plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },
@@ -53,7 +58,7 @@ const areas = {
     pictures: ["sketch"],
   },
   review: {
-    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/review))/,
+    files: /^(components\/review|lib\/(review|practice|schema\/review|server\/(review|fsrs)))/,
     tests: ["review"],
     pictures: ["review", "start"],
   },

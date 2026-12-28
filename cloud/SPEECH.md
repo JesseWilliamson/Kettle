@@ -7,6 +7,15 @@ browser keeps them. The sounds a phrase should have are worked out on the server
 in Python (`cloud/sounds`). `npm run dev:account` starts that by itself; it needs
 [uv](https://docs.astral.sh/uv/), and the first time it fetches Python's packages.
 
+A phrase can be practised where a reply teaches it, by its dotted underline, and on
+a card when the teacher asks for one (`components/speech`). What the teacher does
+with the result is in [TEACHER.md](TEACHER.md), "Saying a phrase". The languages, the accent
+of each and the voice that says its phrases are chosen in **Settings → Languages**
+([VOICE.md](VOICE.md), "Phrases of a language").
+
+What a reading shows about each word of the phrase is kept with the words somebody has
+met (TEACHER.md, "Teaching a language"), apart from whether they know it.
+
 ## Your own model
 
 1. In your copy of Pronunciada, version 1.6.0, write the file for Vietnamese:
@@ -55,13 +64,20 @@ knows the five tones of Mandarin, so a model for the six of Vietnamese also need
 a judge built from your own code. That is a change to the app: the npm package
 `pronunciada`.
 
-## Hanoi and Saigon
+## Accents
 
-Pronunciada accepts both accents, and names Saigon's sounds first. For
+Pronunciada accepts Hanoi's and Saigon's, and names Saigon's sounds first. For
 Vietnamese the app turns that round (`northern` in `cloud/sounds/sounds.py`),
 unless Saigon's accent is chosen. So the sounds it shows are Hanoi's, and Saigon's
 stay right: `d` and `gi` may be [z] or [j], `r` [z] or [r], `s` [s] or [ʂ],
-`tr` [tɕ] or [ʈ]. `v` is [v] in both, so Saigon's [j] for it counts as wrong.
+`tr` [tɕ] or [ʈ]. `v` is [v] in both, so Saigon's [j] for it counts as wrong. So do
+two more things that most people in Saigon say: `qu` without [k] (quá, quê), and
+`i` and `ê` moved back before `n` and `t` (xin, ít, tên, hết).
+
+It has no other choice of accents. Huế is judged by Saigon's sounds, which are much
+nearer to it than Hanoi's: 2 of 80 common words differ instead of 19. Spain's Spanish
+is judged by Latin America's, without [θ]. So sounds that are right there can score
+low. `judged` in `lib/speech/languages.ts` marks these two, and the settings say so.
 
 ## Single sounds
 
