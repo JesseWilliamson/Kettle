@@ -258,6 +258,29 @@ test("labels that are near each other don't cover each other", async ({ open }) 
   await expect(plot.labels).toHaveCount(0);
 });
 
+test("what is read off isn't under the buttons", async ({ open }) => {
+  const { page, plot } = await start(open);
+  await plot.type("(a,b)", "a=1", "b=2");
+  await plot.shows(DARK.accent);
+  const zoom = (await plot.surface.getByRole("group", { name: "Zoom" }).boundingBox())!;
+  await plot.move(1, 2);
+  await page.mouse.down();
+  // Beside them, under them, and up to the group above.
+  for (const [dx, dy] of [[-4, 0.5], [0.5, 0.2], [0.5, 0.8], [0.5, -0.1]]) {
+    await page.mouse.move(zoom.x + (dx < 0 ? dx : dx * zoom.width), zoom.y + dy * zoom.height, { steps: 4 });
+    await expect
+      .poll(async () => {
+        const { x, width } = (await plot.readout.boundingBox())!;
+        return x + width - zoom.x;
+      })
+      .toBeLessThanOrEqual(0);
+    const { x, width } = (await plot.readout.boundingBox())!;
+    // And not far from it.
+    expect(zoom.x - x - width).toBeLessThan(24);
+  }
+  await page.mouse.up();
+});
+
 test("what is read off keeps off the curve, whose row comes into sight", async ({ open }) => {
   const { page, plot } = await start(open);
   await plot.type("y=x", "y=2-x", "a=1", "b=1", "c=1", "d=1", "k=1", "m=1", "n=1");
