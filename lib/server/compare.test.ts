@@ -20,6 +20,9 @@ describe("a typed answer beside the right one", () => {
     // Two ways to write the same.
     ["vi", "Bạn có khoẻ không?", "bạn có khỏe không", "right", ""],
     ["vi", "người Mỹ", "người mĩ", "right", ""],
+    ["vi", "Cháu cảm ơn bác ạ.", "Cháu cám ơn bác ạ", "right", ""],
+    ["vi", "Cám ơn bác.", "cảm ơn bác", "right", ""],
+    ["vi", "Cám ơn bác.", "cam ơn bác", "marks", "cam→Cám tone"],
     ["vi", coffee, "Tôi uốn cà phê sữa", "letters", "uốn→uống letter"],
     ["vi", "cà phê", "càphê", "letters", "càphê→cà phê space"],
     ["vi", coffee, "Tôi cà phê sữa uống", "order", "∅→uống missing, uống→∅ extra"],
@@ -64,6 +67,19 @@ describe("what they understood", () => {
     ["Ich trinke Kaffee.", "ich trinke Kaffee", "right"],
     ["我喝咖啡。", "我喝咖啡", "right"],
     ["我喝咖啡。", "我喝茶", "other"],
+    // What stands in brackets says how it is meant.
+    ["Are you well? (politely, to a parent)", "Are you well?", "right"],
+    ["I'm well, thank you. (the parent answering you)", "I'm well, thank you (parent to me)", "right"],
+    ["Hello. (you, to her mother)", "(hello)", "right"],
+    ["Are you well? (politely, to a parent)", "Have you eaten? (politely, to a parent)", "other"],
+    // One word for the other.
+    ["I want a coffee, thanks.", "I want a coffee, thank you.", "right"],
+    ["Hello, friend.", "hi friend", "right"],
   ])("%s · %s", (meaning, wrote, how) => expect(compareMeaning(meaning, wrote).how).toBe(how));
+  it("shows what is in brackets, and never marks it as missing", () => {
+    expect(compareMeaning("I drink water. (to her mother)", "I drink water").right).toBe("I drink water. (to her mother)");
+    const near = compareMeaning("I drink water. (to her mother)", "I drink watr");
+    expect([near.how, near.right, wrong(near)]).toEqual(["letters", "I drink water. (to her mother)", "watr→water letter"]);
+  });
   it("keeps what they wrote", () => expect(compareMeaning("I don’t drink.", "I do not drink").parts.map((p) => p.text)).toEqual(["I", "do", "not", "drink"]));
 });

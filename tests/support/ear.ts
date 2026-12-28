@@ -117,6 +117,17 @@ function fakeEar() {
   } as any;
 }
 
+/** Every sound the page starts, by its length and where in it it starts. */
+export const listenIn = `(() => {
+  const { start } = AudioBufferSourceNode.prototype;
+  window.__played = [];
+  AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, length = undefined) {
+    if (this.context instanceof AudioContext && this.buffer?.length > 1) window.__played.push({ seconds: this.buffer.duration, from, length: length ?? this.buffer.duration - from });
+    return length === undefined ? start.call(this, when, from) : start.call(this, when, from, length);
+  };
+})();`;
+export const played = (page: any): Promise<{ seconds: number; from: number; length: number }[]> => page.evaluate(() => (window as any).__played);
+
 /** An account that has chosen its Vietnamese voice. */
 export function learner(voice = "v_hien") {
   const db = seed();

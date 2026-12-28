@@ -26,8 +26,8 @@ const areas = {
     pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
   speech: {
-    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(say|speak|speech|sounds|lesson|writing|word|compare|fsrs)|schema\/(speech|writing|words)))/,
-    tests: ["speech", "write"],
+    files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(say|speak|speech|sounds|lesson|writing|word|compare|fsrs)|schema\/(speech|writing|words))|(public|cloud)\/sounds)/,
+    tests: ["speech", "speech-sounds", "write"],
     pictures: ["saying a phrase", "phrases in a reply"],
   },
   language: {
