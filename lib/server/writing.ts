@@ -20,6 +20,12 @@ export const WRITE = "ask_to_write";
 export type WriteQuestion = Extract<Question, { kind: "write" }>;
 /** What both kinds of question of a lesson carry about words. */
 export type LessonPart = { last_answer: LastAnswer; new: New[] };
+/** A call as the model reads it again. A judgement it left out is stored as "none", which it would copy. */
+export function asCalled<T extends LessonPart>(part: T): Omit<T, "last_answer"> & { last_answer?: Partial<LastAnswer> } {
+  if (part.last_answer?.went !== "none") return part;
+  const { last_answer: { went: _, ...rest }, ...call } = part;
+  return Object.keys(rest).length ? { ...part, last_answer: rest } : call;
+}
 /** The call as it was accepted. It has the answer, so it never leaves the server. */
 export type WriteKey = LessonPart & {
   language: string;
@@ -377,7 +383,7 @@ const slips = ({ parts = [] }: Checked) =>
     .filter((p) => p.why)
     .map((p) => (p.why === "missing" ? `${quoted(p.for!)} is missing` : p.why === "extra" ? `${quoted(p.text)} is too much` : `${quoted(p.text)} should be ${quoted(p.for!)}`))
     .join(", ");
-const COUNTED = "They have seen that, and the app has counted it, so don't judge it in last_answer.";
+const COUNTED = "They have seen that, and the app has counted it, so leave went and missed out of last_answer.";
 /** The sentence they are held against was written by a model. */
 const YOURS = "If the mistake is in your sentence and not in theirs, tell them so.";
 const JUDGE = 'So judge it now: tell them first whether it is right, then put the same judgement in last_answer of your next question ("right", "partly" with the words in missed, or "wrong").';
@@ -428,6 +434,6 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
 }
 /** What they wrote in the chat instead. */
 export const typedNotWritten = ({ id }: WriteQuestion): string =>
-  `The user sent the message that follows in the chat instead of answering ${id} on its card. If it is an answer, judge it: tell them whether it is right, and put the same judgement in last_answer of your next question. Otherwise respond to what they wrote first. The card is closed now, so to come back to its task, ask with a new one. If they said it aloud, it comes from ${HEARING}.`;
+  `The user sent the message that follows in the chat instead of answering ${id} on its card. If it is an answer, judge it: tell them whether it is right, and put the same judgement in last_answer of your next question. Otherwise respond to what they wrote. That closed the card, so ask for its sentence again in one of the next two tasks, unless they want something else. If they said it aloud, it comes from ${HEARING}.`;
 /** Plain text of one that was never answered. */
 export const askedToWrite = ({ shown }: WriteQuestion, key: WriteKey | undefined): string => (key ? `${quoted(key.sentence)} (${escaped(key.meaning)})` : (shown ?? ""));

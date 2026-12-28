@@ -252,7 +252,7 @@ describe("a sentence with words they haven’t met", () => {
     expect(l.sent, "nothing is sent back").toHaveLength(1);
     expect(l.read()).toContain("So find out what they know: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new.");
     const events = await l.answer({ text: "I drink iced tea" });
-    expect(l.read()).toContain('Not on their list yet: trà đá. Put those they knew in last_answer.knows of your next question, each as "word = meaning".');
+    expect(l.read()).toContain('Not on their list yet: trà đá. Put those they knew in last_answer.knows of your next question, each as "word = meaning", and the others in new when a sentence uses them again.');
     // The teacher forgot to say so. Two syllables are a word.
     expect((await l.list())["trà đá"]).toEqual({ word: "trà đá", status: "known" });
     expect((await l.stored())["trà đá"]).toMatchObject({ o: 1, u: expect.any(Array) });
@@ -475,6 +475,22 @@ describe("learn_language", () => {
     const events = await l.turn({ text: "Hello" });
     return { l, news: events.filter((e) => e.type === "learning").map((e) => e.learning), results: l.sent.slice(1).map((_, i) => l.read(i + 1)) };
   };
+  test("a goal in the middle of a lesson doesn’t begin it again", async () => {
+    const reads = (sentence: string, more: object = {}) => write(sentence, "x", { task: "understand", ...more });
+    const l = lesson([learn({ level: "some", goal: "travelling" }), reads("Tôi uống trà."), learn({ goal: "her parents", accent: "Saigon" }), reads("Tôi ăn phở.", { last_answer: { went: "right", knows: ["tôi = I"] } }), learn({ goal: "work" }), reads("Tôi thích cá."), says("So.")]);
+    const find = /find out what they know/i;
+    await l.turn({ text: "My Vietnamese, please" });
+    expect(l.read()).toMatch(/First find out what they know/);
+    // Nothing is found out yet, so that is still what comes next.
+    await l.turn({ text: "It’s for her parents, in Saigon" });
+    expect(l.read()).toMatch(/First find out what they know/);
+    await l.turn({ text: "And for work" });
+    expect(l.read()).toContain("Go on with the lesson: end this reply with ask_to_write or ask_to_say.");
+    expect(l.read()).not.toMatch(find);
+    // The new accent brings the long note once more.
+    const note = l.sent.at(-1).messages.findLast((m: any) => m.role === "user" && JSON.stringify(m.content).includes("<language "));
+    expect(JSON.stringify(note)).not.toMatch(find);
+  });
   test("saved and then added to in one reply is saved, and asking for the words again is no news", async () => {
     const { l, news, results } = await run({ level: "some" }, { goal: "travelling" }, {});
     expect(news.map((x) => x.did)).toEqual(["saved", "saved"]);
