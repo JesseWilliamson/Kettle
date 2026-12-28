@@ -517,8 +517,9 @@ export function createConversation(
         held = false;
         to("listening");
       } else if (phase === "speaking") {
+        // In the breath after the last sentence there is nothing left to go on with.
         drop();
-        to("thinking");
+        to(reader || queue.length ? "thinking" : "listening");
       } else if (phase === "listening") {
         // As when the microphone is turned off: what was being said counts.
         if (part && (transcriber.ownMic ? words : hearing.talking())) endPart();

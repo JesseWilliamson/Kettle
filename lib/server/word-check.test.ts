@@ -16,6 +16,9 @@ describe("words they haven’t met", () => {
     ["a name", "Minh uống nước.", [], "Minh drinks water.", []],
     ["a city", "Hà Nội uống nước.", [], "Hanoi drinks water.", []],
     ["a name that means something else there", "Lan uống nước.", [], "She drinks water.", ["Lan"]],
+    ["a name inside the sentence", "Tôi uống nước ở Sài Gòn.", [{ word: "ở", meaning: "in" }], "I drink water in Saigon. (to Anh Minh)", []],
+    ["what is called otherwise there", "Tôi uống nước Đức.", [], "I drink German water.", ["Đức"]],
+    ["and another one", "Tôi uống nước Pháp.", [], "I drink water from France.", ["Pháp"]],
     ["a name declared", "Lan uống nước.", [{ word: "Lan", meaning: "a woman’s name", kind: "name" }], "", []],
     // The words of a pattern are met with it.
     ["a pattern they know", "Tôi đang uống nước.", [], "I’m drinking water.", []],

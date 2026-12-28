@@ -22,6 +22,7 @@ import { ReadAloud } from "@/components/voice/read-aloud";
 import { SaidAloud } from "@/components/voice/said-aloud";
 import { SentFiles } from "./attachments";
 import { AddedToGraph } from "./added";
+import { LanguageNews } from "./language-news";
 import { Markdown } from "./markdown";
 import { Sources } from "./sources";
 import { LookingUp, shimmer, Steps } from "./steps";
@@ -109,6 +110,7 @@ export function Message({
   highlight,
   latest,
   answering,
+  taught,
   children,
 }: {
   message: LocalMessage;
@@ -118,6 +120,8 @@ export function Message({
   latest?: boolean;
   /** The message answers a question or was only spoken: no text to edit. */
   answering?: boolean;
+  /** The languages its chat teaches, "vi" or "vi es". */
+  taught?: string;
   /** Extra content under an assistant reply's text: a question card, a map. */
   children?: ReactNode;
 }) {
@@ -176,7 +180,7 @@ export function Message({
       {message.board && <TaughtBoard board={message.board} chatId={session.view.chatId} />}
       {message.calculator && <Taught calculator={message.calculator} chatId={session.view.chatId} />}
       {(!!message.text || !!pages.length || !!message.diagrams?.length || !!message.sketches?.length) && (
-        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} />} />
+        <ReplyWithPages text={message.text} entries={pages} diagrams={message.diagrams} sketches={message.sketches} streaming={streaming} session={session} markdown={(text, live) => <Markdown text={text} streaming={live} listed={message.sources} earlier={earlier} taught={taught} question={message.question} />} />
       )}
       {streaming && !!message.looking && <LookingUp question={message.looking} />}
       {!streaming && !!message.sources?.length && <Sources sources={message.sources} />}
@@ -192,6 +196,7 @@ export function Message({
       )}
       {children}
       {/* Last, because it can come while a question above it is being answered. */}
+      {!streaming && !!message.learning && <LanguageNews news={message.learning} />}
       {!streaming && <AddedToGraph message={message} session={session} />}
       {!streaming && (
         <div className={footer}>

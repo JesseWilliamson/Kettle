@@ -113,6 +113,53 @@ describe("an answer", () => {
     expect(key.gaps).toEqual(["uống", "sữa"]);
     expect(checked).toMatchObject({ text: "Tôi uống cà phê sửa.", check: { how: "marks" } });
   });
+  const well = { task: "gap", sentence: "Cô khoẻ không?", meaning: "Are you well?", gaps: ["khoẻ"] };
+  const from = { language: "es", task: "gap", sentence: "Yo soy de México.", meaning: "I am from Mexico.", gaps: ["soy"] };
+  it.each<[string, object, string, string, string]>([
+    ["as the page sends it", well, "Cô Co khoe khong? không?", "Cô khoe không?", "marks"],
+    ["by itself", well, "co khoe khong", "Cô khoe không?", "marks"],
+    ["and it is right", well, "Cô Cô khoẻ không? không?", "Cô khoẻ không?", "right"],
+    ["with more in the gap", well, "Cô Co co khoe khong? không?", "Cô co khoe không?", "other"],
+    ["with a slip in what is printed", from, "yo soy de mexico", "Yo soy de México.", "right"],
+    ["with two gaps", { ...from, gaps: ["soy", "México"] }, "yo soy de mexico", "Yo soy de mexico.", "marks"],
+    ["and the gap is at its end", { ...well, sentence: "Cháu cảm ơn bác.", gaps: ["bác"] }, "Cháu cảm ơn chau cam on co.", "Cháu cảm ơn co.", "other"],
+    // The word before the gap once more is no sentence.
+    ["but not a word of it", well, "Cô cô không?", "Cô cô không?", "other"],
+  ])("to a gap may be the whole sentence, and only what stands at the gap counts: %s", (_, input, text, whole, how) => {
+    const [, checked] = answered(input, { text });
+    expect([checked.text, checked.check!.how]).toEqual([whole, how]);
+  });
+  it("to a gap can be nothing, which is asking for the answer, or a short word with a wrong letter", () => {
+    expect(answered(from, { text: "Yo de México." })[1]).toEqual({ questionId: id, pass: "show", check: { how: "shown", right: from.sentence, phrase: { lang: "es", text: from.sentence, meaning: from.meaning } } });
+    expect(answered({ ...from, gaps: ["de"] }, { text: "Yo soy da México." })[1].check).toMatchObject({ how: "letters", right: from.sentence });
+    // In a whole sentence it would be another word, and so it is in Vietnamese.
+    expect(answered({ ...from, task: "translate" }, { text: "Yo soy da México." })[1].check!.how).toBe("other");
+    expect(answered({ ...well, sentence: "Tôi có con.", gaps: ["có"] }, { text: "Tôi cò con" })[1].check!.how).toBe("marks");
+    expect(answered({ ...well, sentence: "Tôi là Anna.", gaps: ["là"] }, { text: "Tôi lo Anna" })[1].check!.how).toBe("other");
+  });
+  it("shown as right is what is played", () => {
+    // From a lesson: the card showed one of the other answers, and played the first.
+    const input = { sentence: "Cháu khỏe, cảm ơn bác. Bác khỏe không ạ?", also: ["Cháu khỏe, cảm ơn bác ạ. Bác khỏe không ạ?"], meaning: "I'm well, thank you. Are you well?" };
+    for (const text of ["Cháu khỏe, cảm ơn bác ạ. Bác khỏe không ạ?", "Cháu khỏe cảm ơn bác ạ. Bác khoe không ạ", "Cháu khỏe, cảm ơn cô ạ. Bác khỏe không ạ?"]) {
+      const [key, checked, question] = answered(input, { text });
+      expect(checked.check!.right).toBe(input.also[0]);
+      expect(checked.check!.phrase).toEqual({ lang: "vi", text: input.also[0], meaning: input.meaning });
+      if (checked.check!.how === "other") expect(writtenText(question, key, checked)).toContain(`yours was "${input.also[0]}"`);
+    }
+    // Asked for the meaning, the sentence is what there is to hear.
+    expect(answered({ task: "understand" }, { text: "I like tea" })[1].check).toMatchObject({ right: base.meaning, phrase });
+  });
+  it("may say the subject or leave it out where the verb shows it", () => {
+    const input = { language: "es", sentence: "Soy de México.", meaning: "I am from Mexico." };
+    const [key, checked, question] = answered(input, { text: "Yo soy de México" });
+    expect(checked.check).toMatchObject({ how: "right", right: "Yo soy de México.", phrase: { text: "Yo soy de México." } });
+    expect(writtenText(question, key, checked)).toMatch(/it is right, only with a subject pronoun more or less than yours, which is fine here\. /);
+    expect(answered(input, { text: "Yo soy de Mexico" })[1].check).toMatchObject({ how: "marks", right: "Yo soy de México." });
+    expect(answered(input, { text: "Tú soy de México" })[1].check!.how).toBe("other");
+    expect(answered({ ...input, sentence: "Yo soy de México." }, { text: "Soy de México" })[1].check).toMatchObject({ how: "right", right: "Soy de México." });
+    // What was heard is written as it was said.
+    expect(answered({ ...input, task: "dictation" }, { text: "Yo soy de México" })[1].check!.how).toBe("other");
+  });
   it("is compared here, whatever the page says came of it", () => {
     const [, checked] = answered({}, { text: "Tôi uống trà", check: { how: "right", right: "x", phrase }, extra: 1 });
     expect(Object.keys(checked)).toEqual(["questionId", "text", "check"]);

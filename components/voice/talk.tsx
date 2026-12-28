@@ -115,14 +115,15 @@ export function useTalkStatus(session: Session): string | undefined {
 
 /** The dots of a reply that is read because somebody asked for it. */
 export const readingState = (phase: "preparing" | "speaking") => (phase === "speaking" ? "speaking" : "thinking");
-/** Stops that reply, where its own button is out of reach. */
-export function ReadingPill({ className }: { className?: string }) {
+/** Stops that reply, where its own button is out of reach. `besides`: the pill of a
+    conversation is in sight too, which also says Stop. */
+export function ReadingPill({ besides, className }: { besides?: boolean; className?: string }) {
   const phase = useVoice((s) => s.reading?.phase);
   if (!phase) return null;
   return (
     <button type="button" className={cn(pill, className)} aria-label="Stop reading" title="Stop reading (Esc)" onClick={() => voice.stopReading()}>
       <VoiceDots state={readingState(phase)} />
-      Stop
+      <span>Stop{besides && <span className="max-[360px]:hidden"> reading</span>}</span>
     </button>
   );
 }

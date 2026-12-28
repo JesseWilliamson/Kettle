@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { cn } from "cn";
 import { MessageMap } from "@/components/pathway/chat-pathway";
@@ -14,7 +14,8 @@ import { useSession, type Session } from "@/lib/sessions";
 import { toast } from "@/components/toaster";
 import { onTheirWay } from "@/lib/attachments";
 import { chatPad } from "@/lib/draw/pads";
-import { taughtIn } from "@/lib/speech/lesson";
+import { hushed } from "@/lib/speech/hush";
+import { taughtAt, taughtIn } from "@/lib/speech/lesson";
 import { SentFiles } from "./attachments";
 import { Composer } from "./composer";
 import { LimitNotice } from "./limit-notice";
@@ -35,6 +36,7 @@ export function Conversation({ session, messageId }: { session: Session; message
   const list = useRef<HTMLDivElement>(null);
   const count = view.messages.length;
   const last = view.messages[count - 1];
+  const taught = useMemo(() => taughtAt(view.messages), [view.messages]);
   // Follow the reply as it streams, unless you scrolled up to read.
   const toEnd = useRef(() => {});
   toEnd.current = () => {
@@ -136,6 +138,7 @@ export function Conversation({ session, messageId }: { session: Session; message
                   session={session}
                   highlight={flash === m.id}
                   latest={i === count - 1}
+                  taught={taught[i]}
                   answering={!!view.messages[i - 1]?.answer || !view.messages[i - 1]?.text.trim()}
                 >
                   {m.map && <MessageMap message={m} session={session} />}
@@ -153,7 +156,12 @@ export function Conversation({ session, messageId }: { session: Session; message
                       waiting={view.files.length}
                       said={next?.spoken}
                       skipped={!!next && !next.answer}
-                      hushed={view.messages.some((m) => m.answer?.pass === "later")}
+                      hushed={hushed(view.messages)}
+                      toMessage={(text) => {
+                        const { draft } = session.view;
+                        session.setDraft(draft.trim() ? draft.trimEnd() + "\n" + text : text);
+                        window.dispatchEvent(new Event("learnbetter:focus-composer"));
+                      }}
                       disabled={view.busy}
                       onSubmit={(answer, along) => {
                         const { kind } = m.question!;
@@ -172,18 +180,19 @@ export function Conversation({ session, messageId }: { session: Session; message
             })}
           </div>
         )}
-        {/* Over the end of the messages, and above what voice says. */}
-        <div className="sticky bottom-[calc(var(--over,36px)+20px)] z-2 mx-auto h-0 w-[min(760px,calc(100%-40px))] max-sm:w-[calc(100%-28px)]">
+        {/* Over the end of the messages, and above what voice says. It takes no room, and
+            nothing of it may stand out below: that would move the end of the messages. */}
+        <div className="pointer-events-none sticky bottom-[calc(var(--over,36px)+2px)] z-2 mx-auto -mt-9 h-9 w-[min(760px,calc(100%-40px))] *:pointer-events-auto max-sm:w-[calc(100%-28px)]">
           {below && (
             <button
-              className="absolute left-1/2 grid size-9 -translate-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
+              className="absolute left-1/2 grid size-9 -translate-x-1/2 animate-in place-items-center rounded-full border border-input bg-raised shadow-soft duration-[160ms] fade-in-0"
               onClick={scrollDown}
               aria-label="Scroll to latest message"
             >
               <ArrowDown className="size-[17px]" />
             </button>
           )}
-          <StopReading scroller={scroller} room={room} className="absolute right-0 -translate-y-1/2" />
+          <StopReading scroller={scroller} room={room} className="absolute top-1/2 right-0 -translate-y-1/2" />
         </div>
       </div>
       <div className="relative mx-auto w-[min(760px,calc(100%-32px))] flex-none pb-[max(12px,env(safe-area-inset-bottom))] max-sm:w-[calc(100%-16px)] max-sm:pb-[max(8px,env(safe-area-inset-bottom))]">

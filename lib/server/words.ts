@@ -7,7 +7,7 @@ import { z } from "zod";
 import { MOST_ADDED, type WordList, type WordsChange, type WordView } from "@/lib/schema/words";
 import { USUAL_PACE } from "@/lib/schema/speech";
 import { isLanguage, languageName } from "@/lib/speech/languages";
-import { fold, withoutArticle, type Item } from "@/lib/speech/text";
+import { cover, fold, unspaced, withoutArticle, type Item } from "@/lib/speech/text";
 import type { Storage } from "./clients";
 import { createDocument } from "./document";
 import { Invalid } from "./errors";
@@ -160,6 +160,7 @@ export function introduce(doc: WordsDoc, lang: string, fresh: New[], at: number,
   }
   return { ...doc, words };
 }
+const halves = (line: string) => line.split(/\s*[=:–—→]\s*|\s+-\s+/, 2);
 /** Words they knew before, as "một = one" or with the meaning apart. Whoever only
     understood one still has to show that they can use it. */
 export function known(doc: WordsDoc, lang: string, list: (string | { word: string; meaning?: string })[], how: "use" | "understand", at: number, model: Model): WordsDoc {
@@ -167,7 +168,7 @@ export function known(doc: WordsDoc, lang: string, list: (string | { word: strin
   const find = finder(lang, words);
   const [hasRoom, easy] = [roomIn(words), stepped(model, undefined, at, 4)];
   for (const one of list) {
-    const [text, sense] = typeof one === "string" ? one.split(/\s*[=:–—→]\s*|\s+-\s+/, 2) : [one.word, one.meaning];
+    const [text, sense] = typeof one === "string" ? halves(one) : [one.word, one.meaning];
     const key = find.same(text) ?? entry(text);
     if (!key) continue;
     const had = Object.hasOwn(words, key) ? words[key] : undefined;
@@ -183,6 +184,28 @@ export function known(doc: WordsDoc, lang: string, list: (string | { word: strin
     find.add(key, had?.f);
   }
   return { ...doc, words };
+}
+/** Longer than this it is a sentence, not a word of theirs. */
+const PHRASE = { words: 5, characters: 10 };
+/** What the teacher says they knew before it came up. It also names what it has just
+    taught, and whole sentences. So a word on the list gets nothing from that but a
+    meaning it lacks, and what is made up of such words isn't another one. */
+export function knewBefore(doc: WordsDoc, lang: string, lines: string[], how: "use" | "understand", at: number, model: Model): WordsDoc {
+  const { same } = finderOf(lang, doc);
+  const [lacking, others]: [New[], string[]] = [[], []];
+  for (const line of lines) {
+    const [word, meaning] = halves(line);
+    const key = same(word);
+    if (key) {
+      if (meaning && !doc.words[key].m) lacking.push({ word: key, meaning });
+      continue;
+    }
+    const { found, unknown, tokens } = cover(lang, word, itemsOf(lang, doc));
+    const isMadeUp = !unknown.length && found.length > 1 && found.every((f) => f.sure);
+    const isSentence = tokens.length > (unspaced(lang) ? PHRASE.characters : PHRASE.words) || (tokens.length > 2 && /[.?。？]\s*$/.test(word));
+    if (!isMadeUp && !isSentence) others.push(line);
+  }
+  return known(introduce(doc, lang, lacking, at, model), lang, others, how, at, model);
 }
 /** They don't know it yet. Said right after "I know this" it takes that back. */
 export function unknown(doc: WordsDoc, key: string, at: number, model: Model): WordsDoc {
@@ -229,9 +252,11 @@ export function said(doc: WordsDoc, scores: { key: string; score: number }[], at
 const LONG = 21;
 /** So often a new word comes back in the lesson it began in. */
 export const TIMES = 3;
-/** Known: remembered for long and used at least once, or they said so. */
+/** New until they have it right once. Known: remembered for long and used at least once, or they said so. */
 export const statusOf = (w: StoredWord, model: Model): WordView["status"] =>
-  w.o ? "known" : (w.u?.[4] ?? 0) < TIMES ? "new" : model.interval(w.u!) >= LONG && (w.p?.[4] ?? 0) > 0 ? "known" : "learning";
+  w.o ? "known" : !w.u?.[4] ? "new" : w.u[4] >= TIMES && model.interval(w.u) >= LONG && (w.p?.[4] ?? 0) > 0 ? "known" : "learning";
+/** Not often enough right to be sure of, or wrong the last time. */
+export const isShaky = (w: StoredWord) => !!w.n || (!w.o && (w.u?.[4] ?? 0) < TIMES);
 /** Words, without patterns and names. */
 export const countOf = (doc: WordsDoc) => Object.values(doc.words).filter((w) => !w.k).length;
 export const lastSeen = (w: StoredWord) => Math.max(w.t, w.u?.[3] ?? 0, w.p?.[3] ?? 0);

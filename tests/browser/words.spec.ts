@@ -1,7 +1,10 @@
-// What the lessons in a language go by, and the words somebody has met of it, in Settings → Languages.
-import type { Page } from "@playwright/test";
-import { expect, noOverflow, type Opened, type OpenOptions, test } from "../support/app";
-import { learner, speaking } from "../support/ear";
+// What the lessons in a language go by, and the words somebody has met of it, in
+// Settings → Languages. In the chat, the line that leads there, and the phrases
+// that are known by those words.
+import { expect, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
+import { iso } from "../support/account";
+import { learner, speaking, teach } from "../support/ear";
+import { learningEvent, writes } from "../support/writing";
 
 type Open = (options?: OpenOptions) => Promise<Opened>;
 const change = "/v2/voice/learning";
@@ -46,6 +49,10 @@ test("what the lessons go by is saved as it is chosen", async ({ open }) => {
   await goal.press("Enter");
   await expect.poll(() => learning(db).goal).toBe("Talking with my partner’s parents");
   await goal.fill("Travel");
+  // This only ends what an input method was composing.
+  await goal.dispatchEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true });
+  await page.waitForTimeout(150);
+  expect(learning(db).goal).toBe("Talking with my partner’s parents");
   await goal.blur();
   await expect.poll(() => learning(db).goal).toBe("Travel");
   expect(learning(db), "the rest stays").toMatchObject({ accent: "Hanoi", voice: "v_hien", pace: 12, level: "some", quiet: true });
@@ -204,4 +211,92 @@ test("the settings of a lesson fit on a phone", async ({ open }) => {
   await expect(list.getByRole("listitem").first()).toContainText("Known");
   await page.setViewportSize({ width: 320, height: 640 });
   await noOverflow(page);
+});
+
+test("a reply says that a language was saved, and leads to its settings", async ({ open }) => {
+  const { page, ui, db } = await open({ live: true, at: "/c/c_PrimeSeed001", ...speaking() });
+  db.learning = [];
+  await ui.message.fill("I want to learn Vietnamese");
+  await ui.send.click();
+  db.learning = [{ lang: "vi", accent: "Hanoi" }];
+  const news = page.getByRole("list", { name: "Your languages" });
+  await stream(page, { type: "chat", id: "c_PrimeSeed001", title: "Vietnamese" }, learningEvent("saved"), { type: "text", text: "Good. What do you want it for?" });
+  await expect(news, "nothing moves while the reply arrives").toHaveCount(0);
+  await stream(page, { type: "done", messageId: "m_new1", usd: 0.01 }, null);
+  await expect(news.getByRole("listitem")).toHaveText(["Vietnamese (Hanoi) is in your languages now.Choose a voice"]);
+  await news.getByRole("link", { name: "Choose a voice" }).click();
+  await page.getByRole("region", { name: "Vietnamese", exact: true }).waitFor();
+  await page.goBack();
+  await expect(news).toHaveCount(1);
+});
+
+test("what an old reply says about a language is only there while it is true", async ({ open }) => {
+  const db = learner();
+  const said = (id: string, learning: object[]) => ({ id, role: "assistant", at: iso(), text: "Fine.", learning });
+  db.chats[0].messages.push(...([said("m_n1", [{ lang: "vi", did: "changed", accent: "Hanoi" }, { lang: "es", did: "saved" }]), said("m_n2", [{ lang: "fr", did: "declined" }, { lang: "vi", did: "stopped" }]), said("m_n3", [{ lang: "de", did: "stopped" }])] as any[]));
+  const { page } = await open({ at: "/c/c_PrimeSeed001", ...speaking(), db });
+  // They learn Vietnamese, and nothing else.
+  await expect(page.getByRole("list", { name: "Your languages" }).getByRole("listitem")).toHaveText([
+    "Your Vietnamese settings were changed.See them",
+    "You won’t be offered French lessons again.Your languages",
+    "German isn’t in your languages any more. Your words are kept.Your languages",
+  ]);
+});
+
+/** Somebody with these words, who learns no other language. */
+const knows = (...words: object[]) => {
+  const db = learner();
+  db.words.vi = words.map((word) => ({ status: "learning", ...word }));
+  return db;
+};
+const milk = [{ word: "sữa", meaning: "milk" }, { word: "cô", meaning: "you (a woman)" }, { word: "uống", meaning: "to drink" }, { word: "son", meaning: "lipstick" }];
+/** Everything in the reply that can be pressed as a phrase. */
+const phrases = (page: any) => page.locator(".fa-md [data-say]");
+
+test("a phrase that the teacher forgot to mark does what a marked one does", async ({ open }) => {
+  const text = [
+    'To a woman you say [xin chào chị](say:vi "hello"). The word **sữa** means “milk”: “Cô uống sữa.” is about *her*, not about her **son**.',
+    "| Word | Meaning |\n| --- | --- |\n| **uống** | **to drink** |",
+    "These stay as they are: `“sữa”`, [**sữa**](https://example.com/milk), $\\text{sữa}$ and **sữa = milk**.\n\n```\n“sữa”\n```",
+  ].join("\n\n");
+  const { page, about, db, practice } = await teach(open, { text, db: knows(...milk) });
+  await expect(phrases(page)).toHaveText(["xin chào chị", "sữa", "Cô uống sữa.", "uống"]);
+  await expect(page.getByRole("link", { name: "sữa" })).toBeVisible();
+  const word = page.getByRole("button", { name: "sữa", exact: true });
+  expect(await word.evaluate((el) => [el.lang, getComputedStyle(el).textDecorationStyle, getComputedStyle(el).fontWeight])).toEqual(["vi", "dotted", expect.stringMatching(/^[67]/)]);
+  await word.click();
+  await expect(about).toContainText("milk");
+  await expect.poll(() => db.said).toEqual(["vi: sữa"]);
+  await about.getByRole("button", { name: "Practise" }).click();
+  await practice.record.waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Cô uống sữa.", exact: true }).press("Enter");
+  await expect(about, "nobody has said what the sentence means").toContainText("Vietnamese");
+});
+
+test("stressed words are left alone where no language is taught, and in one they don’t learn", async ({ open }) => {
+  const db = knows(...milk);
+  const reply = (id: string, text: string) => ({ id, role: "assistant", at: iso(), text });
+  db.chats[0].messages.push(reply("m_f1", "Milk is **sữa** in Vietnamese."), reply("m_f2", 'In French, [lait](say:fr "milk"), and **sữa**.'), reply("m_f3", '[Chào](say:vi "hi")! **Sữa**, “cô”.'));
+  const { page } = await open({ at: "/c/c_PrimeSeed001", ...speaking(), db });
+  await expect(phrases(page)).toHaveText(["lait", "Chào", "Sữa", "cô"]);
+});
+
+test("words that a new reply brings in become phrases when they are here, and the open one stays", async ({ open }) => {
+  const { page, ui } = await open({ live: true, ...speaking(), db: knows(milk[1], milk[2]) });
+  await ui.message.fill("How do I order milk?");
+  await ui.send.click();
+  await stream(page, { type: "chat", id: "c_Live00000002", title: "Milk" }, { type: "text", text: '**Sữa** and son: say [xin chào](say:vi "hello"), then “Cô uống sữa”. It’s **son**.' });
+  await expect(phrases(page)).toHaveText(["xin chào"]);
+  await page.getByRole("button", { name: "xin chào", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Practise" }).click();
+  const practice = page.getByRole("region", { name: "Practise “xin chào”" });
+  await practice.waitFor();
+  const fresh = [{ word: "sữa", meaning: "milk" }, { word: "son", meaning: "lipstick" }];
+  await stream(page, { type: "words", lang: "vi", words: fresh.map((w) => ({ ...w, status: "new" })) });
+  await expect(phrases(page)).toHaveText(["Sữa", "xin chào", "Cô uống sữa"]);
+  await stream(page, { type: "question", question: { ...writes.own, fresh } }, { type: "done", messageId: "m_new1", usd: 0.01 }, null);
+  // Its own card says that "son" is Vietnamese here.
+  await expect(phrases(page)).toHaveText(["Sữa", "xin chào", "Cô uống sữa", "son"]);
+  await expect(practice).toBeVisible();
 });

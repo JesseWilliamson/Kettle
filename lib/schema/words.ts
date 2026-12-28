@@ -62,7 +62,7 @@ export const WordView = z.object({
   /** Missing where they added it without one, until the teacher gives it. */
   meaning: z.string().optional(),
   kind: z.literal("grammar").optional(),
-  /** new: hardly used yet. known: remembered for weeks, or they said so. */
+  /** new: not right yet. known: remembered for weeks, or they said so. */
   status: z.enum(["new", "learning", "known"]),
   /** Other forms that came up. */
   forms: z.array(z.string()).optional(),

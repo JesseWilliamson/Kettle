@@ -183,6 +183,10 @@ export type Ending = { shown: string[]; failed: boolean; question?: Question };
 /** A table that can still be followed by ear, such as one of words to learn. */
 const MOST_ROWS = 12;
 const MOST_COLUMNS = 4;
+/** Phonetic spelling without slashes around it. Marked phrases aren't, whatever their letters. */
+const BARE = /^(?!.*\]\(say:).*[ɐ-ʯˈˌːˑ˥-˩]/u;
+const unsaid = (cell: string) => !worded(cell.replace(PHONETIC, "")) || BARE.test(cell);
+
 /** Its rows as sentences of their cells, or undefined when it is larger. */
 function rowsOf(table: string): { said: string; to: number }[] | undefined {
   let to = 0;
@@ -191,9 +195,15 @@ function rowsOf(table: string): { said: string; to: number }[] | undefined {
     const cells = line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim().replace(/[.,;]+$/, ""));
     return { cells, to: to - 1 };
   });
-  // The first is its heading, the second only draws the line below that.
-  if (rows.length > MOST_ROWS + 2 || rows.some(({ cells }) => cells.length > MOST_COLUMNS)) return;
-  return rows.filter(({ cells }) => !cells.every((cell) => /^:?-*:?$/.test(cell))).map(({ cells, to }) => ({ said: cells.filter(Boolean).join(", ") + ".", to }));
+  // The second only draws a line below the first, the heading.
+  const read = rows.filter(({ cells }) => !cells.every((cell) => /^:?-*:?$/.test(cell)));
+  // A column that says how words are pronounced, or only has ticks, goes with its heading.
+  const columns = Array.from({ length: Math.max(...rows.map(({ cells }) => cells.length)) }, (_, i) => i).filter((i) => {
+    const filled = read.slice(1).flatMap(({ cells }) => cells[i] || []);
+    return !filled.length || filled.filter(unsaid).length <= filled.length / 2;
+  });
+  if (read.length > MOST_ROWS + 1 || columns.length > MOST_COLUMNS) return;
+  return read.map(({ cells, to }) => ({ said: columns.flatMap((i) => cells[i] || []).join(", ") + ".", to }));
 }
 
 /** Reads a reply that is still being written. `read` takes all of it so far and

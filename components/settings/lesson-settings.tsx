@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { failure } from "@/lib/api";
+import { composing } from "@/lib/composing";
 import { type Learning, type Level, PACES, USUAL_PACE } from "@/lib/schema/speech";
 import type { WordList } from "@/lib/schema/words";
 import { languageName } from "@/lib/speech/languages";
@@ -80,7 +81,7 @@ function Goal({ goal, labelledBy, describedBy, onSave }: { goal: string; labelle
       }}
       onBlur={save}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
+        if (e.key === "Enter" && !composing(e)) save();
       }}
     />
   );

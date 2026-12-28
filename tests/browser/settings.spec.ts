@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { seed } from "../support/account";
 import { expect, go, type Opened, type OpenOptions, test } from "../support/app";
 import { elevenService } from "../support/elevenlabs";
+import { iPhone, sessions } from "../support/speech";
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
@@ -126,14 +127,16 @@ async function voicePicker(open: (o?: OpenOptions) => Promise<Opened>, o: OpenOp
 }
 
 test("a voice of the library is heard, chosen, and kept by the server", async ({ open }) => {
-  const { page, db, chosen, library, play, stop, use } = await voicePicker(open);
+  const { page, db, chosen, library, play, stop, use } = await voicePicker(open, { init: iPhone });
   await expect(chosen).toContainText("Adam Tyler");
   await play("Mark").click();
   await stop("Mark").waitFor();
   await play("Hope").click();
   await stop("Hope").waitFor();
   await expect(stop("Mark"), "one at a time").toHaveCount(0);
+  expect((await sessions(page)).at(-1), "with the ringer off too").toBe("playback");
   await play("Hope").waitFor();
+  expect((await sessions(page)).at(-1)).toBe("auto");
   await expect(chosen, "listening chooses nothing").toContainText("Adam Tyler");
   await use("Hope").click();
   await expect(chosen).toContainText("Hope");
@@ -332,7 +335,8 @@ test("a language is removed and brought back, and others are added with the keyb
   await page.keyboard.press("Enter");
   const french = language(page, "French");
   await expect(french).toBeFocused();
-  await expect(french.getByRole("radio"), "it has one accent").toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: /^Accent of/ }), "only Vietnamese has more than one").toHaveCount(1);
+  await expect(french.getByRole("radiogroup", { name: /^Accent of/ })).toHaveCount(0);
   await expect(french.getByRole("list", { name: "Voices of the library" }).getByRole("listitem")).toHaveCount(4);
   expect(db.learning.map((l: any) => l.lang)).toEqual(["vi", "fr"]);
 });

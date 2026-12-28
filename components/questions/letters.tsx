@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "cn";
 import { preferences } from "@/lib/account";
+import { composing } from "@/lib/composing";
 import { type Change, keysOf, type Key, press, scriptOf, typed } from "@/lib/speech/letters";
 import { languageName } from "@/lib/speech/languages";
 
@@ -31,7 +32,7 @@ const used = () => Number(preferences.getItem(USED)) || 0;
 /** A number after a letter puts its mark on it, and a letter after a tone can move that. True when it did, and isn't to be typed. */
 export function typedMark(lang: string, e: KeyboardEvent<HTMLElement>): boolean {
   const field = e.target as Field;
-  if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing || field.selectionStart !== field.selectionEnd) return false;
+  if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey || e.altKey || composing(e) || field.selectionStart !== field.selectionEnd) return false;
   const change = typed(lang, field.value, field.selectionStart ?? 0, e.key);
   if (!change || field.value.length + change.text.length - (change.to - change.from) > field.maxLength) return false;
   put(field, change);
@@ -80,13 +81,13 @@ export function Letters({ lang, field, disabled, className }: { lang: string; /*
   };
   const example = keys.find((key) => "put" in key && key.digit && /[êñéäő]/.test(key.put)) ?? keys.find((key) => key.digit);
   return (
-    <div className={cn("flex items-center gap-3", className)}>
+    <div className={cn("flex flex-wrap items-center gap-x-3", className)}>
       <div
         ref={row}
         role="toolbar"
         aria-label="Letters"
         className={cn(
-          "-mr-1.5 -ml-2.5 flex min-w-0 items-center overflow-x-auto [scrollbar-width:none] pointer-coarse:-ml-3",
+          "-mr-1.5 -ml-2.5 flex min-w-0 flex-auto items-center overflow-x-auto [scrollbar-width:none] pointer-coarse:-ml-3",
           cut.left && cut.right
             ? "[mask-image:linear-gradient(90deg,transparent,#000_28px,#000_calc(100%-28px),transparent)]"
             : cut.right
@@ -132,7 +133,7 @@ export function Letters({ lang, field, disabled, className }: { lang: string; /*
         ))}
       </div>
       {explain && example && "put" in example && (
-        <span className="ml-auto flex-none text-[12px] leading-normal text-faint @max-[640px]/card:hidden pointer-coarse:hidden">
+        <span className="flex-none text-[12px] leading-normal text-faint pointer-coarse:hidden">
           Or type {byNumber(example)} for <span lang={lang}>{example.put}</span>
         </span>
       )}
