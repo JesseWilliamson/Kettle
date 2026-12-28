@@ -24,9 +24,11 @@ import { nothing, review } from "../support/review";
 import { ask, heavier, limit, openAnswer, pendulum, ramblingAnswer, unknownAnswer } from "../support/questions";
 import { readThrough, test as visitor } from "../support/visitor";
 import { block, drawing } from "../support/draw";
-import { askToSay, early, greeted, longPhrase, longSaid, mismatched, speaking, speakStill, still, teach } from "../support/ear";
+import { askToSay, early, greeted, learner, longPhrase, longSaid, mismatched, speaking, speakStill, still, teach } from "../support/ear";
+import { askToWrite } from "../support/lesson";
 import { plotting } from "../support/plot";
 import { say } from "../support/speech";
+import { checkOf, writes } from "../support/writing";
 
 // A Saturday morning, so "Yesterday" and the dates always read the same.
 const now = Date.parse("2026-12-26T10:00:00+11:00");
@@ -253,9 +255,10 @@ state("saying a phrase", async ({ open, options, shot }) => {
   await still(short.page);
   await shot(short.page, "say-details");
   // The words lie where the voice is, so that it has a pitch.
+  // The card grows while it glides into sight, and where that ends is never quite the same: here it jumps.
   const later = <T extends { start: number; end: number }>(part: T): T => ({ ...part, start: part.start + 0.7, end: part.end + 0.7 });
   const sung = early(greeted);
-  const toned = await asked({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] });
+  const toned = await asked({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] }, { reducedMotion: "reduce" });
   await said(toned);
   await openSound(toned, /^huyền tone/);
   // Their own line is found in what was recorded, which is never quite the same.
@@ -290,6 +293,49 @@ state("phrases in a reply", async ({ open, options, shot }) => {
   await still(page);
   await page.mouse.move(0, 0);
   await shot(page, "phrase-practised");
+});
+
+state("writing in a language", async ({ open, options, shot }) => {
+  const asked = (task: keyof typeof writes, more = {}) => askToWrite(open as any, task, { ...options, ...more });
+  const typing = await asked("translate");
+  await typing.field.fill("Tôi uông cà phê sửa");
+  await shot(typing.page, "write-translate");
+  for (const task of ["gap", "listen", "copy", "own"] as const) await shot((await asked(task)).page, "write-" + task);
+  const answered = async (picture: string, task: keyof typeof writes, text: string) =>
+    shot((await asked(task, { answer: { text, check: checkOf(writes[task], { text }) } })).page, "write-" + picture);
+  await answered("marks", "translate", "Tôi uông cà phê sửa");
+  await answered("compare", "translate", "Tôi muốn sữa");
+  await answered("right", "understand", "I don't drink water");
+  const left = await asked("own");
+  await left.field.fill("Buổi sáng tôi uống cà phê.\nMẹ tôi");
+  await left.ui.message.fill("How do I say tea?");
+  await left.ui.send.click();
+  await left.summary.getByText("Not sent").waitFor();
+  await shot(left.page, "write-left");
+});
+state("new words", async ({ open, options, shot }) => {
+  const { page } = await askToWrite(open as any, "translate", { ...options, fresh: true });
+  await shot(page, "words-new");
+  const db: any = learner();
+  db.words.vi = Object.entries({ sữa: "milk", cô: "you (a woman)", uống: "to drink", không: "not" }).map(([word, meaning]) => ({ word, meaning, status: word === "sữa" ? "new" : "learning" }));
+  const text = 'The word **sữa** is milk, and [cà phê](say:vi "coffee") is coffee. To offer a woman milk, ask “Cô uống sữa không?”\n\n- **không** at the end makes it a question\n- **no**, the rest doesn’t change its place';
+  const at = iso(now - 60_000);
+  const messages = [{ id: "m_milk1", role: "user", text: "How do I offer milk? And I’d rather learn the southern accent.", at }, { id: "m_milk2", role: "assistant", text, at, usd: 0.01, learning: [{ lang: "vi", did: "changed", accent: "Saigon" }] }];
+  db.chats.push({ id: "c_OfferMilk001", title: "Offering milk", createdAt: at, updatedAt: at, messages });
+  const reply = await open({ ...speaking(), ...options, db, at: "/c/c_OfferMilk001" });
+  await reply.page.getByRole("button", { name: "sữa", exact: true }).click();
+  await reply.page.getByRole("dialog").getByRole("button", { name: "I know this" }).waitFor();
+  await reply.page.clock.runFor(2_000);
+  await shot(reply.page, "words-reply");
+});
+state("the words of a language", async ({ open, options, shot }) => {
+  const { page } = await open({ ...speaking(), ...options, at: "/settings/languages" });
+  const card = page.getByRole("region", { name: "Vietnamese", exact: true });
+  await card.getByRole("button", { name: "Show your Vietnamese words" }).click();
+  const list = card.getByRole("list", { name: "Your Vietnamese words" });
+  await list.waitFor();
+  await list.evaluate((el: Element) => el.scrollIntoView({ block: "center" }));
+  await shot(page, "words-list");
 });
 
 state("answered questions", async ({ open, options, shot }) => {

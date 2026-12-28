@@ -621,6 +621,26 @@ test("a phrase of the language they learn is said by its own voice, in its place
   expect(db.said).toHaveLength(2);
 });
 
+test("phrases that the teacher forgot to mark are said by that voice too: just those that are underlined", async ({ open }) => {
+  const text = [
+    'To a woman you say [xin chào chị](say:vi "hello"). The word **sữa** means “milk”: “Cô uống sữa.” is about *her*, not about her **son**.',
+    "| Word | Meaning |\n| --- | --- |\n| **uống** | **to drink** |",
+    "This stays as it is: `“sữa”`, [**sữa**](https://example.com/milk) and **sữa = milk**.",
+  ].join("\n\n");
+  const service = elevenService({ pace: 20 });
+  const db = learner();
+  db.words.vi = Object.entries({ sữa: "milk", cô: "you (a woman)", uống: "to drink", son: "lipstick" }).map(([word, meaning]) => ({ word, meaning, status: "learning" }));
+  const { page, ui } = await teach(open, { text, service, db, init: listenIn });
+  const reply = ui.replies.last();
+  await expect(reply.locator("[data-say]")).toHaveText(["xin chào chị", "sữa", "Cô uống sữa.", "uống"]);
+  await reading(page).read(reply).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).read(reply).waitFor({ timeout: 15_000 });
+  expect(db.said).toEqual(["vi: xin chào chị", "vi: sữa", "vi: Cô uống sữa.", "vi: uống"]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual", "phrase", "usual", "phrase", "usual"]);
+  expect(service.state.read.flat().join(" "), "the rest is the usual voice's").toMatch(/^To a woman you say The word means “milk”:? is about her, not about her son\. .*sữa equals milk\.$/);
+});
+
 test("stopped in the middle of a phrase it is quiet, and nothing more is asked for", async ({ open }) => {
   const service = elevenService({ pace: 40 });
   const { page, ui, db } = await teach(open, { text: two, service, db: learner(), init: listenIn, routes: { "/v2/voice/say": () => [200, silent(20)] } });

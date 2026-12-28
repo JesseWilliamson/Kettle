@@ -248,6 +248,9 @@ in the middle of what the usual voice reads. `aloud.ts` cuts a sentence at its m
 ("The word", "xin chào", "means hello."). `phrases.ts` puts the two voices together, since
 v4 Turbo takes one voice for each connection:
 
+- A phrase that the teacher forgot to mark is one too when the page underlines it: both ask
+  `forgottenIn` in `lib/markdown.ts`, with the words that the page has by then. In a
+  conversation the words that a card introduces come after the text, which is read by then.
 - A phrase is the sound that a press on it plays, so it is made and paid for once.
 - Both go through the same `sound.ts`, a phrase about as loud as the usual voice. So one
   stop ends both, and a conversation doesn't take a phrase for the learner.

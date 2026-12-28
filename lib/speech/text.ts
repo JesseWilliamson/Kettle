@@ -60,6 +60,10 @@ function segments(lang: string, by: "word" | "grapheme", text: string) {
   if (!made.has(name)) made.set(name, new Intl.Segmenter(lang, { granularity: by }));
   return made.get(name)!.segment(text);
 }
+const bareOf = (lang: string, text: string) => fold(lang, withoutArticle(lang, text.trim())).replace(/[^\p{L}\p{M}\p{N}' -]+/gu, "").trim();
+/** Whether a text is an entry of a list, whatever article and punctuation they have. */
+export const isEntry = (lang: string, text: string, entry: string): boolean => bareOf(lang, text) === bareOf(lang, spokenOf(entry));
+
 export type Token = {
   text: string;
   /** For comparing. */

@@ -4,7 +4,7 @@
 // and a sentence at the phrases of a language being learnt, which have a voice of
 // their own (phrases.ts).
 import type { Question } from "@/lib/schema/chat";
-import { marksAt, marksIn, settled, unmarked } from "@/lib/speech/marks";
+import { marksAt, settled, unmarked } from "@/lib/speech/marks";
 import { sayMaths } from "./maths";
 import { sayNumbers } from "./numbers";
 
@@ -18,6 +18,10 @@ export type Sentence = { said: string; maths?: string; lang?: string; to?: numbe
 export type NameOf = (id: string) => string | undefined;
 /** Whether the phrases of a language are read by themselves. The others stay in their sentence. */
 export type Apart = (lang: string) => boolean;
+/** Finds the phrases in a line that the teacher forgot to mark, and where they are in it:
+    the ones that the page underlines (lib/markdown.ts). Undefined where there can't be any. */
+export type Find = (line: string) => Mark[] | undefined;
+type Mark = ReturnType<typeof marksAt>[number];
 
 const MATHS = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(\S(?:[^$\n]*?\S)?)\$(?!\d)/g;
 const CODE = /(`+)(.+?)\1/g;
@@ -112,12 +116,15 @@ const BEFORE = /[\s"'“‘«„([–—-]+$/;
  * A sentence in the pieces that are read one after the other: "The word", then
  * "xin chào" in Vietnamese, then "means hello." It is put in words as a whole, so
  * that bold that goes over a phrase is still seen as a pair. `from`: where it is
- * in the reply. The last piece has no `to`: it ends where the sentence does.
+ * in the reply. `found`: the phrases in it that aren't marked. The last piece has no
+ * `to`: it ends where the sentence does.
  */
-function cut(source: string, nameOf: NameOf, apart: Apart, from: number): Sentence[] {
+function cut(source: string, nameOf: NameOf, apart: Apart, from: number, found: Mark[]): Sentence[] {
   // In a formula or in code nothing is a phrase.
   const inside = [MATHS, CODE].flatMap((r) => [...source.matchAll(r)].map((m) => [m.index, m.index + m[0].length]));
-  const marks = marksAt(source).filter((m) => apart(m.phrase.lang) && !inside.some(([start, end]) => m.from > start && m.to < end));
+  const marks = [...marksAt(source).filter((m) => !inside.some(([start, end]) => m.from > start && m.to < end)), ...found]
+    .filter((m) => apart(m.phrase.lang))
+    .sort((a, b) => a.from - b.from);
   let text = "";
   /** What is written between the phrases. */
   const between = [...marks, undefined].map((mark, i) => {
@@ -151,12 +158,18 @@ function cut(source: string, nameOf: NameOf, apart: Apart, from: number): Senten
 
 /** Dots that end no sentence. */
 const SHORT = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf|approx|Dr|Mr|Mrs|Ms|Prof|St|Fig|Eq|No|p|pp|[A-Z])\.$/;
-/** The end of the first sentence of a line, or -1. */
-function sentenceEnd(line: string): number {
-  // Dots in formulas, code and links don't count.
-  const plain = line.replace(MATHS, blank).replace(CODE, blank).replace(/\[[^\]\n]*\]\([^)\n]*\)/g, blank);
+/** What a phrase can stand in that isn't marked, and what may be the beginning of that. */
+const HOLDS = /\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|"[^"\n]+"|“[^“”\n]+”|„[^„“”\n]+[“”]|«[^«»\n]+»|‘[^‘’\n]+’|「[^「」\n]+」/g;
+const OPENS = /\*(?=[\p{L}\p{N}"“„«‘「¿¡(])|["“„«‘「]/u;
+/** Without formulas, code and links: their dots and quotes don't count. */
+const plainly = (line: string) => line.replace(MATHS, blank).replace(CODE, blank).replace(/\[[^\]\n]*\]\([^)\n]*\)/g, blank);
+/** The end of the first sentence of a line, or -1. `found`: the phrases in it that aren't
+    marked, which are never cut. `held`: from there on one may still be coming. */
+function sentenceEnd(line: string, { found, held }: { found: Mark[]; held: number }): number {
+  let plain = plainly(line);
+  for (const { from, to } of found) plain = plain.slice(0, from) + blank(plain.slice(from, to)) + plain.slice(to);
   // One that is still open may hold anything.
-  const open = Math.min(...[/\$(?![\s\d])/, /`/, /\\[([]/, /\[[^\]]*$/, /\]\([^)\n]*$/].map((r) => plain.search(r)).map((i) => (i < 0 ? Infinity : i)));
+  const open = Math.min(held, ...[/\$(?![\s\d])/, /`/, /\\[([]/, /\[[^\]]*$/, /\]\([^)\n]*$/].map((r) => plain.search(r)).map((i) => (i < 0 ? Infinity : i)));
   for (const m of plain.matchAll(/[.!?…]+["'”’)\]*_]*(?=\s)/g)) {
     const end = m.index + m[0].length;
     if (end > open) return -1;
@@ -209,7 +222,7 @@ function rowsOf(table: string): { said: string; to: number }[] | undefined {
 /** Reads a reply that is still being written. `read` takes all of it so far and
     returns the sentences that are new and complete. `tables`: small ones are read,
     and not only mentioned. */
-export function createReader(nameOf: NameOf = () => undefined, apart: Apart = () => true, tables = false) {
+export function createReader(nameOf: NameOf = () => undefined, apart: Apart = () => true, find?: Find, tables = false) {
   let at = 0;
   const mentioned = new Set<string>();
   function mention(id: string): Sentence[] {
@@ -217,12 +230,24 @@ export function createReader(nameOf: NameOf = () => undefined, apart: Apart = ()
     mentioned.add(id);
     return [{ said: id[0] === "i" ? onScreen.page(nameOf(id)) : id[0] === "s" ? onScreen.sketch(nameOf(id)) : onScreen.diagram(nameOf(id)) }];
   }
+  /** The phrases that aren't marked in the rest of this line, by where they are in that.
+      All of the line is looked at: what they stand in may have begun a sentence earlier. */
+  function forgotten(text: string, whole = false): { found: Mark[]; held: number } {
+    const start = text.lastIndexOf("\n", at - 1) + 1;
+    const end = text.indexOf("\n", at);
+    const line = text.slice(start, end < 0 ? undefined : end);
+    const all = find?.(line);
+    if (!all) return { found: [], held: Infinity };
+    const found = all.flatMap((m) => (start + m.from >= at ? { ...m, from: start + m.from - at, to: start + m.to - at } : []));
+    const opens = whole ? -1 : plainly(line).replace(HOLDS, blank).search(OPENS);
+    return { found, held: opens < 0 ? Infinity : start + opens - at };
+  }
   /** The next `length` characters, without line breaks inside, and the pages placed in them. */
-  function say(text: string, length: number): Sentence[] {
+  function say(text: string, length: number, found: Mark[]): Sentence[] {
     // Of a mark that broke off only the words are left.
     const piece = settled(text.slice(at, at + length));
     const placed = [...piece.matchAll(REFERENCE)].map((m) => m[1]).filter((id) => id[0] !== "n" && id[0] !== "w");
-    const said = cut(piece, nameOf, apart, at);
+    const said = cut(piece, nameOf, apart, at, found.filter((m) => m.to <= length));
     at += length;
     return [...said, ...placed.flatMap(mention)];
   }
@@ -255,7 +280,7 @@ export function createReader(nameOf: NameOf = () => undefined, apart: Apart = ()
           const table = /^(?:\|[^\n]*(?:\n|$))+/.exec(rest)![0];
           if (table.length === rest.length && !done) break;
           const rows = tables && rowsOf(table);
-          if (rows) for (const { said, to } of rows) out.push(...cut(said, nameOf, apart, at).map((piece) => ({ ...piece, to: at + to })));
+          if (rows) for (const { said, to } of rows) out.push(...cut(said, nameOf, apart, at, find?.(said) ?? []).map((piece) => ({ ...piece, to: at + to })));
           else out.push({ said: onScreen.table });
           at += table.length;
           continue;
@@ -278,9 +303,10 @@ export function createReader(nameOf: NameOf = () => undefined, apart: Apart = ()
       // A display formula further along the line is a piece of its own.
       const later = line.search(/\$\$|\\\[/);
       const until = later > 0 ? line.slice(0, later) : line;
-      const end = sentenceEnd(until + (later > 0 || line.length < rest.length ? "\n" : ""));
-      if (end > 0) out.push(...say(text, end));
-      else if (whole || later > 0) out.push(...say(text, until.length));
+      const phrases = forgotten(text, whole);
+      const end = sentenceEnd(until + (later > 0 || line.length < rest.length ? "\n" : ""), phrases);
+      if (end > 0) out.push(...say(text, end, phrases.found));
+      else if (whole || later > 0) out.push(...say(text, until.length, phrases.found));
       else break;
     }
     for (; ended < out.length; ended++) out[ended].to ??= at;
@@ -290,7 +316,9 @@ export function createReader(nameOf: NameOf = () => undefined, apart: Apart = ()
   function coming(text: string): Sentence[] {
     const rest = text.slice(at);
     // A table isn't read.
-    return /[|\n]/.test(rest) ? [] : marksIn(rest).filter(({ lang }) => apart(lang)).map(({ text, lang }) => ({ said: text, lang }));
+    if (/[|\n]/.test(rest)) return [];
+    const all = [...marksAt(rest), ...forgotten(text).found].sort((a, b) => a.from - b.from);
+    return all.flatMap(({ phrase: { text, lang } }) => (apart(lang) ? { said: text, lang } : []));
   }
   /** Pages and diagrams of a finished reply that its text never placed. */
   const unplaced = (ids: string[]) => ids.flatMap(mention);
@@ -336,8 +364,8 @@ export function sayQuestion(question: Question, nameOf?: NameOf, apart: Apart = 
 
 /** A finished reply, from its first word to its last. It may have been written to be
     read on the screen, so a small table in it is read too. */
-export function sayReply({ text, ...rest }: { text: string } & Ending, nameOf?: NameOf, apart?: Apart): Sentence[] {
-  const reader = createReader(nameOf, apart, true);
+export function sayReply({ text, ...rest }: { text: string } & Ending, nameOf?: NameOf, apart?: Apart, find?: Find): Sentence[] {
+  const reader = createReader(nameOf, apart, find, true);
   return [...reader.read(text, true), ...reader.ending(rest)];
 }
 /** Whether a text has words to read, and isn't only a picture. */

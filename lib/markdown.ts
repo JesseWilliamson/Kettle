@@ -9,7 +9,7 @@ import DOMPurify from "dompurify";
 import katex from "katex";
 import type { Proposition } from "@/lib/schema/graph";
 import type { Source } from "@/lib/schema/lookup";
-import { forgotten, type Vocabulary } from "@/lib/speech/forgotten";
+import { forgotten, isNew, type Forgotten, type Vocabulary } from "@/lib/speech/forgotten";
 import { markAt, settled, unmarked } from "@/lib/speech/marks";
 
 export const citation = /\[\[(n_[A-Za-z0-9]{4,40})(?:\|[^\]\n]{0,200})?\]\]/g;
@@ -49,6 +49,7 @@ function math(tex: string, block: boolean) {
 let resolve: Resolve = () => undefined;
 let sources: Cited = {};
 let cited: string[] = [];
+let met: Vocabulary[] = [];
 const parser = new Marked({
   gfm: true,
   breaks: true,
@@ -104,6 +105,7 @@ const parser = new Marked({
       // Not a button element: those can't break across lines.
       renderer: ({ phrase: { lang, text, meaning } }: Tokens.Generic) =>
         `<span class="fa-say" data-say="" role="button" tabindex="0" aria-haspopup="dialog" lang="${esc(lang)}"` +
+        (isNew({ lang, text }, met) ? ' data-new=""' : "") +
         (/^(ar|he)$/.test(lang) ? ' dir="rtl"' : "") +
         (meaning ? ` title="${esc(meaning)}"` : "") +
         `>${esc(text)}</span>`,
@@ -170,7 +172,7 @@ export function arriving(text: string) {
   return code ? text : text.slice(0, half.index) + half[1] + half[2];
 }
 
-/** Makes phrases of what is stressed or quoted in a text and consists of `known` words.
+/** Makes phrases of what is stressed or quoted in a text and consists of words they have met.
     It is called for each part of the text, and for what is in a part after it. */
 function finding(known: Vocabulary[]) {
   /** The words of a link lead somewhere else. */
@@ -182,7 +184,7 @@ function finding(known: Vocabulary[]) {
       const part = text.slice(from, to);
       return part ? [{ type: "text", raw: part, text: part, escaped: false } as Tokens.Text] : [];
     };
-    return [...found.flatMap(({ phrase, from, to }, i) => [...plain(found[i - 1]?.to ?? 0, from), { type: "phrase", raw: text.slice(from, to), phrase }]), ...plain(found.at(-1)!.to)];
+    return [...found.flatMap(({ phrase, from, to }, i) => [...plain(found[i - 1]?.to ?? 0, from), { type: "phrase", raw: text.slice(from, to), phrase, unmarked: true }]), ...plain(found.at(-1)!.to)];
   };
   return (token: Token) => {
     const inside = "tokens" in token ? (token.tokens as Token[] | undefined) : undefined;
@@ -192,11 +194,31 @@ function finding(known: Vocabulary[]) {
   };
 }
 
+/** The phrases of a line that `render` finds without their marks, and where they are in it.
+    Another voice says them (lib/voice/aloud.ts), so it has to be the same ones. */
+export function forgottenIn(line: string, known: Vocabulary[]): Forgotten[] {
+  if (!known.length) return [];
+  const out: Forgotten[] = [];
+  const collect = (tokens: Token[], at: number) => {
+    for (const token of tokens) {
+      if (token.type === "phrase" && token.unmarked) out.push({ phrase: token.phrase, from: at, to: at + token.raw.length });
+      const inside = "tokens" in token && token.tokens;
+      if (inside && inside.length) collect(inside, at + Math.max(0, token.raw.indexOf(inside[0].raw)));
+      at += token.raw.length;
+    }
+  };
+  const tokens = parser.Lexer.lexInline(line, parser.defaults);
+  parser.walkTokens(tokens, finding(known));
+  collect(tokens, 0);
+  return out;
+}
+
 /** Renders a message. `streaming` hides a citation, and the marks of a phrase, that are
     still arriving. `known`: the words of a language that its chat teaches. */
 export function render(text: string, lookup: Resolve, streaming = false, pages: Cited = {}, known: Vocabulary[] = []) {
   resolve = lookup;
   sources = pages;
+  met = known;
   cited = [];
   // The number of a page stands right at the claim.
   text = text.replace(web, (whole) => whole.trimStart());

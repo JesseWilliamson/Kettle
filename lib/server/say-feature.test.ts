@@ -66,7 +66,9 @@ test("a phrase is asked for, said, and read by the teacher, the same each time",
       "The program can't tell what was said instead of a weak sound, and it didn't judge the tones: a wrong tone scores as well as a right one.",
     ].join("\n"),
   );
-  expect(sent[1].messages.at(-2).content[0]).toMatchObject({ type: "tool_use", name: "ask_to_say", input: { ...call, last_answer: { went: "none" }, new: [] } });
+  expect(sent[1].messages.at(-2).content[0]).toMatchObject({ type: "tool_use", name: "ask_to_say", input: { ...call, new: [] } });
+  // It would copy a field that it had left out.
+  expect(sent[1].messages.at(-2).content[0].input).not.toHaveProperty("last_answer");
   await turn({ text: "Go on." });
   expect(sent[2].messages.slice(0, 2)).toEqual(sent[1].messages.slice(0, 2));
   expect(sent[2].messages[2].content[0].content, "for the prompt cache").toBe(result.content);

@@ -11,8 +11,9 @@ import { hasWords } from "@/lib/voice/aloud";
 import { sayMessage } from "@/lib/voice/partner";
 import { ReadingPill, readingState, VoiceDots } from "./talk";
 
-/** Under a reply: reads it aloud, or stops that. `className` is for the icon. */
-export function ReadAloud({ message, className }: { message: LocalMessage; className: string }) {
+/** Under a reply: reads it aloud, or stops that. `taught`: the languages its chat teaches,
+    "vi" or "vi es". `className` is for the icon. */
+export function ReadAloud({ message, taught, className }: { message: LocalMessage; taught?: string; className: string }) {
   const { id, key, text, question } = message;
   const button = useRef<HTMLButtonElement>(null);
   const phase = useVoice(({ reading }) => (reading?.message === id ? reading.phase : undefined));
@@ -44,7 +45,7 @@ export function ReadAloud({ message, className }: { message: LocalMessage; class
       aria-keyshortcuts={reads ? "Escape" : undefined}
       title={reads ? "Stop reading (Esc)" : "Read aloud"}
       data-reading={phase}
-      onClick={() => voice.read({ id, key, say: () => sayMessage(message) })}
+      onClick={() => voice.read({ id, key, say: () => sayMessage(message, taught) })}
     >
       {reads ? (
         <>

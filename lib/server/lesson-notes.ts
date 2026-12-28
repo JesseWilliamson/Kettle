@@ -59,12 +59,12 @@ export type LastSentence = {
 };
 const about = ({ unmet = [], unlisted = [] }: LastSentence): string[] => [
   ...(unmet.length ? [`Your last sentence had words they haven't met: ${listed(unmet)}. Explain them, or leave them out from now on.`] : []),
-  ...(unlisted.length ? [`Not on their list yet: ${listed(unlisted.slice(0, MOST.due))}. Put those they knew in last_answer.knows of your next question, each as "word = meaning".`] : []),
+  ...(unlisted.length ? [`Not on their list yet: ${listed(unlisted.slice(0, MOST.due))}. Put those they knew in last_answer.knows of your next question, each as "word = meaning", and the others in new when a sentence uses them again.`] : []),
 ];
 const opening = ({ lang, accent }: Learning) => `<language name="${languageName(lang)}" code="${lang}"${accent && accentsOffered(lang) ? ` accent="${escaped(accent)}"` : ""}>`;
 
-/** What they know. The words that matter now come first. */
-export function languageNote(learner: Learning, doc: WordsDoc, at: number, model: Model, last: LastSentence = {}): string {
+/** What they know. The words that matter now come first. `isUnderway`: the lesson has begun, and with it finding out what they know. */
+export function languageNote(learner: Learning, doc: WordsDoc, at: number, model: Model, last: LastSentence = {}, isUnderway = false): string {
   const { lang, accent, level, goal, pace } = learner;
   const all = Object.entries(doc.words).filter(([, w]) => w.k !== "name").sort((a, b) => lastSeen(b[1]) - lastSeen(a[1]));
   const words = all.filter(([, w]) => !w.k);
@@ -87,7 +87,7 @@ export function languageNote(learner: Learning, doc: WordsDoc, at: number, model
       : knewSome(level)
         ? "Their list is still empty."
         : "They have met no words yet, so everything that a sentence has goes in new, at most three words at once.",
-    ...(isUnexplored(learner, doc) ? ["So find out what they know: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new."] : []),
+    ...(isUnexplored(learner, doc) && !isUnderway ? ["So find out what they know: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new."] : []),
     ...(patterns.length ? [`Patterns they have met: ${patterns.map(([key, w]) => escaped(key) + (w.m ? ` (${escaped(w.m)})` : "")).join(", ")}`] : []),
     ...(shaky.length ? [`Of these still new or shaky: ${shaky.map(([key, w]) => escaped(key) + (w.n ? ` (${escaped(w.n)})` : "")).join(", ")}`] : []),
     ...(due.length ? [`Due, so use these first: ${listed(due.slice(0, MOST.due))}${due.length > MOST.due ? `, and ${due.length - MOST.due} more` : ""}`] : []),

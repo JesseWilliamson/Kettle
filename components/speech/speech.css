@@ -9,6 +9,11 @@
   cursor: pointer;
   transition: background-color 120ms, color 120ms;
 }
+/* New to them. */
+.fa-say[data-new] {
+  text-decoration-style: solid;
+  text-decoration-color: var(--brand);
+}
 .fa-say:hover {
   background: var(--brand-soft);
 }

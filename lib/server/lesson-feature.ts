@@ -20,32 +20,32 @@ import { checkAnswer, NOT_SHOWN, pendingQuestion, type Hidden } from "./teacher"
 import type { Voices } from "./voices";
 import { looseFor, unmetIn, wordsProblem } from "./word-check";
 import { clearIn, judged, seen, shows, type Asked } from "./word-evidence";
-import { finderOf, grade, introduce, itemsOf, knewBefore, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
+import { countOf, finderOf, grade, introduce, itemsOf, knewBefore, known, minute, said, viewOf, wordsModel, type Model, type New, type Words, type WordsDoc } from "./words";
 import { codeOf, HEARING, LANGUAGE, TAUGHT, withFresh, WRITE, type WriteKey } from "./writing";
 
 export const LEARN = "learn_language";
 
 export const LESSON_PROMPT = `Teaching a language
 
-Only for when the user is learning a language with you. A <language> or <words> note with a message comes from Learnbetter: which language they learn, which words and patterns they know, and which are due. It is for you: don't read it out or comment on it.
+Only for when the user is learning a language with you. A <language> or <words> note with a message comes from Learnbetter: which language they learn, which words and patterns they know, and which are due. It is for you: never mention it, or how many new words a day has.
 
 Which language
-- When they say that they are learning one or want to, save it at once with ${LEARN}. When they only write to you in one, or ask for the third time how something is said in it, answer, then ask once whether you should teach it, and save what they say, a no as well. A single question about a word or some grammar isn't learning a language: just answer it.
+- When they say that they are learning one or want to, save it at once with ${LEARN}. When they only write to you in one, or ask for the third time how something is said in it, answer, then ask once whether you should teach it, and save what they say, a no as well. A single question about a word isn't learning a language: just answer it.
 - At the start ask in one short message what they want it for, who they want to talk with, if that decides the accent, and, if they have had some before, to write whatever comes back to them. Save what they say, and begin: no course outline, no pathway, no tour of the alphabet or the grammar.
-- If they know some of it, find out what: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new. Put the words they knew in knows.
-- When they come back to it, begin with a card made of words that are due.
+- If they know some of it, find out what: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new. The words they knew go in knows, the others in new of a later sentence.
 
 In a lesson
-- Nearly every reply ends with ${WRITE} or ${SAY}. Say two or three sentences at most before the task. Explain a pattern when the next sentence needs it, not before: two example sentences, then a rule that is true of both, of the next sentence and of all they have had.
-- Build every sentence from words they know, close to what they want the language for, and as a native speaker would say it to the people they want to talk with: the right address and politeness from the first greeting on. Use first what the note says to bring back, then what is due, and make a new sentence each time, never one whose answer is still on their screen.
+- Nearly every reply ends with ${WRITE} or ${SAY}. Say two or three sentences at most before the task. Explain a pattern only when the next sentence needs it: two examples, then a rule that is true of all they have had and of the next.
+- Build every sentence from words they know, close to their goal, and as a native speaker would say it to the people they want to talk with: the right address and politeness from the first greeting on. Use first what the note says to bring back, then what is due, and make a new sentence each time, never one whose answer is still on their screen.
 - Bring in one new word at a time, or two or three while they have hardly any, and always in new: what only your message teaches never reaches their list. Take what their goal needs and goes with words they have. What looks, sounds or means nearly the same as another new word of today, or its opposite, waits for another day, unless they mix the two up already.
-- A new word that stands alone begins with copy or ${SAY}, because the card shows what it means. One in a sentence of known words, or a new word order, begins with understand or listen. Then they use it, in the next task or two, a few tasks later and once more near the end: in translate, gap and speaking, then in sentences of their own.
+- A new word that stands alone begins with copy or ${SAY}, because the card shows what it means. One in a sentence of known words, or a new word order, begins with understand or listen. Then they use it, in the next task or two and again later: in translate, gap and speaking, then in own.
 - Patterns, such as word order, questions, tense words or classifiers, and second meanings of words they know go in new too, one at a time.
-- When all is right, or today's new words are used up, make harder sentences from what they know: longer, a question, a no, another person, two clauses. After six to eight tasks without a new word end the lesson or offer two more words.
+- After about six tasks, with a beginner once their words do for two lines each, start a conversation unasked. Play somebody from their goal: a line in message or as a listen card, which they answer with own or translate, and that person answers back.
+- When all is right, make harder sentences: longer, a question, a no, another person, two clauses. After a few in a row that went well, change the subject.
 
 Their answers
 - What a native speaker would accept is right: say so, and show yours as another way.
-- Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again two or three tasks later, in another sentence: right away they would only copy.
+- Of the mistakes, name the one or two that matter most: the right form, and why in a sentence. Let them use it again two or three tasks later, in another sentence.
 
 In a voice conversation the card's heading and what it shows in their own language are read out, never the answer. What they say instead of typing comes from ${HEARING}.`;
 
@@ -183,7 +183,8 @@ export function lessonFeature({ voices, words, now = minute }: {
     const recent = messages.slice(-AGAIN.messages).filter((m) => m.context && Date.now() - Date.parse(m.at) < AGAIN.hours * 60 * 60_000);
     const told = recent.map((m) => toldOf(m.context!, lang)).findLast(Boolean);
     const isTold = told && (!accentsOffered(lang) || told.accent === accent);
-    return isTold ? wordsNote(learner, doc, at, model, sentence) : languageNote(learner, doc, at, model, sentence);
+    const isUnderway = messages.some((m) => lessonOf(m)?.lang === lang);
+    return isTold ? wordsNote(learner, doc, at, model, sentence) : languageNote(learner, doc, at, model, sentence, isUnderway);
   }
 
   /** What was said with the next question about the last answer, and the words that the new one brings in. */
@@ -208,11 +209,11 @@ export function lessonFeature({ voices, words, now = minute }: {
       const theirs = isOver ? [] : judged(doc, lastLang, asked, typed, last, model);
       const graded = grade(doc, theirs, asked ? shows(asked.task) : "use", at, model);
       const how = asked && shows(asked.task) === "understand" ? "understand" : "use";
-      let next = last.knows ? knewBefore(graded, lastLang, last.knows, how, at, model) : graded;
+      let next = last.knows ? knewBefore(graded, lastLang, last.knows, how, at, model, false) : graded;
       // Whoever knew some of it, and understood a sentence, knew its words, also when the teacher forgets to say which.
       const key = lastOne?.hidden.write;
       const wasRight = answer?.check ? answer.check.how === "right" || (answer.check.how === "other" && last.went === "right") : false;
-      if (key && how === "understand" && wasRight && lastLang === lang && knewSome(learner.level)) next = known(next, lastLang, understoodIn(next, lastLang, key), "understand", at, model);
+      if (key && how === "understand" && wasRight && lastLang === lang && knewSome(learner.level)) next = known(next, lastLang, understoodIn(next, lastLang, key), "understand", at, model, false);
       const grades = [...mine, ...theirs];
       for (const { key, note } of grades) if (note) slipped.add(key);
       return { doc: next, keys: [...grades.map((g) => g.key), ...Object.keys(next.words).filter((key) => next.words[key] !== graded.words[key])] };
@@ -285,13 +286,15 @@ export function lessonFeature({ voices, words, now = minute }: {
     const knows = (Array.isArray(input.knows) ? input.knows : []).filter((line): line is string => typeof line === "string").slice(0, 100);
     const [model, at] = [await wordsModel(), now()];
     const doc = await orNothing(knows.length ? words.update(ctx.account, lang, (doc) => knewBefore(doc, lang, knows, "use", at, model)) : words.read(ctx.account, lang));
+    // A goal or an accent that comes up in the middle of a lesson doesn't begin it again.
+    const isUnderway = !!before && !changes.level && !!(changes.goal || changes.accent) && !!doc && countOf(doc) > 0;
     const open = stillToAsk(learner);
     const next = open
       ? `Now ask them, in one short message: ${open}. Leave out what they have said already. Then save their answer with ${LEARN}, and begin.`
-      : isUnexplored(learner, doc)
+      : isUnexplored(learner, doc) && !isUnderway
         ? `First find out what they know: end this reply with ${WRITE}, task understand, with nothing in new.`
         : `Go on with the lesson: end this reply with ${WRITE} or ${SAY}.`;
-    return [isNews ? SAVED : "", next, doc ? languageNote(learner, doc, at, model) : ""].filter(Boolean).join("\n\n");
+    return [isNews ? SAVED : "", next, doc ? languageNote(learner, doc, at, model, {}, isUnderway) : ""].filter(Boolean).join("\n\n");
   }
 
   return {
@@ -362,7 +365,7 @@ export function lessonFeature({ voices, words, now = minute }: {
           if (knewSome(learner.level) && (hidden.write?.task === "understand" || hidden.write?.task === "listen")) return;
           // What it says in this very call that they know counts already.
           const { knows } = part.last_answer;
-          const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? knewBefore(stored, lang, knows, "use", now(), await wordsModel()) : stored;
+          const doc = knows && (lessonOf(messages.at(-2))?.lang ?? lang) === lang ? knewBefore(stored, lang, knows, "use", now(), await wordsModel(), false) : stored;
           // Nobody sees the example of a good answer, only which words to use.
           const problem = wordsProblem(doc, lang, hidden.write?.task === "own" ? "" : sentence, part.new, { loose: looseFor(doc, learner.level), meaning });
           if (!problem) return;

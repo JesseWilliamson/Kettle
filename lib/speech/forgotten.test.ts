@@ -1,8 +1,9 @@
 // Which stressed words of a reply are a phrase that the teacher forgot to mark.
 import { describe, expect, test } from "vitest";
 import type { WordView } from "@/lib/schema/words";
-import { forgotten, introducing, vocabularyOf } from "./forgotten";
+import { forgotten, introducing, isNew, vocabularyOf } from "./forgotten";
 import { taughtAt } from "./lesson";
+import { isEntry } from "./text";
 
 const list = (words: Record<string, string | undefined>): WordView[] => Object.entries(words).map(([word, meaning]) => ({ word, ...(meaning && { meaning }), status: "learning" }));
 const vi = vocabularyOf("vi", [
@@ -110,6 +111,29 @@ test("languages without spaces, by the characters of their words", () => {
 });
 test("two entries that are written the same", () => {
   expect(bold("năm", [vocabularyOf("vi", list({ năm: "five", "năm (year)": "year" }))])).toEqual([["năm", "five"]]);
+});
+
+describe("what is new", () => {
+  const known = vocabularyOf("es", [{ word: "el perro", meaning: "dog", status: "new" }, { word: "gato", meaning: "cat", status: "learning" }, { word: "tener", meaning: "to have", forms: ["tengo"], status: "known" }, { word: "un", meaning: "a", status: "known" }]);
+  const says = (text: string, all = [known]) => isNew({ lang: "es", text }, all);
+  test("a word that they have hardly used, or not met", () => {
+    expect(["perro", "El perro", "un perro.", "pájaro", "Tengo un pájaro"].filter((t) => !says(t))).toEqual([]);
+    // A sentence with the new word in it has nothing that they haven't met.
+    expect(["gato", "el gato", "Tengo un gato", "Tengo un perro", "2"].filter((t) => says(t))).toEqual([]);
+  });
+  test("a word that the card under the reply introduces", () => {
+    const now = [introducing(known, [{ word: "gato", meaning: "cat" }, { word: "comer", as: "come", meaning: "to eat" }])];
+    expect(["gato", "come", "comer"].filter((t) => !says(t, now))).toEqual([]);
+  });
+  test("nothing where they have no list, or learn another language", () => {
+    expect(says("pájaro", [vocabularyOf("es", [])])).toBe(false);
+    expect(says("pájaro", [vi])).toBe(false);
+  });
+});
+test("a phrase and its entry", () => {
+  const same: [string, string, string][] = [["es", "el perro", "perro"], ["es", "Perro.", "el perro"], ["vi", "năm", "năm (year)"], ["vi", "Khoẻ", "khỏe"], ["es", "¿Cómo estás?", "cómo estás"], ["ja", "水。", "水"]];
+  expect(same.filter(([lang, text, entry]) => !isEntry(lang, text, entry))).toEqual([]);
+  expect(isEntry("vi", "ba", "bà")).toBe(false);
 });
 
 test("a reply stays in the language that its chat taught then", () => {

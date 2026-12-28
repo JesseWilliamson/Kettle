@@ -326,7 +326,9 @@ the list as known (`o`). It can't do that to a word that is there already, nor t
 sentence made of such words (`knewBefore`). Whoever said that they knew some or a good
 deal isn't stopped at words nobody has listed: sentences to understand may have any, and
 when they got one right, its words go on the list as understood, not as used. Claude reads
-which are still missing, and gives those in `knows`.
+which are still missing. It gives those they knew in `knows`, and the others in `new` when
+a sentence uses them again. One right answer isn't much of a proof, so a word known by that
+comes back within a week, and one that they said they know after about two months.
 
 A word is `new` until it was right once, then `learning`, and `known` when it lasts for
 three weeks. Its card shows a slip only when this answer made it.
@@ -354,7 +356,8 @@ times), what is due, and the count, or what to do when today's new words are use
 long one comes again after 60 messages, half a
 day, or for another accent. A chat about something else gets one line in its first
 message, and whoever learns nothing gets none. Notes are stored as `context`, so old
-turns don't change and the prompt cache holds.
+turns don't change and the prompt cache holds. Of its own earlier calls Claude reads what
+it wrote: a judgement that it left out is stored as `none`, but not shown (`asCalled`).
 
 **New words a day**: eight unless they choose (`pace`), and fewer while more than thirty
 wait to be asked again.
@@ -365,6 +368,28 @@ answer before it was given: `shown` is what the task lets them read, `listen` an
 do the words go out (`say`), because the browser has to speak them. The answer has
 `check` (`Checked` in `lib/schema/words.ts`): the difference, word by word. It is sent as
 a `checked` event before Claude begins, and `words` says how the words stand.
+
+**On the page** the card is `components/questions/write-question.tsx`, and what came of
+it `written.tsx`. What these do is in `lib/speech`:
+
+- `forgotten.ts`: Claude often puts a phrase in bold or in quotation marks instead of
+  marking it. Such text is a phrase all the same when every word of it is on their list or
+  comes with the card under the reply, in a language that they learn and the replies
+  around it teach (`taughtAt` in `lesson.ts`). An English word must never become one. A
+  word that is also English (`ENGLISH` there: once, son, pan) needs the marks of its
+  language, other words beside it, or to be new on that very card.
+- The line under a phrase is solid while it is new or has a word they haven't met, else
+  dotted. Pressing it says how well they know it, and they can correct that.
+- `letters.ts`: the keys under the field. A number after a letter does the same (`e6` is
+  ê, as in VNI; in other languages the first, second … form), and a tone moves to where it
+  belongs as the word grows.
+- `by-itself.ts`: new words and what is to be listened to say themselves once. After "Can't
+  listen now" nothing does for an hour, or until they press something to hear it, answer
+  by ear or aloud, or start a conversation (`hush.ts`).
+- `unsent.ts`: what isn't sent yet is kept in the browser, for twelve cards. When a message
+  closed the card, it still shows it, to be moved into the message box.
+- `word-lines.ts`: reads pasted words, one a line, with their meaning after a dash, a colon,
+  a tab or in brackets.
 
 **When the list can't be read**, the lesson goes on without it.
 

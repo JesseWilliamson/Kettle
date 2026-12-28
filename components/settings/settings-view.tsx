@@ -27,7 +27,7 @@ export default function SettingsView({ section }: { section: Section }) {
   const { id: current, label, Panel } = sections.find((s) => s.id === section) ?? sections[0];
   const nav = useRef<HTMLElement>(null);
   // On a phone they are one long line, and a link may lead to the end of it.
-  useEffect(() => nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [current]);
+  useEffect(() => void nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [current]);
   return (
     <Page title="Settings" className="mb-[18px]">
       <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-9 max-desk:grid-cols-1 max-desk:gap-[18px]">
