@@ -57,6 +57,8 @@ variable "allowed_accounts" {
 }
 
 locals {
+  # The live site's. Staging checks its settings against it and has none itself.
+  domain  = "fillament.xyz"
   archive = "${path.module}/../lambda.zip"
   digest  = filesha256(local.archive)
 }

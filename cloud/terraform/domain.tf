@@ -1,7 +1,3 @@
-locals {
-  domain = "fillament.xyz"
-}
-
 resource "aws_acm_certificate" "site" {
   domain_name               = local.domain
   subject_alternative_names = ["www.${local.domain}"]
