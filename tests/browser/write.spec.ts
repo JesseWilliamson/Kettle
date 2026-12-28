@@ -2,7 +2,7 @@
 // the app makes of the answer before the teacher has read it.
 import { expect, go, noOverflow, stream, test } from "../support/app";
 import { drawing } from "../support/draw";
-import { speaking } from "../support/ear";
+import { learner, sayHello, speaking } from "../support/ear";
 import { askToWrite } from "../support/lesson";
 import { ask, seen } from "../support/questions";
 import { checkedEvent, writes } from "../support/writing";
@@ -228,6 +228,73 @@ test("sentences of one’s own have several lines, and the teacher judges them",
   await summary.getByText("Answered").waitFor();
   await expect(summary.getByRole("status")).toHaveCount(0);
   await expect.poll(answers).toEqual([{ questionId: "q_OwnWords0001", text: "Buổi sáng tôi uống cà phê.\nTôi không uống sữa." }]);
+});
+
+test("a new word stands above the task and says itself once", async ({ open }) => {
+  const { page, db, form, field, summary, check } = await askToWrite(open, "translate", { fresh: true });
+  const news = form.getByRole("region", { name: "New words" });
+  await expect(news.getByRole("listitem")).toHaveCount(1);
+  await expect(news).toContainText("milk");
+  await expect.poll(() => db.said).toEqual(["vi: sữa"]);
+  // It is an introduction: the task still has the focus.
+  await expect(field).toBeFocused();
+  await news.getByRole("button", { name: "Hear sữa" }).click();
+  await expect(field).toBeFocused();
+  await page.reload();
+  await expect(field).toBeFocused();
+  await page.waitForTimeout(400);
+  // Here again it would have been asked for anew.
+  expect(db.said).toEqual(["vi: sữa"]);
+  await field.fill("Tôi uống cà phê sữa");
+  await check.click();
+  // It can be looked up later.
+  await expect(summary.getByRole("button", { name: "sữa", exact: true })).toBeVisible();
+  await expect(summary).toContainText("New");
+});
+
+test("the new words of something to hear are said with it, and a pattern has nothing to say", async ({ open }) => {
+  const fresh = [{ word: "năm (year)", meaning: "year" }, { word: "là + noun", meaning: "is", kind: "grammar" }, { word: "Anna", meaning: "a name", kind: "name" }];
+  const { db, form } = await askToWrite(open, "listen", { more: { fresh } });
+  // They are fetched together and played one after the other.
+  await expect.poll(() => [...db.said].sort()).toEqual(["question: q_Listening001", "vi: Anna", "vi: năm"]);
+  const rows = form.getByRole("region", { name: "New words" }).getByRole("listitem");
+  await expect(rows.nth(1).getByRole("button")).toHaveCount(1);
+  // Nobody has to learn a name.
+  await expect(rows.nth(2).getByRole("button", { name: "I know this" })).toHaveCount(0);
+});
+
+test("somebody who knows a new word says so, and can take it back", async ({ open }) => {
+  const { page, db, form, field } = await askToWrite(open, "translate", { fresh: true });
+  const news = form.getByRole("region", { name: "New words" });
+  const of = (word: string) => db.words.vi.find((w: any) => w.word === word).status;
+  await field.press("Shift+Tab");
+  await expect(news.getByRole("button", { name: "I know this" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(news).toContainText("You know this");
+  expect(of("sữa")).toBe("known");
+  await news.getByRole("button", { name: "Undo" }).click();
+  await expect(news.getByRole("button", { name: "I know this" })).toBeVisible();
+  expect(of("sữa")).toBe("new");
+  await expect(news).not.toContainText("You know this");
+});
+
+test("new words stay quiet for somebody who turned that off", async ({ open }) => {
+  const db = learner();
+  db.learning[0].quiet = true;
+  const { page, form } = await askToWrite(open, "translate", { fresh: true, db });
+  await form.getByRole("button", { name: "Hear sữa" }).waitFor();
+  await page.waitForTimeout(400);
+  expect(db.said).toEqual([]);
+});
+
+test("a phrase to say brings in its new words the same way", async ({ open }) => {
+  const question = { ...sayHello, fresh: [{ word: "chào", meaning: "to greet; hello" }] };
+  const { db, form, summary } = await ask(open, question, speaking());
+  await expect(form.getByRole("region", { name: "New words" })).toContainText("to greet; hello");
+  await expect.poll(() => db.said).toEqual(["vi: chào"]);
+  await form.getByRole("button", { name: "Not now" }).click();
+  await expect(summary).toContainText("Not now");
+  await expect(summary.getByRole("button", { name: "chào", exact: true })).toBeVisible();
 });
 
 test("what isn’t clearly right or wrong is shown beside a right answer, without a verdict", async ({ open }) => {

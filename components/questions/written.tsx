@@ -6,6 +6,7 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { ArrowDownUp, Check, Clock, CornerDownRight, EqualApproximately, Eye, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/spinner";
+import { NewBefore } from "@/components/speech/new-words";
 import { dirOf, ListenButton } from "@/components/speech/parts";
 import { PhraseMark } from "@/components/speech/phrase";
 import type { Answer } from "@/lib/schema/chat";
@@ -121,6 +122,7 @@ export function Written({
             {right}
           </div>
         )}
+        {!!question.fresh?.length && <NewBefore lang={lang} words={question.fresh} />}
       </div>
     </section>
   );

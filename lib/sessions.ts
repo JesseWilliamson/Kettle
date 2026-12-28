@@ -20,6 +20,8 @@ import { plots, type Along, type PlotDraft } from "./plot/drafts";
 import { calculatorNow, moveLesson, teach } from "./plot/teach";
 import { boardNow, moveBoardLesson, teachBoard } from "./draw/teach";
 import { newTurn } from "./draw/hands";
+import { learningChanged } from "./speech/learning";
+import { wordsMet } from "./speech/words";
 import type { Word } from "./schema/timeline";
 import { forgetTimeline, giveTimelineBack, moveTimeline, takeTimeline } from "./timeline/log";
 import { pointedAway } from "./timeline/pointer";
@@ -299,6 +301,15 @@ export class Session {
           if (theirs?.answer) this.patchMessage(theirs.id, { answer: { ...theirs.answer, ...event.answer } });
           break;
         }
+        case "words":
+          wordsMet(event.lang, event.words);
+          break;
+        case "learning":
+          flush();
+          // The newest of a language counts.
+          this.patchMessage(replyId, (m) => ({ learning: [...(m.learning ?? []).filter((l) => l.lang !== event.learning.lang), event.learning] }));
+          learningChanged();
+          break;
         case "interactive":
           flush();
           this.patchMessage(replyId, (m) => ({ pages: withEvent(m.pages, event) }));

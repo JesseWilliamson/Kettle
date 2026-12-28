@@ -7,13 +7,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { CornerDownLeft, Keyboard, PenLine } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { NewWords, useAppearing } from "@/components/speech/new-words";
 import { dirOf, ListenButton, SoundIcon, voiceTrouble } from "@/components/speech/parts";
 import type { Answer, Question } from "@/lib/schema/chat";
 import { GAP } from "@/lib/schema/words";
 import { goesAlong, leaveOut, takeDrawing, usePad } from "@/lib/draw/pads";
 import { openPad, panelNow } from "@/lib/draw/panel";
 import type { Along } from "@/lib/plot/drafts";
-import { sayByItself, wasSaid } from "@/lib/speech/by-itself";
+import { wasSaid } from "@/lib/speech/by-itself";
 import { languageName } from "@/lib/speech/languages";
 import { playQuestion, questionKey, stopPlaying, usePlaying, useSpeaks } from "@/lib/speech/player";
 import { forgetUnsent, keepUnsent, unsentOf } from "@/lib/speech/unsent";
@@ -135,11 +136,8 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
     setSilent(undefined);
     await playQuestion(chatId!, question, inTurn).catch((e) => setSilent(voiceTrouble(e)));
   };
-  // The question is a sound, so it asks itself.
-  useEffect(() => {
-    if (!hears || mute || hushed || disabled || over || !chatId) return;
-    return sayByItself(question.id, lang, () => listen(true));
-  }, [mute, disabled, over, chatId]);
+  // New words first. What is to be listened to asks itself as well.
+  useAppearing({ id: question.id, lang, fresh: question.fresh, when: !hushed && !disabled && !over, then: hears && !mute && chatId ? () => listen(true) : undefined });
 
   const empty = texts.findIndex((t) => !t.trim());
   const ready = byHand ? drawn : empty < 0;
@@ -216,7 +214,10 @@ export function WriteQuestion({ question, padKey, chatId, answered, drawing, dis
         void check();
       }}
       onKeyDown={onKeyDown}
+      // Who listens again, or puts in a letter, goes on writing where they were.
+      onMouseDown={(e) => (e.target as HTMLElement).closest("button") && e.preventDefault()}
     >
+      {!!question.fresh?.length && <NewWords lang={lang} words={question.fresh} />}
       <fieldset className={inner} disabled={disabled}>
         <QuestionText id={headingId} text={question.question} className={cn(!several && heading)} />
         {mute ? (

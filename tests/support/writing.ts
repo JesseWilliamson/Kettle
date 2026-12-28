@@ -57,7 +57,7 @@ export const metWords = (): WordView[] => [
   { word: "cà phê", meaning: "coffee", status: "learning", said: 0.82 },
   { word: "nước", meaning: "water", status: "learning", said: 0.41, slip: "wrote nuớc" },
   { word: "uống", meaning: "to drink", status: "known", said: 0.77 },
-  { word: "không", meaning: "not", status: "known" },
+  { word: "không", meaning: "not", status: "learning" },
   { word: "tôi", meaning: "I", status: "known", said: 0.9 },
   { word: "xin chào", meaning: "hello", status: "known", said: 0.72 },
   { word: "phở", status: "known" },
