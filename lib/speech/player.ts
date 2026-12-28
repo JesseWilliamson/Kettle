@@ -173,6 +173,11 @@ async function samplesOf(sound: AudioBuffer): Promise<Float32Array> {
   return (await offline.startRendering()).getChannelData(0);
 }
 
+export const ownWordKey = (phrase: Phrase, index: number) => "own word " + phrase.text + " " + index;
+/** One word of one's own recording. */
+export const playOwnWord = (phrase: Phrase, index: number, take: Take, { start, end }: { start: number; end: number }, inTurn = true) =>
+  playTake(ownWordKey(phrase, index), take, { from: Math.max(0, start - MARGIN), to: Math.min(take.seconds, end + MARGIN) }, inTurn);
+
 /** One's own recording, or a part of it, as loud as the voice it's compared with. */
 export function playTake(key: string, { samples }: Take, part: { from?: number; to?: number } = {}, inTurn = false) {
   return play(key, () => {

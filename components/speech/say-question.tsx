@@ -84,7 +84,7 @@ function Said({ question: { question, phrase }, answer, root }: { question: SayQ
             </div>
             {chosen && !chosen.omitted && (
               <div className="mt-2">
-                <Sounds word={chosen} from={Math.max(0, Math.min(...reading.words.filter((w) => !w.omitted).map((w) => w.start)) - 0.25)} />
+                <Sounds phrase={phrase} words={reading.words} index={word!} />
               </div>
             )}
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] leading-normal text-muted-foreground">

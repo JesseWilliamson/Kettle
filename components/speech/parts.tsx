@@ -1,9 +1,10 @@
 "use client";
 
-// The parts of a reading: its words, the sounds of one of them, and what the
-// numbers mean. The card and an answered question share them. They stand inside
-// a reply's text too, whose rules reach every p, ul and h3 (chat/markdown.css),
+// The parts of a reading: its words, and what the numbers mean. The sounds of a
+// word are in sounds.tsx. The card and an answered question share them. They stand
+// inside a reply's text too, whose rules reach every p, ul and h3 (chat/markdown.css),
 // so they are made of plain elements with roles.
+import dynamic from "next/dynamic";
 import { useId, type ReactNode } from "react";
 import { Volume2 } from "lucide-react";
 import { cn } from "cn";
@@ -13,7 +14,7 @@ import { ApiError } from "@/lib/api";
 import type { Phrase, Reading, SpokenWord } from "@/lib/schema/speech";
 import { languageName } from "@/lib/speech/languages";
 import { phraseKey, playPhrase, stopPlaying, usePlaying } from "@/lib/speech/player";
-import { isWeak, percent, SHORT, tonesOpen, weakSounds } from "@/lib/speech/scores";
+import { isWeak, percent, SHORT, tonesOpen } from "@/lib/speech/scores";
 
 export const dirOf = (lang: string) => (lang === "ar" || lang === "he" ? "rtl" : "ltr");
 /** Long phrases are set smaller, so that they stay a few lines. */
@@ -96,38 +97,9 @@ function Word({ word, lang, name, size, faded, checked, onChoose }: { word: Spok
   );
 }
 
-const seconds = (at: number) => Math.max(0, at).toFixed(2);
-/** The sounds of a word, in the order they were said. `from`: where the shown recording begins. */
-export function Sounds({ word, from = 0 }: { word: SpokenWord; from?: number }) {
-  const weak = weakSounds(word);
-  const tile = (marked: boolean) =>
-    cn("min-w-0 rounded-[10px] bg-secondary/65 px-3 py-2 dark:bg-secondary/80", marked && "bg-[color-mix(in_srgb,var(--warn)_13%,transparent)] dark:bg-[color-mix(in_srgb,var(--warn)_13%,transparent)]");
-  const score = (chance: number, marked: boolean) => <span className={cn(numbers, marked ? "font-semibold text-warn" : "text-muted-foreground")}>{percent(chance)}</span>;
-  return (
-    <div role="list" aria-label={"Sounds in " + word.text} className="grid grid-cols-[repeat(auto-fill,minmax(116px,1fr))] gap-2">
-      {word.sounds.map((sound, i) => (
-        <div key={i} role="listitem" className={tile(weak.includes(sound))}>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[17px] leading-[1.4] font-medium">/{sound.ipa}/</span>
-            {score(sound.prob, weak.includes(sound))}
-          </div>
-          <div className="text-[11.5px] leading-[1.45] text-faint tabular-nums">
-            {seconds(sound.start - from)}–{seconds(sound.end - from)} s
-          </div>
-        </div>
-      ))}
-      {word.tone && (
-        <div role="listitem" className={tile(word.tone.prob < 0.5)}>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[14.5px] leading-[1.64] font-medium">Tone</span>
-            {score(word.tone.prob, word.tone.prob < 0.5)}
-          </div>
-          <div className="text-[11.5px] leading-[1.45] text-faint">{word.tone.expected ?? "the whole word"}</div>
-        </div>
-      )}
-    </div>
-  );
-}
+/** The sounds of a word. What there is to say about each comes with them, so they are
+    fetched when there is a first result. */
+export const Sounds = dynamic(() => import("./sounds").then((m) => m.Sounds), { ssr: false, loading: () => <div className="h-[58px]" /> });
 
 /** Languages whose scores Pronunciada compared with experts' marks of learners. */
 const RATED = ["de", "en", "es", "fr", "it", "zh"];
@@ -158,7 +130,14 @@ export function ScoreDetails({ id, lang, reading, long }: { id: string; lang: st
         </a>{" "}
         by Zhu et al. (CC BY 4.0, compressed){own.length ? ", from your " + own.join(" · ") : ""}.
       </div>
+      <div>
+        Single sounds: recordings from{" "}
+        <a className={credit} href="https://commons.wikimedia.org/wiki/Category:General_phonetics" target="_blank" rel="noopener noreferrer">
+          Wikimedia Commons
+        </a>{" "}
+        by Peter Isotalo, Denelson83, Halibutt and others (CC BY-SA 3.0, shortened).
+      </div>
     </div>
   );
 }
-const credit = "text-brand-ink underline decoration-brand-line underline-offset-2 hover:decoration-current";
+export const credit = "text-brand-ink underline decoration-brand-line underline-offset-2 hover:decoration-current";

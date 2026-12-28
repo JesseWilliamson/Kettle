@@ -5,8 +5,8 @@ import type { Page } from "@playwright/test";
 import { expect, noOverflow, stream, test } from "../support/app";
 import { voice } from "../support/controls";
 import {
-  arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, ear, greeted, greetedWell, greeting, japanese, japaneseSaid, learner, mismatched,
-  longPhrase, longSaid, oneWord, oneWordSaid, sayHello, speak, speaking, taught, teach,
+  arabic, arabicSaid, askToSay, bonjour, bonjourSaid, card, ear, greeted, greetedWell, greeting, japanese, japaneseSaid, learner, listenIn, mismatched,
+  longPhrase, longSaid, oneWord, oneWordSaid, played, sayHello, speak, speaking, taught, teach,
 } from "../support/ear";
 import { addPage, pageRoutes } from "../support/interactive";
 import { page as make } from "../support/interactive-pages";
@@ -15,16 +15,6 @@ import { ask, seen } from "../support/questions";
 import { running, say, talk, tracks } from "../support/speech";
 
 const released = (page: Page) => expect.poll(async () => (await tracks(page)).every((t: string) => t === "ended"), "the microphone is released").toBe(true);
-/** Every sound the page starts, by its length and where in it it starts. */
-const listenIn = `(() => {
-  const { start } = AudioBufferSourceNode.prototype;
-  window.__played = [];
-  AudioBufferSourceNode.prototype.start = function (when = 0, from = 0, length = undefined) {
-    if (this.context instanceof AudioContext && this.buffer?.length > 1) window.__played.push({ seconds: this.buffer.duration, from, length: length ?? this.buffer.duration - from });
-    return length === undefined ? start.call(this, when, from) : start.call(this, when, from, length);
-  };
-})();`;
-const played = (page: Page) => page.evaluate(() => (window as any).__played as { seconds: number; from: number; length: number }[]);
 
 test("a phrase is said, judged, and sent with its reading", async ({ open }) => {
   const sent: string[] = [];
@@ -44,8 +34,8 @@ test("a phrase is said, judged, and sent with its reading", async ({ open }) => 
   await expect(c.word("chào"), "the weakest word is chosen").toBeChecked();
   expect(await seen(c.root)).toMatch(/84 %[\s\S]*41 %[\s\S]*77 %[\s\S]*“chào” isn’t clear yet\.[\s\S]*Phrase\s*62 %/);
   const sounds = c.root.getByRole("list", { name: "Sounds in chào" }).getByRole("listitem");
-  await expect(sounds).toHaveCount(3);
-  await expect(sounds.first()).toHaveText(/\/tɕ\/38 %\d\.\d\d–\d\.\d\d s/);
+  await expect(sounds, "and its tone").toHaveCount(4);
+  await expect(sounds).toHaveText(["/tɕ/38 %light ch", "/aː/83 %long a", "/w/66 %w", "huyềnsinking"]);
   await expect(c.root).toContainText("The tone isn’t judged.");
   await expect(c.later, "it can be sent now").toHaveCount(0);
 
@@ -75,7 +65,7 @@ test("an answered card shows the sounds of a word, and what the numbers mean", a
   await expect(summary).toContainText("“chào” isn’t clear yet.");
   await expect(c.word("chào"), "nothing is asked of anyone any more").not.toBeChecked();
   await c.word("chào").check({ force: true });
-  await expect(summary.getByRole("listitem")).toHaveCount(3);
+  await expect(summary.getByRole("listitem")).toHaveCount(4);
   await c.details.click();
   await expect(summary).toContainText("Tones aren’t judged");
   await expect(summary.getByRole("link", { name: "Pronunciada 1.6.0" })).toHaveAttribute("href", "https://pronunciada.dev");
