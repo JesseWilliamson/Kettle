@@ -48,5 +48,7 @@ export function learningOf(lang: string): Learning {
   const accent = chosen?.accent ?? firstAccent(lang);
   return { ...(chosen ?? { lang }), ...(accent && { accent }) };
 }
+/** Whether it is one of them, as far as that is known by now. */
+export const isLearning = (lang: string): boolean => !!store.getState().learning?.some((l) => l.lang === lang);
 /** Tells when any of it changes. */
 export const onLearning = (changed: () => void) => store.subscribe(changed);

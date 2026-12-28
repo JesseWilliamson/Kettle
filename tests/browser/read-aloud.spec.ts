@@ -2,13 +2,14 @@
 // conversation. The order of the sentences, and how little is sent ahead to the
 // voice, are tested without a browser in lib/voice/reading.test.ts.
 import type { Page } from "@playwright/test";
-import { seed } from "../support/account";
+import { seed, silent } from "../support/account";
 import { at, expect, noOverflow, type Opened, type OpenOptions, stream, test } from "../support/app";
 import { reading, voice } from "../support/controls";
+import { learner, teach } from "../support/ear";
 import { elevenService } from "../support/elevenlabs";
 import { ask, pendulum } from "../support/questions";
 import { sketched, withSketches } from "../support/sketch";
-import { readAloud, running, say, tracks } from "../support/speech";
+import { listenIn, played, readAloud, running, say, tracks, whoReads } from "../support/speech";
 
 test.skip(process.env.TEST_APP === "old", "Reading any reply aloud is the Next app's.");
 const primes = { at: "/c/c_PrimeSeed001" };
@@ -400,4 +401,77 @@ test("without a connection the browser's voice reads", async ({ open }) => {
   await reading(page).read(ui.replies.last()).click();
   await page.getByRole("status").filter({ hasText: "The usual voice isn’t available, so your browser reads aloud for now." }).waitFor();
   await expect.poll(() => finished(page)).toHaveLength(4);
+});
+
+// In two languages. When each piece is heard, and how little silence there is
+// between them, is tested without a browser in lib/voice/phrases.test.ts.
+const two = 'The word [xin chào](say:vi "hello") means hello. And [tạm biệt](say:vi "goodbye") is goodbye.';
+test("a phrase of the language they learn is said by its own voice, in its place", async ({ open }) => {
+  const service = elevenService({ pace: 40 });
+  const { page, ui, db, phrase, about } = await teach(open, { text: two, service, db: learner(), init: listenIn });
+  const { read, sounds } = reading(page);
+  const reply = ui.replies.last();
+  await read(reply).click();
+  await sounds.waitFor();
+  await read(reply).waitFor({ timeout: 10_000 });
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
+  const all = await played(page);
+  for (const [i, { at }] of all.entries()) if (i) expect(at, "one after the other").toBeGreaterThan(all[i - 1].at + all[i - 1].length - 0.001);
+  expect(service.state).toMatchObject({ read: [["The word", "means hello.", "And", "is goodbye."]], passes: 1, open: 0, broken: [] });
+  expect(db.said).toEqual(["vi: xin chào", "vi: tạm biệt"]);
+  expect(await readAloud(page), "the browser's voice stays silent").toEqual([]);
+  // It is the sound that a press on it plays, so there is nothing more to pay for.
+  await phrase("xin chào").click();
+  await about.waitFor();
+  await expect.poll(() => played(page).then((now) => now.length)).toBe(all.length + 1);
+  expect(db.said).toHaveLength(2);
+});
+
+test("stopped in the middle of a phrase it is quiet, and nothing more is asked for", async ({ open }) => {
+  const service = elevenService({ pace: 40 });
+  const { page, ui, db } = await teach(open, { text: two, service, db: learner(), init: listenIn, routes: { "/v2/voice/say": () => [200, silent(20)] } });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await expect.poll(() => whoReads(page), "what follows it is ready").toEqual(["usual", "phrase", "usual"]);
+  await reading(page).stop(reply).click();
+  const { length } = await played(page);
+  expect((await played(page)).slice(-2).map((sound) => sound.stopped)).toEqual([true, true]);
+  await expect.poll(() => service.state.open).toBe(0);
+  await page.waitForTimeout(400);
+  expect(await played(page)).toHaveLength(length);
+  expect(service.state).toMatchObject({ read: [["The word", "means hello."]], broken: [] });
+  expect(db.turns).toEqual([]);
+});
+
+test("a phrase that can't be made is read by the usual voice, and the reading goes on", async ({ open }) => {
+  const service = elevenService({ pace: 20 });
+  const refuse = (_: unknown, { text }: { text: string }) => (text === "xin chào" ? [429, { error: "The monthly AI budget is used up.", limit: "budget" }] : [200, silent(0.25)]);
+  const { page, ui } = await teach(open, { text: two, service, db: learner(), init: listenIn, routes: { "/v2/voice/say": refuse }, allowErrors: [/429/] });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read).toEqual([["The word", "xin chào", "means hello.", "And", "is goodbye."]]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual"]);
+});
+
+test("without the service, the browser says a phrase with a voice of its language", async ({ open }) => {
+  const voices = [{ name: "Karen", lang: "en-AU", localService: true, default: true }, { name: "Linh", lang: "vi-VN", localService: true, default: false }];
+  const { page, ui } = await teach(open, { text: two + ' In French, [salut](say:fr "hi").', service: undefined, db: learner(), init: `window.__speech.voices = ${JSON.stringify(voices)};` });
+  await reading(page).read(ui.replies.last()).click();
+  await expect.poll(() => finished(page)).toEqual(["The word", "xin chào", "means hello.", "And", "tạm biệt", "is goodbye.", "In French, salut."]);
+  expect(await page.evaluate(() => window.__speech.by), "none here speaks French").toEqual(["Karen", "Linh", "Karen", "Karen", "Linh", "Karen", "Karen"]);
+});
+
+test("a small table is read row by row", async ({ open }) => {
+  const text = 'Three greetings:\n\n| Vietnamese | Said | When |\n|---|---|---|\n| [xin chào](say:vi "hello") | /sin˧ tɕaːw˨˩/ | to anyone |\n| [chào](say:vi "hi") | /tɕaːw˨˩/ | among friends |\n\nSay each one twice.';
+  const service = elevenService({ pace: 20 });
+  const { page, ui, db } = await teach(open, { text, service, db: learner(), init: listenIn });
+  const reply = ui.replies.last();
+  await reading(page).read(reply).click();
+  await reading(page).sounds.waitFor();
+  await reading(page).read(reply).waitFor({ timeout: 10_000 });
+  expect(service.state.read).toEqual([["Three greetings:", "Vietnamese, Said, When.", "to anyone.", "among friends.", "Say each one twice."]]);
+  expect(db.said).toEqual(["vi: xin chào", "vi: chào"]);
+  expect(await whoReads(page)).toEqual(["usual", "phrase", "usual", "phrase", "usual"]);
 });

@@ -15,17 +15,20 @@ function setUp(sentences: Sentence[], { phrased = null as string | null, phrasin
   const told: string[] = [];
   const asked: string[] = [];
   const seen = { sounds: 0, over: [] as boolean[] };
+  /** The languages of what is still to be read, each time the speaker is told. */
+  const soon: string[] = [];
   let stopNow: (() => void) | undefined;
   const reading = createReading(
     {
       speaker: {
         unlock() {},
         prepare: () => void told.push("ready"),
-        next: (text) => void told.push("next: " + text),
+        next: (text, lang) => void told.push("next: " + (lang ? lang + ": " : "") + text),
+        soon: (pieces) => void soon.push(pieces.map((p) => p.lang ?? "-").join(" ")),
         done: () => void told.push("done"),
         stop: () => (told.push("stop"), stopNow?.()),
-        say(text, sounds) {
-          told.push(text);
+        say(text, sounds, lang) {
+          told.push((lang ? lang + ": " : "") + text);
           if (mute) return Promise.reject(new VoiceTrouble("mute"));
           return new Promise((resolve) => {
             const timers = [setTimeout(() => sounds?.(), 300), setTimeout(() => resolve(true), 1_000)];
@@ -38,7 +41,7 @@ function setUp(sentences: Sentence[], { phrased = null as string | null, phrasin
     sentences,
     { sounds: () => void seen.sounds++, over: (failed) => void seen.over.push(failed) },
   );
-  return { reading, told, asked, seen, stopVoice: () => stopNow?.() };
+  return { reading, told, asked, seen, soon, stopVoice: () => stopNow?.() };
 }
 const said = (...all: string[]): Sentence[] => all.map((said) => ({ said }));
 
@@ -53,6 +56,14 @@ test("from the first sentence, at once, to the last, with one ahead", async () =
   await wait(2_000);
   expect(told.slice(5)).toEqual(["Three.", "done"]);
   expect(seen.over).toEqual([false]);
+});
+
+test("a phrase goes to the voice with its language, and is known to it from the start", async () => {
+  const { told, soon } = setUp(sayReply({ text: 'Say [xin chào](say:vi "hello") twice.', shown: [], failed: false }));
+  expect(soon[0]).toBe("- vi -");
+  await wait(5_000);
+  expect(told).toEqual(["ready", "Say", "next: vi: xin chào", "vi: xin chào", "next: twice.", "twice.", "done"]);
+  expect(soon.at(-1)).toBe("");
 });
 
 test("stopping is at once, and nothing after it is asked for", async () => {

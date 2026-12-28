@@ -2,6 +2,7 @@
 // before anything is sent. Conversations are in conversation.spec.ts.
 import type { Page } from "@playwright/test";
 import { seed } from "../support/account";
+import { learner, teach } from "../support/ear";
 import { elevenService } from "../support/elevenlabs";
 import { at, expect, noOverflow, test } from "../support/app";
 import { voice } from "../support/controls";
@@ -282,6 +283,30 @@ test("a service of ours: words show quietly while they are said, then go in the 
   expect(service.state.connections[0]).toMatchObject({ commit_strategy: "manual", language_code: "en" });
   expect(service.state.terms[0], "of this chat").toEqual(["Euclid", "Prime"]);
   expect(db.turns).toEqual([]);
+});
+
+test("in a chat about a language they learn, dictation hears that too, and nowhere else", async ({ open }) => {
+  const service = elevenService({ sentences: ["what does xin chào mean", "it is a greeting", "a prime"] });
+  const { page, ui } = await teach(open, { service, db: learner() });
+  const v = voice(page);
+  const dictate = async (words: string) => {
+    await v.finish.waitFor();
+    await talk(page, true);
+    await page.getByRole("group", { name: "Dictation" }).getByText(words).waitFor();
+    await talk(page, false);
+    await v.finish.click();
+  };
+  await v.mic.click();
+  await dictate("what does xin chào mean");
+  await expect(ui.message).toHaveValue("what does xin chào mean");
+  expect(service.state.connections[0]).toMatchObject({ language_code: "en" });
+  expect(service.state.others, "French is in that chat too, but they don't learn it").toEqual([["vi"]]);
+  await ui.message.fill("");
+  await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).click();
+  await v.mic.click();
+  await dictate("it is a greeting");
+  await expect.poll(() => service.state.others).toEqual([["vi"], []]);
+  expect(service.state.broken).toEqual([]);
 });
 
 test("the service's connection ends with dictation: cancelled, left or closed", async ({ open }) => {

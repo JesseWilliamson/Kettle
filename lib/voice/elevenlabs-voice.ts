@@ -195,8 +195,9 @@ export function elevenSpeaker({
         current = { sentence, since: Date.now(), sounds, settle: (read) => over(() => resolve(read)), fail: (e) => over(() => reject(e)) };
       });
     },
+    // Also while something else is heard, such as a phrase (phrases.ts).
     next(text) {
-      if (line && current && line.sentences.at(-1) === current.sentence) add(text);
+      if (line && line.sentences.at(-1) === current?.sentence) add(text);
     },
     done: hangUp,
     stop() {
@@ -221,12 +222,13 @@ export function speakerWithFallback(first: Speaker, second: Speaker, switched: (
     },
     prepare: () => void (failed || first.prepare?.()),
     drop: () => first.drop?.(),
-    next: (text) => void (failed || first.next?.(text)),
+    next: (text, lang) => void (failed || first.next?.(text, lang)),
+    soon: (pieces) => void (failed || first.soon?.(pieces)),
     done: () => first.done?.(),
-    async say(text, sounds) {
+    async say(text, sounds, lang) {
       if (!failed)
         try {
-          return await first.say(text, sounds);
+          return await first.say(text, sounds, lang);
         } catch (e) {
           const why = troubleOf(e);
           failed = true;
@@ -234,7 +236,7 @@ export function speakerWithFallback(first: Speaker, second: Speaker, switched: (
           first.stop();
           switched(why);
         }
-      return second.say(text, sounds);
+      return second.say(text, sounds, lang);
     },
     stop() {
       first.stop();

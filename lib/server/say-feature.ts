@@ -39,7 +39,7 @@ Reading how it sounded
 
 The accent: teach the pronunciation, words and spelling of one accent. The <language> note says which one they chose (in older messages <language_lesson>). Without a note it is the first one here: ${STARTS}. For other languages take the standard one. Name another accent's form only when they ask or will soon run into it.
 
-In a voice conversation the usual voice reads your marked phrases, not a native one. Ask for few, and when you use ${SAY}, tell them to press record on the card.`;
+In a voice conversation they hear your marked phrases in the native voice too, and with ${SAY} the phrase after your instruction. Ask for few, and tell them to press record on the card.`;
 
 const JUDGE_MS = 12_000;
 const UNAVAILABLE =

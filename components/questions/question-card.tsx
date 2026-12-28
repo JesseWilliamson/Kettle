@@ -40,6 +40,8 @@ export type QuestionCardProps = {
   padKey: string;
   /** The chat it is in, once that has an id. */
   chatId?: string | null;
+  /** The languages the chat teaches now, for dictation. */
+  taught?: () => string[];
   /** The answer once given: the card shows it in a compact summary. */
   answered?: Answer;
   /** The drawing sent with the answer. */
@@ -77,6 +79,7 @@ function Asked({
   question,
   padKey,
   chatId,
+  taught,
   answered,
   drawing,
   plot,
@@ -146,6 +149,7 @@ function Asked({
     root: () => root.current,
     enabled: () => !disabled && !answered && !skipped,
     chat: () => chatId ?? undefined,
+    taught,
     put: (words: string, said?: Word[]) => {
       const el = box.current;
       if (!el) return;

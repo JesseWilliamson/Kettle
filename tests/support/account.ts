@@ -299,12 +299,13 @@ function learn(db, { set, drop }: any) {
   return { learning: db.learning };
 }
 
-/** Half a second of it. */
-const silence = (() => {
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(8000);
-  return Buffer.concat([Buffer.from("52494646641f000057415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size, Buffer.alloc(8000)]);
-})();
+/** A sound file with nothing to hear in it. */
+export function silent(seconds: number) {
+  const bytes = seconds * 32_000;
+  const size = (n: number) => Buffer.from(Uint32Array.of(n).buffer);
+  return Buffer.concat([Buffer.from("RIFF"), size(36 + bytes), Buffer.from("57415645666d74201000000001000100803e0000007d00000200100064617461", "hex"), size(bytes), Buffer.alloc(bytes)]);
+}
+const silence = silent(0.25);
 export const settleVoice = (db, used = []) => used.forEach(({ id, amount }) => (db.voiceUsed[id] ??= amount));
 const usage = (db) => ({
   month: iso().slice(0, 7),
