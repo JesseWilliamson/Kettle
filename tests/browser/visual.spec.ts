@@ -248,14 +248,21 @@ state("saying a phrase", async ({ open, options, shot }) => {
   await shot(short.page, "say-result");
   await openSound(short, /^long a/);
   await shot(short.page, "say-sound");
-  await openSound(short, /^huyền tone/);
-  // Their own line is found in what was recorded, which is never quite the same.
-  await short.page.locator("[data-own]").evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
-  await shot(short.page, "say-tone");
   await short.page.keyboard.press("Escape");
   await short.card.details.click();
   await still(short.page);
   await shot(short.page, "say-details");
+  // The words lie where the voice is, so that it has a pitch.
+  const later = <T extends { start: number; end: number }>(part: T): T => ({ ...part, start: part.start + 0.7, end: part.end + 0.7 });
+  const sung = early(greeted);
+  const toned = await asked({ readings: [{ ...sung, words: sung.words.map((w) => ({ ...later(w), sounds: w.sounds.map(later) })) }] });
+  await said(toned);
+  await openSound(toned, /^huyền tone/);
+  // Their own line is found in what was recorded, which is never quite the same.
+  const own = toned.page.locator("[data-own]");
+  await expect(own.first()).toBeAttached();
+  await own.evaluateAll((all: Element[]) => all.forEach((line, i) => line.setAttribute("d", i ? "" : "M30 62L62 66L94 75L126 82L158 95L188 101")));
+  await shot(toned.page, "say-tone");
   const long = await asked({ readings: [early(longSaid)] }, { phrase: longPhrase });
   await said(long);
   await shot(long.page, "say-long");
