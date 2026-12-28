@@ -6,14 +6,17 @@ import { createAi } from "./ai";
 import { createChats } from "./chats";
 import { fakeS3 } from "./fakes";
 import { createKnowledge } from "./knowledge";
+import { accentCalled } from "@/lib/speech/languages";
 import { lessonFeature, LESSON_PROMPT } from "./lesson-feature";
+import { languageNote, wordsNote } from "./lesson-notes";
 import { createPathways } from "./pathway-feature";
 import { drawingFeature } from "./drawing-feature";
 import { sayFeature } from "./say-feature";
 import { createUsage } from "./usage";
 import { createVoices } from "./voices";
-import { createWords } from "./words";
+import { createWords, introduce, NO_WORDS, wordsModel } from "./words";
 
+const model = await wordsModel();
 const account = "ab".repeat(32);
 const use = (name: string, input: object) => ({ stop_reason: "tool_use", usage: {}, content: [{ type: "tool_use", id: "toolu_" + Math.random().toString(36).slice(2, 12), name, input }] });
 const says = (text: string) => ({ stop_reason: "end_turn", usage: {}, content: [{ type: "text", text }] });
@@ -88,7 +91,7 @@ test("somebody begins a language: it is saved, they see that, and the words begi
   expect(events.find((e) => e.type === "tool")).toMatchObject({ label: "Saved to your languages", detail: "Vietnamese" });
   const result = l.read();
   expect(result).toMatch(/^Saved\. They see that it was/);
-  expect(result).toContain("Now ask them, in one short message: how much Vietnamese they know, what they want it for and who they want to talk with, because that decides the accent (Hanoi, Saigon or Huế).");
+  expect(result).toContain("Now ask them, in one short message: what they want it for, who they want to talk with, because that decides the accent (Hanoi, Saigon or Huế) and, if they have had some Vietnamese before, to write whatever comes back to them.");
   expect(result).toContain('<language name="Vietnamese" code="vi" accent="Hanoi">');
   expect((await l.chat()).messages.at(-1)).toMatchObject({ learning: [{ lang: "vi", did: "saved", accent: "Hanoi" }] });
 
@@ -111,7 +114,7 @@ describe("an answer", () => {
   const known = async (l: ReturnType<typeof lesson>, ...list: string[]) => void (await l.words.change(account, "vi", { add: list.map((word) => ({ word, meaning: "x" })) }));
 
   test("that the app can judge is counted at once, and the page is told before the reply", async () => {
-    const l = await start([write("Tôi uống sữa.", "I drink milk.", { new: [n("sữa", "milk")] }), write("Tôi uống sữa.", "I drink milk."), says("Good.")]);
+    const l = await start([write("Tôi uống sữa.", "I drink milk.", { new: [n("sữa", "milk")] }), write("Sữa, tôi uống.", "Milk, I drink it."), says("Good.")]);
     await known(l, "tôi", "uống");
     await l.turn({ text: "Go on with my Vietnamese" });
     const events = await l.answer({ text: "Tôi uống sửa" });
@@ -119,22 +122,22 @@ describe("an answer", () => {
     expect(events[1].answer).toMatchObject({ text: "Tôi uống sửa", check: { how: "marks", right: "Tôi uống sữa." } });
     expect(events[3].words.map((w: any) => w.word), "what was new on the card says nothing yet").toEqual(["tôi", "uống"]);
     expect((await l.stored()).sữa.p![4]).toBe(0);
-    await l.answer({ text: "Tôi uống sửa" });
-    expect((await l.list()).sữa).toMatchObject({ status: "new", slip: "wrote sửa" });
+    await l.answer({ text: "Sửa, tôi uống" });
+    expect((await l.list()).sữa).toMatchObject({ status: "learning", slip: "wrote Sửa" });
     expect((await l.stored()).tôi.p![4]).toBe(3);
   });
 
   test("that only the teacher can judge is counted with its next question", async () => {
     const l = await start([
       write("Tôi uống nước.", "I drink water."),
-      write("Tôi uống nước.", "I drink water.", { last_answer: { went: "partly", missed: [{ word: "nước", went: "wrong", note: "took trà" }], knows: ["trà = tea"] } }),
+      write("Nước, tôi uống.", "Water, I drink it.", { last_answer: { went: "partly", missed: [{ word: "nước", went: "wrong", note: "took trà" }], knows: ["trà = tea"] } }),
     ]);
     await known(l, "tôi", "uống", "nước");
     await l.turn({ text: "Vietnamese, please" });
     const before = await l.stored();
     const events = await l.answer({ text: "Tôi uống trà" });
     expect(l.read()).toContain("So judge it now");
-    expect((await l.list()).nước).toMatchObject({ slip: "took trà", status: "new" });
+    expect((await l.list()).nước).toMatchObject({ slip: "took trà", status: "learning" });
     expect((await l.list()).trà).toMatchObject({ meaning: "tea", status: "known" });
     expect((await l.stored()).tôi.p![4]).toBe(before.tôi.p![4] + 1);
     expect(events.find((e) => e.type === "words").words.map((w: any) => w.word).sort()).toEqual(["nước", "trà", "tôi", "uống"].sort());
@@ -149,7 +152,7 @@ describe("an answer", () => {
   });
 
   test("a right one may be followed by a card without a word", async () => {
-    const l = await start([write("Tôi uống nước.", "I drink water."), write("Tôi uống.", "I drink.", { message: "" }), write("Tôi uống nước.", "I drink water.", { message: "" }), write("Tôi uống nước.", "I drink water.", { message: "No, trà is tea." })]);
+    const l = await start([write("Tôi uống nước.", "I drink water."), write("Tôi uống.", "I drink.", { message: "" }), write("Nước, tôi uống.", "Water, I drink it.", { message: "" }), write("Nước, tôi uống.", "Water, I drink it.", { message: "No, trà is tea." })]);
     await known(l, "tôi", "uống", "nước");
     await l.turn({ text: "Vietnamese, please" });
     expect(kinds(await l.answer({ text: "Tôi uống nước" }))).toContain("question");
@@ -162,10 +165,10 @@ describe("an answer", () => {
 
   test("that they asked to see counts for what is still new to them, and one they can’t hear for nothing", async () => {
     const card = write("Tôi uống nước.", "I drink water.");
-    const l = await start([write("Tôi uống nước.", "I drink water.", { new: [n("nước", "water")] }), card, write("Tôi uống nước.", "I drink water.", { task: "dictation" }), card, card]);
+    const l = await start([write("Nước, tôi uống.", "Water, I drink it.", { new: [n("nước", "water")] }), card, write("Tôi uống.", "I drink.", { task: "dictation" }), write("Uống nước.", "Drink water.")]);
     await known(l, "tôi", "uống");
     await l.turn({ text: "Vietnamese, please" });
-    await l.answer({ text: "Tôi uống nước" });
+    await l.answer({ text: "Nước, tôi uống" });
     const before = await l.stored();
     expect(kinds(await l.answer({ pass: "show" }))).toEqual(["checked", "words", "question"]);
     const after = await l.stored();
@@ -178,7 +181,7 @@ describe("an answer", () => {
 
   test("by hand or typed in the chat is judged by the teacher, from what it copied or what they typed", async () => {
     const right = { last_answer: { went: "right", wrote: "Tôi uống nước" } };
-    const l = await start([write("Tôi uống nước.", "I drink water."), write("Tôi uống.", "I drink.", right), write("Tôi uống.", "I drink.", { last_answer: { went: "right" } }), says("So.")], { more: [{ standsAlone: (input: any) => !!input.drawn }] });
+    const l = await start([write("Tôi uống nước.", "I drink water."), write("Tôi uống.", "I drink.", right), write("Tôi.", "I.", { last_answer: { went: "right" } }), write("Uống.", "Drink."), says("So.")], { more: [{ standsAlone: (input: any) => !!input.drawn }] });
     await known(l, "tôi", "uống", "nước");
     const times = async () => Object.values(await l.stored()).map((w) => w.p![4]);
     await l.turn({ text: "Vietnamese, please" });
@@ -188,6 +191,9 @@ describe("an answer", () => {
     await l.turn({ text: "Tôi uống" });
     expect(l.read()).toContain("in the chat instead of answering");
     expect(await times()).toEqual([3, 3, 2]);
+    // From a lesson: a question about a word was counted as a right use of it.
+    await l.turn({ text: "When do I say tôi?" });
+    expect(await times(), "nobody said how it went").toEqual([3, 3, 2]);
   });
 
   test("said aloud shows how clear a word was, and nothing about knowing it", async () => {
@@ -230,6 +236,102 @@ describe("a sentence with words they haven’t met", () => {
     await own.turn({ text: "Is “tôi thích trà đá” right in Vietnamese?" });
     expect(own.sent).toHaveLength(1);
   });
+  test("is let through where it finds out what somebody knows, and what they understood goes on the list", async () => {
+    const reads = (sentence: string, meaning: string, more: object = {}) => write(sentence, meaning, { task: "understand", ...more });
+    const l = await start(
+      [
+        reads("Tôi uống trà đá.", "I drink iced tea."),
+        reads("Tôi ăn phở, không ăn thịt bò.", "I eat pho, not beef.", { message: "Right." }),
+        reads("Tôi thích cà phê sữa.", "I like coffee with milk.", { message: "Nearly.", last_answer: { knows: ["ăn = to eat", "không = not"] } }),
+        reads("Tôi mua cá.", "I buy fish.", { message: "So.", last_answer: { went: "partly" } }),
+        says("Good."),
+      ],
+      "some",
+    );
+    await l.turn({ text: "My Vietnamese, please" });
+    expect(l.sent, "nothing is sent back").toHaveLength(1);
+    expect(l.read()).toContain("So find out what they know: sentences to understand, each clearly harder than the last until some go wrong, with nothing in new.");
+    const events = await l.answer({ text: "I drink iced tea" });
+    expect(l.read()).toContain('Not on their list yet: trà đá. Put those they knew in last_answer.knows of your next question, each as "word = meaning".');
+    // The teacher forgot to say so. Two syllables are a word.
+    expect((await l.list())["trà đá"]).toEqual({ word: "trà đá", status: "known" });
+    expect((await l.stored())["trà đá"]).toMatchObject({ o: 1, u: expect.any(Array) });
+    expect((await l.stored())["trà đá"].p, "it still has to be used").toBeUndefined();
+    expect(events.find((e) => e.type === "words").words.map((w: any) => w.word)).toContain("trà đá");
+    // Now it says which, and it is one more word than nobody can take apart.
+    await l.answer({ text: "I eat pho, not beef" });
+    expect(l.read()).toContain("Not on their list yet: ăn phở, không ăn thịt bò.");
+    expect(await l.list()).toMatchObject({ ăn: { meaning: "to eat", status: "known" }, không: { meaning: "not" }, phở: { status: "known" }, "thịt bò": { status: "known" } });
+    // Wrong, and asking for the answer, show nothing.
+    const before = Object.keys(await l.list());
+    await l.answer({ text: "I like tea" });
+    await l.answer({ pass: "show" });
+    expect(l.read()).not.toContain("Not on their list yet");
+    expect(Object.keys(await l.list())).toEqual(before);
+  });
+  test("that they have had already goes back once, and so does one that the message gives away", async () => {
+    const last = "They have just had this sentence and still see its answer. Write another one.";
+    const had = "They have had this sentence and got it right. Make another one with the same words.";
+    const shown = "Your message shows this sentence, and so the answer. Ask for another one.";
+    const sent = (l: any) => l.sent.map((_: any, i: number) => l.read(i)).flatMap((text: string) => [last, had, shown].filter((why) => text.startsWith(why)));
+    const [a, b, c] = [write("Tôi uống.", "I drink."), write("Uống, tôi uống.", "Drink, I do drink."), write("Uống.", "Drink.")];
+    const say = use("ask_to_say", { message: "", instruction: "Say it.", phrase: "Tôi uống", language: "vi", meaning: "I drink", last_answer: { went: "none" }, new: [] });
+    const l = await start([
+      a, write("Tôi  uống!", "I drink!", { task: "listen" }), b,
+      c, write("Tôi uống.", "I drink.", { task: "copy" }),
+      a, b, says("So."),
+      says("Fine."),
+    ]);
+    await l.turn({ text: "My Vietnamese, please" });
+    await l.answer({ text: "Tôi uống" });
+    expect(sent(l), "the last one, in another task").toEqual([last]);
+    await l.answer({ text: "Uống tôi" });
+    await l.answer({ text: "Uống" });
+    expect(l.card(), "copying it is another thing").toMatchObject({ task: "copy" });
+    await l.answer({ text: "Tôi uống" });
+    expect(sent(l)).toEqual([last, last]);
+    expect(l.card(), "b wasn’t right, so it can come again").toMatchObject({ task: "translate", shown: "Drink, I do drink." });
+
+    const far = await start([a, b, c, a, write("Uống, tôi.", "Drink, me."), say, a, c, says("So.")]);
+    await far.turn({ text: "My Vietnamese, please" });
+    await far.answer({ text: "Tôi uống" });
+    await far.answer({ text: "Uống, tôi uống" });
+    await far.answer({ text: "Uống" });
+    expect(sent(far)).toEqual([had]);
+    await far.answer({ text: "Uống tôi" });
+    expect(far.card(), "saying it is another thing").toMatchObject({ kind: "say" });
+
+    // Whoever couldn't listen has it still before them.
+    const later = await start([write("Tôi uống.", "I drink.", { task: "listen" }), a, says("So.")]);
+    await later.turn({ text: "My Vietnamese, please" });
+    await later.answer({ pass: "later" });
+    expect(later.card()).toMatchObject({ task: "translate" });
+
+    const gives = (more: object) => write("Tôi uống.", "I drink.", { message: "It goes like this: [tôi uống](say:vi \"I drink\").", ...more });
+    const told = await start([gives({}), gives({ task: "understand" }), says("So.")]);
+    const events = await told.turn({ text: "My Vietnamese, please" });
+    expect(sent(told)).toEqual([shown]);
+    expect(events.find((e) => e.type === "question").question.task).toBe("understand");
+    // What is new stands on the card anyway.
+    const fresh = await start([write("Cảm ơn!", "Thank you!", { message: "[Cảm ơn](say:vi \"thank you\") is thanks.", new: [n("cảm ơn", "thank you")] })]);
+    await fresh.turn({ text: "My Vietnamese, please" });
+    expect(sent(fresh)).toEqual([]);
+  });
+  test("is dropped where it is only another answer", async () => {
+    const l = await start([write("Tôi uống.", "I drink.", { also: ["Uống tôi.", "Em uống."] }), says("So.")]);
+    await l.turn({ text: "My Vietnamese, please" });
+    expect(l.sent).toHaveLength(1);
+    expect((await l.chat()).messages.at(-1)!.hidden).toMatchObject({ write: { sentence: "Tôi uống.", also: ["Uống tôi."] } });
+  });
+  test("shows only the slips of this very answer on its words", async () => {
+    const l = await start([write("Tôi uống.", "I drink."), write("Uống tôi.", "Drink me."), write("Uống.", "Drink.", { message: "No.", last_answer: { went: "wrong" } })]);
+    await l.turn({ text: "My Vietnamese, please" });
+    const slipsOf = (events: any[]) => events.find((e) => e.type === "words")?.words.map((w: any) => [w.word, w.slip]);
+    expect(slipsOf(await l.answer({ text: "Tôi uông" }))).toEqual([["tôi", undefined], ["uống", "wrote uông"]]);
+    // From a lesson: the card of a word that wasn't touched showed its old slip.
+    expect(slipsOf(await l.answer({ text: "Tôi thích trà đá" }))?.find(([word]: string[]) => word === "uống")?.[1]).toBeUndefined();
+    expect((await l.list()).uống.slip, "the list keeps it until it is right").toBe("wrote uông");
+  });
   test("may have a word that the same call says they know", async () => {
     const l = await start([write("Tôi uống trà.", "I drink tea.", { last_answer: { went: "none", knows: ["trà = tea"] } })]);
     await l.turn({ text: "My Vietnamese: I know trà" });
@@ -250,22 +352,25 @@ describe("what the teacher reads", () => {
     await l.voices.learn(account, { set: { lang: "vi", accent: "Saigon", level: "some", goal: "travelling" } });
     await l.words.change(account, "vi", { add: [{ word: "tôi", meaning: "I" }, { word: "trà" }] });
     await l.turn({ text: "More tiếng Việt, please" });
-    expect(l.read()).toContain(
+    expect(l.read().slice(l.read().indexOf("<language "), l.read().indexOf("</language>") + 11).split("\n")).toEqual(
       [
         '<language name="Vietnamese" code="vi" accent="Saigon">',
         "They knew words and simple sentences before they began here, so their list has gaps.",
+        expect.stringMatching(/^Words for people say how the two stand to each other/),
+        expect.stringMatching(/^The judge of pronunciation marks down v said as y/),
         "They want it for this: travelling.",
         "Words they have met (2): tôi, trà",
-        'They added these without a meaning: trà. Give it in knows of your next question, as "word = meaning".',
+        expect.stringMatching(/^So find out what they know/),
+        'These have no meaning yet: trà. Give it in knows of your next question, as "word = meaning".',
         "New words today: 0 of 8.",
         "</language>",
-      ].join("\n"),
+      ],
     );
     await l.turn({ text: "Vietnamese is fun" });
-    expect(l.read()).toContain('<words language="vi">New words today: 0 of 8.</words>');
+    expect(l.read()).toContain('<words language="vi" goal="travelling">New words today: 0 of 8.</words>');
     expect(l.read()).not.toContain("<language ");
     await l.turn({ text: "Why is that?" });
-    expect(l.read(), "the last reply had a phrase in it").toContain('<words language="vi">');
+    expect(l.read(), "the last reply had a phrase in it").toContain('<words language="vi" ');
     await l.voices.learn(account, { set: { lang: "vi", accent: "Hanoi" } });
     await l.turn({ text: "And?" });
     expect(l.read()).toContain('accent="Hanoi"');
@@ -348,17 +453,31 @@ describe("learn_language", () => {
     const { l, news, results } = await run({ level: "some" }, { goal: "travelling" }, {});
     expect(news.map((x) => x.did)).toEqual(["saved", "saved"]);
     expect((await l.chat()).messages.at(-1)!.learning).toEqual([{ lang: "vi", did: "saved", accent: "Hanoi" }]);
-    expect(results[2]).toMatch(/^Go on with the lesson/);
+    expect(results[2]).toMatch(/^First find out what they know: end this reply with ask_to_write, task understand, with nothing in new\./);
     // Whoever knows some of it isn't taught from nothing.
-    expect(results[2]).toContain("Their list is still empty. Give them sentences of their level");
+    expect(results[2]).toContain("Their list is still empty.");
   });
   test("words they know go on the list as known", async () => {
     const { l, results } = await run({ level: "some", knows: ["một = one", "hai", 3, "… = x"] });
     expect(await l.list()).toEqual({ một: { word: "một", meaning: "one", status: "known" }, hai: { word: "hai", status: "known" } });
     expect(results[0]).toContain("Words they have met (2): ");
   });
+  test("an accent can be called by what people call it", () => {
+    const calls = { Hanoi: ["northern", "the north", "Hà Nội", "miền Bắc"], Saigon: ["Southern Vietnamese", "the south", "Sài Gòn", "TP.HCM", "Ho Chi Minh City", "miền Nam"], Huế: ["hue", "central", "miền Trung"] };
+    for (const [name, texts] of Object.entries(calls)) for (const text of texts) expect(accentCalled("vi", text), text).toBe(name);
+    expect([accentCalled("es", "Spain"), accentCalled("es", "Latin America"), accentCalled("vi", "Paris"), accentCalled("fr", "south")]).toEqual(["European", "Latin American", undefined, undefined]);
+  });
+  test("when the day’s new words are used up, the note says what to do", () => {
+    const doc = introduce(NO_WORDS, "vi", Array.from({ length: 9 }, (_, i) => n(`từ${i}`, "x")), 100, model);
+    const learner = { lang: "vi", since: "", goal: "talking with my girlfriend’s parents at the new year, and later perhaps about \"work\" and other things" };
+    const note = wordsNote(learner, doc, 101, model);
+    expect(note).toBe(
+      '<words language="vi" goal="talking with my girlfriend’s parents at the new year, and later perhaps about …">Today\'s new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words.</words>',
+    );
+    expect(languageNote(learner, doc, 101, model)).not.toMatch(/9 of 8/);
+  });
   test("an accent or a language there isn’t is explained", async () => {
-    const { l, news, results } = await run({ accent: "Da Nang" }, { language: "la" }, { language: "Vietnamese (Saigon)", accent: "the south" });
+    const { l, news, results } = await run({ accent: "Da Nang" }, { language: "la" }, { language: "Vietnamese (Saigon)", accent: "Da Lat" });
     expect(results[0]).toBe('There is no voice with the accent "Da Nang". Call this again with accent as one of: Hanoi, Saigon or Huế. Leave it out if they didn\'t say.');
     expect(results[1]).toMatch(/^There are no cards and no voice for that language here.*Teach it without cards, in your replies\.$/);
     expect(news).toEqual([]);

@@ -141,7 +141,7 @@ const isObject = (value: unknown): value is Record<string, any> => value !== nul
 
 /** The teacher's judgement as far as it can be read. It is never a reason to refuse a question. */
 function lastAnswerOf(value: unknown): LastAnswer {
-  if (!isObject(value) || !["right", "partly", "wrong", "none"].includes(value.went)) return { went: "none" };
+  if (!isObject(value)) return { went: "none" };
   const missed = (Array.isArray(value.missed) ? value.missed : []).flatMap((m): NonNullable<LastAnswer["missed"]> => {
     const word = isObject(m) ? entry(m.word) : entry(m);
     const note = isObject(m) ? oneLine(m.note).slice(0, 80) : "";
@@ -149,7 +149,8 @@ function lastAnswerOf(value: unknown): LastAnswer {
   });
   const knows = lines(value.knows, 40).map((line) => line.slice(0, 200));
   const wrote = oneLine(value.wrote).slice(0, MOST.answer);
-  return { went: value.went, ...(missed.length && { missed: missed.slice(0, MOST.new) }), ...(knows.length && { knows }), ...(wrote && { wrote }) };
+  const went = ["right", "partly", "wrong"].includes(value.went) ? value.went : "none";
+  return { went, ...(missed.length && { missed: missed.slice(0, MOST.new) }), ...(knows.length && { knows }), ...(wrote && { wrote }) };
 }
 function newOf(value: unknown): New[] {
   if (value !== undefined && !Array.isArray(value)) throw new Invalid('new must be a list: [{"word": …, "meaning": …}], or [] when they have met every word.');
@@ -218,12 +219,15 @@ function atTheGaps(lang: string, printed: string[], wrote: string): string[] | u
   }
   return words;
 }
+const printedOf = ({ language, sentence, gaps = [] }: WriteKey) => withGaps(language, sentence, gaps, () => GAP).split(GAP);
+const sameWords = (lang: string, a: string, b: string) => tokens(lang, a).map((t) => t.norm).join(" ") === tokens(lang, b).map((t) => t.norm).join(" ");
 /** The page sends the whole sentence with their words in it. Whoever writes only the
     missing ones, or the whole sentence where only a word is missing, means the same. */
-function filledIn({ language, sentence, gaps }: WriteKey, wrote: string): string {
+function filledIn(key: WriteKey, wrote: string): string {
+  const { language, sentence, gaps } = key;
   if (!gaps) return wrote;
   const fill = (words: string[]) => withGaps(language, sentence, gaps, (i) => words[i]);
-  const printed = withGaps(language, sentence, gaps, () => GAP).split(GAP);
+  const printed = printedOf(key);
   const sent = new RegExp(`^${printed.map((text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("([^]+?)")}$`).exec(wrote)?.slice(1) ?? [];
   const whole = [...sent, wrote].map((text) => atTheGaps(language, printed, text)).find(Boolean);
   if (whole) return fill(whole);
@@ -348,6 +352,8 @@ export function checkWritten({ id, task }: WriteQuestion, key: WriteKey | undefi
   const wrote = String(answer.text ?? "").toWellFormed().normalize("NFC").replace(/\r\n?/g, "\n").replace(/(?!\n)\p{Cc}/gu, " ").trim();
   if (!/[\p{L}\p{N}]/u.test(wrote) && !alone) throw new Invalid("Write an answer first.");
   if (wrote.length > MOST.answer) throw new Invalid(`Answers can be at most ${MOST.answer.toLocaleString("en")} characters.`);
+  // A gap left empty says as much as asking for the answer.
+  if (key?.gaps && sameWords(key.language, wrote, printedOf(key).join(" "))) return { ...checked({ how: "shown" }), pass: "show" };
   const text = key ? filledIn(key, wrote) : wrote;
   if (text) out.text = text;
   if (task === "own" || !key) return out;
@@ -357,7 +363,7 @@ export function checkWritten({ id, task }: WriteQuestion, key: WriteKey | undefi
   if (readsMeaning(task)) return checked(compareMeaning(key.meaning, within));
   const right = [key.sentence, ...(key.also ?? [])];
   const others = task === "translate" ? right.flatMap((text) => withOrWithout(key.language, text, within, key.meaning)) : [];
-  return checked(compare(key.language, [...right, ...others], within));
+  return checked(compare(key.language, [...right, ...others], within, { isGap: task === "gap" }));
 }
 /** The answer as the chat's history has it. */
 export const writtenSummary = ({ text, pass }: Answer): string => (pass === "show" ? "Asked to see the answer" : pass ? "Can’t listen now" : text || "Written by hand");

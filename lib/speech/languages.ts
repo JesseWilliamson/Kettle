@@ -77,9 +77,14 @@ export const hasTones = (code: string): boolean => !!own(code)?.tones;
 /** The accent it is taught in until another one is chosen. */
 export const firstAccent = (code: string): string | undefined => accentsOf(code)[0]?.name;
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** The accent somebody means, by its name or as its voices are labelled: "Saigon", "southern". */
+/** What people call an accent, besides its name and the labels of its voices. Without marks. */
+const CALLED: Record<string, Record<string, string[]>> = {
+  es: { "Latin American": ["latin america", "mexico"], European: ["spain", "castilian"] },
+  vi: { Hanoi: ["north", "ha noi", "mien bac"], Saigon: ["south", "sai gon", "mien nam", "ho chi minh", "hcm"], Huế: ["mien trung"] },
+};
+/** The accent somebody means: "Saigon", "southern", "miền Nam", "TP.HCM". */
 export const accentCalled = (code: string, text: string): string | undefined =>
-  accentsOf(code).find(({ name, find }) => [name, ...find].some((called) => plain(text).includes(plain(called))))?.name;
+  accentsOf(code).find(({ name, find }) => [name, ...find, ...(CALLED[code]?.[name] ?? [])].some((called) => plain(text).includes(plain(called))))?.name;
 
 /** What people call a language, in English and in itself. */
 const names = new Map(

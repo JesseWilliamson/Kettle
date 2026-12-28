@@ -113,13 +113,15 @@ export type ChatFeature = {
       can't be asked. */
   refuse?: (account: string, question: Question, asking: Asking) => Promise<string | undefined>;
   /** Runs when Claude asks a question, before it is shown: fields to store on the
-      reply. With `question`, that one is shown and stored instead. */
+      reply. With `question` or `hidden`, those are shown and stored instead. */
   asked?: (ctx: ToolContext, toolInput: Record<string, unknown>, asking: Asking) => Promise<Partial<StoredMessage> | undefined>;
 };
 /** What else there is to know about a question that Claude asks. */
 export type Asking = {
   question: Question;
   hidden: Hidden;
+  /** What the reply says before it. */
+  text: string;
   /** The chat up to the message that is being answered. */
   messages: StoredMessage[];
   /** How many questions of this reply features have refused already. */
@@ -567,7 +569,7 @@ export function createAi({
         // A valid question ends the turn: no tool runs and no tool_result is
         // sent now; the answer (or a typed reply) is the next request's tool_result.
         let teacher: any = teacherRound(message, { owed: responding && !told && !answer.trim() });
-        const asking = (): Asking => ({ question: teacher.question, hidden: teacher.hidden, messages: past, sentBack });
+        const asking = (): Asking => ({ question: teacher.question, hidden: teacher.hidden, text: `${answer}\n${teacher.message}`, messages: past, sentBack });
         for (const feature of teacher?.question ? features : []) {
           const wrong = await feature.refuse?.(account, teacher.question, asking());
           if (!wrong) continue;
@@ -581,6 +583,7 @@ export function createAi({
           const call = message.content.find((b) => b.type === "tool_use" && isTeacherTool(b.name)) as ToolUse;
           for (const feature of features) Object.assign(ctx.reply, await feature.asked?.(ctx, call.input as Record<string, unknown>, asking()));
           teacher.question = ctx.reply.question ?? teacher.question;
+          teacher.hidden = ctx.reply.hidden ?? teacher.hidden;
           emit({ type: "question", question: publicQuestion(teacher.question) });
           break;
         }

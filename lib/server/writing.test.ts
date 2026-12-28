@@ -129,6 +129,14 @@ describe("an answer", () => {
     const [, checked] = answered(input, { text });
     expect([checked.text, checked.check!.how]).toEqual([whole, how]);
   });
+  it("to a gap can be nothing, which is asking for the answer, or a short word with a wrong letter", () => {
+    expect(answered(from, { text: "Yo de México." })[1]).toEqual({ questionId: id, pass: "show", check: { how: "shown", right: from.sentence, phrase: { lang: "es", text: from.sentence, meaning: from.meaning } } });
+    expect(answered({ ...from, gaps: ["de"] }, { text: "Yo soy da México." })[1].check).toMatchObject({ how: "letters", right: from.sentence });
+    // In a whole sentence it would be another word, and so it is in Vietnamese.
+    expect(answered({ ...from, task: "translate" }, { text: "Yo soy da México." })[1].check!.how).toBe("other");
+    expect(answered({ ...well, sentence: "Tôi có con.", gaps: ["có"] }, { text: "Tôi cò con" })[1].check!.how).toBe("marks");
+    expect(answered({ ...well, sentence: "Tôi là Anna.", gaps: ["là"] }, { text: "Tôi lo Anna" })[1].check!.how).toBe("other");
+  });
   it("shown as right is what is played", () => {
     // From a lesson: the card showed one of the other answers, and played the first.
     const input = { sentence: "Cháu khỏe, cảm ơn bác. Bác khỏe không ạ?", also: ["Cháu khỏe, cảm ơn bác ạ. Bác khỏe không ạ?"], meaning: "I'm well, thank you. Are you well?" };
