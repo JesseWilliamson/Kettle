@@ -12,7 +12,7 @@ import type { Answer, ChatMessage, Drawing, Question } from "@/lib/schema/chat";
 import type { StoredMessage } from "./chats";
 import { Invalid } from "./errors";
 import { askedToSay, checkSaid, publicSay, SAY, saidSummary, saidText, sayFromTool, sayInput, sayTool, typedNotSaid } from "./saying";
-import { askedToWrite, checkWritten, lessonPart, publicWrite, typedNotWritten, withFresh, WRITE, writeFromTool, writeTool, writtenSummary, writtenText, type LessonPart, type WriteKey } from "./writing";
+import { asCalled, askedToWrite, checkWritten, lessonPart, publicWrite, typedNotWritten, withFresh, WRITE, writeFromTool, writeTool, writtenSummary, writtenText, type LessonPart, type WriteKey } from "./writing";
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type ToolResult = Anthropic.Beta.BetaToolResultBlockParam & { content: string };
@@ -174,7 +174,7 @@ const sketchOf = (question: Question) => ("sketch" in question && question.sketc
 // question (labels stripped, defaults filled in) plus the hidden fields.
 function callInput(question: Question, hidden: Hidden = {}) {
   if (question.kind === "say") return sayInput(question, hidden.lesson);
-  if (question.kind === "write") return hidden.write ?? {};
+  if (question.kind === "write") return hidden.write ? asCalled(hidden.write) : {};
   const explanation = hidden.explanation ? { explanation: hidden.explanation } : {};
   if (question.kind === "choice")
     return {

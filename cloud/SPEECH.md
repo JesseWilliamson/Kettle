@@ -98,8 +98,8 @@ score, as before.
 
 Measured in December 2026 with short phrases, one to ten words, that natives read
 ([LSVSC](https://huggingface.co/datasets/doof-ferb/LSVSC) and
-[FLEURS](https://huggingface.co/datasets/google/fleurs), both CC BY 4.0). The limits
-were chosen on half of the speakers. These are the others:
+[FLEURS](https://huggingface.co/datasets/google/fleurs), both CC BY 4.0). The limit
+for a phrase was chosen on half of the speakers. These are the others:
 
 | The recording | Tries | No score from Pronunciada | Nor from the app |
 | --- | --- | --- | --- |
@@ -111,6 +111,8 @@ were chosen on half of the speakers. These are the others:
 
 - In the 33 phrases that now have a score, 136 of 144 words are clear. The exchanged
   word is in 1 of 23. In the 4 other phrases with a score, half of the words are.
+- The limit for a word is less certain. It was chosen with both halves in view, and in
+  the first one the exchanged word is clear in 5 of 30.
 - In Dutch, Indonesian and Polish, without limits of their own, 7 of 238 phrases have
   no score instead of 16, and none of 207 others got one.
 - Most phrases were cut out of longer readings that Pronunciada had matched, and only
