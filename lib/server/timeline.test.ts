@@ -34,6 +34,11 @@ test("words stand between what was done while they were said", () => {
   ]);
 });
 
+test("what says the same as before isn't told as another formula", () => {
+  const same = (at: number, id: string, text: string): Change => ({ at: T + at, on: "plot", do: "change", ids: [id], was: text, now: text });
+  expect(told({ changes: [same(0, "r2", "$y=x$"), same(3000, "view", "x −10 to 10, y −8 to 8")], said: say(5000, "blue") })).toEqual(["0:00 changed row 2, which still says $y=x$", "0:05 said “blue”"]);
+});
+
 test("where a slider went, what the calculator showed, and from where a thing was moved", () => {
   const change = (at: number, id: string, was: string, now: string): Change => ({ at: T + at, to: T + at + 2000, on: "plot", do: "change", ids: [id], was, now });
   const lines = told({

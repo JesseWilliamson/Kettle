@@ -75,11 +75,14 @@ function namesOf(input: Input) {
 function line(c: Change, names: ReturnType<typeof namesOf>): string | undefined {
   const board = c.on === "board";
   const what = board ? names.board(c.ids) : names.plot(c.ids);
-  const was = c.was ? (c.now ? ` from ${c.was} to ${c.now}` : ` (it was ${c.was})`) : "";
+  // Its colour or its ends were changed, or it was typed and taken back.
+  const same = !!c.now && c.was === c.now;
+  const was = c.was && !same ? (c.now ? ` from ${c.was} to ${c.now}` : ` (it was ${c.was})`) : "";
   switch (c.do) {
     case "add":
       return what ? `${board ? (names.typed(c.ids) ? "typed" : "drew") : "added"} ${what}` : `${board ? "drew" : "added"} something that is gone now`;
     case "change":
+      if (same) return c.ids[0] === VIEW || c.ids[0] === SETTINGS || !what ? undefined : `changed ${what}, which still says ${c.now}`;
       return what ? `changed ${what}${was}` : undefined;
     case "move":
       return what ? `moved ${what}${c.place && names.framed ? ", which was" + names.pixels(c.place) : ""}` : undefined;
