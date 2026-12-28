@@ -217,6 +217,14 @@ describe("what the teacher reads", () => {
     expect(said).toContain(judge);
     expect(said).not.toContain(counted);
   });
+  it("missing marks aren't passed over where the app can't compare", () => {
+    const missing = "There isn't one mark in it.";
+    expect(reads(own, { text: "Toi uong tra" })).toContain(missing);
+    expect(reads({}, { text: "Toi thich tra" }), "other words than its own").toContain(missing);
+    expect(reads(own, { text: "Tôi uong tra" }), "they can type them").not.toContain(missing);
+    expect(reads({ task: "understand" }, { text: "I have milk coffee" }), "in their own language").not.toContain(missing);
+    expect(reads({ ...own, language: "es", sentence: "Bebo agua." }, { text: "Bebo leche" }), "nothing says that it needs any").not.toContain(missing);
+  });
   it("speech is never judged, and everything that speaks of it says the same", () => {
     for (const text of [reads({}, {}, { spoken: true }), typedNotWritten(make().question), LESSON_PROMPT]) expect(text).toContain(`comes from ${HEARING}.`);
     expect(HEARING).toContain("never call their words in it wrong by that");

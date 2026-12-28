@@ -388,6 +388,14 @@ const COUNTED = "They have seen that, and the app has counted it, so leave went 
 const YOURS = "If the mistake is in your sentence and not in theirs, tell them so.";
 const JUDGE = 'So judge it now: tell them first whether it is right, then put the same judgement in last_answer of your next question ("right", "partly" with the words in missed, or "wrong").';
 
+/** Letters without any marks are what a keyboard gives that has none. */
+const isUnmarked = (text: string) => !/[\p{M}đ]/iu.test(text.normalize("NFD"));
+/** Nothing else would say it where the app can't compare. */
+const marksMissing = (text: string, sentence: string) =>
+  isUnmarked(text) && !isUnmarked(sentence)
+    ? " There isn't one mark in it. If its words need some, it isn't fully right yet: say so in a sentence, show it with them, and remind them that the card has keys for marks."
+    : "";
+
 /** What was spoken comes from this. The prompt and two results say it. */
 export const HEARING = "speech recognition, which can mishear the language they are learning: never call their words in it wrong by that, but ask them to use the card";
 
@@ -408,15 +416,14 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     return `${about} by hand, in the drawing that follows${answer.text ? ", and typed something too" : ""}. ${
       task === "own" ? `The task was: ${escaped(key.ask ?? "")}` : `Right is ${readsMeaning(task) ? quoted(meaning) : right}.`
     } Only you can read it. First copy into last_answer.wrote what stands there, letter by letter and mark by mark, with its mistakes, not as it should be. Then compare. ${JUDGE}${wrote}`;
-  if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${wrote}`;
+  if (task === "own") return `${about}. The task was: ${escaped(key.ask ?? "")} The app doesn't check sentences of their own. ${JUDGE}${marksMissing(answer.text ?? "", sentence)}${wrote}`;
   const { check } = answer;
   const other = !check || readsMeaning(task) || check.right === sentence ? "" : key.also?.includes(check.right) ? ", one of your other answers" : ", only with a subject pronoun more or less than yours, which is fine here";
   switch (check?.how) {
     case "right":
       return `${about}, and it is right${other}. ${COUNTED} A word of praise at most, then the next task.${wrote}`;
     case "marks":
-      // Letters without any marks are what a keyboard gives that has none.
-      if (check.parts!.filter((p) => p.why).length > 1 && !/[\p{M}đ]/iu.test(answer.text!.normalize("NFD")))
+      if (check.parts!.filter((p) => p.why).length > 1 && isUnmarked(answer.text!))
         return `${about}. The letters are right, but they left out every mark: ${slips(check)}. ${COUNTED} If you haven't asked yet, ask whether typing the marks is the trouble: the card has keys for them, and they can write by hand. Don't go through them word by word.${wrote}`;
       return `${about}. The letters are right, but not every ${check.parts?.every((p) => !p.why || p.why === "tone") ? "tone" : "mark"}: ${slips(check)}. ${COUNTED} Say in a sentence what the difference is, and let them use the word again in a later task. ${YOURS}${wrote}`;
     case "letters":
@@ -426,7 +433,7 @@ export function writtenText({ id }: WriteQuestion, key: WriteKey | undefined, an
     default: {
       if (task === "dictation" || task === "copy") return `${about}. It isn't ${right}: ${check ? slips(check) : "the app couldn't compare it"}. They see both side by side, without a verdict. ${JUDGE}${wrote}`;
       const both = `${about}. The app can't tell whether it is right, because it isn't the same as yours: ${readsMeaning(task) ? `${right} means ${quoted(meaning)}` : quoted(check?.right ?? sentence)}. They see both, without a verdict.`;
-      if (!readsMeaning(task)) return `${both} ${JUDGE}${wrote}`;
+      if (!readsMeaning(task)) return `${both} ${JUDGE}${marksMissing(answer.text ?? "", sentence)}${wrote}`;
       const near = (check?.parts ?? []).filter((p) => p.why === "letter").map((p) => `${quoted(p.text)} for ${quoted(p.for!)}`);
       return `${both} What counts is what they understood: say nothing about their spelling. ${near.length ? `They wrote ${near.join(", ")}: if that is only a slip in typing, it is right, and if it is another word, they misunderstood it. ` : ""}${JUDGE}${wrote}`;
     }

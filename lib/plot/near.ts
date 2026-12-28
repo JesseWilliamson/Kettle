@@ -17,7 +17,7 @@ export type Near = {
   way?: [number, number];
 };
 
-/** The point nearest to (X, Y) that is at most `within` pixels away. */
+/** The point nearest to (X, Y) that is at most `within` pixels away. Of several at one place it is the last, which is drawn over the others. */
 export function nearPoint(layers: readonly Layer[], s: Shown, X: number, Y: number, within: number): Near | undefined {
   let best: Near | undefined;
   for (const layer of layers) {
@@ -25,7 +25,7 @@ export function nearPoint(layers: readonly Layer[], s: Shown, X: number, Y: numb
     if (shape.as !== "points") continue;
     shape.at.forEach(([x, y], point) => {
       const away = Math.hypot(across(s, x) - X, down(s, y) - Y);
-      if (away <= within && away < (best?.away ?? Infinity)) best = { row: layer.row, layer, x, y, away, point };
+      if (away <= within && away <= (best?.away ?? Infinity)) best = { row: layer.row, layer, x, y, away, point };
     });
   }
   return best;

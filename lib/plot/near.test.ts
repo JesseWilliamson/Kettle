@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Engine } from "./engine";
-import { nearLine, traced } from "./near";
+import { nearLine, nearPoint, traced } from "./near";
 import { layersOf } from "./paint";
 import { roundest, roundestOn } from "./numbers";
 import { SETTINGS, type Row } from "./state";
@@ -22,6 +22,12 @@ const dot = (latex: string, [x, y]: [number, number], dx: number, dy: number) =>
   return [found.x, found.y];
 };
 
+test("of points on top of each other the one that is seen is taken", () => {
+  const at = (row: string, x: number) => ({ ...drawn("(1,2)"), row, shape: { as: "points" as const, at: [[x, 2] as [number, number]] } });
+  const taken = (...layers: ReturnType<typeof at>[]) => nearPoint(layers, s, across(s, 1), down(s, 2), 12)?.row;
+  expect(taken(at("first", 1), at("last", 1))).toBe("last");
+  expect(taken(at("first", 1), at("last", 1.1))).toBe("first");
+});
 test("a trace goes to the place near the pointer, however steep the curve is there", () => {
   const parabola = (dx: number, dy: number) => dot("y=x^2-3", [2.5, 3.25], dx, dy)[0];
   // Measured in Desmos: 2.53, 2.56, 2.60, 2.32 and 2.67.

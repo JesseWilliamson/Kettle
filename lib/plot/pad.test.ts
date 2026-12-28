@@ -17,6 +17,7 @@ class Here {
   }
 }
 let createPad: typeof import("./pad").createPad;
+let sliderOf: typeof import("./pad").sliderOf;
 let stepped: typeof import("./pad").stepped;
 const open = new Set<{ close(): void }>();
 beforeEach(async () => {
@@ -24,7 +25,7 @@ beforeEach(async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal("requestAnimationFrame", (run: (now: number) => void) => setTimeout(() => run(performance.now()), 8));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-  ({ createPad, stepped } = await import("./pad"));
+  ({ createPad, sliderOf, stepped } = await import("./pad"));
 });
 afterEach(() => {
   open.forEach((p) => p.close());
@@ -60,7 +61,49 @@ test("typing in one row is one step to undo, and another row another", () => {
   pad.redo();
   expect(latexes()).toEqual(["y=x", "y=2"]);
 });
-test("where somebody looks isn't a step, and stays through undo", () => {
+test("where the person looks is a step of its own, and undoing a formula leaves it", () => {
+  const { pad, latexes, id, changed } = make("y=x");
+  const at = (left: number) => ({ view: { ...START, x: [left, left + 20] as [number, number] } });
+  const left = () => pad.store.getState().plot.view.x[0];
+  pad.setLatex(id(0), "y=2x");
+  // A drag, another, and a turn of the wheel in three parts.
+  for (const [x, as] of [[-9, "hand 1"], [-8, "hand 1"], [-5, "hand 2"], [-4, "wheel"], [-3, "wheel"], [-2, "wheel"]] as const) pad.look(at(x), as);
+  pad.setLatex(id(0), "y=3x");
+  expect(changed).toHaveBeenCalledTimes(8);
+  const seen = () => [latexes()[0], left()];
+  const back = Array.from({ length: 5 }, () => (pad.undo(), seen()));
+  expect(back).toEqual([["y=2x", -2], ["y=2x", -5], ["y=2x", -8], ["y=2x", -10], ["y=x", -10]]);
+  expect(pad.store.getState().canUndo).toBe(false);
+  const on = Array.from({ length: 5 }, () => (pad.redo(), seen()));
+  expect(on).toEqual([["y=2x", -10], ["y=2x", -8], ["y=2x", -5], ["y=2x", -2], ["y=3x", -2]]);
+});
+test("a click that shook the paper is no step", () => {
+  const { pad, id } = make("y=x");
+  pad.setLatex(id(0), "y=2x");
+  pad.undo();
+  const { view } = pad.store.getState().plot;
+  pad.look({ view: { ...START, x: [-9.9, 10.1] } }, "hand 1");
+  pad.unlook("hand 1");
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  expect(pad.store.getState().plot.view).toBe(view);
+});
+test("moving the paper while a slider plays is one step beside its own", async () => {
+  const { pad, latexes, read, id } = make("a=0");
+  await read();
+  pad.play(id(0));
+  for (let i = 1; i <= 5; i++) {
+    const was = latexes()[0];
+    await vi.waitFor(() => expect(latexes()[0]).not.toBe(was));
+    pad.look({ view: { ...START, x: [-10 + i, 10 + i] } }, "hand 1");
+  }
+  pad.undo();
+  expect(pad.store.getState().plot.view).toEqual(START);
+  expect(latexes()).not.toEqual(["a=0"]);
+  pad.undo();
+  expect(latexes()).toEqual(["a=0"]);
+  expect(pad.store.getState().canUndo).toBe(false);
+});
+test("a view that the person didn't move is no step, and stays through undo", () => {
   const { pad, id, changed } = make("y=x");
   pad.setLatex(id(0), "y=2x");
   pad.look({ view: { ...START, x: [0, 5] } });
@@ -167,6 +210,56 @@ test("a slider that plays runs between its ends, and is one step to undo", async
   expect(latexes()).toEqual(["a=1"]);
   pad.undo();
   expect(latexes()).toEqual(["a=0"]);
+});
+test("a slider goes out to a value beyond its ends, and stays there when it is moved back", async () => {
+  const { pad, latexes, read, id } = make("a=25", "(b,2)", "b=1", "c=25");
+  await read();
+  const ends = (i: number) => {
+    const { plot, readings, reach } = pad.store.getState();
+    const { min, max } = sliderOf(plot.rows[i] as Maths, readings[id(i)].slider!, reach[id(i)]);
+    return [min, max];
+  };
+  expect(ends(0)).toEqual([-10, 25]);
+  pad.slide(id(0), 22.6);
+  await read();
+  expect([latexes()[0], ends(0)]).toEqual(["a=22.6", [-10, 25]]);
+  pad.drag(id(1), -40, 2);
+  pad.drag(id(1), 5, 2);
+  await read();
+  expect([latexes()[2], ends(2)]).toEqual(["b=5", [-40, 10]]);
+  // It plays on from there, and doesn't jump.
+  pad.play(id(0));
+  await vi.waitFor(() => expect(latexes()[0]).not.toBe("a=22.6"));
+  expect(Number(latexes()[0].slice(2))).toBeGreaterThan(20);
+  // Ends that somebody has set stay, and none of this is stored.
+  pad.setSlider(id(3), { min: 0, max: 5 });
+  expect(ends(3)).toEqual([0, 5]);
+  expect((pad.store.getState().plot.rows[0] as Maths).slider).toBeUndefined();
+});
+test("a slide that wasn't meant leaves no trace, not even in what can be done again", async () => {
+  const { pad, latexes, read, id } = make("a=1", "y=x");
+  await read();
+  pad.setLatex(id(1), "y=2x");
+  pad.undo();
+  pad.settle();
+  pad.slide(id(0), -6.6);
+  pad.slide(id(0), -6.5);
+  pad.unslide(id(0));
+  expect(latexes()).toEqual(["a=1", "y=x"]);
+  expect(pad.store.getState()).toMatchObject({ canUndo: false, canRedo: true });
+  // Without one going on it does nothing.
+  pad.unslide(id(0));
+  pad.redo();
+  expect(latexes()).toEqual(["a=1", "y=2x"]);
+});
+test("a point that is taken stops the sliders it goes with, and no others", async () => {
+  const { pad, latexes, read, id } = make("(a,2)", "a=1", "b=1");
+  await read();
+  pad.play(id(1));
+  pad.play(id(2));
+  await vi.waitFor(() => expect(latexes()[1]).not.toBe("a=1"));
+  pad.grasp(id(0));
+  expect([...pad.store.getState().playing]).toEqual([id(2)]);
 });
 test("a best fit takes letters that are free", async () => {
   const { pad, latexes, read, id } = make("m=2");

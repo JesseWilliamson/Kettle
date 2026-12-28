@@ -38,6 +38,8 @@
   height: 22px;
   background: none;
   cursor: pointer;
+  /* Up and down a finger scrolls the list. */
+  touch-action: pan-y;
 
   &::-webkit-slider-runnable-track {
     height: 4px;
