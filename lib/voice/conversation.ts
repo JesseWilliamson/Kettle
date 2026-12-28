@@ -4,12 +4,12 @@
 // tests without a browser. See cloud/VOICE.md.
 import type { Question } from "@/lib/schema/chat";
 import type { Word } from "@/lib/schema/timeline";
-import { createReader, type NameOf, sayQuestion, type Sentence } from "./aloud";
+import { createReader, type NameOf, type Sentence } from "./aloud";
 import type { VoiceEnvironment } from "./dictation";
 import { createHearing, createOverhearing } from "./hearing";
 import type { Mic } from "./mic";
 import { RATE } from "./pcm";
-import { createPhrasing } from "./phrasing";
+import { AHEAD, createPhrasing } from "./phrasing";
 import { refuses, type Speaker, type Trouble, troubleOf, type Utterance } from "./types";
 import { createTimes } from "./when";
 import { isEcho, unfinished } from "./words";
@@ -34,6 +34,8 @@ export type Partner = {
   busy(): boolean;
   /** `show` is given what the reply puts on the whiteboard or the calculator, to be run when the voice has come that far. */
   subscribe(changed: () => void, show: (run: () => void) => void): () => void;
+  /** They have probably finished, with these words: what goes along can be made ready. */
+  soon?(words: Word[]): void;
   /** Sends what was said, with whatever is attached. False when it couldn't. */
   send(text: string, words: Word[]): Promise<boolean>;
   stop(): void;
@@ -47,6 +49,8 @@ export const THINKING_MS = 4_200;
 /** Quiet after a service has said that the person has finished: they may add
     something, as people do who explain. */
 export const SURE_MS = 1_500;
+/** Quiet after which they have probably finished, where no service says so. */
+const SOON_MS = 600;
 /** The longest quiet a service that decides itself is waited for. */
 const SILENT_MS = 8_000;
 /** A noise without a word for this long was nobody, and costs money. */
@@ -55,8 +59,6 @@ const WORDLESS_MS = 12_000;
 const BEFORE_MS = 700;
 /** Quiet after its own voice, before it listens. */
 const BREATH_MS = 250;
-/** Sentences whose maths is put in words before they are due. */
-const AHEAD = 3;
 /** Nobody said anything for this long: it ends. */
 export const FORGOTTEN_MS = 10 * 60_000;
 
@@ -93,6 +95,8 @@ export function createConversation(
   let wordsAt = 0;
   /** The service says that the person has finished. */
   let theirEnd = false;
+  /** The words with which they had probably finished. */
+  let enough = "";
   /** The last piece had its words before it ended. */
   let knew = false;
   /** What was said in this turn, piece by piece; undefined while it is written. */
@@ -148,7 +152,7 @@ export function createConversation(
   }
   function begin() {
     clearTimeout(waiting);
-    words = "";
+    words = enough = "";
     const heardAt = (times = createTimes());
     wordsAt = now();
     theirEnd = false;
@@ -163,6 +167,7 @@ export function createConversation(
       turn() {
         if (part !== mine) return;
         theirEnd = true;
+        soon();
         // The voice takes a second to get ready, and a reply may be faster.
         if (!silent) speaker.prepare?.();
         check();
@@ -204,6 +209,11 @@ export function createConversation(
     else if (started) begin();
     check();
   }
+  function soon() {
+    if (!words || words === enough) return;
+    enough = words;
+    partner.soon?.([...spoken.flatMap((piece) => piece ?? []), ...times.of(words, part?.when?.())]);
+  }
   /** Ends the turn once it has been quiet for long enough. */
   function check() {
     if (ended || muted || lent) return;
@@ -216,6 +226,7 @@ export function createConversation(
       // decides after all.
       if (!words && transcriber.turns && at - wordsAt > WORDLESS_MS) return held ? goOn() : listen();
       const pause = unfinished(words) ? THINKING_MS : !transcriber.turns || !words ? PAUSE_MS : theirEnd ? SURE_MS : SILENT_MS;
+      if (!transcriber.turns && hearing.quietFor(at) >= SOON_MS) soon();
       return void (hearing.quietFor(at) >= pause && endPart());
     }
     if (!words) {
@@ -223,6 +234,7 @@ export function createConversation(
       if (held && at - wordsAt > THINKING_MS) goOn();
       return;
     }
+    if (at - wordsAt >= SOON_MS) soon();
     const pause = unfinished(words) ? THINKING_MS : PAUSE_MS;
     // Words arrive after they are said, so without a level it waits a little
     // more, and also for a voice too quiet to stand out from the room.
@@ -332,9 +344,7 @@ export function createConversation(
     queue.push(...reader.read(reply.text, !reply.streaming));
     if (!reply.streaming && !finished) {
       finished = true;
-      queue.push(...reader.unplaced(reply.shown));
-      if (reply.failed) queue.push({ said: "That reply couldn’t be finished." });
-      else if (reply.question) queue.push(...sayQuestion(reply.question, partner.nameOf));
+      queue.push(...reader.ending(reply));
     }
     readOn();
   }
@@ -518,6 +528,8 @@ export function createConversation(
     },
     level: () => mic?.level(),
     reading: () => phase === "speaking",
+    /** Whether some of this reply is still to be read. */
+    reads: (key?: string) => !!key && key === seen && (!!reader || !!queue.length || reading !== undefined),
   };
 }
 export type Conversation = ReturnType<typeof createConversation>;

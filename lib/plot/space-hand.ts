@@ -2,7 +2,7 @@
 // reports where the box has got to and draws nothing.
 import { coast, coasts, flick, framesSince, HELD_MS, share, SHORT, speedOf } from "@/lib/coast";
 import { sameBox, turnedBy, zoomedBy, type Turned } from "./space-view";
-import { further, wheeled } from "./wheel";
+import { further, NOTCH, wheelOf } from "./wheel";
 
 type Point = { x: number; y: number };
 const DEGREE = Math.PI / 180;
@@ -146,9 +146,10 @@ export function takeInHand(
     tell(false);
     soon();
   };
+  const turned = wheelOf(NOTCH.space);
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    const { by, pinch } = wheeled(e);
+    const { by, pinch } = turned(e);
     const wide = ({ x }: Turned) => x[1] - x[0];
     glide((from) => {
       const left = wide(from) / wide(box);

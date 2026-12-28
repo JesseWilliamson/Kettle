@@ -127,7 +127,20 @@ test("a point that is dragged writes its numbers and its sliders", async () => {
   await read();
   pad.drag(id(0), -2.5, 7);
   pad.drag(id(2), 0, -1);
-  expect(latexes()).toEqual(["\\left(a,7\\right)", "a=-2.5", "P=\\left(0,-1\\right)"]);
+  // The row with the slider isn't touched: its 2 was typed.
+  expect(latexes()).toEqual(["(a,2)", "a=-2.5", "P=\\left(0,-1\\right)"]);
+});
+test("a point that is dragged keeps to the ends and the steps of its slider", async () => {
+  const { pad, latexes, read, id } = make("(a,b)", "a=1", "b=1");
+  await read();
+  const drag = (x: number, y: number) => (pad.drag(id(0), x, y), latexes().slice(1));
+  // One that nobody has given ends goes as far as the point does.
+  expect(drag(520, -13.37)).toEqual(["a=520", "b=-13.37"]);
+  pad.setSlider(id(1), { min: 0, max: 4 });
+  pad.setSlider(id(2), { min: -2, max: 3, step: 0.5 });
+  expect(drag(5.5, 1.3)).toEqual(["a=4", "b=1.5"]);
+  expect(drag(-2.3, 3.3)).toEqual(["a=0", "b=3"]);
+  expect(drag(1.2345, -9)).toEqual(["a=1.2345", "b=-2"]);
 });
 test("sliders are added below the row that needs them", async () => {
   const { pad, latexes, read, id } = make("y=mx+b", "y=x");

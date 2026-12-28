@@ -35,13 +35,16 @@ export const SettingRow = ({ id, label, about, children }: { /** For what names 
   </div>
 );
 /** A choice between a few things, all in sight. */
-export const Segments = <T extends string>({ options, onValueChange, className, ...props }: Omit<ComponentProps<typeof RadioGroup.Root>, "onValueChange"> & { options: readonly (readonly [T, string])[]; onValueChange: (value: T) => void }) => (
-  <RadioGroup.Root className={cn("inline-flex gap-0.5 rounded-[10px] border bg-background p-[3px]", className)} onValueChange={(value) => onValueChange(value as T)} {...props}>
+export const Segments = <T extends string>({ options, onValueChange, wide, className, ...props }: Omit<ComponentProps<typeof RadioGroup.Root>, "onValueChange"> & { options: readonly (readonly [T, string])[]; onValueChange: (value: T) => void; /** On a phone it takes the whole row. */ wide?: boolean }) => (
+  <RadioGroup.Root className={cn("inline-flex gap-0.5 rounded-[10px] border bg-background p-[3px]", wide && "max-sm:flex max-sm:w-full", className)} onValueChange={(value) => onValueChange(value as T)} {...props}>
     {options.map(([value, label]) => (
       <RadioGroup.Item
         key={value}
         value={value}
-        className="rounded-[7px] px-[13px] py-1.5 text-[13px] font-[550] whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=checked]:bg-raised data-[state=checked]:text-foreground data-[state=checked]:shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_var(--border)] dark:data-[state=checked]:bg-secondary dark:data-[state=checked]:shadow-[0_1px_2px_rgb(0_0_0/0.2)]"
+        className={cn(
+          "rounded-[7px] px-[13px] py-1.5 text-[13px] font-[550] whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=checked]:bg-raised data-[state=checked]:text-foreground data-[state=checked]:shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_var(--border)] dark:data-[state=checked]:bg-secondary dark:data-[state=checked]:shadow-[0_1px_2px_rgb(0_0_0/0.2)]",
+          wide && "max-sm:flex-1 max-sm:px-1 pointer-coarse:py-2.5",
+        )}
       >
         {label}
       </RadioGroup.Item>

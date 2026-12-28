@@ -58,7 +58,7 @@ export async function play(key: string, source: Source, { inTurn = false } = {})
   if (!inTurn) stopPlaying();
   const mine = turn;
   const before = line;
-  giveBack ??= voice.lend("player");
+  giveBack ??= voice.lend("player", stopPlaying);
   void (context ??= new AudioContext()).resume().catch(() => {});
   if (!waiting++) store.setState({ key, at: "coming" });
   const run = async () => {

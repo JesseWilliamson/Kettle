@@ -32,7 +32,7 @@ export function TalkButton({ session, disabled, className, focus }: { session: S
 }
 
 /** Three dots that move with the voice being heard, or read. */
-function Dots({ state }: { state: "listening" | "thinking" | "speaking" | "off" }) {
+export function VoiceDots({ state }: { state: "listening" | "thinking" | "speaking" | "off" }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (state !== "listening") return;
@@ -67,7 +67,7 @@ export function TalkPill({ className }: { className?: string }) {
   const state = phase === "speaking" ? "speaking" : phase === "paused" || lent || (phase === "listening" && muted) ? "off" : phase === "listening" ? "listening" : "thinking";
   return (
     <button ref={ref} type="button" className={cn(pill, className)} aria-label="Stop the conversation" title="Stop" onClick={voice.hangUp}>
-      <Dots state={state} />
+      <VoiceDots state={state} />
       Stop
     </button>
   );
@@ -87,6 +87,7 @@ export function MuteButton() {
 /** What the message box says during a conversation, or undefined outside one. */
 export function useTalkStatus(session: Session): string | undefined {
   const talking = useVoice((s) => (s.talking?.chat === session.uid ? s.talking : undefined));
+  const reading = useVoice((s) => !!s.reading);
   const phase = talking?.phase;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -97,7 +98,7 @@ export function useTalkStatus(session: Session): string | undefined {
     return () => clearTimeout(t);
   }, [phase]);
   if (!talking) return undefined;
-  if (talking.lent) return "Waiting while you practise…";
+  if (talking.lent) return reading ? "Waiting while a reply is read…" : "Waiting while you practise…";
   switch (phase) {
     case "starting":
       return slow ? "Allow the microphone if your browser asks" : "Starting…";
@@ -112,14 +113,30 @@ export function useTalkStatus(session: Session): string | undefined {
   }
 }
 
+/** The dots of a reply that is read because somebody asked for it. */
+export const readingState = (phase: "preparing" | "speaking") => (phase === "speaking" ? "speaking" : "thinking");
+/** Stops that reply, where its own button is out of reach. */
+export function ReadingPill({ className }: { className?: string }) {
+  const phase = useVoice((s) => s.reading?.phase);
+  if (!phase) return null;
+  return (
+    <button type="button" className={cn(pill, className)} aria-label="Stop reading" title="Stop reading (Esc)" onClick={() => voice.stopReading()}>
+      <VoiceDots state={readingState(phase)} />
+      Stop
+    </button>
+  );
+}
+
 /** The way out of voice in something that covers the message box. */
 export function CoveredVoice({ className }: { className?: string }) {
-  const { talking, dictating } = useVoice((s) => s);
+  const { talking, dictating, reading } = useVoice((s) => s);
+  // A conversation waits for it.
+  if (reading) return <ReadingPill className={className} />;
   if (talking) return <TalkPill className={className} />;
   if (!dictating) return null;
   return (
     <button type="button" className={cn(pill, className)} aria-label="Finish dictation" onClick={voice.finish}>
-      <Dots state={dictating.phase === "listening" ? "listening" : "thinking"} />
+      <VoiceDots state={dictating.phase === "listening" ? "listening" : "thinking"} />
       Finish
     </button>
   );

@@ -105,6 +105,9 @@ describe("rows together", () => {
     expect(sheet(["P=\\left(1,-2\\right)"]).moves).toEqual({ name: "P", by: ["number", "number"] });
     expect(sheet(["\\left(a,b\\right)", "a=1", "b=2"]).moves).toEqual({ by: [{ slider: "a" }, { slider: "b" }] });
     expect(sheet(["\\left(a,a^2\\right)", "a=1"]).moves).toEqual({ by: [{ slider: "a" }, "no"] });
+    // What was typed beside a slider holds.
+    expect(sheet(["\\left(a,2\\right)", "a=1"]).moves).toEqual({ by: [{ slider: "a" }, { stays: 2 }] });
+    expect(sheet(["\\left(-5,b\\right)", "b=1"]).moves).toEqual({ by: [{ stays: -5 }, { slider: "b" }] });
     expect(sheet(["\\left(a+1,2a\\right)", "a=1"]).moves).toBeUndefined();
   });
   test("curves say what they run over", () => {

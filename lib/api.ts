@@ -7,6 +7,7 @@ import type { Chain, GraphSnapshot, Job, NodeDetail, Proposition, Source } from 
 import type { Topic, TopicEdit } from "./schema/groups";
 import type { PageState, PublicInteractive, Reason, Vote } from "./schema/interactive";
 import type { CheckSettings, NoteChecks } from "./schema/knowledge";
+import type { Fidelity } from "./schema/moments";
 import type { Mark, Pathway } from "./schema/pathway";
 import type { Review, Today } from "./schema/review";
 import type { Agent } from "./schema/agents";
@@ -305,6 +306,8 @@ export const api = {
   readHandwriting: (part: { before?: string; after: string; changes: string; last?: string }) => call<{ text: string | null; off?: true }>("/v2/handwriting", part, 10_000),
   /** `/v2/handwriting/settings` — whether that is done, after changing it when `on` is given. */
   handwritingSettings: (on?: boolean) => call<{ on: boolean }>("/v2/handwriting/settings", { on }),
+  /** `/v2/moments` — how much of what stood on the whiteboard and the calculator goes with what is said, after changing it when `level` is given. */
+  moments: (level?: Fidelity) => call<{ level: Fidelity }>("/v2/moments", { level }),
   /** `/v2/agents` */
   agents: () => call<{ agents: Agent[] }>("/v2/agents", { action: "list" }).then((r) => list<Agent>(r.agents)),
   /** `/v2/agents` — the token is only ever sent here. */

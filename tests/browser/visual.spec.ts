@@ -4,7 +4,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { iso, seed, server, sourceId, written } from "../support/account";
 import { expect, go, stream, test as base, type OpenOptions } from "../support/app";
-import { voice } from "../support/controls";
+import { reading, voice } from "../support/controls";
 import { elevenService } from "../support/elevenlabs";
 import { listNote, readingList, rowNote } from "../support/databases";
 import { graph } from "../support/graph";
@@ -75,6 +75,30 @@ function state(name: string, run: (t: Tools) => Promise<void>) {
       });
     });
 }
+
+/** Longer than the window. */
+const primeLesson = `A **prime** has exactly two divisors: 1 and itself. There is no largest one, and Euclid’s argument for it needs nothing but division.
+
+## The argument
+
+1. Take any finite list of primes $p_1, \\dots, p_n$.
+2. Multiply them all and add one: $N = p_1 p_2 \\cdots p_n + 1$.
+3. Dividing $N$ by any prime on the list leaves 1, so none of them divides it.
+
+$N$ is greater than 1, so [[n_PrimeFactor1]] applies to it: some prime divides $N$, and that prime isn’t on the list.
+
+## What it doesn’t say
+
+- $N$ needn’t be prime itself. $2 \\cdot 3 \\cdot 5 \\cdot 7 \\cdot 11 \\cdot 13 + 1 = 30031$, which is $59 \\cdot 509$.
+- It gives no rule for the next prime. It only promises that there is one.
+
+| List | $N$ | A new prime |
+| --- | --- | --- |
+| 2, 3 | 7 | 7 |
+| 2, 3, 5 | 31 | 31 |
+| 3, 5 | 16 | 2 |
+
+So no finite list holds every prime: however far you have counted, there is another one further on.`;
 
 state("start", async ({ open, shot, phone }) => {
   const { page, ui } = await open({ db: { ...seed(), totals: { sent: 1204, answered: 318 } } });
@@ -374,6 +398,23 @@ state("conversation", async ({ open, shot }) => {
   await shot(page, "voice-speaking");
   await ui.message.fill("Typed meanwhile");
   await shot(page, "voice-typing");
+});
+state("reading aloud", async ({ open, shot }) => {
+  const db = seed();
+  db.chats[0].messages[1].text = primeLesson;
+  const { page, ui } = await open({ db, at: "/c/c_PrimeSeed001" });
+  await page.evaluate(() => void (window.__speech.pace = 1e6));
+  const { read, sounds, pill } = reading(page);
+  await read(ui.replies.last()).click();
+  await sounds.waitFor();
+  await page.mouse.move(1, 1);
+  // The formulas' letters can come after the page was scrolled to its end.
+  await page.evaluate(() => document.fonts.ready);
+  await ui.scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await shot(page, "voice-reading");
+  await ui.scroller.evaluate((el) => (el.scrollTop = 0));
+  await pill.waitFor();
+  await shot(page, "voice-reading-above");
 });
 state("voice in trouble", async ({ open, shot }) => {
   const { page } = await open({ at: "/c/c_PrimeSeed001", speech: "denied" });

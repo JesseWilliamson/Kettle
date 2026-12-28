@@ -236,7 +236,7 @@ export function Composer({
               } else if (e.key === "Escape" && status && speaking) {
                 e.preventDefault();
                 voice.interrupt();
-              } else if (e.key === "Escape" && view.busy) {
+              } else if (e.key === "Escape" && view.busy && !useVoice.getState().reading) {
                 e.preventDefault();
                 session.stop();
               }

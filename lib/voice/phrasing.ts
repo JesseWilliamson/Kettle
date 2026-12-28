@@ -5,6 +5,8 @@ import type { Sentence } from "./aloud";
 
 /** How long silence may last because of it. */
 export const WAIT_MS = 1_500;
+/** Sentences that are put in words before they are due. */
+export const AHEAD = 3;
 const KEPT = 300;
 
 export function createPhrasing(ask: (maths: string) => Promise<string | null>, changed: () => void) {

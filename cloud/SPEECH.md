@@ -67,10 +67,13 @@ Pronunciada accepts Hanoi's and Saigon's, and names Saigon's sounds first. For
 Vietnamese the app turns that round (`northern` in `cloud/sounds/sounds.py`),
 unless Saigon's accent is chosen. So the sounds it shows are Hanoi's, and Saigon's
 stay right: `d` and `gi` may be [z] or [j], `r` [z] or [r], `s` [s] or [ʂ],
-`tr` [tɕ] or [ʈ]. `v` is [v] in both, so Saigon's [j] for it counts as wrong.
+`tr` [tɕ] or [ʈ]. `v` is [v] in both, so Saigon's [j] for it counts as wrong. So do
+two more things that most people in Saigon say: `qu` without [k] (quá, quê), and
+`i` and `ê` moved back before `n` and `t` (xin, ít, tên, hết).
 
-It has no other choice of accents. Huế is judged by Hanoi's sounds, and Spain's
-Spanish by Latin America's, without [θ], so sounds that are right there can score
+It has no other choice of accents. Huế is judged by Saigon's sounds, which are much
+nearer to it than Hanoi's: 2 of 80 common words differ instead of 19. Spain's Spanish
+is judged by Latin America's, without [θ]. So sounds that are right there can score
 low. `judged` in `lib/speech/languages.ts` marks these two, and the settings say so.
 
 ## Online

@@ -48,13 +48,13 @@ async function draw(scene: readonly Mark[], accent: string, shrink = 1): Promise
 
 /** Lines are drawn around their points, so they need some room. */
 const EDGE = 10;
-/** A part of the board on its own, dark on white, as a PNG in base64: small, for a model that reads what is written there. */
-export async function cutOut(scene: readonly Mark[], part: Box): Promise<string> {
-  const scale = Math.min(2, 768 / Math.max(part.w, part.h));
+/** A part of the board on its own, dark on white. */
+export async function paintPart(scene: readonly Mark[], part: Box, scale: number): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(part.w * scale));
   canvas.height = Math.max(1, Math.round(part.h * scale));
-  const paper = canvas.getContext("2d")!;
+  // It is read straight back, which the page would have to wait for if the graphics card had painted it.
+  const paper = canvas.getContext("2d", { willReadFrequently: true })!;
   paper.fillStyle = LIGHT_SURFACE;
   paper.fillRect(0, 0, canvas.width, canvas.height);
   if (scene.length) {
@@ -72,7 +72,11 @@ export async function cutOut(scene: readonly Mark[], part: Box): Promise<string>
     const [x, y] = getCommonBounds(scene as unknown as Elements);
     paper.drawImage(all, Math.round((x - EDGE - part.x) * scale), Math.round((y - EDGE - part.y) * scale));
   }
-  const src = canvas.toDataURL("image/png");
+  return canvas;
+}
+/** The same as a PNG in base64: small, for a model that reads what is written there. */
+export async function cutOut(scene: readonly Mark[], part: Box): Promise<string> {
+  const src = (await paintPart(scene, part, Math.min(2, 768 / Math.max(part.w, part.h)))).toDataURL("image/png");
   return src.slice(src.indexOf(",") + 1);
 }
 

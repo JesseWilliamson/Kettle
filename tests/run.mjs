@@ -22,8 +22,8 @@ const areas = {
   },
   questions: {
     files: /^(components\/(questions|voice)|lib\/voice)/,
-    tests: ["question-card", "questions-in-chat", "voice", "conversation"],
-    pictures: ["questions", "answered questions", "dictation", "conversation", "voice in trouble"],
+    tests: ["question-card", "questions-in-chat", "voice", "conversation", "read-aloud"],
+    pictures: ["questions", "answered questions", "dictation", "conversation", "reading aloud", "voice in trouble"],
   },
   speech: {
     files: /^(components\/speech|lib\/(speech|morph|voice\/(mic|hearing)|server\/(saying|speaking)|schema\/speech))/,
@@ -31,8 +31,8 @@ const areas = {
     pictures: ["saying a phrase", "phrases in a reply"],
   },
   draw: {
-    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting)|public\/excalidraw)/,
-    tests: ["draw", "draw-maths", "draw-teacher", "draw-timeline"],
+    files: /^(components\/draw|lib\/(draw|maths|timeline)|vendor\/excalidraw|lib\/server\/(draw|whiteboard|timeline|handwriting|moments)|public\/excalidraw)/,
+    tests: ["draw", "draw-maths", "draw-moments", "draw-teacher", "draw-timeline"],
     pictures: ["drawing"],
   },
   plot: { files: /^(components\/(plot|draw\/(panel|picture))|lib\/(plot|draw\/(palette|panel|pads))|lib\/server\/(draw|calculator))/, tests: ["plot", "plot-send", "plot-teacher"], pictures: ["plot"] },

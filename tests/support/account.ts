@@ -188,6 +188,8 @@ export function seed({ empty = false } = {}) {
     checkSettings: { facts: true, web: true, lookups: true },
     /** Whether handwriting is read in conversations, what each look at it finds, and what was asked. */
     handwriting: { on: true, reads: [] as (string | null)[], asked: [] as any[] },
+    /** How many pictures of the whiteboard and the calculator go with what is said. */
+    moments: "usual",
     /** How far today's review is, and what was asked for with /v2/review/start (review.ts). */
     review: empty ? nothing(server.now()) : review(server.now()),
     reviews: [] as any[],
@@ -728,6 +730,7 @@ const routes = {
   ...reviewRoutes,
   "/v2/handwriting": (db, input) => (db.handwriting.asked.push(input), [200, db.handwriting.on ? { text: db.handwriting.reads.shift() ?? null } : { text: null, off: true }]),
   "/v2/handwriting/settings": (db, { on }) => ((db.handwriting.on = on ?? db.handwriting.on), [200, { on: db.handwriting.on }]),
+  "/v2/moments": (db, { level }) => ((db.moments = level ?? db.moments), [200, { level: db.moments }]),
   "/v2/voice/settings": (db, { voice }) => [200, voiceSettings(db, voice)],
   "/v2/voice/remove": (db, { voice }) => ((db.voices.voices = db.voices.voices.filter((v) => v.id !== voice)), [200, voiceSettings(db)]),
   "/v2/voice/library": (db, query) => [200, searchVoices(db, query)],

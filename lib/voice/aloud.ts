@@ -115,6 +115,9 @@ export const onScreen = {
   sketch: (alt?: string) => "There’s a sketch on the screen" + (alt ? ": " + alt.split(/[.!?]\s/)[0].replace(/[.!?]+$/, "") + "." : "."),
 };
 
+/** What a finished reply has besides its text. `shown`: the pages, diagrams and sketches in it. */
+export type Ending = { shown: string[]; failed: boolean; question?: Question };
+
 /** Reads a reply that is still being written. `read` takes all of it so far and
     returns the sentences that are new and complete. */
 export function createReader(nameOf: NameOf = () => undefined) {
@@ -194,10 +197,16 @@ export function createReader(nameOf: NameOf = () => undefined) {
     for (; ended < out.length; ended++) out[ended].to = at;
     return out;
   }
+  /** Pages and diagrams of a finished reply that its text never placed. */
+  const unplaced = (ids: string[]) => ids.flatMap(mention);
   return {
     read,
-    /** Pages and diagrams of a finished reply that its text never placed. */
-    unplaced: (ids: string[]) => ids.flatMap(mention),
+    unplaced,
+    /** What is said after the text of a finished reply. */
+    ending: ({ shown, failed, question }: Ending): Sentence[] => [
+      ...unplaced(shown),
+      ...(failed ? [{ said: "That reply couldn’t be finished." }] : question ? sayQuestion(question, nameOf) : []),
+    ],
   };
 }
 
@@ -213,6 +222,14 @@ export function sayQuestion(question: Question, nameOf?: NameOf): Sentence[] {
     });
   return out;
 }
+
+/** A finished reply, from its first word to its last. */
+export function sayReply({ text, ...rest }: { text: string } & Ending, nameOf?: NameOf): Sentence[] {
+  const reader = createReader(nameOf);
+  return [...reader.read(text, true), ...reader.ending(rest)];
+}
+/** Whether a text has words to read, and isn't only a picture. */
+export const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text.replace(REFERENCE, ""));
 
 /** Pieces short enough for a voice that stops after about 15 seconds. */
 export function shortPieces(text: string, most = 180): string[] {

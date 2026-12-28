@@ -29,6 +29,8 @@ export function fakeSpeech(mode = "ok") {
     finished: [],
     /** How long a sentence takes to read, in ms. */
     pace: 250,
+    /** Whether one is being read. */
+    speaking: () => false,
     unlocked: false,
     volume: 0,
     /** Someone starts or stops talking into the microphone. */
@@ -171,6 +173,7 @@ export function fakeSpeech(mode = "ok") {
       setTimeout(() => utterance.onerror?.({ error: "interrupted" }));
     },
   };
+  log.speaking = () => !!speaking;
   if (mode === "none") {
     delete (window as any).speechSynthesis;
     delete (Window.prototype as any).speechSynthesis;

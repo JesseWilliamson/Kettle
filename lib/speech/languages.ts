@@ -53,7 +53,7 @@ const LANGUAGES: Record<string, Language> = {
     accents: [
       { name: "Hanoi", find: ["northern"], said: "hanoi" },
       { name: "Saigon", find: ["southern"], said: "saigon" },
-      { name: "Huế", find: ["central"], said: "huế", judged: "Hanoi" },
+      { name: "Huế", find: ["central"], said: "huế", judged: "Saigon" },
     ],
   },
   zh: { name: "Mandarin Chinese", tones: true, accents: [{ name: "Standard", find: ["beijing mandarin", "standard"] }] },

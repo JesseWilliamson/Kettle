@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Question } from "@/lib/schema/chat";
-import { createReader as reading, holdsMaths, onScreen, sayQuestion, sayText, shortPieces } from "./aloud";
+import { createReader as reading, hasWords, holdsMaths, onScreen, sayQuestion, sayReply, sayText, shortPieces } from "./aloud";
 import { sayMaths } from "./maths";
 
 /** Only what is said. */
@@ -172,4 +172,16 @@ test("a sentence with maths comes with how it is written, without Markdown", () 
   ]);
   expect(["$n$ and $\\pi$", "costs $5 or $6", "a -> b", "word"].filter(holdsMaths)).toEqual([]);
   expect(["$2x$", "x² + 1", "H₂O", "A → B", "∴ so", "x^2"].filter((s) => !holdsMaths(s))).toEqual([]);
+});
+
+test("a whole reply: its text, what that never placed, and its question or that it broke off", () => {
+  const question: Question = { id: "q", kind: "choice", question: "Is it prime?", options: ["Yes", "No"], confidence: true };
+  const said = (reply: Partial<Parameters<typeof sayReply>[0]>) => sayReply({ text: "Look at **this**.", shown: [], failed: false, ...reply }, names).map((s) => s.said);
+  expect(said({ shown: ["d_Draw00000001"], question })).toEqual(["Look at this.", "There’s a diagram on the screen: A bridge.", "Is it prime?", "A: Yes.", "Or B: No."]);
+  expect(said({ failed: true })).toEqual(["Look at this.", "That reply couldn’t be finished."]);
+});
+
+test("a picture on its own has nothing to read", () => {
+  expect(["[[s_Sket00000001]]", "\n[[d_Draw00000001]]\n\n[[i_Page00000001]]", "", "---", "👍"].filter(hasWords)).toEqual([]);
+  expect(["Look: [[s_Sket00000001]]", "$4$", "素数"].filter((text) => !hasWords(text))).toEqual([]);
 });
