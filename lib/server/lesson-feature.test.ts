@@ -514,7 +514,7 @@ describe("learn_language", () => {
     const learner = { lang: "vi", since: "", goal: "talking with my girlfriend’s parents at the new year, and later perhaps about \"work\" and other things" };
     const note = wordsNote(learner, doc, 101, model);
     expect(note).toBe(
-      '<words language="vi" goal="talking with my girlfriend’s parents at the new year, and later perhaps about …">Today\'s new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words.</words>',
+      '<words language="vi" goal="talking with my girlfriend’s parents at the new year, and later perhaps about …">Today\'s new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words. If they want something harder before that, bring the two in at once.</words>',
     );
     expect(languageNote(learner, doc, 101, model)).not.toMatch(/9 of 8/);
   });

@@ -49,7 +49,7 @@ const aim = (goal: string) => escaped(goal.length > MOST.goal ? goal.slice(0, MO
 const paceOf = (today: number, most: number, hasWords = true) =>
   today < most
     ? `New words today: ${today} of ${most}.${hasWords ? "" : " They have met no words yet."}`
-    : "Today's new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words.";
+    : "Today's new words are used up. Make harder sentences from what they know, and after six to eight tasks end the lesson or offer two more words. If they want something harder before that, bring the two in at once.";
 /** What the last sentence had that isn't on their list. */
 export type LastSentence = {
   /** Somebody who began with nothing hasn't met these. */
