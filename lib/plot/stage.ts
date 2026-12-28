@@ -236,7 +236,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
     | { do: "trace"; on: Layer }
     | { do: "hold"; from: Point; /** It was open: a click closes it. */ open?: Mark };
   let doing: Doing | undefined;
-  /** The last press was that of a finger. */
+  /** A finger was there last, not the mouse. */
   let touched = false;
   /** Where the mouse is on the canvas. */
   let pointer: Point | undefined;
@@ -387,7 +387,7 @@ export function openStage(canvas: HTMLCanvasElement, pad: Pad, on: { /** What to
   }
   function move(e: PointerEvent) {
     const p = at(e);
-    if (e.pointerType === "mouse") pointer = p;
+    if (e.pointerType === "mouse") [pointer, touched] = [p, false];
     if (!down_.has(e.pointerId)) return e.pointerType === "mouse" ? hover(p, e.shiftKey) : undefined;
     down_.set(e.pointerId, p);
     if (!doing) return;
