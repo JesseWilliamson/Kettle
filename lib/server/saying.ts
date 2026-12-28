@@ -9,7 +9,7 @@ import { hasTones, isLanguage, languageName } from "../speech/languages";
 import { phraseOf } from "../speech/marks";
 import { isOther } from "../speech/scores";
 import { Invalid } from "./errors";
-import { codeOf, lessonFields, TAUGHT, type LessonPart } from "./writing";
+import { asCalled, codeOf, lessonFields, TAUGHT, type LessonPart } from "./writing";
 
 export const SAY = "ask_to_say";
 export type SayQuestion = Extract<Question, { kind: "say" }>;
@@ -71,7 +71,7 @@ export function sayFromTool(input: Record<string, any>, id: string): SayQuestion
   return { id, kind: "say", question: instruction, phrase };
 }
 /** The call as the model is shown it again in later turns. Older ones have nothing about words. */
-export const sayInput = ({ question, phrase: { lang, text, meaning } }: SayQuestion, lesson?: LessonPart) => ({ instruction: question, phrase: text, language: lang, ...(meaning && { meaning }), ...lesson });
+export const sayInput = ({ question, phrase: { lang, text, meaning } }: SayQuestion, lesson?: LessonPart) => ({ instruction: question, phrase: text, language: lang, ...(meaning && { meaning }), ...(lesson && asCalled(lesson)) });
 /** Only its public fields. */
 export const publicSay = ({ id, kind, question, phrase: { lang, text, meaning }, fresh }: SayQuestion): SayQuestion => ({ id, kind, question, phrase: { lang, text, ...(meaning && { meaning }) }, ...(fresh && { fresh }) });
 

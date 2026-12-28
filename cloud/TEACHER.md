@@ -326,7 +326,8 @@ the list as known (`o`). It can't do that to a word that is there already, nor t
 sentence made of such words (`knewBefore`). Whoever said that they knew some or a good
 deal isn't stopped at words nobody has listed: sentences to understand may have any, and
 when they got one right, its words go on the list as understood, not as used. Claude reads
-which are still missing, and gives those in `knows`.
+which are still missing. It gives those they knew in `knows`, and the others in `new` when
+a sentence uses them again.
 
 A word is `new` until it was right once, then `learning`, and `known` when it lasts for
 three weeks. Its card shows a slip only when this answer made it.
@@ -354,7 +355,8 @@ times), what is due, and the count, or what to do when today's new words are use
 long one comes again after 60 messages, half a
 day, or for another accent. A chat about something else gets one line in its first
 message, and whoever learns nothing gets none. Notes are stored as `context`, so old
-turns don't change and the prompt cache holds.
+turns don't change and the prompt cache holds. Of its own earlier calls Claude reads what
+it wrote: a judgement that it left out is stored as `none`, but not shown (`asCalled`).
 
 **New words a day**: eight unless they choose (`pace`), and fewer while more than thirty
 wait to be asked again.
