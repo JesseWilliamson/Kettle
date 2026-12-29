@@ -152,7 +152,7 @@ function MapFrame({ children }: { children: (narrow: boolean) => ReactNode }) {
     return () => watch.disconnect();
   }, []);
   return (
-    <KeepsEnd className="my-1.5 rounded-[14px] border bg-sidebar/60">
+    <KeepsEnd className="my-1.5 rounded-[14px] border bg-panel/60">
       <div ref={frame} className="rounded-[inherit]">
         {narrow !== undefined && children(narrow)}
       </div>

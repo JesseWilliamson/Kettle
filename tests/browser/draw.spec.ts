@@ -900,7 +900,7 @@ test("unsent drawings of older versions open on the chat's pad, also one started
   await pad.canvas.waitFor();
   await expect(pad.going).toBeVisible();
   await expect(pad.hint).toHaveCount(0);
-  await pad.stroke([[0.1, 0.1], [0.3, 0.1]]);
+  await pad.stroke([[0.15, 0.1], [0.35, 0.1]]);
   await ui.send.click();
   await expect.poll(() => db.turns.length).toBe(1);
   const sent = db.turns[0].drawing;

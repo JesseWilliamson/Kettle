@@ -75,7 +75,7 @@ test("marks appear on the person's board, are one step to undo, and don't send i
   expect(last.board.things).toEqual(first.board.things);
   expect(last.drawing, "only the teacher's marks have changed").toBeUndefined();
   // Their strokes are the very same after all that.
-  await pad.stroke([[0.1, 0.1], [0.2, 0.1]]);
+  await pad.stroke([[0.15, 0.1], [0.25, 0.1]]);
   const more = await say("More");
   const strokes = (turn: any) => JSON.parse(gunzipSync(Buffer.from(turn.drawing.scene, "base64")).toString()).map((e: any) => [e.id, e.version, e.points]);
   expect(strokes(more).slice(0, 2)).toEqual(strokes(first));

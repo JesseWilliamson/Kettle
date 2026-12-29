@@ -2,41 +2,38 @@
 
 import { Ellipsis, Trash2 } from "lucide-react";
 import { ItemIcon } from "@/components/library/item-parts";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { ViewLink } from "@/components/view-link";
 import { linkTo, type NoteItem } from "@/lib/library";
 import { deleteNote } from "@/lib/notes";
 import { navigate } from "@/lib/route";
 
-/** A note in the sidebar. */
-export function NoteRow({ item, active }: { item: NoteItem; active: boolean }) {
+/** A note in the sidebar. `marked` tells it from the chats around it. */
+export function NoteRow({ item, active, marked }: { item: NoteItem; active: boolean; marked?: boolean }) {
   const { closeDrawer } = useSidebar();
   const leave = () => active && navigate({ view: "library" }, { replace: true });
   return (
-    <SidebarMenuItem data-active={active || undefined}>
-      <SidebarMenuButton asChild className="h-[34px] pr-[34px] font-normal">
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild className={marked ? "pl-2.5" : "pl-[18px]"}>
         <ViewLink to={linkTo(item)} aria-current={active ? "page" : undefined} title={item.name} onClick={closeDrawer}>
-          <ItemIcon item={item} />
-          <span className="min-w-0 flex-1 truncate opacity-88 in-aria-[current=page]:opacity-100">{item.name}</span>
+          {marked && <ItemIcon item={item} className="size-[13px] text-[11px] opacity-70" />}
+          <span className="min-w-0 flex-1 truncate">{item.name}</span>
+          {/\.pdf$/i.test(item.note.path ?? "") && (
+            <> <span className="flex-none text-[10px] tracking-wide text-sidebar-muted">PDF</span></>
+          )}
         </ViewLink>
       </SidebarMenuButton>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-[3px] right-[3px] size-7 opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 group-data-active/menu-item:opacity-100 data-[state=open]:opacity-100 max-sm:top-1 max-sm:size-8 [@media(hover:none)]:opacity-100"
-            aria-label={"Options for " + item.name}
-          >
+          <SidebarMenuAction aria-label={"Options for " + item.name}>
             <Ellipsis />
-          </Button>
+          </SidebarMenuAction>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" collisionPadding={8}>
           <DropdownMenuItem

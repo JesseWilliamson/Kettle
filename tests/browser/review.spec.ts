@@ -27,8 +27,8 @@ test.describe("the ring", () => {
   test("says what is left, and pressing it opens today's review, which the teacher begins", async ({ open }) => {
     const { page, db, ui } = await open(having());
     await expect(ring(page)).toHaveAccessibleName("Review: 6 of 10 done today");
-    await expect(ring(page)).toHaveText("Review4 left");
-    await expect(ring(page)).toHaveAttribute("title", "6 of 10 done today · 3 days in a row");
+    await ring(page).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Review 4 left 6 of 10 done today · 3 days in a row");
     await ring(page).click();
     await at(page, "/c/" + reviewId);
     const question = page.getByRole("form", { name: "Question" });
@@ -61,7 +61,7 @@ test.describe("the ring", () => {
     await page.keyboard.type("It leaves one.");
     await expect(answer).toHaveValue("It leaves one.");
     await answer.press("Enter");
-    await expect(ring(page)).toHaveText("Review1 left");
+    await expect(ring(page)).toHaveAccessibleName("Review: 9 of 10 done today");
     // Hook: the moment of closing is only for the eye.
     const closing = page.locator("[data-closing]");
     await expect(closing).toHaveCount(0);
@@ -71,18 +71,16 @@ test.describe("the ring", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(closing).toHaveCount(1);
     await expect(ring(page)).toHaveAccessibleName("Review: done for today, 10 of 10");
-    await expect(ring(page)).toHaveText("ReviewDone for today");
     await expect(closing).toHaveCount(0);
     // It doesn't happen again for one that is closed already.
     await page.reload();
-    await expect(ring(page)).toHaveText("ReviewDone for today");
+    await expect(ring(page)).toHaveAccessibleName("Review: done for today, 10 of 10");
     await expect(closing).toHaveCount(0);
   });
 
   test("is quiet when nothing is due, but still offers a review", async ({ open }) => {
     const { page } = await open(having({ goal: 0, done: 0, row: 0 }));
     await expect(ring(page)).toHaveAccessibleName("Review: nothing due");
-    await expect(ring(page)).toHaveText("ReviewNothing due");
     await ring(page).click();
     await at(page, "/c/" + reviewId);
   });
@@ -146,16 +144,16 @@ test("addresses of the practice page there used to be lead to the start page", a
 test.describe("today's review on the start page", () => {
   test("says how far it is, as the sidebar does", async ({ open }) => {
     for (const [more, count, line, action, side] of [
-      [{ goal: 0, done: 0 }, 0, "Nothing due today", "Review anyway", "ReviewNothing due"],
-      [{ done: 0 }, "0 of 10", "10 to review today", "Start review", "Review10 left"],
-      [{}, "6 of 10", "4 left today", "Continue review", "Review4 left"],
-      [{ done: 9 }, "9 of 10", "One left today", "Continue review", "Review1 left"],
-      [{ done: 10 }, 0, "Done for today", "Keep reviewing", "ReviewDone for today"],
+      [{ goal: 0, done: 0 }, 0, "Nothing due today", "Review anyway", "Review: nothing due"],
+      [{ done: 0 }, "0 of 10", "10 to review today", "Start review", "Review: 0 of 10 done today"],
+      [{}, "6 of 10", "4 left today", "Continue review", "Review: 6 of 10 done today"],
+      [{ done: 9 }, "9 of 10", "One left today", "Continue review", "Review: 9 of 10 done today"],
+      [{ done: 10 }, 0, "Done for today", "Keep reviewing", "Review: done for today, 10 of 10"],
     ] as const) {
       const { page } = await open(having(more));
       await expect(today(page).getByText(line)).toBeVisible();
       await expect(today(page).getByRole("button")).toHaveText(action);
-      await expect(ring(page)).toHaveText(side);
+      await expect(ring(page)).toHaveAccessibleName(side);
       if (count) await expect(today(page)).toContainText(count);
       else await expect(today(page)).not.toContainText(" of ");
     }
@@ -284,7 +282,7 @@ test.describe("the year on the start page", () => {
     const db: any = seed({ empty: true });
     db.review = nothing(now);
     const fresh = await open({ db, clock: "flow", now });
-    await expect(ring(fresh.page)).toHaveText("ReviewNothing due");
+    await expect(ring(fresh.page)).toHaveAccessibleName("Review: nothing due");
     await expect(year(fresh.page)).toHaveCount(0);
     await expect(today(fresh.page)).toHaveCount(0);
     // An empty year, without a word about it.

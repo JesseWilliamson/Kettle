@@ -20,7 +20,7 @@ test("typed: what was drawn and taken back goes along, once, and nobody reads it
   await pad.ready();
   await pad.block();
   await page.waitForTimeout(900);
-  await pad.stroke([[0.1, 0.1], [0.3, 0.1]]);
+  await pad.stroke([[0.15, 0.1], [0.35, 0.1]]);
   await pad.tool("Undo").click();
   await ui.message.fill("Look");
   await ui.send.click();

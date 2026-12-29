@@ -17,7 +17,7 @@ import { level } from "@/lib/usage";
 
 const marks: Record<VisibleRow["state"], ReactNode> = {
   working: <Spinner className="size-[13px] text-brand" />,
-  waiting: <Clock className="size-3.5 text-faint" aria-hidden="true" />,
+  waiting: <Clock className="size-3.5 text-sidebar-muted" aria-hidden="true" />,
   done: <Check className="size-[15px] text-ok" aria-hidden="true" />,
   failed: <CircleAlert className="size-[15px] text-danger" aria-hidden="true" />,
 };
@@ -30,7 +30,7 @@ export function AtWork() {
   }, [unseen]);
   if (!rows.length) return null;
   return (
-    <section aria-label="Activity" className="flex-none border-t">
+    <section aria-label="Activity" className="flex-none border-t border-sidebar-border">
       <ul className="max-h-[30dvh] overflow-y-auto px-2">
         {rows.map((row) => (
           <Agent key={row.key} row={row} />
@@ -49,11 +49,12 @@ function Agent({ row }: { row: VisibleRow }) {
   // Who replies is enough to see while all goes well. What and where is still read out, and in the title.
   const brief = !!chat && state !== "failed";
   const item = useRef<HTMLLIElement>(null);
-  // The keyboard's place moves on when the row it is in goes.
+  // The keyboard's place moves on when the row it is in goes, and after the last one to what is beside the list.
   useEffect(() => {
     const li = item.current!;
     if (!leaving || !li.contains(document.activeElement)) return;
-    const next = li.nextElementSibling ?? li.previousElementSibling ?? li.closest("section")!.nextElementSibling;
+    const list = li.closest("section")!;
+    const next = li.nextElementSibling ?? li.previousElementSibling ?? list.nextElementSibling ?? list.previousElementSibling;
     next?.querySelector<HTMLElement>("a, button")?.focus();
   }, [leaving]);
   return (
@@ -70,20 +71,20 @@ function Agent({ row }: { row: VisibleRow }) {
             to={row.to}
             onClick={closeDrawer}
             title={`${agent}, ${doing}: ${on}`}
-            className={cn("flex gap-2.5 rounded-md px-2.5 py-1.5 -outline-offset-2 group-hover/agent:bg-sidebar-accent", brief && "max-sm:py-2.5")}
+            className="flex gap-1.5 rounded-sm px-2 py-1 -outline-offset-2 group-hover/agent:bg-sidebar-accent max-desk:py-[10.5px]"
           >
-            <span className="grid h-[19px] w-[17px] flex-none place-items-center">{marks[state]}</span>
+            <span className="grid h-[19px] w-3.5 flex-none place-items-center">{marks[state]}</span>
             <span className="min-w-0 flex-1">
-              <span className={cn("block", again ? "pr-[52px] max-sm:pr-[70px]" : (chat || state === "failed") && "pr-6 max-sm:pr-8")}>
-                <span className="block truncate text-[13px] leading-[19px]">
-                  <span className="font-medium">{agent}</span> <span className={brief ? "sr-only" : "text-xs text-faint"}>{doing}</span>
+              <span className={cn("block", again ? "pr-[46px] max-desk:pr-[74px]" : (chat || state === "failed") && "pr-5 max-desk:pr-8")}>
+                <span className="block truncate leading-[19px]">
+                  {agent} <span className={brief ? "sr-only" : "text-xs text-sidebar-muted"}>{doing}</span>
                 </span>{" "}
-                <span className={brief ? "sr-only" : "block truncate text-xs text-muted-foreground"}>{on}</span>
+                <span className={brief ? "sr-only" : "block truncate text-xs text-sidebar-muted"}>{on}</span>
               </span>
-              {!!why && <span className="mt-0.5 block text-xs text-pretty text-faint">{why}</span>}
+              {!!why && <span className="mt-0.5 block text-xs text-pretty text-sidebar-muted">{why}</span>}
             </span>
           </ViewLink>
-          <div className={cn("absolute right-[3px] flex", brief ? "top-[1.5px] max-sm:top-[0.5px]" : "top-2.5 max-sm:top-[5px]")}>
+          <div className="absolute top-[1.5px] right-0 flex max-desk:top-0">
             {!!chat && state === "working" && (
               <Action
                 label={"Stop the reply in " + on}
@@ -111,7 +112,13 @@ function Agent({ row }: { row: VisibleRow }) {
   );
 }
 const Action = ({ label, className, ...props }: { label: string; title: string; className?: string; onClick: () => void; children: ReactNode }) => (
-  <Button variant="ghost" size="icon" aria-label={label} className={cn("size-7 -outline-offset-2 max-sm:size-[38px]", className)} {...props} />
+  <Button
+    variant="ghost"
+    size="icon"
+    aria-label={label}
+    className={cn("size-6 rounded-sm text-sidebar-muted -outline-offset-2 hover:not-disabled:bg-sidebar-current hover:not-disabled:text-sidebar-current-foreground max-desk:size-10", className)}
+    {...props}
+  />
 );
 
 /** For the button that brings the sidebar back: something went wrong that nobody

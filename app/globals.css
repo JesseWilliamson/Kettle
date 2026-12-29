@@ -34,16 +34,21 @@
   --border: #313131;
   --input: #3d3d3d;
   --ring: var(--brand);
-  --sidebar: #212121;
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--foreground);
-  --sidebar-primary-foreground: var(--background);
-  --sidebar-accent: #2c2c2c;
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
+  /* The sidebar is quiet, as Obsidian's: its text, icons and small print, and
+     chevrons, which are too faint for words. Then hovered rows, and the current one. */
+  --sidebar: #282828;
+  --sidebar-foreground: #b4b4b4;
+  --sidebar-muted: #a0a0a0;
+  --sidebar-faint: #5d5d5d;
+  --sidebar-accent: #303030;
+  --sidebar-current: #373737;
+  --sidebar-current-foreground: #dadada;
+  --sidebar-border: #333333;
   --sidebar-ring: var(--ring);
   /* Learnbetter's own. */
   --raised: #262626;
+  /* What stands beside the main thing in a view: a pathway's details, the numbers of a list. */
+  --panel: #212121;
   --faint: #8c8c8c;
   --brand-ink: color-mix(in oklab, var(--brand) 88%, white);
   --brand-soft: color-mix(in srgb, var(--brand) 15%, transparent);
@@ -68,9 +73,16 @@
   --destructive: #c62828;
   --border: #e7e7e4;
   --input: #d6d6d2;
-  --sidebar: #f7f7f6;
-  --sidebar-accent: #f0f0ee;
+  --sidebar: #f6f6f5;
+  --sidebar-foreground: #55555a;
+  --sidebar-muted: #636368;
+  --sidebar-faint: #a8a8a5;
+  --sidebar-accent: #eeeeec;
+  --sidebar-current: #e5e5e2;
+  --sidebar-current-foreground: #1d1d1f;
+  --sidebar-border: #e4e4e1;
   --raised: #ffffff;
+  --panel: #f7f7f6;
   --faint: #74747a;
   --brand-ink: color-mix(in oklab, var(--brand) 62%, black);
   --brand-soft: color-mix(in srgb, var(--brand) 12%, transparent);
@@ -114,13 +126,15 @@
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-faint: var(--sidebar-faint);
   --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-current: var(--sidebar-current);
+  --color-sidebar-current-foreground: var(--sidebar-current-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-raised: var(--raised);
+  --color-panel: var(--panel);
   --color-faint: var(--faint);
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);

@@ -512,8 +512,12 @@ The remote MCP endpoint (`/mcp`) exposes the chat tools plus
 
 ## Web app
 
-- Sidebar: New chat, New note, Library, Graph, then recent chats and notes, the
-  agents at work, and the account.
+- Sidebar, laid out like Obsidian's: under a strip with the button that hides it, a
+  ribbon of icons (Library, Graph, Review, and at the bottom the account and its
+  usage) and beside it a panel with New chat, New note and fold all, the recent
+  chats and notes as folders, and the agents at work. An icon says what it is, and
+  how many there are, in a tip beside it. On a phone it is a drawer, with the names
+  beside the icons. Its colours are the `--sidebar-…` variables.
 - Agents at work: a row for each reply being written (**Teacher**, also in a chat
   that isn't open) and for each kind of job, with what it works on: **Graph
   builder** (`chat`; `source` and `note`), **Fact checker** (`check`), **Review

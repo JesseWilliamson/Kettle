@@ -15,7 +15,7 @@ test("start state is a blank composer under today's review", async ({ open }) =>
   const nav = ui.nav;
   await nav.getByRole("button", { name: "New chat" }).waitFor();
   for (const name of [graphLink, /^Library/]) await nav.getByRole("link", { name }).waitFor();
-  await expect(ui.accountMenu).toHaveText("AAda");
+  await expect(ui.accountMenu).toHaveAccessibleName("Ada, account menu");
   await ui.section("Chats").getByRole("link", { name: "Prime numbers" }).waitFor();
   await ui.section("Chats").getByRole("link", { name: "Graph theory basics" }).waitFor();
   // The notes app's palette is gone: its shortcuts open nothing.
