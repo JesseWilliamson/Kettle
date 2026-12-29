@@ -195,13 +195,17 @@ test("a curve that was clicked goes with Delete, and Undo brings it back", async
   expect(await plot.rows()).toHaveLength(2);
   // A row that is in hand from the list wasn't clicked here.
   await plot.row(1).locator("math-field").click();
+  // The field takes the focus over a few frames after the click, and would take it back from the paper.
+  await expect(plot.row(1).locator("math-field")).toBeFocused();
+  await page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 100)));
   await page.locator("canvas[aria-label=Plot]").focus();
+  await expect(page.locator("canvas[aria-label=Plot]")).toBeFocused();
   await page.keyboard.press("Backspace");
   expect(await plot.rows()).toEqual(["y=x^2-4", "y=-x"]);
   for (const key of ["Delete", "Backspace"]) {
     await plot.click(2.5, 2.25);
     await page.keyboard.press(key);
-    expect(await plot.rows()).toEqual(["y=-x"]);
+    await expect.poll(plot.rows).toEqual(["y=-x"]);
     await page.keyboard.press("Control+z");
     await expect.poll(plot.rows).toEqual(["y=x^2-4", "y=-x"]);
     await plot.shows(DARK.accent);
@@ -246,7 +250,8 @@ test("a trace stays near the pointer where a curve is steep, and in sight", asyn
   await page.mouse.wheel(0, 100);
   await plot.canvas.focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(plot.readout).toHaveText(/^\(2\.[89]\d*, 4\.\d+\)$/);
+  // One step to the left of x = 3, as long as a pixel of this window is.
+  await expect(plot.readout).toHaveText(/^\(2\.[89]\d*, [34]\.\d+\)$/);
   await page.keyboard.press("Escape");
   await expect(plot.labels).toHaveCount(0);
 });

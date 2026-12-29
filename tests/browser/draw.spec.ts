@@ -666,9 +666,12 @@ test("the options follow the room there is, and the menu is at the bottom right"
   for (const name of ["Keep the tool after drawing", "Hand", "Eraser", "Zoom in", "Undo"]) await expect(pad.tool(name)).toBeInViewport();
   for (const w of [1360, 1900]) {
     await page.setViewportSize({ width: w, height: 860 });
-    const [pads, menu] = await Promise.all([pad.surface, pad.tool("Menu")].map(async (l) => (await l.boundingBox())!));
-    expect(pads.x + pads.width - menu.x - menu.width).toBeLessThan(16);
-    expect(pads.y + pads.height - menu.y - menu.height).toBeLessThan(w === 1900 ? 20 : 70);
+    // Measured once the pad has settled into the new size.
+    const gaps = async () => {
+      const [pads, menu] = await Promise.all([pad.surface, pad.tool("Menu")].map((l) => l.boundingBox()));
+      return pads && menu ? [pads.x + pads.width - menu.x - menu.width, pads.y + pads.height - menu.y - menu.height] : [Infinity, Infinity];
+    };
+    await expect.poll(async () => { const [x, y] = await gaps(); return x < 16 && y < (w === 1900 ? 20 : 70); }, { message: String(await gaps()) }).toBe(true);
   }
 });
 
