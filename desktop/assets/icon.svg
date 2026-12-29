@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect x="4.5" y="4.5" width="91" height="91" rx="20.5" fill="#1c1c1c" stroke="#3d3d3d"/><path transform="translate(19.5 20.5) scale(.61)" fill="none" stroke="#80A5FF" stroke-width="7.6" stroke-linejoin="round" stroke-linecap="round" d="M40.8 39.3 C30.2 -6.4 69.3 -5.6 57.2 37.5 C88.2 4 116.6 39.3 64.3 48.9 C110 77 76.6 105.5 50 60.3 C25.5 108.7 -3.9 84.2 36.6 52.5 C-13 59.4 1.1 16 40.8 39.3Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <!-- The tile is shaded like Obsidian's: a glow from above and a darker pool below the middle. -->
+  <defs>
+    <radialGradient id="glow" cy="-.1" fy="-.1" r=".9"><stop stop-color="#fff" stop-opacity=".048"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="pool" cy=".7" r=".5"><stop stop-opacity=".19"/><stop offset="1" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="4.5" y="4.5" width="91" height="91" rx="20.5" fill="#1d1d1d"/>
+  <rect x="4.5" y="4.5" width="91" height="91" rx="20.5" fill="url(#glow)"/>
+  <rect x="4.5" y="4.5" width="91" height="91" rx="20.5" fill="url(#pool)" stroke="#3d3d3d"/>
+  <path transform="translate(19.5 20.5) scale(.61)" fill="none" stroke="#80A5FF" stroke-width="7.6" stroke-linejoin="round" stroke-linecap="round" d="M40.8 39.3 C30.2 -6.4 69.3 -5.6 57.2 37.5 C88.2 4 116.6 39.3 64.3 48.9 C110 77 76.6 105.5 50 60.3 C25.5 108.7 -3.9 84.2 36.6 52.5 C-13 59.4 1.1 16 40.8 39.3Z"/>
+</svg>
