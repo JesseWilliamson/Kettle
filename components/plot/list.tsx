@@ -156,7 +156,7 @@ function folderAt(rows: readonly Row[], others: readonly Row[], at: number, own:
 }
 
 /** The strip at the left of the rows, with their numbers. */
-const gutter = "relative flex w-11 flex-none items-start justify-center border-r bg-sidebar";
+const gutter = "relative flex w-11 flex-none items-start justify-center border-r bg-panel";
 const Count = ({ children }: { children: ReactNode }) => (
   <span className="pointer-events-none absolute top-0.5 left-1 text-[10px] leading-[1.4] tabular-nums" aria-hidden="true">
     {children}

@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { seed } from "../support/account";
 import { at, expect, noOverflow, test } from "../support/app";
 
@@ -27,6 +28,26 @@ test("the ring shows this month's usage on hover, on focus and on a tap", async 
   await page.keyboard.press("Enter");
   await at(page, "/settings/usage");
   await expect(card(page)).toHaveCount(0);
+});
+
+test("the card and the menu open beside the ribbon, inside a small window", async ({ open }) => {
+  const size = { width: 900, height: 420 };
+  const { page, ui } = await open(size);
+  const inside = async (box: Locator, of: Locator) => {
+    await box.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))));
+    const [b, from] = [(await box.boundingBox())!, (await of.boundingBox())!];
+    expect(b.width).toBe(246);
+    expect(b.x, "beside what it is about").toBeGreaterThanOrEqual(from.x + from.width);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+    expect(b.y + b.height).toBeLessThanOrEqual(size.height);
+  };
+  await ui.usage.hover();
+  await inside(card(page), ui.usage);
+  await page.mouse.move(700, 100);
+  await expect(card(page)).toHaveCount(0);
+  await ui.accountMenu.click();
+  await inside(page.getByRole("menu"), ui.accountMenu);
 });
 
 test("the account menu opens settings and usage, and signs out", async ({ open }) => {

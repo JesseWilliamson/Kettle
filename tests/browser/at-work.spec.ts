@@ -219,6 +219,15 @@ test("nothing can be started again when the month’s budget is used up", async 
   await expect(row.getByRole("button")).toHaveAccessibleName("Dismiss: Rings.md");
 });
 
+test("with the last row dismissed the keyboard goes on in the lists above", async ({ open }) => {
+  const db = busy([job("job_1", "check", rings.id, "failed", { error: "No" })], [{ ...rings, status: "done" }]);
+  const { page, ui } = await open({ db });
+  await ui.working.getByRole("button", { name: "Dismiss: Rings.md" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(ui.working).toHaveCount(0);
+  await expect(ui.section("Recents").getByRole("button", { name: "Recents" })).toBeFocused();
+});
+
 test("a large import is one agent at work, beside the Library’s count", async ({ open }) => {
   const parts = Array.from({ length: 9 }, (_, i) => file("Algebra/Part " + i + ".md", "queued"));
   // Only the newest jobs of a large import are listed.

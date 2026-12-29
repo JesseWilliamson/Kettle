@@ -56,7 +56,7 @@ export function PathwayBody({
           )}
         </div>
         {piece && (
-          <div className={cn("flex min-h-0 flex-col bg-sidebar", sheet ? "max-h-[55%] border-t" : "w-[340px] flex-none border-l")}>
+          <div className={cn("flex min-h-0 flex-col bg-panel", sheet ? "max-h-[55%] border-t" : "w-[340px] flex-none border-l")}>
             <PieceDetails
               key={piece.id}
               pathway={pathway}

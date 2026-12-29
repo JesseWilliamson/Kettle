@@ -25,7 +25,7 @@ export async function open(folder, env = {}) {
   });
   const page = await app.firstWindow();
   page.setDefaultTimeout(20_000);
-  await page.getByRole("navigation").getByText("New chat", { exact: true }).waitFor();
+  await page.getByRole("navigation").getByRole("button", { name: "New chat", exact: true }).waitFor();
   return { app, page, origin: new URL(page.url()).origin };
 }
 /** Everything the app started, and what that started. */
@@ -67,7 +67,7 @@ export const settings = async (page, name) => {
 /** The bar above everything that says that the account can't be used now. It goes once it can. */
 export const trouble = (page) => page.getByRole("alert", { name: "Your account" });
 export const newChat = async (page) => {
-  await page.getByRole("navigation").getByText("New chat", { exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "New chat", exact: true }).click();
   // Until it is there, one would write into the chat before.
   await page.getByRole("heading", { name: "What do you want to learn?" }).waitFor();
 };

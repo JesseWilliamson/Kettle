@@ -7,8 +7,8 @@ import "./ring.css";
 
 const SIZE = 28;
 
-export function ReviewRing({ goal, done, className }: { goal: number; done: number; className?: string }) {
-  const width = 5;
+/** `width` is how thick it is where it is 28 across. */
+export function ReviewRing({ goal, done, width = 5, className }: { goal: number; done: number; width?: number; className?: string }) {
   const r = (SIZE - width) / 2;
   /** The round ends reach beyond the line: a ring that isn't closed must not look it. */
   const open = 1 - width / (2 * Math.PI * r) - 0.05;

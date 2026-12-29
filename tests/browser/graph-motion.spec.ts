@@ -6,9 +6,10 @@ import { openGraph } from "../support/graph-view";
 
 // The upward force came later: without it, nothing about the motion has changed.
 const before = { arrows: false, rise: 0 };
-// So did the view without a bar at its top: this window's canvas is as large as
-// it was in one of 865 pixels, when the motion was recorded.
-const size = { width: 1446, height: 813 };
+// So did the view without a bar at its top, and a sidebar 16 pixels wider: this
+// window's canvas is as large as it was in one of 1446 by 865 pixels, when the
+// motion was recorded.
+const size = { width: 1462, height: 813 };
 
 test("it moves like the original graph, frame by frame", async ({ open }) => {
   const { page } = await openGraph(open, graph(original.names, original.chains), {
