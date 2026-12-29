@@ -23,6 +23,7 @@
     "dev:claude": "LOCAL_CLAUDE=1 npm run dev:account",
     "local": "node cloud/local.mjs",
     "desktop": "node desktop/build.mjs && npm --prefix desktop start",
+    "dev:desktop": "node desktop/live.mjs",
     "desktop:package": "npm --prefix desktop run package",
     "desktop:test": "npm --prefix desktop test",
     "dev:account": "next dev --hostname 127.0.0.1 --port ${PORT:-8787}",

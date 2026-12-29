@@ -2,6 +2,8 @@
 
 /** The header that shows the server that a request is from the window (proxy.ts). */
 export const HEADER = "x-learnbetter-window";
+/** How the live version ends when another checkout's has its data (live.mjs). */
+export const TAKEN = 3;
 
 /** Whether a request gets the secret: it goes to the app's own server and comes
     from the app's page itself or its workers, not from a page inside it. */

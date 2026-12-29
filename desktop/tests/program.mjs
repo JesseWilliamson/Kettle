@@ -14,13 +14,13 @@ export const keychain = !!process.env.KEYCHAIN;
 export const agent = `"${process.execPath}" "${join(here, "../../tests/support/acp-agent.mjs")}"`;
 
 /** Opens the app on a folder, with `env` on top of what a careless shell has set. */
-export async function open(folder, env = {}) {
+export async function open(folder, env = {}, more = []) {
   const packed = process.env.APP || undefined;
   const app = await _electron.launch({
     // Playwright would switch it off.
     chromiumSandbox: true,
     executablePath: packed ?? createRequire(import.meta.url)("electron"),
-    args: [...(packed ? [] : [join(here, "..")]), "--ozone-platform=wayland"],
+    args: [...(packed ? [] : [join(here, "..")]), "--ozone-platform=wayland", ...more],
     env: { ...process.env, LEARNBETTER_FOLDER: folder, ANTHROPIC_API_KEY: "sk-from-the-shell", OPENROUTER_API_KEY: "sk-from-the-shell", ...env },
   });
   const page = await app.firstWindow();

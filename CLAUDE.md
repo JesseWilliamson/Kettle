@@ -22,7 +22,7 @@ Learnbetter is a Next.js app (App Router, TypeScript, Tailwind, shadcn/ui) on AW
 | `cloud/` | AWS template, Terraform, packaging, and the old server (`*.mjs`), which uses the modules in `lib/server` |
 | `tests/` | `browser/*.spec.ts` (Playwright), `support/` (mock account, page controls), `server/` |
 
-The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then goes. Don't add to it. The desktop app (`electron.cjs`), iOS, `factory/`, `kettlebot/`, `computer/` and `sync/` are separate, older programs.
+The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then goes. Don't add to it. The old desktop app (`electron.cjs`), iOS, `factory/`, `kettlebot/`, `computer/` and `sync/` are separate, older programs.
 
 ## Conventions
 
@@ -31,6 +31,14 @@ The old app (`ui/`, `cloud/handler.mjs`) stays until every view is ported, then 
 - Keep browser storage under the account's own scope (`lib/account.ts`).
 - Answer keys and message context never leave the server: chats go out through `lib/server/public.ts`.
 - Change stored documents with the `update` functions, which compare and swap. Don't change storage formats without a migration.
+
+## The desktop app (`desktop/`)
+
+`npm run dev:desktop`, in any checkout or worktree, opens the app on the code as it is, and keeps it so: components and CSS change in the open window, a route with its next request. Code the server uses from its start on (`instrumentation.ts` and all it imports, most of `lib/server`) starts the server again and the page loads anew; the app's own files start the app again. Run it again by hand after `npm install` and after a change to `desktop/live.mjs`.
+
+- Its data is in `~/.config/Learnbetter/Dev`, never the installed app's, and both can be open at once. Two checkouts can't share it: give the second `LEARNBETTER_FOLDER`.
+- Agents: a folder of your own in `LEARNBETTER_FOLDER`, and `desktop/tests/headless.sh npm run dev:desktop -- --ozone-platform=wayland` for a window nobody sees.
+- `npm run desktop` builds and opens the finished app; `npm run desktop:test` tests both and needs that build and the site's (`npm run build`).
 
 ## Adding things
 

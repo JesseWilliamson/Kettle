@@ -13,6 +13,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "electron .",
+    "dev": "node live.mjs",
     "package": "node build.mjs && electron-builder --publish never",
     "test": "tests/headless.sh node --test --test-concurrency=1 tests/*.test.mjs && KEYCHAIN=1 tests/headless.sh node --test --test-concurrency=1 tests/*.test.mjs"
   },

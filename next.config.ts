@@ -40,12 +40,14 @@ const signsEverybodyIn = process.env.NODE_ENV === "development" || !!local;
 /** The local build that the desktop app brings along (desktop/build.mjs). It is
     packed, so it has a standalone server, which cloud/ refuses to deploy. */
 const desktop = local === "desktop";
+/** Its folder. While the app is being changed (desktop/live.mjs) it has another, beside the finished one. */
+const localDir = ".next-local/" + local + (desktop && process.env.NODE_ENV === "development" ? "-dev" : "");
 
 export default {
   // The server that cloud/ packs into the Lambda ZIP.
   output: local && !desktop ? undefined : "standalone",
   // Two servers in one checkout (say, yours and a test's) need a folder each.
-  distDir: local ? ".next-local/" + local : process.env.NEXT_DIST_DIR || ".next",
+  distDir: local ? localDir : process.env.NEXT_DIST_DIR || ".next",
   // What is tried out here was checked before. The file keeps Next from adding the folders to tsconfig.json.
   ...(local ? { typescript: { ignoreBuildErrors: true, tsconfigPath: "tsconfig.local.json" } } : {}),
   // Open tabs reload instead of asking a newer release for old chunks.

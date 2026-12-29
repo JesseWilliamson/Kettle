@@ -62,6 +62,20 @@ describe("what is deployed", () => {
     expect(await config()).toMatchObject({ env: { DESKTOP_SITE: "" } });
     vi.stubEnv("LEARNBETTER_LOCAL", "desktop");
     expect(await config()).toMatchObject({ env: { LOCAL_SITE: "1", DESKTOP_SITE: "1" }, distDir: ".next-local/desktop", output: "standalone" });
+    // The app while it is being changed (npm run dev:desktop) never writes where the finished one is.
+    vi.stubEnv("NODE_ENV", "development");
+    expect(await config()).toMatchObject({ env: { LOCAL_SITE: "1", DESKTOP_SITE: "1" }, distDir: ".next-local/desktop-dev" });
+    // The site's own dev server isn't the app.
+    vi.stubEnv("LEARNBETTER_LOCAL", "");
+    expect(await config()).toMatchObject({ env: { LOCAL_SITE: "1", DESKTOP_SITE: "" }, distDir: ".next" });
+  });
+  test("isn't the desktop app's live version, which isn't packed with the app either", () => {
+    const { files } = JSON.parse(readFileSync(join(root, "desktop/package.json"), "utf8")).build as { files: string[] };
+    const [main, server] = ["main", "server"].map((f) => readFileSync(join(root, `desktop/${f}.mjs`), "utf8"));
+    expect(files.some((f) => f.includes("live") || f.includes("*"))).toBe(false);
+    // All that the packed app starts with is there.
+    for (const [, file] of (main + server).matchAll(/^import .* from "\.\/(.+)";$/gm)) expect(files).toContain(file);
+    expect(main).toContain('const live = !app.isPackaged && process.argv.includes("--live")');
   });
 });
 
